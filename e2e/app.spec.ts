@@ -1238,10 +1238,15 @@ test('Read the music reads each line with the fake Claude, can stop, retry, and 
     await expect.poll(() => mine()).toEqual([])
 
     // Line 2 fails (the fake fails the line that starts on measure 3): line 1 is Done, line 2 Failed with the reason.
-    setControl({ failMeasure: 3 })
+    // Line 1 first comes back with a short bar; the second look is right, so no problem is shown for it.
+    const callLog = path.join(fixtures, 'calls.log')
+    setControl({ failMeasure: 3, shortBarFirst: true, callLog })
     await window.getByRole('button', { name: 'Start reading' }).click()
     await expect(status.filter({ hasText: 'Finished. 1 line could not be read.' })).toBeVisible({ timeout: 60_000 })
     await expect(row(1)).toContainText('Done')
+    await expect(row(1)).not.toContainText('add up')
+    expect(fs.readFileSync(callLog, 'utf8').trim().split('\n')).toEqual(['short', 'good'])
+    expect(JSON.parse(fs.readFileSync(resultFile, 'utf8')).lines[0].problems).toBeUndefined()
     await expect(row(2)).toContainText('Failed:')
     await expect(window.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
     await expect(window.getByText('1 of 2 lines read, 1 could not be read')).toBeVisible()

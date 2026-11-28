@@ -1,6 +1,7 @@
 // Shared between the main process and the screens: the rules for a scan (sheet music photos and PDFs).
 // The renderer never gives a file path. The main process opens the dialog, reads the files and makes
 // every path from a random UUID.
+import type { ReadProblem } from './scanChecks'
 import { checkLineReading, type LineReading } from './scanResult'
 
 /** One scan holds at most this many pages. */
@@ -248,12 +249,34 @@ export function checkLineRef(input: unknown): CheckedLineRef {
 
 /** How long a failure reason may be (it is kept short on purpose). */
 export const MAX_SCAN_ERROR = 200
+/** At most this many problems are kept for a line, each at most MAX_SCAN_ERROR characters. */
+export const MAX_SCAN_PROBLEMS = 20
 
 export const READING_ALREADY_RUNNING = 'Reading is already going on. Stop it first, or wait until it is done.'
 export const READING_NOTHING_TO_DO = 'There is nothing left to read.'
 export const READING_NO_LINES = 'There are no lines to read yet. Split the pages into lines first.'
 export const BAD_REQUEST = 'That request could not be understood.'
 export const READING_NOT_STARTED = 'Reading could not be started.'
+
+/** What the app's own check found in a line: bars that do not add up, odd notes, and swapped hands. */
+export interface ProblemCounts {
+  bars: number
+  unusual: number
+  swapped: boolean
+}
+
+/** Counts the problems: a bar counts once (per staff and measure) however many voices are wrong. */
+export function countProblems(problems: ReadProblem[]): ProblemCounts {
+  const bars = new Set<string>()
+  let unusual = 0
+  let swapped = false
+  for (const p of problems) {
+    if (p.kind === 'bar-sum' || p.kind === 'gap' || p.kind === 'overlap') bars.add(`${p.staff}:${p.measureIndex}`)
+    else if (p.kind === 'hand-range') unusual++
+    else swapped = true
+  }
+  return { bars: bars.size, unusual, swapped }
+}
 
 /** One line's answer in scan-result.json. Page and line are numbered from 1, like the picture names. */
 export interface ScanLineResult {
@@ -263,6 +286,10 @@ export interface ScanLineResult {
   reading?: LineReading
   error?: string
   attempts: number
+  /** What the app's own check still found wrong in the reading, in plain words (ok lines only). */
+  problems?: string[]
+  /** The same problems as numbers, for the Read screen. */
+  problemCounts?: ProblemCounts
   /** SHA-256 of the line picture that was read, so a changed line is read again. */
   picture?: string
 }
@@ -288,6 +315,12 @@ export type ScanProgress =
       line: number
       status: 'ok' | 'failed'
       unsure: number
+      /** How many bars still do not add up. */
+      problems: number
+      /** Notes that look unusual for their hand. */
+      unusual: number
+      /** The clefs look swapped. */
+      swapped: boolean
       error?: string
     }
   | { type: 'end'; scanId: string; reason: ScanEndReason; message: string }
@@ -349,7 +382,7 @@ export function readingText(position: number, total: number): string {
 export type LineState =
   | { kind: 'waiting' }
   | { kind: 'reading' }
-  | { kind: 'ok'; unsure: number }
+  | { kind: 'ok'; unsure: number; problems?: number; unusual?: number; swapped?: boolean }
   | { kind: 'failed'; error: string }
 
 /** The state of one line in words (never colour alone). */
@@ -357,11 +390,30 @@ export function lineStatusText(state: LineState): string {
   if (state.kind === 'waiting') return 'Waiting'
   if (state.kind === 'reading') return 'Reading'
   if (state.kind === 'failed') return `Failed: ${state.error}`
-  return state.unsure > 0 ? `Done. Unsure notes: ${state.unsure}` : 'Done'
+  const parts = ['Done']
+  if (state.unsure > 0) parts.push(`Unsure notes: ${state.unsure}`)
+  const problems = state.problems ?? 0
+  if (problems > 0) parts.push(`${problems} ${problems === 1 ? 'bar' : 'bars'} may not add up`)
+  const unusual = state.unusual ?? 0
+  if (unusual > 0) parts.push(unusual === 1 ? '1 note looks unusual' : `${unusual} notes look unusual`)
+  if (state.swapped === true) parts.push('The hands may be swapped')
+  return parts.join('. ')
 }
 
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 100000
+
+const goodProblems = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= MAX_SCAN_PROBLEMS &&
+  value.every((v) => typeof v === 'string' && v.length <= MAX_SCAN_ERROR)
+
+const goodCounts = (value: unknown): value is ProblemCounts => {
+  if (typeof value !== 'object' || value === null) return false
+  const c = value as Record<string, unknown>
+  const count = (n: unknown): boolean => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 100000
+  return count(c.bars) && count(c.unusual) && typeof c.swapped === 'boolean'
+}
 
 // Reads scan-result.json after it was parsed. An entry that does not look right is dropped (so that line is
 // simply read again). Gives undefined when the file is not a result file at all.
@@ -379,7 +431,19 @@ export function parseScanResult(value: unknown): ScanResultFile | undefined {
     if (e.status === 'ok') {
       const checked = checkLineReading(e.reading)
       if (checked.ok) {
-        lines.push({ page: e.page, line: e.line, status: 'ok', reading: checked.reading, attempts: e.attempts, ...picture })
+        const problems = {
+          ...(goodProblems(e.problems) ? { problems: e.problems } : {}),
+          ...(goodCounts(e.problemCounts) ? { problemCounts: e.problemCounts } : {})
+        }
+        lines.push({
+          page: e.page,
+          line: e.line,
+          status: 'ok',
+          reading: checked.reading,
+          attempts: e.attempts,
+          ...problems,
+          ...picture
+        })
       }
     } else if (e.status === 'failed' && typeof e.error === 'string') {
       lines.push({

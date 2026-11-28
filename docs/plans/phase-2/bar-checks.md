@@ -30,4 +30,5 @@ Acceptance: `npx vitest run src/shared/scanChecks.test.ts`, lint and typecheck p
 Acceptance: `npm test`, `npm run lint`, `npm run build` pass; e2e for the Read screen passes.
 
 ## Log
-(filled in by the lead)
+- Step 1 (checker): builder-plus, 2 tries (first build, then 5 verifier fixes: 0.01 tolerance, clef-swap only when both swapped, voice 2/leading gaps no re-ask, exact bar position, wording). Verifier: PASS.
+- Step 2 (runner): builder-plus, 2 tries (build, then 3 verifier fixes: counts by kind, keep first reading when stopped during re-ask, separate re-ask wording). Verifier: PASS. Lead re-ran npm test (1029), lint, typecheck; e2e Read screen passes under xvfb. `npm run build` is checked by CI (no ALSA here).
