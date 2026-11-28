@@ -13,7 +13,7 @@ describe('song titles', () => {
     expect(chooseTitle(['  ', undefined, 'Moonlight Sonata'], 'x.mid')).toBe('Moonlight Sonata')
   })
   it('cuts very long names', () => {
-    expect(chooseTitle(['a'.repeat(200)], 'x.mid').length).toBeLessThanOrEqual(80)
+    expect(chooseTitle(['a'.repeat(300)], 'x.mid').length).toBeLessThanOrEqual(200)
   })
 })
 

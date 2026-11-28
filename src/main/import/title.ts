@@ -2,7 +2,7 @@
 // Files often carry a useless name inside ("Untitled score", "Track 1", "Piano"), so those are
 // skipped and the file name is used instead, tidied up ("Fur_Elise (1).mid" becomes "Fur Elise").
 
-const MAX_TITLE = 80
+const MAX_TITLE = 200
 
 // Names that programs put in a file when nobody typed a real one. Compared in lower case.
 const PLACEHOLDER = /^(untitled([ -]?(score|song|track))?([ -]?\d+)?|unnamed|no title|title|new (song|score)|track ?\d*|piano( \d+)?|midi( file)?|sequence ?\d*|score|song|music|instrument ?\d*|acoustic grand piano|(grand |electric )?piano|(right|left)[ -]hand|piano (rh|lh|right|left)|staff ?\d+|part ?\d+|voice ?\d*|composer)$/i
