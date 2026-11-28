@@ -44,9 +44,43 @@ export const FILE_NOT_SCANNABLE = 'That kind of file cannot be scanned.'
 export const FILE_NOT_READ = 'That file could not be read.'
 export const SCAN_NOT_STARTED = 'The scan could not be started.'
 export const CLEAN_NOT_SAVED = 'The cleaned page could not be saved.'
+export const LINES_NOT_SAVED = 'The lines could not be saved.'
+export const LINE_NOT_FOUND = 'That line could not be found.'
 
 /** A cleaned page is a PNG and may be at most this many bytes (30 MB). */
 export const MAX_CLEAN_BYTES = 30 * 1024 * 1024
+
+/** A page can have at most this many lines of music. */
+export const MAX_LINES_PER_PAGE = 12
+export const TOO_MANY_LINES = `A page can have at most ${MAX_LINES_PER_PAGE} lines.`
+
+/** A line picture is a PNG and may be at most this many bytes (30 MB). */
+export const MAX_LINE_BYTES = 30 * 1024 * 1024
+
+/** A line box's sides and position may be at most this many pixels. */
+export const MAX_PICTURE_SIDE = 20000
+
+/** A line on a page: its box in pixels on the page picture used (x and y from the top left). */
+export interface LineBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** A line sent by the screen to be saved: its box and its cut picture (a PNG). */
+export interface LineToSave extends LineBox {
+  data: Uint8Array
+}
+
+/** The reply that gives the boxes of every page's lines, in page order (pages[0] is page 1). */
+export type LinesListReply = { ok: true; pages: LineBox[][] } | { ok: false; error: string }
+
+/** The reply that gives one line picture (a PNG). */
+export type LineImageReply = { ok: true; data: Uint8Array } | { ok: false; error: string }
+
+/** The result of saving the lines of one page. */
+export type LinesReply = { ok: true } | { ok: false; error: string }
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
@@ -95,10 +129,28 @@ export type CheckedSaveClean =
   | { ok: true; scanId: string; index: number; data: Uint8Array }
   | { ok: false; error: string }
 
+// True when the bytes start with the PNG signature. The size is checked by the caller.
+function startsAsPng(data: Uint8Array): boolean {
+  return data.length >= PNG_SIGNATURE.length && PNG_SIGNATURE.every((byte, i) => data[i] === byte)
+}
+
 /** True when the bytes are a PNG (they start with the PNG signature) and fit in MAX_CLEAN_BYTES. */
 export function isCleanPng(data: unknown): data is Uint8Array {
-  if (!(data instanceof Uint8Array) || data.length > MAX_CLEAN_BYTES) return false
-  return data.length >= PNG_SIGNATURE.length && PNG_SIGNATURE.every((byte, i) => data[i] === byte)
+  return data instanceof Uint8Array && data.length <= MAX_CLEAN_BYTES && startsAsPng(data)
+}
+
+/** True when the bytes are a PNG (they start with the PNG signature) and fit in MAX_LINE_BYTES. */
+export function isLinePng(data: unknown): data is Uint8Array {
+  return data instanceof Uint8Array && data.length <= MAX_LINE_BYTES && startsAsPng(data)
+}
+
+/** True when the value is a line box: whole numbers, x and y from 0, width and height from 1, each at most MAX_PICTURE_SIDE. */
+export function isLineBox(value: unknown): value is LineBox {
+  if (typeof value !== 'object' || value === null) return false
+  const { x, y, width, height } = value as Record<string, unknown>
+  const whole = (n: unknown, min: number): boolean =>
+    typeof n === 'number' && Number.isInteger(n) && n >= min && n <= MAX_PICTURE_SIDE
+  return whole(x, 0) && whole(y, 0) && whole(width, 1) && whole(height, 1)
 }
 
 // Checks the request from the screen to save pages. Anything odd is refused before the store is called.
@@ -141,4 +193,52 @@ export function checkSaveClean(input: unknown): CheckedSaveClean {
   if (!ref.ok) return ref
   if (!isCleanPng(data)) return { ok: false, error: CLEAN_NOT_SAVED }
   return { ok: true, scanId: ref.scanId, index: ref.index, data }
+}
+
+export type CheckedScanRef = { ok: true; scanId: string } | { ok: false; error: string }
+export type CheckedSaveLines =
+  | { ok: true; scanId: string; pageIndex: number; lines: LineToSave[] }
+  | { ok: false; error: string }
+export type CheckedLineRef =
+  | { ok: true; scanId: string; pageIndex: number; lineIndex: number }
+  | { ok: false; error: string }
+
+// Checks a request about one scan (its lines list): a scan id.
+export function checkScanRef(input: unknown): CheckedScanRef {
+  if (typeof input !== 'object' || input === null) return { ok: false, error: SCAN_NOT_FOUND }
+  const { scanId } = input as { scanId?: unknown }
+  if (!isScanId(scanId)) return { ok: false, error: SCAN_NOT_FOUND }
+  return { ok: true, scanId }
+}
+
+// Checks the request from the screen to save the lines of one page: a scan id, a page index from 0 (checked as
+// for a page), at most MAX_LINES_PER_PAGE lines in order, each with a box and a PNG picture of at most MAX_LINE_BYTES.
+export function checkSaveLines(input: unknown): CheckedSaveLines {
+  if (typeof input !== 'object' || input === null) return { ok: false, error: LINES_NOT_SAVED }
+  const { scanId, pageIndex, lines } = input as { scanId?: unknown; pageIndex?: unknown; lines?: unknown }
+  const page = checkPageRef({ scanId, index: pageIndex })
+  if (!page.ok) return page
+  if (!Array.isArray(lines)) return { ok: false, error: LINES_NOT_SAVED }
+  if (lines.length > MAX_LINES_PER_PAGE) return { ok: false, error: TOO_MANY_LINES }
+  const checked: LineToSave[] = []
+  for (const line of lines) {
+    if (typeof line !== 'object' || line === null) return { ok: false, error: LINES_NOT_SAVED }
+    const { data } = line as { data?: unknown }
+    if (!isLineBox(line) || !isLinePng(data)) return { ok: false, error: LINES_NOT_SAVED }
+    checked.push({ x: line.x, y: line.y, width: line.width, height: line.height, data })
+  }
+  return { ok: true, scanId: page.scanId, pageIndex: page.index, lines: checked }
+}
+
+// Checks the request for one line picture: a scan id, a page index from 0, and a line index from 0 below
+// MAX_LINES_PER_PAGE.
+export function checkLineRef(input: unknown): CheckedLineRef {
+  if (typeof input !== 'object' || input === null) return { ok: false, error: LINE_NOT_FOUND }
+  const { scanId, pageIndex, lineIndex } = input as { scanId?: unknown; pageIndex?: unknown; lineIndex?: unknown }
+  const page = checkPageRef({ scanId, index: pageIndex })
+  if (!page.ok) return page
+  if (typeof lineIndex !== 'number' || !Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= MAX_LINES_PER_PAGE) {
+    return { ok: false, error: LINE_NOT_FOUND }
+  }
+  return { ok: true, scanId: page.scanId, pageIndex: page.index, lineIndex }
 }

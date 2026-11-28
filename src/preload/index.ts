@@ -2,7 +2,18 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { MidiEvent, SongEvent, StartConfig, ToneArgs } from '../shared/audio'
 import type { SoundSettings } from '../shared/settings'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
-import type { CleanPageReply, CleanReply, ScanChooseReply, ScanPage, ScanPagesReply, ScanPageReply } from '../shared/scans'
+import type {
+  CleanPageReply,
+  CleanReply,
+  LineImageReply,
+  LinesListReply,
+  LinesReply,
+  LineToSave,
+  ScanChooseReply,
+  ScanPage,
+  ScanPagesReply,
+  ScanPageReply
+} from '../shared/scans'
 
 // The main process passes a forced theme as a command-line argument.
 const themeArg = process.argv.find((arg) => arg.startsWith('--piano-theme='))
@@ -78,7 +89,13 @@ const scans = {
   cleanPage: (scanId: string, index: number): Promise<CleanPageReply> =>
     ipcRenderer.invoke('scan:clean-page', { scanId, index }),
   removeClean: (scanId: string, index: number): Promise<CleanReply> =>
-    ipcRenderer.invoke('scan:remove-clean', { scanId, index })
+    ipcRenderer.invoke('scan:remove-clean', { scanId, index }),
+  // The lines of one page (the boxes and the cut picture of each line, as PNG bytes). The main process checks them.
+  saveLines: (scanId: string, pageIndex: number, lines: LineToSave[]): Promise<LinesReply> =>
+    ipcRenderer.invoke('scan:save-lines', { scanId, pageIndex, lines }),
+  lines: (scanId: string): Promise<LinesListReply> => ipcRenderer.invoke('scan:lines', { scanId }),
+  lineImage: (scanId: string, pageIndex: number, lineIndex: number): Promise<LineImageReply> =>
+    ipcRenderer.invoke('scan:line-image', { scanId, pageIndex, lineIndex })
 }
 
 // forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, song, songs and scans.

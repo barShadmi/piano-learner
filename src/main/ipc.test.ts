@@ -398,3 +398,118 @@ describe('cleaned page removal IPC', () => {
     })
   })
 })
+
+describe('line IPC', () => {
+  let root: string
+  let folder: string
+  let chosen: string[] | undefined
+
+  beforeEach(() => {
+    handlers.clear()
+    root = mkdtempSync(join(tmpdir(), 'scan-lines-'))
+    folder = join(root, 'scans')
+    chosen = undefined
+    registerScansIpc({ folder, chooseFiles: async () => chosen })
+  })
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  type Reply = Record<string, unknown>
+  const call = async (channel: string, input?: unknown): Promise<Reply> => (await handlers.get(channel)!({}, input)) as Reply
+  const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+  const box = { x: 1, y: 2, width: 3, height: 4 }
+  const LINE_REFUSED = 'The lines could not be saved.'
+
+  // Makes a scan the way the dialog does, with one page saved in it.
+  async function makeScanWithPage(): Promise<string> {
+    const photo = join(root, 'photo.png')
+    writeFileSync(photo, Buffer.from([0]))
+    chosen = [photo]
+    const { scanId } = (await call('scan:choose')) as { scanId: string }
+    await call('scan:save-pages', { scanId, pages: [{ ext: 'png', data: new Uint8Array([1]) }] })
+    return scanId
+  }
+
+  it('saves the lines of a page, then gives back the boxes and each line picture', async () => {
+    const scanId = await makeScanWithPage()
+    const data = new Uint8Array([...PNG, 5])
+    expect(await call('scan:save-lines', { scanId, pageIndex: 0, lines: [{ ...box, data }] })).toEqual({ ok: true })
+    expect(await call('scan:lines', { scanId })).toEqual({ ok: true, pages: [[box]] })
+    expect(await call('scan:line-image', { scanId, pageIndex: 0, lineIndex: 0 })).toEqual({ ok: true, data })
+  })
+
+  it('refuses lines that are not valid, with the plain reason, and writes nothing', async () => {
+    const scanId = await makeScanWithPage()
+    const data = new Uint8Array([...PNG, 1])
+    expect(await call('scan:save-lines', { scanId: '../x', pageIndex: 0, lines: [] })).toEqual({
+      ok: false,
+      error: 'This scan could not be found.'
+    })
+    expect(await call('scan:save-lines', { scanId, pageIndex: 0, lines: [{ ...box, width: 0, data }] })).toEqual({
+      ok: false,
+      error: LINE_REFUSED
+    })
+    expect(await call('scan:save-lines', { scanId, pageIndex: 0, lines: [{ ...box, data: new Uint8Array([0xff, 0xd8]) }] })).toEqual({
+      ok: false,
+      error: LINE_REFUSED
+    })
+    const thirteen = Array.from({ length: 13 }, () => ({ ...box, data }))
+    expect(await call('scan:save-lines', { scanId, pageIndex: 0, lines: thirteen })).toEqual({
+      ok: false,
+      error: 'A page can have at most 12 lines.'
+    })
+    expect(await call('scan:save-lines', 'nonsense')).toEqual({ ok: false, error: LINE_REFUSED })
+    expect(readdirSync(join(folder, scanId))).toEqual(['page-001.png'])
+  })
+
+  it('answers "That page could not be found." for a page that is not there', async () => {
+    const scanId = await makeScanWithPage()
+    const data = new Uint8Array([...PNG, 1])
+    expect(await call('scan:save-lines', { scanId, pageIndex: 4, lines: [{ ...box, data }] })).toEqual({
+      ok: false,
+      error: 'That page could not be found.'
+    })
+  })
+
+  it('answers "That line could not be found." for a line that is not there, and "This scan could not be found." for a bad id', async () => {
+    const scanId = await makeScanWithPage()
+    expect(await call('scan:line-image', { scanId, pageIndex: 0, lineIndex: 0 })).toEqual({
+      ok: false,
+      error: 'That line could not be found.'
+    })
+    expect(await call('scan:line-image', { scanId, pageIndex: 0, lineIndex: 12 })).toEqual({
+      ok: false,
+      error: 'That line could not be found.'
+    })
+    expect(await call('scan:line-image', { scanId: '../x', pageIndex: 0, lineIndex: 0 })).toEqual({
+      ok: false,
+      error: 'This scan could not be found.'
+    })
+  })
+
+  it('gives an empty list for a scan with no lines, and refuses a scan that is not there', async () => {
+    const scanId = await makeScanWithPage()
+    expect(await call('scan:lines', { scanId })).toEqual({ ok: true, pages: [] })
+    expect(await call('scan:lines', { scanId: '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6' })).toEqual({
+      ok: false,
+      error: 'This scan could not be found.'
+    })
+    expect(await call('scan:lines', 'nonsense')).toEqual({ ok: false, error: 'This scan could not be found.' })
+  })
+
+  it('clears every line when pages are added or removed through the IPC', async () => {
+    const scanId = await makeScanWithPage()
+    const data = new Uint8Array([...PNG, 1])
+    await call('scan:save-lines', { scanId, pageIndex: 0, lines: [{ ...box, data }] })
+    await call('scan:save-pages', { scanId, pages: [{ ext: 'png', data: new Uint8Array([2]) }] })
+    expect(await call('scan:lines', { scanId })).toEqual({ ok: true, pages: [] })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['page-001.png', 'page-002.png'])
+
+    await call('scan:save-lines', { scanId, pageIndex: 0, lines: [{ ...box, data }] })
+    expect(await call('scan:remove-page', { scanId, index: 1 })).toEqual({ ok: true, pageCount: 1 })
+    expect(await call('scan:lines', { scanId })).toEqual({ ok: true, pages: [] })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['page-001.png'])
+  })
+})

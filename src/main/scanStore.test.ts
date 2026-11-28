@@ -2,16 +2,20 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { CLEAN_NOT_SAVED, MAX_SCAN_PAGES, type ScanPage } from '../shared/scans'
+import { CLEAN_NOT_SAVED, LINES_NOT_SAVED, MAX_SCAN_PAGES, type LineBox, type LineToSave, type ScanPage } from '../shared/scans'
 import {
   createScan,
   listPages,
+  clearLines,
   readClean,
   readCleanChoice,
+  readLineImage,
+  readLines,
   readPage,
   removeClean,
   removePage,
   saveClean,
+  saveLines,
   savePages,
   scanExists
 } from './scanStore'
@@ -429,5 +433,212 @@ describe('the choice to use the original is kept on disk', () => {
     await savePages(folder, scanId, [page('png', 1)])
     await Promise.all([removeClean(folder, scanId, 0), removeClean(folder, scanId, 0)])
     expect(readdirSync(join(folder, scanId)).sort()).toEqual(['original-001', 'page-001.png'])
+  })
+})
+
+describe('saveLines, readLines and readLineImage', () => {
+  // A line made from a box and a cleaned-style PNG (the payload numbers follow the signature).
+  function line(box: Partial<LineBox> = {}, ...payload: number[]): LineToSave {
+    return { x: 0, y: 0, width: 10, height: 10, ...box, data: cleanPng(...payload) }
+  }
+
+  it('writes each line picture as line-PPP-LL.png and the boxes to lines.json, and reads both back', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1), page('png', 2)])
+    const first = line({ x: 1, y: 2, width: 30, height: 40 }, 7)
+    const second = line({ x: 1, y: 50, width: 30, height: 40 }, 8)
+
+    expect(await saveLines(folder, scanId, 1, [first, second])).toEqual({ ok: true })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual([
+      'line-002-01.png',
+      'line-002-02.png',
+      'lines.json',
+      'page-001.png',
+      'page-002.png'
+    ])
+    expect(await readLines(folder, scanId)).toEqual({
+      ok: true,
+      pages: [
+        [],
+        [
+          { x: 1, y: 2, width: 30, height: 40 },
+          { x: 1, y: 50, width: 30, height: 40 }
+        ]
+      ]
+    })
+    expect(await readLineImage(folder, scanId, 1, 1)).toEqual({ ok: true, data: cleanPng(8) })
+  })
+
+  it('a second save for the same page replaces its lines and removes the pictures no longer used', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await saveLines(folder, scanId, 0, [line({}, 1), line({ y: 20 }, 2)])
+    expect(await saveLines(folder, scanId, 0, [line({ y: 5 }, 3)])).toEqual({ ok: true })
+
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['line-001-01.png', 'lines.json', 'page-001.png'])
+    expect(await readLineImage(folder, scanId, 0, 0)).toEqual({ ok: true, data: cleanPng(3) })
+    expect(await readLineImage(folder, scanId, 0, 1)).toEqual({ ok: false, error: 'That line could not be found.' })
+  })
+
+  it('keeps the lines of the other pages when one page is saved', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1), page('png', 2)])
+    await saveLines(folder, scanId, 1, [line({ y: 9 }, 4)])
+    await saveLines(folder, scanId, 0, [line({ y: 3 }, 5)])
+
+    expect(await readLines(folder, scanId)).toEqual({
+      ok: true,
+      pages: [[{ x: 0, y: 3, width: 10, height: 10 }], [{ x: 0, y: 9, width: 10, height: 10 }]]
+    })
+    expect(await readLineImage(folder, scanId, 1, 0)).toEqual({ ok: true, data: cleanPng(4) })
+  })
+
+  it('refuses a scan id that is not a UUID, and writes nothing outside the scans folder', async () => {
+    mkdirSync(folder, { recursive: true })
+    expect(await saveLines(folder, '../escape', 0, [line()])).toEqual({ ok: false, error: 'This scan could not be found.' })
+    expect(readdirSync(root)).toEqual(['scans'])
+    expect(readdirSync(folder)).toEqual([])
+  })
+
+  it('refuses a page that is not there, and writes nothing', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    expect(await saveLines(folder, scanId, 1, [line()])).toEqual({ ok: false, error: 'That page could not be found.' })
+    expect(readdirSync(join(folder, scanId))).toEqual(['page-001.png'])
+  })
+
+  it('refuses a line picture that is not a PNG, and writes nothing', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    const jpeg = { x: 0, y: 0, width: 10, height: 10, data: new Uint8Array([0xff, 0xd8, 1]) }
+    expect(await saveLines(folder, scanId, 0, [jpeg])).toEqual({ ok: false, error: LINES_NOT_SAVED })
+    expect(readdirSync(join(folder, scanId))).toEqual(['page-001.png'])
+  })
+
+  it('gives "The lines could not be saved.", removes this page\'s pictures and leaves no temporary file when a write fails', async () => {
+    const scanId = await createScan(folder)
+    const dir = join(folder, scanId)
+    await savePages(folder, scanId, [page('png', 1)])
+    // A folder with the name of lines.json makes the rename of the new lines.json fail.
+    mkdirSync(join(dir, 'lines.json'))
+    expect(await saveLines(folder, scanId, 0, [line({}, 1)])).toEqual({ ok: false, error: LINES_NOT_SAVED })
+    expect(readdirSync(dir).sort()).toEqual(['lines.json', 'page-001.png'])
+  })
+
+  it('keeps the lines when a page save is refused, because the pages did not change', async () => {
+    const scanId = await createScan(folder)
+    const dir = join(folder, scanId)
+    await savePages(folder, scanId, [page('png', 1)])
+    await saveLines(folder, scanId, 0, [line({ y: 4 }, 1)])
+    // A folder with the name of the new page makes the page save fail.
+    mkdirSync(join(dir, 'page-002.png'))
+    expect(await savePages(folder, scanId, [page('png', 2)])).toEqual({ ok: false, error: 'The pages could not be saved.' })
+    expect(await readLines(folder, scanId)).toEqual({ ok: true, pages: [[{ x: 0, y: 4, width: 10, height: 10 }]] })
+  })
+
+  it('two saves for the same page at once leave the second one, with no temporary files', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    const [first, second] = await Promise.all([
+      saveLines(folder, scanId, 0, [line({ y: 1 }, 1)]),
+      saveLines(folder, scanId, 0, [line({ y: 2 }, 2), line({ y: 30 }, 3)])
+    ])
+    expect(first).toEqual({ ok: true })
+    expect(second).toEqual({ ok: true })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual([
+      'line-001-01.png',
+      'line-001-02.png',
+      'lines.json',
+      'page-001.png'
+    ])
+    expect(await readLines(folder, scanId)).toEqual({
+      ok: true,
+      pages: [
+        [
+          { x: 0, y: 2, width: 10, height: 10 },
+          { x: 0, y: 30, width: 10, height: 10 }
+        ]
+      ]
+    })
+  })
+
+  it('gives no lines for a scan that has none, and refuses a scan id that is not a UUID or a scan that is not there', async () => {
+    const scanId = await createScan(folder)
+    expect(await readLines(folder, scanId)).toEqual({ ok: true, pages: [] })
+    expect(await readLines(folder, '../x')).toEqual({ ok: false, error: 'This scan could not be found.' })
+    expect(await readLines(folder, '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6')).toEqual({
+      ok: false,
+      error: 'This scan could not be found.'
+    })
+  })
+
+  it('treats a lines.json that cannot be read as no lines', async () => {
+    const scanId = await createScan(folder)
+    writeFileSync(join(folder, scanId, 'lines.json'), 'not json')
+    expect(await readLines(folder, scanId)).toEqual({ ok: true, pages: [] })
+  })
+
+  it('refuses a line picture that is not in the lines list, or a line past the list, or a scan id that is not a UUID', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await saveLines(folder, scanId, 0, [line({}, 1)])
+    expect(await readLineImage(folder, scanId, 0, 1)).toEqual({ ok: false, error: 'That line could not be found.' })
+    expect(await readLineImage(folder, scanId, 3, 0)).toEqual({ ok: false, error: 'That page could not be found.' })
+    expect(await readLineImage(folder, '../x', 0, 0)).toEqual({ ok: false, error: 'This scan could not be found.' })
+  })
+
+  it('deletes every line picture and lines.json when pages are added, since the lines no longer match', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await saveLines(folder, scanId, 0, [line({}, 1), line({ y: 20 }, 2)])
+    expect(await savePages(folder, scanId, [page('png', 2)])).toEqual({ ok: true, pageCount: 2 })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['page-001.png', 'page-002.png'])
+    expect(await readLines(folder, scanId)).toEqual({ ok: true, pages: [] })
+  })
+
+  it('deletes every line picture and lines.json when a page is removed, since the lines no longer match', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1), page('png', 2)])
+    await saveLines(folder, scanId, 1, [line({}, 3)])
+    expect(await removePage(folder, scanId, 0)).toEqual({ ok: true, pageCount: 1 })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['page-001.png'])
+    expect(await readLines(folder, scanId)).toEqual({ ok: true, pages: [] })
+  })
+})
+
+describe('a page whose lines.json has a bad box, and clearing the lines', () => {
+  const good = { x: 0, y: 1, width: 10, height: 10 }
+  function line(box: Partial<LineBox> = {}, ...payload: number[]): LineToSave {
+    return { x: 0, y: 0, width: 10, height: 10, ...box, data: cleanPng(...payload) }
+  }
+
+  it('treats the whole list of a page as no lines when any box in it is invalid, and keeps the other pages', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1), page('png', 2)])
+    writeFileSync(
+      join(folder, scanId, 'lines.json'),
+      JSON.stringify({ pages: [[good], [good, { ...good, x: -1 }]] })
+    )
+    expect(await readLines(folder, scanId)).toEqual({ ok: true, pages: [[good], []] })
+  })
+
+  it('saving an empty set for a page clears its pictures and boxes, and keeps the other pages', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1), page('png', 2)])
+    await saveLines(folder, scanId, 0, [line({}, 1)])
+    await saveLines(folder, scanId, 1, [line({ y: 1 }, 2)])
+    expect(await saveLines(folder, scanId, 0, [])).toEqual({ ok: true })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['line-002-01.png', 'lines.json', 'page-001.png', 'page-002.png'])
+    expect(await readLines(folder, scanId)).toEqual({ ok: true, pages: [[], [good]] })
+  })
+
+  it('clearLines deletes every line picture and lines.json, and refuses a scan that is not there', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await saveLines(folder, scanId, 0, [line({}, 1)])
+    expect(await clearLines(folder, scanId)).toEqual({ ok: true })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['page-001.png'])
+    expect(await readLines(folder, scanId)).toEqual({ ok: true, pages: [] })
+    expect(await clearLines(folder, '../x')).toEqual({ ok: false, error: 'This scan could not be found.' })
   })
 })
