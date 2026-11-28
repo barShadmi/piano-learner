@@ -59,7 +59,8 @@ const latency = {
 const songs = {
   list: (): Promise<SongSummary[]> => ipcRenderer.invoke('songs:list'),
   get: (id: string): Promise<SongGetReply> => ipcRenderer.invoke('songs:get', id),
-  import: (): Promise<SongImportReply> => ipcRenderer.invoke('songs:import')
+  import: (): Promise<SongImportReply> => ipcRenderer.invoke('songs:import'),
+  remove: (id: string): Promise<boolean> => ipcRenderer.invoke('songs:remove', id)
 }
 
 // Scan sheet music. The screens never give a path: the main process opens the dialog and reads the files.

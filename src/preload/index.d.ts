@@ -54,6 +54,8 @@ declare global {
         list(): Promise<SongSummary[]>
         get(id: string): Promise<SongGetReply>
         import(): Promise<SongImportReply>
+        /** Deletes a song from the library. True when it was removed. */
+        remove(id: string): Promise<boolean>
       }
       scans: {
         /** Opens the file dialog (or adds to the scan `scanId` when given). Gives the scan id and the files read. */

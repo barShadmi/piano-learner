@@ -32,7 +32,7 @@ import {
 import type { AudioController } from './audioController'
 import { parseSongPlay, parseStartConfig, parseToneArgs, parseVolume } from './audioValidate'
 import type { ImportResult } from './import'
-import { getSong, listSongs, saveSong } from './songStore'
+import { deleteSong, getSong, listSongs, saveSong } from './songStore'
 import { createScan, listPages, readCleanChoice, readPage, removeClean, removePage, saveClean, savePages, scanExists } from './scanStore'
 import { saveSettings } from './settingsStore'
 
@@ -53,6 +53,7 @@ export function registerSongsIpc({ folder, chooseFile, importFile }: SongsIpcOpt
     const song = isSongId(id) ? getSong(folder, id) : undefined
     return song ? { ok: true, song } : { ok: false, error: 'This song could not be found.' }
   })
+  ipcMain.handle('songs:remove', (_event, id: unknown): boolean => isSongId(id) && deleteSong(folder, id))
   ipcMain.handle('songs:import', async (): Promise<SongImportReply> => {
     const picked = await chooseFile()
     if (picked === undefined) return { ok: false, cancelled: true }

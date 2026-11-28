@@ -13,6 +13,20 @@ export default function Library() {
   // What the last import said: "Added …" or the reason it failed. Empty before any import.
   const [message, setMessage] = useState('')
 
+  // The song waiting for "Remove it?" confirmation, if any.
+  const [confirming, setConfirming] = useState<string | undefined>(undefined)
+
+  const removeSong = (song: SongSummary): void => {
+    setConfirming(undefined)
+    window.pianoLearner.songs.remove(song.id).then(
+      (removed) => {
+        setMessage(removed ? `Removed “${song.title}”.` : `“${song.title}” could not be removed.`)
+        refresh()
+      },
+      () => setMessage(`“${song.title}” could not be removed.`)
+    )
+  }
+
   const refresh = useCallback(() => {
     window.pianoLearner.songs.list().then(
       (list) => {
@@ -90,13 +104,48 @@ export default function Library() {
                 {song.title}
                 {song.composer ? <span className={styles.rowMeta}> · {song.composer}</span> : null}
               </span>
-              <a
-                href={`#/play/${song.id}`}
-                className={`button ${styles.playButton}`}
-                aria-label={`Play ${song.title}`}
-              >
-                Play
-              </a>
+              <span className={styles.rowActions}>
+                {confirming === song.id ? (
+                  <>
+                    <span className={styles.rowMeta}>Remove this song?</span>
+                    <button
+                      type="button"
+                      className="button"
+                      aria-label={`Yes, remove ${song.title}`}
+                      onClick={() => removeSong(song)}
+                    >
+                      Yes, remove
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      autoFocus
+                      aria-label={`Keep ${song.title}`}
+                      onClick={() => setConfirming(undefined)}
+                    >
+                      Keep
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      aria-label={`Remove ${song.title}`}
+                      onClick={() => setConfirming(song.id)}
+                    >
+                      Remove
+                    </button>
+                    <a
+                      href={`#/play/${song.id}`}
+                      className={`button ${styles.playButton}`}
+                      aria-label={`Play ${song.title}`}
+                    >
+                      Play
+                    </a>
+                  </>
+                )}
+              </span>
             </li>
           ))}
         </ul>

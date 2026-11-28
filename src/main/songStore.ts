@@ -2,7 +2,7 @@
 // Only the main process uses this. Every file name is a random UUID made here, so nothing
 // from the screen or from the imported file picks a path.
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { validateSong, type Song } from '../shared/song'
@@ -90,4 +90,14 @@ export function saveSong(dir: string, song: Song): SongSummary {
     throw error
   }
   return summaryOf(checked.song)
+}
+
+// Removes one song from the library. Only a valid id (a UUID) is accepted, so no other file can
+// be reached. Returns true when a song file was there and is now gone.
+export function deleteSong(dir: string, id: string): boolean {
+  if (!isSongId(id)) return false
+  const target = join(dir, id + EXTENSION)
+  if (!existsSync(target)) return false
+  rmSync(target, { force: true })
+  return true
 }
