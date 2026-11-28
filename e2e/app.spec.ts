@@ -3,6 +3,7 @@ import { Midi } from '@tonejs/midi'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import zlib from 'node:zlib'
 
 // Each launch gets its own profile folder so parallel or repeated runs never share state.
 // A test that must keep state across two launches passes the same folder to both, and removes it itself.
@@ -805,6 +806,183 @@ test('a PDF page holding a JPEG 2000 picture is drawn with the picture, not blan
       return Array.from(context.getImageData(10, 10, 1, 1).data)
     })
     expect(centre).toEqual([128, 128, 128, 255])
+  } finally {
+    await app.close()
+    fs.rmSync(fixtures, { recursive: true, force: true })
+  }
+})
+
+// ---- Clean up pages ----
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+  return c >>> 0
+})
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data])
+  let crc = 0xffffffff
+  for (const byte of body) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+  const out = Buffer.alloc(body.length + 8)
+  out.writeUInt32BE(data.length, 0)
+  body.copy(out, 4)
+  out.writeUInt32BE((crc ^ 0xffffffff) >>> 0, body.length + 4)
+  return out
+}
+
+// A grey PNG of a white page with groups of five ruled staff lines, turned clockwise by `tiltDegrees`.
+function writeTiltedStaffPng(file: string, tiltDegrees: number): void {
+  const width = 1000
+  const height = 1300
+  const rad = (tiltDegrees * Math.PI) / 180
+  const sin = Math.sin(rad)
+  const cos = Math.cos(rad)
+  const raw = Buffer.alloc((width + 1) * height, 255)
+  for (let y = 0; y < height; y++) {
+    raw[y * (width + 1)] = 0
+    for (let x = 0; x < width; x++) {
+      // Where this pixel is on the flat page (the turn undone).
+      const dx = x - width / 2
+      const dy = y - height / 2
+      const u = dx * cos + dy * sin
+      const v = -dx * sin + dy * cos
+      if (Math.abs(u) > 400) continue
+      const along = v + 520
+      if (along < 0 || along >= 1040) continue
+      const inGroup = along % 260
+      if (inGroup < 80 && inGroup % 20 < 3) raw[y * (width + 1) + 1 + x] = 40
+    }
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header[8] = 8 // bit depth
+  header[9] = 0 // grey
+  fs.writeFileSync(
+    file,
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      pngChunk('IHDR', header),
+      pngChunk('IDAT', zlib.deflateSync(raw)),
+      pngChunk('IEND', Buffer.alloc(0))
+    ])
+  )
+}
+
+test('Clean up pages straightens a tilted photo, and Use original and the tilt buttons work', async () => {
+  test.setTimeout(120_000)
+  const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
+  const photo = path.join(fixtures, 'tilted.png')
+  writeTiltedStaffPng(photo, 3)
+  const app = await launch(undefined, { PIANO_LEARNER_E2E: '1', PIANO_LEARNER_E2E_SCAN_FILES: photo })
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    // No page yet: no clean-up button.
+    await expect(window.getByRole('link', { name: 'Clean up pages' })).toHaveCount(0)
+    await window.getByRole('button', { name: 'Choose a file' }).click()
+    await expect(window.getByText('Page 1', { exact: true })).toBeVisible({ timeout: 30_000 })
+    await window.getByRole('link', { name: 'Clean up pages' }).click()
+
+    await expect(window.getByRole('heading', { name: 'Clean up pages', level: 1 })).toBeFocused()
+    expect(await window.title()).toBe('Clean up pages · PianoLearner')
+    await expect(window.getByRole('status').filter({ hasText: 'Your pages are ready.' })).toBeVisible({
+      timeout: 90_000
+    })
+
+    const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+    const scans = path.join(userData, 'scans')
+    const [scanId] = fs.readdirSync(scans)
+    expect(fs.readdirSync(path.join(scans, scanId)).sort()).toEqual(['clean-001.png', 'page-001.png'])
+    expect(window.url()).toContain(`#/scan/${scanId}/clean`)
+
+    // How level the ruled lines are: the share of the lines' width that one picture row covers (about 1 when
+    // flat, a few percent when tilted 3 degrees).
+    const levelOf = (alt: string): Promise<number> =>
+      window.getByAltText(alt).evaluate((node) => {
+        const img = node as HTMLImageElement
+        const canvas = document.createElement('canvas')
+        canvas.width = img.naturalWidth
+        canvas.height = img.naturalHeight
+        const context = canvas.getContext('2d')!
+        context.drawImage(img, 0, 0)
+        const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height)
+        let first = width
+        let last = 0
+        const rows: number[] = new Array(height).fill(0)
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            if (data[(y * width + x) * 4] < 128) {
+              rows[y]++
+              first = Math.min(first, x)
+              last = Math.max(last, x)
+            }
+          }
+        }
+        return Math.max(...rows) / Math.max(1, last - first + 1)
+      })
+    const original = await levelOf('Original of page 1')
+    const cleaned = await levelOf('Cleaned page 1')
+    expect(original).toBeLessThan(0.25)
+    expect(cleaned).toBeGreaterThan(0.6)
+
+    // The choice is said in words.
+    await expect(window.getByText('Using: the cleaned page')).toBeVisible()
+
+    // Light and dark screenshots, and every button is at least 44 px tall.
+    const shots = process.env['SCAN_SHOTS']
+    for (const theme of ['light', 'dark'] as const) {
+      await window.evaluate((t) => {
+        document.documentElement.dataset.theme = t
+      }, theme)
+      if (shots) await window.screenshot({ path: path.join(shots, `clean-${theme}.png`) })
+    }
+    for (const button of await window.getByRole('button').all()) {
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+
+    // The tilt buttons change the cleaned picture (and save it again).
+    const srcBefore = await window.getByAltText('Cleaned page 1').getAttribute('src')
+    const bytesBefore = fs.readFileSync(path.join(scans, scanId, 'clean-001.png'))
+    await window.getByRole('button', { name: 'Tilt right, page 1' }).click()
+    await expect(window.getByText('Tilt: 0.5° to the right', { exact: true })).toBeVisible({ timeout: 60_000 })
+    await expect(window.getByRole('status').filter({ hasText: 'Page 1: Tilt: 0.5° to the right.' })).toBeVisible()
+    expect(await window.getByAltText('Cleaned page 1').getAttribute('src')).not.toBe(srcBefore)
+    expect(await levelOf('Cleaned page 1')).toBeLessThan(cleaned)
+    expect(fs.readFileSync(path.join(scans, scanId, 'clean-001.png')).equals(bytesBefore)).toBe(false)
+    await window.getByRole('button', { name: 'Tilt left, page 1' }).click()
+    await expect(window.getByText('Tilt: as found', { exact: true })).toBeVisible({ timeout: 60_000 })
+    await window.getByRole('button', { name: 'Tilt left, page 1' }).click()
+    await expect(window.getByText('Tilt: 0.5° to the left', { exact: true })).toBeVisible({ timeout: 60_000 })
+
+    // Use original takes the cleaned file away; Use cleaned puts it back.
+    await window.getByRole('button', { name: 'Use original, page 1' }).click()
+    await expect(window.getByText('Using: the original photo')).toBeVisible()
+    await expect.poll(() => fs.readdirSync(path.join(scans, scanId)).sort()).toEqual(['original-001', 'page-001.png'])
+    await window.getByRole('button', { name: 'Use cleaned, page 1' }).click()
+    await expect(window.getByText('Using: the cleaned page')).toBeVisible()
+    await expect.poll(() => fs.readdirSync(path.join(scans, scanId)).sort()).toEqual(['clean-001.png', 'page-001.png'])
+    await window.getByRole('button', { name: 'Use original, page 1' }).click()
+    await expect(window.getByText('Using: the original photo')).toBeVisible()
+
+    // Done goes back to the Scan screen of the same scan, with its page.
+    await window.getByRole('link', { name: 'Done' }).click()
+    await expect(window.getByRole('heading', { name: 'Scan sheet music', level: 1 })).toBeVisible()
+    await expect(window.getByText('Page 1', { exact: true })).toBeVisible()
+    await expect(window.getByRole('link', { name: 'Clean up pages' })).toBeVisible()
+    // Bar chose the original: coming back does not clean the page again, and the choice is still shown.
+    await window.getByRole('link', { name: 'Clean up pages' }).click()
+    await expect(window.getByRole('status').filter({ hasText: 'Your pages are ready.' })).toBeVisible({
+      timeout: 90_000
+    })
+    await expect(window.getByText('Using: the original photo')).toBeVisible()
+    expect(fs.readdirSync(path.join(scans, scanId)).sort()).toEqual(['original-001', 'page-001.png'])
+    // Use cleaned cleans it again and saves it.
+    await window.getByRole('button', { name: 'Use cleaned, page 1' }).click()
+    await expect(window.getByText('Using: the cleaned page')).toBeVisible({ timeout: 60_000 })
+    await expect.poll(() => fs.readdirSync(path.join(scans, scanId)).sort()).toEqual(['clean-001.png', 'page-001.png'])
   } finally {
     await app.close()
     fs.rmSync(fixtures, { recursive: true, force: true })

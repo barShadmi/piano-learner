@@ -18,19 +18,22 @@ import {
   SCAN_NOT_FOUND,
   SCAN_NOT_STARTED,
   checkPageRef,
+  checkSaveClean,
   checkSavePages,
   isScanId,
   scanFileType,
+  type CleanReply,
   type ScanChooseReply,
   type ScanFile,
   type ScanPageReply,
+  type CleanPageReply,
   type ScanPagesReply
 } from '../shared/scans'
 import type { AudioController } from './audioController'
 import { parseSongPlay, parseStartConfig, parseToneArgs, parseVolume } from './audioValidate'
 import type { ImportResult } from './import'
 import { deleteSong, getSong, listSongs, saveSong } from './songStore'
-import { createScan, listPages, readPage, removePage, savePages, scanExists } from './scanStore'
+import { createScan, listPages, readCleanChoice, readPage, removeClean, removePage, saveClean, savePages, scanExists } from './scanStore'
 import { saveSettings } from './settingsStore'
 
 export interface SongsIpcOptions {
@@ -131,6 +134,25 @@ export function registerScansIpc({ folder, chooseFiles }: ScansIpcOptions): void
     if (!checked.ok) return checked
     const page = await readPage(folder, checked.scanId, checked.index)
     return page ? { ok: true, ext: page.ext, data: page.data } : { ok: false, error: PAGE_NOT_FOUND }
+  })
+  // The cleaned copy of a page. The bytes are checked as a PNG before they are saved next to the page.
+  ipcMain.handle('scan:save-clean', async (_event, input: unknown): Promise<CleanReply> => {
+    const checked = checkSaveClean(input)
+    if (!checked.ok) return checked
+    return saveClean(folder, checked.scanId, checked.index, checked.data)
+  })
+  ipcMain.handle('scan:clean-page', async (_event, input: unknown): Promise<CleanPageReply> => {
+    const checked = checkPageRef(input)
+    if (!checked.ok) return checked
+    const stored = await readCleanChoice(folder, checked.scanId, checked.index)
+    if (!stored) return { ok: false, error: PAGE_NOT_FOUND }
+    return stored.choice === 'original' ? { ok: true, choice: 'original' } : { ok: true, ext: 'png', data: stored.data }
+  })
+  // Removes the cleaned copy of a page, so the original is used again.
+  ipcMain.handle('scan:remove-clean', async (_event, input: unknown): Promise<CleanReply> => {
+    const checked = checkPageRef(input)
+    if (!checked.ok) return checked
+    return removeClean(folder, checked.scanId, checked.index)
   })
 }
 

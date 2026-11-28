@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { documentTitle, screenFor, songIdFor } from './routes'
+import { documentTitle, scanIdFor, screenFor, songIdFor } from './routes'
 
 describe('documentTitle', () => {
   it('names the screen and the app for each screen', () => {
@@ -8,6 +8,7 @@ describe('documentTitle', () => {
     expect(documentTitle('latency')).toBe('Delay test · PianoLearner')
     expect(documentTitle('play')).toBe('Play · PianoLearner')
     expect(documentTitle('scan')).toBe('Scan sheet music · PianoLearner')
+    expect(documentTitle('clean')).toBe('Clean up pages · PianoLearner')
     expect(documentTitle('not-found')).toBe('Screen not found · PianoLearner')
   })
 })
@@ -85,5 +86,33 @@ describe('screenFor scan', () => {
   it('does not match look-alikes', () => {
     expect(screenFor('#/scans')).toBe('not-found')
     expect(screenFor('#/scan/x')).toBe('not-found')
+  })
+})
+
+describe('screenFor scan with an id', () => {
+  const id = '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
+
+  it('shows the scan screen for #/scan/<scan id>', () => {
+    expect(screenFor(`#/scan/${id}`)).toBe('scan')
+  })
+
+  it('shows the clean-up screen for #/scan/<scan id>/clean', () => {
+    expect(screenFor(`#/scan/${id}/clean`)).toBe('clean')
+  })
+
+  it('gives the scan id from either route, and none otherwise', () => {
+    expect(scanIdFor(`#/scan/${id}`)).toBe(id)
+    expect(scanIdFor(`#/scan/${id}/clean`)).toBe(id)
+    expect(scanIdFor('#/scan')).toBeUndefined()
+    expect(scanIdFor('#/play')).toBeUndefined()
+  })
+
+  it('does not take an id that is not a UUID, or look-alikes', () => {
+    expect(screenFor('#/scan/x/clean')).toBe('not-found')
+    expect(screenFor('#/scan/../clean')).toBe('not-found')
+    expect(screenFor(`#/scan/${id}/cleanx`)).toBe('not-found')
+    expect(screenFor(`#/scan/${id}/clean/x`)).toBe('not-found')
+    expect(screenFor('#/scan/clean')).toBe('not-found')
+    expect(scanIdFor('#/scan/x')).toBeUndefined()
   })
 })

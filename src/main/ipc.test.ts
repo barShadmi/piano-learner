@@ -275,3 +275,126 @@ describe('scan:choose page limit', () => {
     expect((reply.files as unknown[]).length).toBe(40)
   })
 })
+
+describe('cleaned page IPC', () => {
+  let root: string
+  let folder: string
+  let chosen: string[] | undefined
+
+  beforeEach(() => {
+    handlers.clear()
+    root = mkdtempSync(join(tmpdir(), 'scan-clean-'))
+    folder = join(root, 'scans')
+    chosen = undefined
+    registerScansIpc({ folder, chooseFiles: async () => chosen })
+  })
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  type Reply = Record<string, unknown>
+  const call = async (channel: string, input?: unknown): Promise<Reply> => (await handlers.get(channel)!({}, input)) as Reply
+  const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+  // Makes a scan the way the dialog does, with one page saved in it.
+  async function makeScanWithPage(): Promise<string> {
+    const photo = join(root, 'photo.png')
+    writeFileSync(photo, Buffer.from([0]))
+    chosen = [photo]
+    const { scanId } = (await call('scan:choose')) as { scanId: string }
+    await call('scan:save-pages', { scanId, pages: [{ ext: 'png', data: new Uint8Array([1]) }] })
+    return scanId
+  }
+
+  it('saves the cleaned copy of a page and gives it back as a PNG', async () => {
+    const scanId = await makeScanWithPage()
+    const data = new Uint8Array([...PNG, 5, 6])
+    expect(await call('scan:save-clean', { scanId, index: 0, data })).toEqual({ ok: true })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['clean-001.png', 'page-001.png'])
+    expect(await call('scan:clean-page', { scanId, index: 0 })).toEqual({ ok: true, ext: 'png', data })
+  })
+
+  it('refuses a cleaned copy with a scan id that is not a UUID, a wrong index, or bytes that are not a PNG', async () => {
+    const scanId = await makeScanWithPage()
+    const data = new Uint8Array([...PNG, 1])
+    expect(await call('scan:save-clean', { scanId: '../x', index: 0, data })).toEqual({
+      ok: false,
+      error: 'This scan could not be found.'
+    })
+    expect(await call('scan:save-clean', { scanId, index: 3, data })).toEqual({
+      ok: false,
+      error: 'That page could not be found.'
+    })
+    expect(await call('scan:save-clean', { scanId, index: 0, data: new Uint8Array([0xff, 0xd8]) })).toEqual({
+      ok: false,
+      error: 'The cleaned page could not be saved.'
+    })
+    expect(await call('scan:save-clean', 'nonsense')).toEqual({ ok: false, error: 'The cleaned page could not be saved.' })
+    expect(readdirSync(join(folder, scanId))).toEqual(['page-001.png'])
+  })
+
+  it('answers "That page could not be found." for a page with no cleaned copy, or a bad scan id', async () => {
+    const scanId = await makeScanWithPage()
+    expect(await call('scan:clean-page', { scanId, index: 0 })).toEqual({ ok: false, error: 'That page could not be found.' })
+    expect(await call('scan:clean-page', { scanId: '../x', index: 0 })).toEqual({
+      ok: false,
+      error: 'This scan could not be found.'
+    })
+  })
+
+  it('removes the cleaned copy with its page when the page is removed', async () => {
+    const scanId = await makeScanWithPage()
+    await call('scan:save-clean', { scanId, index: 0, data: new Uint8Array([...PNG]) })
+    expect(await call('scan:remove-page', { scanId, index: 0 })).toEqual({ ok: true, pageCount: 0 })
+    expect(readdirSync(join(folder, scanId))).toEqual([])
+  })
+})
+
+describe('cleaned page removal IPC', () => {
+  let root: string
+  let folder: string
+  let chosen: string[] | undefined
+
+  beforeEach(() => {
+    handlers.clear()
+    root = mkdtempSync(join(tmpdir(), 'scan-remove-clean-'))
+    folder = join(root, 'scans')
+    chosen = undefined
+    registerScansIpc({ folder, chooseFiles: async () => chosen })
+  })
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  type Reply = Record<string, unknown>
+  const call = async (channel: string, input?: unknown): Promise<Reply> => (await handlers.get(channel)!({}, input)) as Reply
+
+  it('removes the cleaned copy of a page, so the original is used again', async () => {
+    const photo = join(root, 'photo.png')
+    writeFileSync(photo, Buffer.from([0]))
+    chosen = [photo]
+    const { scanId } = (await call('scan:choose')) as { scanId: string }
+    await call('scan:save-pages', { scanId, pages: [{ ext: 'png', data: new Uint8Array([1]) }] })
+    await call('scan:save-clean', { scanId, index: 0, data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) })
+
+    expect(await call('scan:remove-clean', { scanId, index: 0 })).toEqual({ ok: true })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['original-001', 'page-001.png'])
+    // The choice is remembered: the screen is told "original", not "not found".
+    expect(await call('scan:clean-page', { scanId, index: 0 })).toEqual({ ok: true, choice: 'original' })
+    await call('scan:save-clean', { scanId, index: 0, data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]) })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['clean-001.png', 'page-001.png'])
+  })
+
+  it('refuses a scan id that is not a UUID, and an index that is not a page', async () => {
+    expect(await call('scan:remove-clean', { scanId: '../x', index: 0 })).toEqual({
+      ok: false,
+      error: 'This scan could not be found.'
+    })
+    expect(await call('scan:remove-clean', { scanId: '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6', index: -1 })).toEqual({
+      ok: false,
+      error: 'That page could not be found.'
+    })
+  })
+})

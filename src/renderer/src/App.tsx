@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
+import Clean from './screens/Clean'
 import Latency from './screens/Latency'
 import Library from './screens/Library'
 import NotFound from './screens/NotFound'
 import Play from './screens/Play'
 import Scan from './screens/Scan'
 import Sound from './screens/Sound'
-import { documentTitle, screenFor, songIdFor } from './routes'
+import { documentTitle, scanIdFor, screenFor, songIdFor } from './routes'
 
 export default function App() {
   const [hash, setHash] = useState(window.location.hash)
@@ -37,6 +38,7 @@ export default function App() {
   if (screen === 'sound') return <Sound />
   if (screen === 'latency') return <Latency />
   if (screen === 'play') return <Play key={songIdFor(hash) ?? 'sample'} songId={songIdFor(hash)} />
-  if (screen === 'scan') return <Scan />
+  if (screen === 'scan') return <Scan key={scanIdFor(hash) ?? 'new'} scanId={scanIdFor(hash)} />
+  if (screen === 'clean') return <Clean scanId={scanIdFor(hash) as string} />
   return <NotFound />
 }
