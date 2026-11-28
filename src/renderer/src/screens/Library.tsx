@@ -58,6 +58,9 @@ export default function Library() {
           <button type="button" className="button" aria-disabled={importing} onClick={importFile}>
             Import file
           </button>
+          <a href="#/scan" className="button button-secondary">
+            Scan sheet music
+          </a>
           <a href="#/sound" className="button button-secondary">
             Sound
           </a>
@@ -102,8 +105,8 @@ export default function Library() {
           <>
             <hr className={styles.separator} />
             <p className={styles.empty}>
-              You have no songs of your own yet. Press Import file to add a MIDI or MusicXML file. Sheet
-              music photos and videos come later.
+              You have no songs of your own yet. Press Import file to add a MIDI or MusicXML file, or
+              Scan sheet music to add a PDF or photos. Videos come later.
             </p>
           </>
         ) : null}

@@ -1,7 +1,7 @@
 import { isSongId } from '../../shared/songs'
 
 // The screens the app knows about. Anything else is 'not-found'.
-export type Screen = 'library' | 'sound' | 'latency' | 'play' | 'not-found'
+export type Screen = 'library' | 'sound' | 'latency' | 'play' | 'scan' | 'not-found'
 
 // An empty hash, a lone '#' or '#/' is the start page (the library).
 // '#/play' is the Play screen with the sample song; '#/play/<song id>' plays a song from the library.
@@ -10,6 +10,7 @@ export function screenFor(hash: string): Screen {
   if (hash === '#/sound') return 'sound'
   if (hash === '#/latency') return 'latency'
   if (hash === '#/play') return 'play'
+  if (hash === '#/scan') return 'scan'
   if (songIdFor(hash) !== undefined) return 'play'
   return 'not-found'
 }
@@ -20,6 +21,7 @@ const SCREEN_NAMES: Record<Screen, string> = {
   sound: 'Sound',
   latency: 'Delay test',
   play: 'Play',
+  scan: 'Scan sheet music',
   'not-found': 'Screen not found'
 }
 

@@ -3,6 +3,7 @@ import Latency from './screens/Latency'
 import Library from './screens/Library'
 import NotFound from './screens/NotFound'
 import Play from './screens/Play'
+import Scan from './screens/Scan'
 import Sound from './screens/Sound'
 import { documentTitle, screenFor, songIdFor } from './routes'
 
@@ -36,5 +37,6 @@ export default function App() {
   if (screen === 'sound') return <Sound />
   if (screen === 'latency') return <Latency />
   if (screen === 'play') return <Play key={songIdFor(hash) ?? 'sample'} songId={songIdFor(hash)} />
+  if (screen === 'scan') return <Scan />
   return <NotFound />
 }

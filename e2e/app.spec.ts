@@ -75,7 +75,7 @@ test('the window is locked down: no Node, no new windows, only the safe bridge',
     expect(result.process).toBe('undefined')
     expect(result.opened).toBeNull()
     expect(result.midi).toBe('denied')
-    expect(result.bridge).toEqual(['audio', 'latency', 'midi', 'settings', 'song', 'songs', 'version'])
+    expect(result.bridge).toEqual(['audio', 'latency', 'midi', 'scans', 'settings', 'song', 'songs', 'version'])
 
     await page.evaluate(() => {
       location.href = 'https://example.com'
@@ -112,7 +112,8 @@ test('the Sound screen opens from the library, says sound state, and goes back',
 
     await expect(window.getByRole('button', { name: 'Import file' })).toBeVisible()
     await expect.poll(() => window.evaluate(() => document.hasFocus())).toBe(true)
-    // Import file stays first in the Tab order; the Sound link comes right after it.
+    // Import file stays first in the Tab order; Scan sheet music is next, then the Sound link.
+    await window.keyboard.press('Tab')
     await window.keyboard.press('Tab')
     await window.keyboard.press('Tab')
     const soundLink = window.getByRole('link', { name: 'Sound' })
@@ -605,6 +606,205 @@ test('at the smallest window the falling notes area is at least 240 px tall', as
     // The hint stays visible.
     await expect(window.getByText('Listen plays the song with sound. Watch shows the notes only.')).toBeVisible()
     console.log(`falling area with long title: idle ${idle}`)
+  } finally {
+    await app.close()
+    fs.rmSync(fixtures, { recursive: true, force: true })
+  }
+})
+
+// A PDF built by hand with one empty page per size, for the scan tests.
+function writePdfFixture(dir: string, name: string, sizes: Array<[number, number]>): string {
+  const objects: string[] = ['<< /Type /Catalog /Pages 2 0 R >>']
+  objects.push(`<< /Type /Pages /Kids [${sizes.map((_, i) => `${3 + i} 0 R`).join(' ')}] /Count ${sizes.length} >>`)
+  for (const [w, h] of sizes) objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] >>`)
+  let text = '%PDF-1.4\n'
+  const offsets: number[] = []
+  objects.forEach((body, i) => {
+    offsets.push(text.length)
+    text += `${i + 1} 0 obj\n${body}\nendobj\n`
+  })
+  const xref = text.length
+  text += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  for (const offset of offsets) text += `${String(offset).padStart(10, '0')} 00000 n \n`
+  text += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  const file = path.join(dir, name)
+  fs.writeFileSync(file, text)
+  return file
+}
+
+// A 1x1 PNG, used as a photo.
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
+  'base64'
+)
+
+test('the Scan screen opens from the library and goes back', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+
+    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await expect(window.getByRole('heading', { name: 'Scan sheet music', level: 1 })).toBeFocused()
+    expect(await window.title()).toBe('Scan sheet music · PianoLearner')
+    await expect(window.getByRole('button', { name: 'Choose a file' })).toBeVisible()
+    await expect(window.getByRole('button', { name: 'Remove page' })).toHaveCount(0)
+
+    await window.getByRole('link', { name: 'Back to your songs' }).click()
+    await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
+test('a PDF and a photo become pages in order, and Remove page takes one away', async () => {
+  test.setTimeout(60_000)
+  const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
+  const pdf = writePdfFixture(fixtures, 'score.pdf', [
+    [300, 400],
+    [300, 400]
+  ])
+  const photo = path.join(fixtures, 'photo.png')
+  fs.writeFileSync(photo, TINY_PNG)
+  const app = await launch(undefined, {
+    PIANO_LEARNER_E2E: '1',
+    PIANO_LEARNER_E2E_SCAN_FILES: [pdf, photo].join(path.delimiter)
+  })
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+
+    await window.getByRole('button', { name: 'Choose a file' }).click()
+    await expect(window.getByText('Page 3', { exact: true })).toBeVisible({ timeout: 30_000 })
+    await expect(window.getByRole('button', { name: 'Remove page', exact: false })).toHaveCount(3)
+    await expect(window.getByRole('button', { name: 'Choose another file' })).toBeVisible()
+    // The pictures really loaded (the page picture and its blob address passed the CSP).
+    const loaded = await window.locator('img').evaluateAll((imgs) =>
+      imgs.map((img) => (img as HTMLImageElement).naturalWidth)
+    )
+    expect(loaded).toEqual([1800, 1800, 1])
+
+    // The pages are files in the user data folder, in order: the PDF drawn as png, then the photo.
+    const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+    const scans = path.join(userData, 'scans')
+    const [scanId] = fs.readdirSync(scans)
+    expect(fs.readdirSync(path.join(scans, scanId)).sort()).toEqual(['page-001.png', 'page-002.png', 'page-003.png'])
+
+    // Light and dark screenshots with pages shown.
+    const shots = process.env['SCAN_SHOTS']
+    for (const theme of ['light', 'dark'] as const) {
+      await window.evaluate((t) => {
+        document.documentElement.dataset.theme = t
+      }, theme)
+      if (shots) await window.screenshot({ path: path.join(shots, `scan-${theme}.png`) })
+    }
+
+    // Every button is at least 44 px tall.
+    for (const button of await window.getByRole('button').all()) {
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+
+    await window.getByRole('button', { name: 'Remove page 2' }).click()
+    await expect(window.getByText('Page 3', { exact: true })).toHaveCount(0)
+    await expect(window.getByText('Page 2', { exact: true })).toBeVisible()
+    await expect(window.getByRole('status').filter({ hasText: 'Removed page 2.' })).toBeVisible()
+    await expect.poll(() => fs.readdirSync(path.join(scans, scanId)).sort()).toEqual(['page-001.png', 'page-002.png'])
+    // The photo moved up to page 2.
+    expect(fs.readFileSync(path.join(scans, scanId, 'page-002.png')).equals(TINY_PNG)).toBe(true)
+  } finally {
+    await app.close()
+    fs.rmSync(fixtures, { recursive: true, force: true })
+  }
+})
+
+test('a PDF that cannot be opened says so and adds no pages', async () => {
+  const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
+  const pdf = path.join(fixtures, 'broken.pdf')
+  fs.writeFileSync(pdf, '%PDF-1.4 this is not really a pdf')
+  const app = await launch(undefined, { PIANO_LEARNER_E2E: '1', PIANO_LEARNER_E2E_SCAN_FILES: pdf })
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await window.getByRole('button', { name: 'Choose a file' }).click()
+    await expect(window.getByRole('status').filter({ hasText: 'This PDF could not be opened.' })).toBeVisible({
+      timeout: 20_000
+    })
+    await expect(window.getByRole('button', { name: 'Choose a file' })).toBeVisible()
+  } finally {
+    await app.close()
+    fs.rmSync(fixtures, { recursive: true, force: true })
+  }
+})
+
+test('the pdf.js decoders, fonts and character maps are shipped with the app and load from it', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    const sizes = await window.evaluate(async () => {
+      const sizeOf = async (file: string): Promise<number> => {
+        const response = await fetch(new URL(`./pdfjs/${file}`, document.baseURI).href)
+        return response.ok ? (await response.arrayBuffer()).byteLength : -1
+      }
+      return [await sizeOf('wasm/jbig2.wasm'), await sizeOf('wasm/openjpeg.wasm'), await sizeOf('standard_fonts/FoxitSerif.pfb'), await sizeOf('cmaps/H.bcmap')]
+    })
+    for (const size of sizes) expect(size).toBeGreaterThan(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('a broken PDF chosen with a photo keeps the photo and says why the PDF was left out', async () => {
+  const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
+  const pdf = path.join(fixtures, 'broken.pdf')
+  fs.writeFileSync(pdf, '%PDF-1.4 this is not really a pdf')
+  const photo = path.join(fixtures, 'photo.png')
+  fs.writeFileSync(photo, TINY_PNG)
+  const app = await launch(undefined, {
+    PIANO_LEARNER_E2E: '1',
+    PIANO_LEARNER_E2E_SCAN_FILES: [pdf, photo].join(path.delimiter)
+  })
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await window.getByRole('button', { name: 'Choose a file' }).click()
+    await expect(window.getByText('Page 1', { exact: true })).toBeVisible({ timeout: 20_000 })
+    await expect(window.getByRole('status').filter({ hasText: 'This PDF could not be opened.' })).toBeVisible()
+  } finally {
+    await app.close()
+    fs.rmSync(fixtures, { recursive: true, force: true })
+  }
+})
+
+// A one-page PDF whose only content is a 16x16 mid-grey JPEG 2000 picture (a scanned-score kind of picture).
+const JPX_PDF_BASE64 =
+  'JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAxMDAgMTAwXSAvUmVzb3VyY2VzIDw8IC9YT2JqZWN0IDw8IC9JbTEgNSAwIFIgPj4gPj4gL0NvbnRlbnRzIDQgMCBSID4+CmVuZG9iago0IDAgb2JqCjw8IC9MZW5ndGggMzAgPj4Kc3RyZWFtCnEgMTAwIDAgMCAxMDAgMCAwIGNtIC9JbTEgRG8gUQplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL1hPYmplY3QgL1N1YnR5cGUgL0ltYWdlIC9XaWR0aCAxNiAvSGVpZ2h0IDE2IC9Db2xvclNwYWNlIC9EZXZpY2VHcmF5IC9CaXRzUGVyQ29tcG9uZW50IDggL0ZpbHRlciAvSlBYRGVjb2RlIC9MZW5ndGggMTM3ID4+CnN0cmVhbQr/T/9RACkAAAAAABAAAAAQAAAAAAAAAAAAAAAQAAAAEAAAAAAAAAAAAAEHAQH/UgAMAAAAAQAEBAQAAf9cABBAQEhIUEhIUEhIUEhIUP9kACUAAUNyZWF0ZWQgYnkgT3BlbkpQRUcgdmVyc2lvbiAyLjUuNP+QAAoAAAAAABMAAf+TgICAgID/2QplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0NSAwMDAwMCBuIAowMDAwMDAwMzI1IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKNjI4CiUlRU9GCg=='
+
+test('a PDF page holding a JPEG 2000 picture is drawn with the picture, not blank', async () => {
+  test.setTimeout(60_000)
+  const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
+  const pdf = path.join(fixtures, 'jpx.pdf')
+  fs.writeFileSync(pdf, Buffer.from(JPX_PDF_BASE64, 'base64'))
+  const app = await launch(undefined, { PIANO_LEARNER_E2E: '1', PIANO_LEARNER_E2E_SCAN_FILES: pdf })
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await window.getByRole('button', { name: 'Choose a file' }).click()
+    await expect(window.getByText('Page 1', { exact: true })).toBeVisible({ timeout: 30_000 })
+    // The middle of the page is the grey of the picture (128), not the white of a blank page.
+    const centre = await window.locator('img').evaluate((img) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 20
+      canvas.height = 20
+      const context = canvas.getContext('2d')!
+      context.drawImage(img as HTMLImageElement, 0, 0, 20, 20)
+      return Array.from(context.getImageData(10, 10, 1, 1).data)
+    })
+    expect(centre).toEqual([128, 128, 128, 255])
   } finally {
     await app.close()
     fs.rmSync(fixtures, { recursive: true, force: true })

@@ -7,6 +7,7 @@ describe('documentTitle', () => {
     expect(documentTitle('sound')).toBe('Sound · PianoLearner')
     expect(documentTitle('latency')).toBe('Delay test · PianoLearner')
     expect(documentTitle('play')).toBe('Play · PianoLearner')
+    expect(documentTitle('scan')).toBe('Scan sheet music · PianoLearner')
     expect(documentTitle('not-found')).toBe('Screen not found · PianoLearner')
   })
 })
@@ -73,5 +74,16 @@ describe('screenFor play with a song', () => {
     expect(screenFor('#/play/x')).toBe('not-found')
     expect(screenFor('#/play/../secret')).toBe('not-found')
     expect(songIdFor('#/play/x')).toBeUndefined()
+  })
+})
+
+describe('screenFor scan', () => {
+  it('shows the scan screen for #/scan', () => {
+    expect(screenFor('#/scan')).toBe('scan')
+  })
+
+  it('does not match look-alikes', () => {
+    expect(screenFor('#/scans')).toBe('not-found')
+    expect(screenFor('#/scan/x')).toBe('not-found')
   })
 })

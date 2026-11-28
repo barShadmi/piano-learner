@@ -1,15 +1,36 @@
 import { app, ipcMain, shell, type BrowserWindow } from 'electron'
 import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFile, stat } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import type { MidiEvent } from '../shared/audio'
 import type { LatencySaveReply } from '../shared/latency'
 import type { VolumeReply } from '../shared/audio'
 import { checkSettings, type SettingsSetReply, type SoundSettings } from '../shared/settings'
 import { isSongId, type SongGetReply, type SongImportReply, type SongSummary } from '../shared/songs'
+import {
+  FILE_NOT_READ,
+  FILE_NOT_SCANNABLE,
+  FILE_TOO_BIG,
+  MAX_SCAN_FILE_BYTES,
+  MAX_SCAN_PAGES,
+  TOO_MANY_PAGES,
+  PAGE_NOT_FOUND,
+  SCAN_NOT_FOUND,
+  SCAN_NOT_STARTED,
+  checkPageRef,
+  checkSavePages,
+  isScanId,
+  scanFileType,
+  type ScanChooseReply,
+  type ScanFile,
+  type ScanPageReply,
+  type ScanPagesReply
+} from '../shared/scans'
 import type { AudioController } from './audioController'
 import { parseSongPlay, parseStartConfig, parseToneArgs, parseVolume } from './audioValidate'
 import type { ImportResult } from './import'
 import { getSong, listSongs, saveSong } from './songStore'
+import { createScan, listPages, readPage, removePage, savePages, scanExists } from './scanStore'
 import { saveSettings } from './settingsStore'
 
 export interface SongsIpcOptions {
@@ -40,6 +61,75 @@ export function registerSongsIpc({ folder, chooseFile, importFile }: SongsIpcOpt
       console.error('The song could not be saved:', error)
       return { ok: false, error: 'The song could not be saved.' }
     }
+  })
+}
+
+export interface ScansIpcOptions {
+  /** The scans folder in the user data folder. */
+  folder: string
+  /** Shows the file dialog. Resolves to the chosen paths, or undefined when Bar cancels. */
+  chooseFiles: () => Promise<string[] | undefined>
+}
+
+type ReadScanFile = { ok: true; file: ScanFile } | { ok: false; error: string }
+
+// Reads one chosen file. The type is checked by its name and the size before the file is read.
+async function readScanFile(path: string): Promise<ReadScanFile> {
+  const name = basename(path)
+  const type = scanFileType(name)
+  if (!type) return { ok: false, error: FILE_NOT_SCANNABLE }
+  try {
+    if ((await stat(path)).size > MAX_SCAN_FILE_BYTES) return { ok: false, error: FILE_TOO_BIG }
+    const bytes = await readFile(path)
+    return { ok: true, file: { name, kind: type.kind, ext: type.ext, data: new Uint8Array(bytes) } }
+  } catch {
+    return { ok: false, error: FILE_NOT_READ }
+  }
+}
+
+// The scan questions for "Scan sheet music". The renderer never gives a path: the file dialog is opened here.
+// `scan:choose` takes an optional scan id to add files to a scan that is already open; without one it makes
+// a new scan. Only a checked id is ever joined into a path.
+export function registerScansIpc({ folder, chooseFiles }: ScansIpcOptions): void {
+  ipcMain.handle('scan:choose', async (_event, scanId: unknown): Promise<ScanChooseReply> => {
+    if (scanId !== undefined && !(isScanId(scanId) && (await scanExists(folder, scanId)))) {
+      return { ok: false, error: SCAN_NOT_FOUND }
+    }
+    const paths = await chooseFiles()
+    if (paths === undefined || paths.length === 0) return { ok: false, cancelled: true }
+    // Each photo is one page. The pages the scan has and the photos chosen must fit in 40, checked before any file is read.
+    const photos = paths.filter((path) => scanFileType(basename(path))?.kind === 'image').length
+    const current = isScanId(scanId) ? (await listPages(folder, scanId)).length : 0
+    if (current + photos > MAX_SCAN_PAGES) return { ok: false, error: TOO_MANY_PAGES }
+    const files: ScanFile[] = []
+    for (const path of paths) {
+      const read = await readScanFile(path)
+      if (!read.ok) return read
+      files.push(read.file)
+    }
+    try {
+      const id = isScanId(scanId) ? scanId : await createScan(folder)
+      return { ok: true, scanId: id, files }
+    } catch (error) {
+      console.error('The scan could not be started:', error)
+      return { ok: false, error: SCAN_NOT_STARTED }
+    }
+  })
+  ipcMain.handle('scan:save-pages', async (_event, input: unknown): Promise<ScanPagesReply> => {
+    const checked = checkSavePages(input)
+    if (!checked.ok) return checked
+    return savePages(folder, checked.scanId, checked.pages)
+  })
+  ipcMain.handle('scan:remove-page', async (_event, input: unknown): Promise<ScanPagesReply> => {
+    const checked = checkPageRef(input)
+    if (!checked.ok) return checked
+    return removePage(folder, checked.scanId, checked.index)
+  })
+  ipcMain.handle('scan:page', async (_event, input: unknown): Promise<ScanPageReply> => {
+    const checked = checkPageRef(input)
+    if (!checked.ok) return checked
+    const page = await readPage(folder, checked.scanId, checked.index)
+    return page ? { ok: true, ext: page.ext, data: page.data } : { ok: false, error: PAGE_NOT_FOUND }
   })
 }
 

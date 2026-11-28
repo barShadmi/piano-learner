@@ -1,11 +1,11 @@
 import { app, BrowserWindow, dialog, Menu, session } from 'electron'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isAppUrl } from './appUrl'
 import { loadEngine, pianoFolder } from './audio'
 import { createAudioController } from './audioController'
 import { startAudio } from './startAudio'
-import { registerAudioIpc, registerSettingsIpc, registerSongsIpc, sendMidiEvents } from './ipc'
+import { registerAudioIpc, registerScansIpc, registerSettingsIpc, registerSongsIpc, sendMidiEvents } from './ipc'
 import { runImportInWorker } from './import/runInWorker'
 import { loadSettings } from './settingsStore'
 
@@ -29,10 +29,20 @@ const appUrlConfig = { rendererUrl, rendererFileUrl }
 // The file types the import dialog offers. The importer checks the extension again.
 const SONG_FILE_EXTENSIONS = ['mid', 'midi', 'musicxml', 'xml', 'mxl']
 
+// The file types the scan dialog offers. The scan checks the type again.
+const SCAN_FILE_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'webp']
+
 // Used by the import tests only: a file to import instead of showing the dialog.
 // A packaged app ignores it, so the dialog is always shown there.
 const e2eImportFile =
   !app.isPackaged && process.env['PIANO_LEARNER_E2E'] === '1' ? process.env['PIANO_LEARNER_E2E_IMPORT'] : undefined
+
+// Used by the scan tests only: the files to scan (a list of paths separated by the platform's path
+// delimiter) instead of showing the dialog. A packaged app ignores it, so the dialog is always shown there.
+const e2eScanFiles =
+  !app.isPackaged && process.env['PIANO_LEARNER_E2E'] === '1'
+    ? process.env['PIANO_LEARNER_E2E_SCAN_FILES']
+    : undefined
 
 let mainWindow: BrowserWindow | null = null
 // Stops the look at the sound output's health (set when the app is ready).
@@ -53,6 +63,20 @@ async function chooseSongFile(): Promise<string | undefined> {
     ? await dialog.showOpenDialog(mainWindow, options)
     : await dialog.showOpenDialog(options)
   return result.canceled ? undefined : result.filePaths[0]
+}
+
+// Shows the "Scan sheet music" dialog. Resolves to the chosen paths, or undefined when Bar cancels.
+async function chooseScanFiles(): Promise<string[] | undefined> {
+  if (e2eScanFiles) return e2eScanFiles.split(delimiter).filter((path) => path.length > 0)
+  const options = {
+    title: 'Scan sheet music',
+    properties: ['openFile' as const, 'multiSelections' as const],
+    filters: [{ name: 'Sheet music', extensions: SCAN_FILE_EXTENSIONS }]
+  }
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options)
+  return result.canceled ? undefined : result.filePaths
 }
 
 function createWindow(): void {
@@ -180,6 +204,8 @@ if (!app.requestSingleInstanceLock()) {
         chooseFile: chooseSongFile,
         importFile: (path) => runImportInWorker(path, { workerFile: join(__dirname, 'importWorker.js') })
       })
+      // The scans of sheet music pictures, kept in a folder of their own.
+      registerScansIpc({ folder: join(settingsFolder, 'scans'), chooseFiles: chooseScanFiles })
       createWindow()
       // Load the piano sound, then open the sound output (after the window exists, so it never
       // delays the window). The output opens with the piano already there, so the first sound is
