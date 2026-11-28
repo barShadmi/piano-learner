@@ -3,7 +3,7 @@
 Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to builder-plus.
 
 ## Tasks
-- [ ] PDF and photo import screen; pages turned into images (B)
+- [x] PDF and photo import screen; pages turned into images (B)
 - [ ] Photo clean-up: crop, straighten, contrast (B+)
 - [ ] Split each page into lines of music (B+, hard)
 - [ ] Claude scanner through Claude Code on Bar's account, one line at a time, fixed JSON output (B+, hard) [claude-api]

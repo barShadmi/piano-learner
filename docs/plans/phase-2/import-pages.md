@@ -21,3 +21,5 @@ Acceptance: npm test, lint, typecheck, build, e2e pass; screenshots light and da
 ## Log
 | Step | Built by | Tries | Verifier |
 | --- | --- | --- | --- |
+| 1 | builder (Haiku) | 2 | PASS first time with 3 bugs found (page numbers after a gap, two requests at once, 40-photo limit checked too late); fixed, then PASS. Later: old empty scan folders are never cleaned up. |
+| 2 | builder-plus (Sonnet) | 2 | FAIL (scanned PDFs came out blank: the picture decoders were not shipped), then PASS. Later: a damaged scanned page can still come out blank; the error does not say which PDF failed. Bar should try one real scanned PDF in the installer. Strict security rules kept: the faster wasm decoders are blocked, so decoding uses the slower built-in fallback. |
