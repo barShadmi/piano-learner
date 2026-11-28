@@ -28,3 +28,6 @@ Acceptance: npm test, lint, typecheck, `npx electron-vite build`, e2e (xvfb-run 
 ## Log
 | Step | Built by | Tries | Verifier |
 | --- | --- | --- | --- |
+| 1 | builder-plus (Sonnet) | 5 | FAIL x4 (first/last box cut off high or low notes; light grow rule cut pedal and second verse; 8va put in the box above; each fixed), then PASS. Lyrics-only limit accepted (see docs/reviews/phase-2/later.md). |
+| 2 | builder (Haiku) | 2 | PASS, small ask (a bad box empties the page's list; clearLines), PASS. |
+| 3 | builder-plus (Sonnet) | 2 | FAIL (touching boxes could not be moved, confusing), then PASS. Minor: presses while busy are dropped without a word. |

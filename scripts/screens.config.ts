@@ -6,5 +6,6 @@ export const screens: { name: string; hash: string }[] = [
   { name: 'latency', hash: 'latency' },
   { name: 'play', hash: 'play' },
   { name: 'scan', hash: 'scan' },
-  { name: 'clean', hash: 'scan/6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6/clean' }
+  { name: 'clean', hash: 'scan/6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6/clean' },
+  { name: 'lines', hash: 'scan/6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6/lines' }
 ]

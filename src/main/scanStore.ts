@@ -320,6 +320,8 @@ async function removeCleanNow(folder: string, scanId: string, index: number): Pr
   return { ok: true }
 }
 
+// (The boxes are in the coordinates of the picture as the screen loaded it, at most 2400 px wide, not of the
+// full-size original file.)
 // The lines of the pages are kept in lines.json (the boxes of each page, in page order), and each cut picture
 // is line-PPP-LL.png, where PPP is the page number and LL the line number, both from 1. Adding or removing
 // pages deletes all of them, because the boxes no longer match the pages.
