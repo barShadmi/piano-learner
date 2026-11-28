@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Clean from './screens/Clean'
 import Latency from './screens/Latency'
 import Library from './screens/Library'
+import Lines from './screens/Lines'
 import NotFound from './screens/NotFound'
 import Play from './screens/Play'
 import Scan from './screens/Scan'
@@ -40,5 +41,6 @@ export default function App() {
   if (screen === 'play') return <Play key={songIdFor(hash) ?? 'sample'} songId={songIdFor(hash)} />
   if (screen === 'scan') return <Scan key={scanIdFor(hash) ?? 'new'} scanId={scanIdFor(hash)} />
   if (screen === 'clean') return <Clean scanId={scanIdFor(hash) as string} />
+  if (screen === 'lines') return <Lines scanId={scanIdFor(hash) as string} />
   return <NotFound />
 }

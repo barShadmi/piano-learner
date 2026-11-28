@@ -16,7 +16,18 @@ import type {
 import type { LatencyClearReply, LatencyOpenReply, LatencyReply, LatencySaveReply } from '../shared/latency'
 import type { SettingsSetReply, SoundSettings } from '../shared/settings'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
-import type { CleanPageReply, CleanReply, ScanChooseReply, ScanPage, ScanPagesReply, ScanPageReply } from '../shared/scans'
+import type {
+  CleanPageReply,
+  CleanReply,
+  LineImageReply,
+  LinesListReply,
+  LinesReply,
+  LineToSave,
+  ScanChooseReply,
+  ScanPage,
+  ScanPagesReply,
+  ScanPageReply
+} from '../shared/scans'
 
 export {}
 
@@ -69,6 +80,12 @@ declare global {
         cleanPage(scanId: string, index: number): Promise<CleanPageReply>
         /** Removes the cleaned copy of the page at `index`, so the original is used. Fine when there is none. */
         removeClean(scanId: string, index: number): Promise<CleanReply>
+        /** Saves the lines of the page at `pageIndex` (from 0): each box and its cut picture (a PNG). Replaces the page's earlier lines. */
+        saveLines(scanId: string, pageIndex: number, lines: LineToSave[]): Promise<LinesReply>
+        /** The boxes of every page's lines, in page order (pages[0] is the first page). */
+        lines(scanId: string): Promise<LinesListReply>
+        /** The cut picture (a PNG) of one line: the page at `pageIndex` and the line at `lineIndex` (both from 0). */
+        lineImage(scanId: string, pageIndex: number, lineIndex: number): Promise<LineImageReply>
       }
       midi: {
         status(): Promise<MidiStatusReply>

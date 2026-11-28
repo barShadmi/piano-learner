@@ -267,6 +267,11 @@ export default function Clean({ scanId }: { scanId: string }) {
           Clean up pages
         </h1>
         <div className={styles.actions}>
+          {pages.length > 0 ? (
+            <a href={`#/scan/${scanId}/lines`} className="button button-secondary">
+              Find the lines
+            </a>
+          ) : null}
           <a href={`#/scan/${scanId}`} className="button">
             Done
           </a>

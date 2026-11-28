@@ -988,3 +988,158 @@ test('Clean up pages straightens a tilted photo, and Use original and the tilt b
     fs.rmSync(fixtures, { recursive: true, force: true })
   }
 })
+
+// ---- Split into lines ----
+
+// A grey PNG of a white page with two systems: each is five ruled lines with a bar line at the left and a few
+// noteheads, so the app finds two lines of music.
+function writeTwoSystemsPng(file: string): void {
+  const width = 1000
+  const height = 1300
+  const raw = Buffer.alloc((width + 1) * height, 255)
+  for (let y = 0; y < height; y++) raw[y * (width + 1)] = 0 // each row starts with the "no filter" byte
+  const dark = (x: number, y: number): void => {
+    raw[y * (width + 1) + 1 + x] = 40
+  }
+  for (const top of [300, 800]) {
+    for (let line = 0; line < 5; line++) {
+      for (let x = 100; x < 900; x++) {
+        dark(x, top + line * 16)
+        dark(x, top + line * 16 + 1)
+      }
+    }
+    for (let y = top; y <= top + 64; y++) {
+      dark(100, y)
+      dark(101, y)
+      dark(899, y)
+    }
+    for (const x of [250, 400, 550, 700]) {
+      for (let dy = -6; dy <= 6; dy++) for (let dx = -8; dx <= 8; dx++) dark(x + dx, top + 24 + dy)
+    }
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header[8] = 8
+  header[9] = 0
+  fs.writeFileSync(
+    file,
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      pngChunk('IHDR', header),
+      pngChunk('IDAT', zlib.deflateSync(raw)),
+      pngChunk('IEND', Buffer.alloc(0))
+    ])
+  )
+}
+
+const pngHeight = (file: string): number => fs.readFileSync(file).readUInt32BE(20)
+
+test('Split into lines finds the lines, lets Bar fix them, and keeps them', async () => {
+  test.setTimeout(180_000)
+  const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
+  const page = path.join(fixtures, 'two-systems.png')
+  writeTwoSystemsPng(page)
+  const app = await launch(undefined, { PIANO_LEARNER_E2E: '1', PIANO_LEARNER_E2E_SCAN_FILES: page })
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await window.getByRole('button', { name: 'Choose a file' }).click()
+    await expect(window.getByText('Page 1', { exact: true })).toBeVisible({ timeout: 30_000 })
+    await window.getByRole('link', { name: 'Clean up pages' }).click()
+    await expect(window.getByRole('status').filter({ hasText: 'Your pages are ready.' })).toBeVisible({
+      timeout: 90_000
+    })
+    await window.getByRole('link', { name: 'Find the lines' }).click()
+
+    await expect(window.getByRole('heading', { name: 'Split into lines', level: 1 })).toBeFocused()
+    expect(await window.title()).toBe('Split into lines · PianoLearner')
+    const status = window.getByRole('status')
+    await expect(status.filter({ hasText: 'Page 1 has 2 lines.' })).toBeVisible({ timeout: 60_000 })
+    const boxes = window.getByTestId('line-box')
+    await expect(boxes).toHaveCount(2)
+    await expect(window.getByRole('img', { name: 'Line 2 of page 1' })).toBeVisible()
+
+    const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+    const scans = path.join(userData, 'scans')
+    const [scanId] = fs.readdirSync(scans)
+    const dir = path.join(scans, scanId)
+    await expect.poll(() => fs.readdirSync(dir).filter((n) => n.startsWith('line-')).sort()).toEqual([
+      'line-001-01.png',
+      'line-001-02.png'
+    ])
+    expect(fs.existsSync(path.join(dir, 'lines.json'))).toBe(true)
+
+    // Light and dark screenshots, and every button is at least 44 px tall.
+    const shots = process.env['SCAN_SHOTS']
+    for (const theme of ['light', 'dark'] as const) {
+      await window.evaluate((t) => {
+        document.documentElement.dataset.theme = t
+      }, theme)
+      if (shots) await window.screenshot({ path: path.join(shots, `lines-${theme}.png`), fullPage: true })
+    }
+    for (const button of await window.getByRole('button').all()) {
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+
+    // The two boxes touch, so the edge between them is shared: line 1 grows by 8 px and line 2 shrinks by 8 px.
+    const first = path.join(dir, 'line-001-01.png')
+    const second = path.join(dir, 'line-001-02.png')
+    const before = pngHeight(first)
+    const beforeSecond = pngHeight(second)
+    await window.getByRole('button', { name: 'Move bottom edge down, line 1, page 1' }).click()
+    await expect(status.filter({ hasText: 'Moved the edge between line 1 and line 2 down.' })).toBeVisible()
+    await expect.poll(() => pngHeight(first)).toBe(before + 8)
+    expect(pngHeight(second)).toBe(beforeSecond - 8)
+
+    // Remove line takes line 2 away, and its picture file.
+    await window.getByRole('button', { name: 'Remove line, line 2, page 1' }).click()
+    await expect(boxes).toHaveCount(1)
+    await expect.poll(() => fs.readdirSync(dir).filter((n) => n.startsWith('line-')).sort()).toEqual(['line-001-01.png'])
+
+    // Add a line puts a box in the biggest empty stretch.
+    await window.getByRole('button', { name: 'Add a line' }).click()
+    await expect(boxes).toHaveCount(2)
+    await window.getByRole('button', { name: 'Add a line' }).click()
+    await expect(boxes).toHaveCount(3)
+    await expect.poll(() => fs.readdirSync(dir).filter((n) => n.startsWith('line-')).length).toBe(3)
+
+    // Find the lines again brings back the two found lines.
+    await window.getByRole('button', { name: 'Find the lines again' }).click()
+    await expect(status.filter({ hasText: 'Page 1 has 2 lines.' })).toBeVisible({ timeout: 60_000 })
+    await expect(boxes).toHaveCount(2)
+    await expect.poll(() => fs.readdirSync(dir).filter((n) => n.startsWith('line-')).length).toBe(2)
+    expect(pngHeight(first)).toBe(before)
+
+    // Leaving and coming back shows the saved lines without finding them again.
+    const saved = fs.readFileSync(first)
+    await window.getByRole('link', { name: 'Done' }).click()
+    await expect(window.getByRole('heading', { name: 'Scan sheet music', level: 1 })).toBeVisible()
+    await window.evaluate((id) => {
+      document.location.hash = `#/scan/${id}/lines`
+    }, scanId)
+    await expect(status.filter({ hasText: 'Page 1 has 2 lines.' })).toBeVisible({ timeout: 60_000 })
+    await expect(status.filter({ hasText: 'The page changed' })).toHaveCount(0)
+    await expect(boxes).toHaveCount(2)
+    expect(fs.readFileSync(first).equals(saved)).toBe(true)
+
+    // Choosing the original page on the clean-up screen changes the picture, so the lines are found again.
+    await window.evaluate((id) => {
+      document.location.hash = `#/scan/${id}/clean`
+    }, scanId)
+    await expect(window.getByRole('status').filter({ hasText: 'Your pages are ready.' })).toBeVisible({
+      timeout: 90_000
+    })
+    await window.getByRole('button', { name: 'Use original, page 1' }).click()
+    await expect(window.getByText('Using: the original photo')).toBeVisible()
+    await window.getByRole('link', { name: 'Find the lines' }).click()
+    await expect(
+      window.getByRole('status').filter({ hasText: 'The page changed, so the lines were found again.' })
+    ).toBeVisible({ timeout: 60_000 })
+    await expect(boxes).toHaveCount(2)
+  } finally {
+    await app.close()
+    fs.rmSync(fixtures, { recursive: true, force: true })
+  }
+})

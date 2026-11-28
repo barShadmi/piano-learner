@@ -17,12 +17,18 @@ import {
   PAGE_NOT_FOUND,
   SCAN_NOT_FOUND,
   SCAN_NOT_STARTED,
+  checkLineRef,
   checkPageRef,
   checkSaveClean,
+  checkSaveLines,
   checkSavePages,
+  checkScanRef,
   isScanId,
   scanFileType,
   type CleanReply,
+  type LineImageReply,
+  type LinesListReply,
+  type LinesReply,
   type ScanChooseReply,
   type ScanFile,
   type ScanPageReply,
@@ -33,7 +39,20 @@ import type { AudioController } from './audioController'
 import { parseSongPlay, parseStartConfig, parseToneArgs, parseVolume } from './audioValidate'
 import type { ImportResult } from './import'
 import { deleteSong, getSong, listSongs, saveSong } from './songStore'
-import { createScan, listPages, readCleanChoice, readPage, removeClean, removePage, saveClean, savePages, scanExists } from './scanStore'
+import {
+  createScan,
+  listPages,
+  readCleanChoice,
+  readLineImage,
+  readLines,
+  readPage,
+  removeClean,
+  removePage,
+  saveClean,
+  saveLines,
+  savePages,
+  scanExists
+} from './scanStore'
 import { saveSettings } from './settingsStore'
 
 export interface SongsIpcOptions {
@@ -153,6 +172,25 @@ export function registerScansIpc({ folder, chooseFiles }: ScansIpcOptions): void
     const checked = checkPageRef(input)
     if (!checked.ok) return checked
     return removeClean(folder, checked.scanId, checked.index)
+  })
+  // The lines of one page: the boxes and the cut picture of each line. The pictures are checked as PNGs
+  // before they are saved, and the boxes as whole numbers.
+  ipcMain.handle('scan:save-lines', async (_event, input: unknown): Promise<LinesReply> => {
+    const checked = checkSaveLines(input)
+    if (!checked.ok) return checked
+    return saveLines(folder, checked.scanId, checked.pageIndex, checked.lines)
+  })
+  // The boxes of every page's lines, in page order (the content of lines.json).
+  ipcMain.handle('scan:lines', async (_event, input: unknown): Promise<LinesListReply> => {
+    const checked = checkScanRef(input)
+    if (!checked.ok) return checked
+    return readLines(folder, checked.scanId)
+  })
+  // One line's cut picture, by its page index and line index (both from 0).
+  ipcMain.handle('scan:line-image', async (_event, input: unknown): Promise<LineImageReply> => {
+    const checked = checkLineRef(input)
+    if (!checked.ok) return checked
+    return readLineImage(folder, checked.scanId, checked.pageIndex, checked.lineIndex)
   })
 }
 

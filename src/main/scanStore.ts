@@ -6,17 +6,28 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { join } from 'node:path'
 import {
   CLEAN_NOT_SAVED,
+  LINES_NOT_SAVED,
+  LINE_NOT_FOUND,
+  MAX_LINES_PER_PAGE,
   MAX_SCAN_PAGES,
   PAGE_KIND_NOT_SAVED,
   PAGE_NOT_FOUND,
   PAGE_NOT_REMOVED,
   PAGES_NOT_SAVED,
   SCAN_NOT_FOUND,
+  TOO_MANY_LINES,
   TOO_MANY_PAGES,
   isCleanPng,
+  isLineBox,
+  isLinePng,
   isPageExtension,
   isScanId,
   type CleanReply,
+  type LineBox,
+  type LineImageReply,
+  type LineToSave,
+  type LinesListReply,
+  type LinesReply,
   type PageExtension,
   type ScanPage,
   type ScanPagesReply
@@ -133,6 +144,8 @@ async function savePagesNow(folder: string, scanId: string, pages: ScanPage[]): 
     for (const file of written) await rm(file, { force: true }).catch(() => undefined)
     return { ok: false, error: PAGES_NOT_SAVED }
   }
+  // The pages changed, so the lines found on them no longer match.
+  await removeAllLines(dir)
   return { ok: true, pageCount }
 }
 
@@ -171,6 +184,8 @@ async function removePageNow(folder: string, scanId: string, index: number): Pro
     console.error('The page could not be removed:', error)
     return { ok: false, error: PAGE_NOT_REMOVED }
   }
+  // The pages changed, so the lines found on them no longer match.
+  await removeAllLines(dir)
   return { ok: true, pageCount: names.length - 1 }
 }
 
@@ -303,4 +318,153 @@ async function removeCleanNow(folder: string, scanId: string, index: number): Pr
     return { ok: false, error: PAGE_NOT_REMOVED }
   }
   return { ok: true }
+}
+
+// (The boxes are in the coordinates of the picture as the screen loaded it, at most 2400 px wide, not of the
+// full-size original file.)
+// The lines of the pages are kept in lines.json (the boxes of each page, in page order), and each cut picture
+// is line-PPP-LL.png, where PPP is the page number and LL the line number, both from 1. Adding or removing
+// pages deletes all of them, because the boxes no longer match the pages.
+const LINES_FILE = 'lines.json'
+const LINE_PICTURE = /^line-\d{3}-\d{2}\.png$/
+
+// The file name of the picture of one line (line index from 0) of the page with this number (from 1).
+function linePictureName(pageNumber: number, lineIndex: number): string {
+  return `${linePicturePrefix(pageNumber)}${String(lineIndex + 1).padStart(2, '0')}.png`
+}
+
+// The start of every line picture name of one page.
+function linePicturePrefix(pageNumber: number): string {
+  return `line-${String(pageNumber).padStart(3, '0')}-`
+}
+
+// Writes the bytes to a temporary name and renames it over the target, so a reader never sees half a file.
+async function writeFileAtomic(target: string, data: Uint8Array | string): Promise<void> {
+  const temp = target + '.tmp'
+  try {
+    await writeFile(temp, data)
+    await rename(temp, target)
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => undefined)
+    throw error
+  }
+}
+
+// The boxes of every page's lines, in page order. A missing or unreadable lines.json means no lines.
+// A page whose list has any invalid box gives no lines at all, so the line numbers never shift.
+async function readLinePages(dir: string): Promise<LineBox[][]> {
+  try {
+    const parsed = JSON.parse(await readFile(join(dir, LINES_FILE), 'utf8')) as { pages?: unknown }
+    if (!Array.isArray(parsed.pages)) return []
+    return parsed.pages.map((boxes: unknown) =>
+      Array.isArray(boxes) && boxes.every(isLineBox) ? (boxes as LineBox[]) : []
+    )
+  } catch {
+    return []
+  }
+}
+
+// Removes the cut pictures of one page, including any left over from a save that failed.
+async function removeLinePictures(dir: string, pageNumber: number): Promise<void> {
+  const prefix = linePicturePrefix(pageNumber)
+  for (const name of await readdir(dir)) {
+    if (name.startsWith(prefix)) await rm(join(dir, name), { force: true })
+  }
+}
+
+// Deletes every line picture and lines.json in a scan folder. Called after the pages change, which must not fail
+// because of it, so a failure is only logged.
+async function removeAllLines(dir: string): Promise<void> {
+  try {
+    for (const name of await readdir(dir)) {
+      if (name === LINES_FILE || LINE_PICTURE.test(name)) await rm(join(dir, name), { force: true })
+    }
+  } catch (error) {
+    console.error('The lines could not be cleared:', error)
+  }
+}
+
+// Saves the lines of the page at this index from 0: each picture as line-PPP-LL.png, and the boxes in lines.json.
+// The page's old pictures are replaced. If the save fails, this page's pictures and boxes are removed, so no
+// picture is shown with the wrong box.
+export function saveLines(folder: string, scanId: string, pageIndex: number, lines: LineToSave[]): Promise<LinesReply> {
+  if (!isScanId(scanId)) return Promise.resolve({ ok: false, error: SCAN_NOT_FOUND })
+  return inOrder<LinesReply>(scanId, () => saveLinesNow(folder, scanId, pageIndex, lines))
+}
+
+async function saveLinesNow(folder: string, scanId: string, pageIndex: number, lines: LineToSave[]): Promise<LinesReply> {
+  if (!(await scanExists(folder, scanId))) return { ok: false, error: SCAN_NOT_FOUND }
+  const number = pageNumberAt(await listPages(folder, scanId), pageIndex)
+  if (number === undefined) return { ok: false, error: PAGE_NOT_FOUND }
+  if (lines.length > MAX_LINES_PER_PAGE) return { ok: false, error: TOO_MANY_LINES }
+  if (!lines.every((line) => isLinePng(line.data))) return { ok: false, error: LINES_NOT_SAVED }
+
+  const dir = join(folder, scanId)
+  const pages = await readLinePages(dir)
+  while (pages.length <= pageIndex) pages.push([])
+  pages[pageIndex] = lines.map(({ x, y, width, height }) => ({ x, y, width, height }))
+  try {
+    await removeLinePictures(dir, number)
+    for (const [i, line] of lines.entries()) {
+      await writeFileAtomic(join(dir, linePictureName(number, i)), line.data)
+    }
+    await writeFileAtomic(join(dir, LINES_FILE), JSON.stringify({ pages }))
+  } catch (error) {
+    console.error('The lines could not be saved:', error)
+    await removeLinePictures(dir, number).catch(() => undefined)
+    pages[pageIndex] = []
+    await writeFileAtomic(join(dir, LINES_FILE), JSON.stringify({ pages })).catch(() => undefined)
+    return { ok: false, error: LINES_NOT_SAVED }
+  }
+  return { ok: true }
+}
+
+// Deletes every line picture and lines.json of the scan, so the page has no lines. A scan that is not there is refused.
+export function clearLines(folder: string, scanId: string): Promise<LinesReply> {
+  if (!isScanId(scanId)) return Promise.resolve({ ok: false, error: SCAN_NOT_FOUND })
+  return inOrder<LinesReply>(scanId, async () => {
+    if (!(await scanExists(folder, scanId))) return { ok: false, error: SCAN_NOT_FOUND }
+    const dir = join(folder, scanId)
+    try {
+      for (const name of await readdir(dir)) {
+        if (name === LINES_FILE || LINE_PICTURE.test(name)) await rm(join(dir, name), { force: true })
+      }
+    } catch (error) {
+      console.error('The lines could not be cleared:', error)
+      return { ok: false, error: LINES_NOT_SAVED }
+    }
+    return { ok: true }
+  })
+}
+
+// The boxes of every page's lines, in page order. A scan that is not there is refused.
+export function readLines(folder: string, scanId: string): Promise<LinesListReply> {
+  if (!isScanId(scanId)) return Promise.resolve({ ok: false, error: SCAN_NOT_FOUND })
+  return inOrder<LinesListReply>(scanId, async () => {
+    if (!(await scanExists(folder, scanId))) return { ok: false, error: SCAN_NOT_FOUND }
+    return { ok: true, pages: await readLinePages(join(folder, scanId)) }
+  })
+}
+
+// The cut picture of one line (line index from 0) of the page at this index from 0. Only a line that
+// lines.json lists is given.
+export function readLineImage(folder: string, scanId: string, pageIndex: number, lineIndex: number): Promise<LineImageReply> {
+  if (!isScanId(scanId)) return Promise.resolve({ ok: false, error: SCAN_NOT_FOUND })
+  return inOrder<LineImageReply>(scanId, () => readLineImageNow(folder, scanId, pageIndex, lineIndex))
+}
+
+async function readLineImageNow(folder: string, scanId: string, pageIndex: number, lineIndex: number): Promise<LineImageReply> {
+  if (!(await scanExists(folder, scanId))) return { ok: false, error: SCAN_NOT_FOUND }
+  const number = pageNumberAt(await listPages(folder, scanId), pageIndex)
+  if (number === undefined) return { ok: false, error: PAGE_NOT_FOUND }
+  const dir = join(folder, scanId)
+  const boxes = (await readLinePages(dir))[pageIndex] ?? []
+  if (!Number.isInteger(lineIndex) || lineIndex < 0 || lineIndex >= boxes.length) {
+    return { ok: false, error: LINE_NOT_FOUND }
+  }
+  try {
+    return { ok: true, data: new Uint8Array(await readFile(join(dir, linePictureName(number, lineIndex)))) }
+  } catch {
+    return { ok: false, error: LINE_NOT_FOUND }
+  }
 }
