@@ -5,6 +5,8 @@ import {
   LINE_NOT_FOUND,
   PAGE_KIND_NOT_SAVED,
   PDF_TOO_MANY_PAGES,
+  BAD_REQUEST,
+  SCAN_NOT_FOUND,
   MAX_CLEAN_BYTES,
   MAX_LINE_BYTES,
   MAX_LINES_PER_PAGE,
@@ -18,11 +20,17 @@ import {
   checkSaveLines,
   checkSavePages,
   checkScanRef,
+  checkScannerStart,
+  countUnsure,
   isCleanPng,
   isPageExtension,
   isScanId,
+  lineStatusText,
+  parseScanResult,
+  readingText,
   scanFileType
 } from './scans'
+import type { LineReading } from './scanResult'
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
@@ -285,5 +293,119 @@ describe('shared wording', () => {
 
   it('allows 30 MB for one cleaned page', () => {
     expect(MAX_CLEAN_BYTES).toBe(30 * 1024 * 1024)
+  })
+})
+
+const SCAN = '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
+
+function reading(unsure: Array<string | undefined> = []): LineReading {
+  return {
+    clef: { treble: 'treble', bass: 'bass' },
+    keyFifths: 0,
+    startMeasure: 1,
+    measureCount: 1,
+    staves: [
+      {
+        staff: 'treble',
+        measures: [
+          {
+            number: 1,
+            voices: [
+              {
+                voice: 1,
+                items: unsure.map((u, i) => ({
+                  kind: 'note' as const,
+                  pitches: ['C4'],
+                  start: i,
+                  duration: 1,
+                  ...(u ? { unsure: u } : {})
+                }))
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+
+describe('checkScannerStart', () => {
+  it('takes a scan id, and redo only when it is true or false', () => {
+    expect(checkScannerStart({ scanId: SCAN })).toEqual({ ok: true, scanId: SCAN, redo: false })
+    expect(checkScannerStart({ scanId: SCAN, redo: true })).toEqual({ ok: true, scanId: SCAN, redo: true })
+    expect(checkScannerStart({ scanId: SCAN, redo: 'yes' })).toEqual({ ok: false, error: BAD_REQUEST })
+  })
+
+  it('refuses a missing input or an id that is not a UUID', () => {
+    for (const bad of [undefined, null, 'x', { scanId: '../x' }, { scanId: 5 }]) {
+      expect(checkScannerStart(bad)).toEqual({ ok: false, error: SCAN_NOT_FOUND })
+    }
+  })
+})
+
+describe('countUnsure', () => {
+  it('counts the items that carry an unsure reason', () => {
+    expect(countUnsure(reading([undefined, 'smudge', 'cut off']))).toBe(2)
+    expect(countUnsure(reading([]))).toBe(0)
+  })
+})
+
+describe('words for the Read screen', () => {
+  it('says the line being read', () => {
+    expect(readingText(3, 24)).toBe('Reading line 3 of 24')
+  })
+
+  it('says each line state in words', () => {
+    expect(lineStatusText({ kind: 'waiting' })).toBe('Waiting')
+    expect(lineStatusText({ kind: 'reading' })).toBe('Reading')
+    expect(lineStatusText({ kind: 'ok', unsure: 0 })).toBe('Done')
+    expect(lineStatusText({ kind: 'ok', unsure: 2 })).toBe('Done. Unsure notes: 2')
+    expect(lineStatusText({ kind: 'failed', error: 'It timed out.' })).toBe('Failed: It timed out.')
+  })
+})
+
+describe('parseScanResult', () => {
+  const good = {
+    version: 1,
+    model: 'opus',
+    startedAt: '2026-11-28T10:00:00.000Z',
+    lines: [
+      { page: 1, line: 1, status: 'ok', reading: reading(['x']), attempts: 1, picture: 'ab' },
+      { page: 1, line: 2, status: 'failed', error: 'It timed out.', attempts: 2 }
+    ]
+  }
+
+  it('keeps a well formed file', () => {
+    const parsed = parseScanResult(good)
+    expect(parsed?.lines).toHaveLength(2)
+    expect(parsed?.model).toBe('opus')
+  })
+
+  it('gives nothing for text that is not a result file', () => {
+    for (const bad of [null, 'x', [], {}, { version: 2, model: 'a', startedAt: 'b', lines: [] }]) {
+      expect(parseScanResult(bad)).toBeUndefined()
+    }
+  })
+
+  it('drops an ok line whose reading does not pass the check, and entries with odd numbers', () => {
+    const parsed = parseScanResult({
+      ...good,
+      lines: [
+        { page: 1, line: 1, status: 'ok', reading: { nope: true }, attempts: 1 },
+        { page: 0, line: 1, status: 'failed', error: 'x', attempts: 1 },
+        { page: 1, line: 3, status: 'failed', error: 'x', attempts: 1.5 },
+        { page: 2, line: 1, status: 'weird', attempts: 1 },
+        good.lines[1]
+      ]
+    })
+    expect(parsed?.lines.map((l) => [l.page, l.line])).toEqual([[1, 2]])
+  })
+
+  it('cuts a long error to 200 characters', () => {
+    const parsed = parseScanResult({
+      ...good,
+      lines: [{ page: 1, line: 1, status: 'failed', error: 'e'.repeat(500), attempts: 1 }]
+    })
+    expect(parsed?.lines[0].error).toHaveLength(200)
   })
 })

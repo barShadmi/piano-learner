@@ -3,9 +3,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultSettings } from '../shared/settings'
-import { MAX_SCAN_FILE_BYTES } from '../shared/scans'
+import {
+  MAX_SCAN_FILE_BYTES,
+  READING_ALREADY_RUNNING,
+  READING_NOT_STARTED,
+  SCAN_NOT_FOUND,
+  type ScanProgress
+} from '../shared/scans'
 import { createAudioController, type Engine } from './audioController'
-import { registerAudioIpc, registerScansIpc } from './ipc'
+import type { ClaudeCheck } from './claude/check'
+import type { ScanRunner } from './claude/scanRunner'
+import { registerAudioIpc, registerScannerIpc, registerScansIpc, sendScanProgress } from './ipc'
 
 // Records the handlers that ipc.ts registers, so a test can call them the way the renderer does.
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
@@ -511,5 +519,118 @@ describe('line IPC', () => {
     expect(await call('scan:remove-page', { scanId, index: 1 })).toEqual({ ok: true, pageCount: 1 })
     expect(await call('scan:lines', { scanId })).toEqual({ ok: true, pages: [] })
     expect(readdirSync(join(folder, scanId)).sort()).toEqual(['page-001.png'])
+  })
+})
+
+describe('scanner IPC', () => {
+  const SCAN = '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
+  type Reply = Record<string, unknown>
+  const call = async (channel: string, input?: unknown): Promise<Reply> => (await handlers.get(channel)!({}, input)) as Reply
+
+  let started: Array<{ scanId: string; redo: unknown }>
+  let stops: number
+  let startReply: unknown
+  let runner: ScanRunner
+  let check: () => Promise<ClaudeCheck>
+
+  beforeEach(() => {
+    handlers.clear()
+    started = []
+    stops = 0
+    startReply = { ok: true, total: 2, toRead: 2 }
+    runner = {
+      start: async (scanId, options) => {
+        started.push({ scanId, redo: options?.redo })
+        if (startReply instanceof Error) throw startReply
+        return startReply as never
+      },
+      stop: () => {
+        stops++
+      },
+      result: async (scanId) => ({
+        ok: true,
+        result: { version: 1, model: 'opus', startedAt: scanId, lines: [] },
+        running: false
+      }),
+      running: () => false,
+      whenIdle: async () => undefined,
+      cleanupNow: () => undefined
+    }
+    check = async () => ({ status: 'ready', text: 'Claude is ready.', path: '/usr/bin/claude' })
+    registerScannerIpc({ runner, check: () => check() })
+  })
+
+  it('answers the check with what the check says', async () => {
+    expect(await call('scanner:check')).toEqual({ status: 'ready', text: 'Claude is ready.', path: '/usr/bin/claude' })
+  })
+
+  it('answers the check with a plain reply when the check itself fails', async () => {
+    check = async () => {
+      throw new Error('boom')
+    }
+    expect(await call('scanner:check')).toEqual({
+      status: 'unknown',
+      text: 'Claude could not be checked. Try again.'
+    })
+  })
+
+  it('starts reading a scan, with redo only when it is asked for', async () => {
+    expect(await call('scanner:start', { scanId: SCAN })).toEqual({ ok: true, total: 2, toRead: 2 })
+    expect(await call('scanner:start', { scanId: SCAN, redo: true })).toEqual({ ok: true, total: 2, toRead: 2 })
+    expect(started).toEqual([
+      { scanId: SCAN, redo: false },
+      { scanId: SCAN, redo: true }
+    ])
+  })
+
+  it('refuses a start for an id that is not a UUID or a redo that is not true or false, without starting', async () => {
+    for (const bad of [undefined, 'x', { scanId: '../x' }]) {
+      expect(await call('scanner:start', bad)).toEqual({ ok: false, error: SCAN_NOT_FOUND })
+    }
+    expect(await call('scanner:start', { scanId: SCAN, redo: 'yes' })).toEqual({
+      ok: false,
+      error: 'That request could not be understood.'
+    })
+    expect(started).toEqual([])
+  })
+
+  it('hands back the plain reply of a second start while reading', async () => {
+    startReply = { ok: false, error: READING_ALREADY_RUNNING }
+    expect(await call('scanner:start', { scanId: SCAN })).toEqual({ ok: false, error: READING_ALREADY_RUNNING })
+  })
+
+  it('does not reject when the runner throws', async () => {
+    startReply = new Error('SECRET path /home/bar')
+    expect(await call('scanner:start', { scanId: SCAN })).toEqual({ ok: false, error: READING_NOT_STARTED })
+  })
+
+  it('stops the reading', async () => {
+    expect(await call('scanner:stop')).toEqual({ ok: true })
+    expect(stops).toBe(1)
+  })
+
+  it('gives the result of a scan by its id, and refuses anything else', async () => {
+    expect(await call('scanner:result', { scanId: SCAN })).toMatchObject({ ok: true, result: { startedAt: SCAN } })
+    expect(await call('scanner:result', { scanId: 'nope' })).toEqual({ ok: false, error: SCAN_NOT_FOUND })
+    expect(await call('scanner:result')).toEqual({ ok: false, error: SCAN_NOT_FOUND })
+  })
+})
+
+describe('sendScanProgress', () => {
+  const event: ScanProgress = { type: 'end', scanId: 's', reason: 'done', message: 'All the lines are read.' }
+
+  it('sends the event to the window, on the progress channel only', () => {
+    const sent: unknown[][] = []
+    const win = { isDestroyed: () => false, webContents: { isDestroyed: () => false, send: (...a: unknown[]) => sent.push(a) } }
+    sendScanProgress(() => win as never)(event)
+    expect(sent).toEqual([['scanner:progress', event]])
+  })
+
+  it('does nothing when there is no window or it is closing', () => {
+    expect(() => sendScanProgress(() => null)(event)).not.toThrow()
+    const sent: unknown[][] = []
+    const gone = { isDestroyed: () => true, webContents: { isDestroyed: () => false, send: (...a: unknown[]) => sent.push(a) } }
+    sendScanProgress(() => gone as never)(event)
+    expect(sent).toEqual([])
   })
 })

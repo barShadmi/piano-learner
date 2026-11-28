@@ -321,6 +321,9 @@ export default function Lines({ scanId }: { scanId: string }) {
           Split into lines
         </h1>
         <div className={styles.actions}>
+          <a href={`#/scan/${scanId}/read`} className="button button-secondary">
+            Read the music
+          </a>
           <a href={`#/scan/${scanId}`} className="button">
             Done
           </a>

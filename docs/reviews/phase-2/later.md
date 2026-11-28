@@ -7,3 +7,6 @@
 - Line splitting: two verses of lyrics under a staff, with staves only 7 to 8 staff-spacings apart, can put the second verse into the next line's picture (row gaps alone cannot tell). Bar can nudge edges on the Lines screen. Piano pages (8va, pedal, dynamics, tempo marks) pass.
 - Line boxes are not checked against the page's real size on save (only a 20000 px cap).
 - When Bar switches a page between "Use original" and "Use cleaned", the lines found on the other picture are not cleared by the store; the Lines screen must find them again.
+- Scan reading: a note struck again while a held note of the same pitch from another voice is still sounding is not trimmed (overlap on one key); the checks in task 5 may trim. Add the 64-beat limits to LINE_READING_SCHEMA so Claude and the checker agree.
+- Claude Code on Windows must be the standard `claude.exe` install; a `.cmd` shim is refused for scanning (quotes in the schema argument). The check screen says so.
+- `--allowedTools Read(...)` does not restrict reading inside the working folder; every call runs in a private temp folder holding one picture.

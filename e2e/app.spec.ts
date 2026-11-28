@@ -76,7 +76,17 @@ test('the window is locked down: no Node, no new windows, only the safe bridge',
     expect(result.process).toBe('undefined')
     expect(result.opened).toBeNull()
     expect(result.midi).toBe('denied')
-    expect(result.bridge).toEqual(['audio', 'latency', 'midi', 'scans', 'settings', 'song', 'songs', 'version'])
+    expect(result.bridge).toEqual([
+      'audio',
+      'latency',
+      'midi',
+      'scanner',
+      'scans',
+      'settings',
+      'song',
+      'songs',
+      'version'
+    ])
 
     await page.evaluate(() => {
       location.href = 'https://example.com'
@@ -1138,6 +1148,130 @@ test('Split into lines finds the lines, lets Bar fix them, and keeps them', asyn
       window.getByRole('status').filter({ hasText: 'The page changed, so the lines were found again.' })
     ).toBeVisible({ timeout: 60_000 })
     await expect(boxes).toHaveCount(2)
+  } finally {
+    await app.close()
+    fs.rmSync(fixtures, { recursive: true, force: true })
+  }
+})
+
+// ---- Read the music ----
+
+// The private folders the scanner makes for each call to Claude (they must never be left behind).
+const privateFolders = (): string[] => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('pianolearner-line-'))
+
+test('Read the music reads each line with the fake Claude, can stop, retry, and keeps the result', async () => {
+  test.setTimeout(240_000)
+  const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
+  const page = path.join(fixtures, 'two-systems.png')
+  writeTwoSystemsPng(page)
+  // The fake claude program does what this file says, read again at every call.
+  const control = path.join(fixtures, 'control.json')
+  const setControl = (value: Record<string, unknown>): void => fs.writeFileSync(control, JSON.stringify(value))
+  setControl({})
+  const app = await launch(undefined, {
+    PIANO_LEARNER_E2E: '1',
+    PIANO_LEARNER_E2E_SCAN_FILES: page,
+    PIANO_LEARNER_E2E_CLAUDE: path.join(process.cwd(), 'src', 'main', 'claude', 'fakeClaude.mjs'),
+    FAKE_CLAUDE_CONTROL: control
+  })
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await window.getByRole('button', { name: 'Choose a file' }).click()
+    await expect(window.getByText('Page 1', { exact: true })).toBeVisible({ timeout: 30_000 })
+    await window.getByRole('link', { name: 'Clean up pages' }).click()
+    await expect(window.getByRole('status').filter({ hasText: 'Your pages are ready.' })).toBeVisible({
+      timeout: 90_000
+    })
+    await window.getByRole('link', { name: 'Find the lines' }).click()
+    const lineStatus = window.getByRole('status').filter({ hasText: 'Page 1 has 2 lines.' })
+    await expect(lineStatus).toBeVisible({ timeout: 60_000 })
+
+    // The lines screen links to the reading screen.
+    await window.getByRole('link', { name: 'Read the music' }).click()
+    await expect(window.getByRole('heading', { name: 'Read the music', level: 1 })).toBeFocused()
+    expect(await window.title()).toBe('Read the music · PianoLearner')
+    const status = window.getByRole('status')
+    await expect(status.filter({ hasText: 'Claude is ready.' })).toBeVisible({ timeout: 60_000 })
+    await expect(window.getByText('Reading uses your Claude plan. Each line is one request.')).toBeVisible()
+    await expect(window.getByText('This scan has 2 lines.')).toBeVisible()
+    const row = (n: number) => window.getByRole('listitem').filter({ hasText: `Page 1, line ${n}` })
+    await expect(row(1)).toContainText('Waiting')
+    await expect(row(2)).toContainText('Waiting')
+    expect(await window.getByRole('progressbar').getAttribute('aria-valuemax')).toBe('2')
+
+    const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+    const scans = path.join(userData, 'scans')
+    const [scanId] = fs.readdirSync(scans)
+    const resultFile = path.join(scans, scanId, 'scan-result.json')
+    const saved = (): { lines: Array<{ line: number; status: string }> } => JSON.parse(fs.readFileSync(resultFile, 'utf8'))
+
+    // Light and dark screenshots, and every button is at least 44 px tall.
+    const shots = process.env['SCAN_SHOTS']
+    for (const theme of ['light', 'dark'] as const) {
+      await window.evaluate((t) => {
+        document.documentElement.dataset.theme = t
+      }, theme)
+      if (shots) await window.screenshot({ path: path.join(shots, `read-${theme}.png`), fullPage: true })
+    }
+    for (const button of await window.getByRole('button').all()) {
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+
+    // Stop: the call that is going is killed, nothing is saved for that line, no private folder stays.
+    // (Folders an earlier crashed run left are not counted: only the ones this run makes.)
+    const before = new Set(privateFolders())
+    const mine = (): string[] => privateFolders().filter((n) => !before.has(n))
+    setControl({ delayMs: 60_000 })
+    await window.getByRole('button', { name: 'Start reading' }).click()
+    await expect(window.getByText('Reading line 1 of 2')).toBeVisible({ timeout: 30_000 })
+    await expect(row(1)).toContainText('Reading')
+    await expect(window.getByRole('button', { name: 'Start reading' })).toHaveAttribute('aria-disabled', 'true')
+    await expect.poll(() => mine().length, { timeout: 30_000 }).toBe(1)
+    await window.getByRole('button', { name: 'Stop' }).click()
+    await expect(status.filter({ hasText: 'Reading was stopped. What was read is saved.' })).toBeVisible({
+      timeout: 30_000
+    })
+    await expect(row(1)).toContainText('Waiting')
+    expect(fs.existsSync(resultFile)).toBe(false)
+    await expect.poll(() => mine()).toEqual([])
+
+    // Line 2 fails (the fake fails the line that starts on measure 3): line 1 is Done, line 2 Failed with the reason.
+    setControl({ failMeasure: 3 })
+    await window.getByRole('button', { name: 'Start reading' }).click()
+    await expect(status.filter({ hasText: 'Finished. 1 line could not be read.' })).toBeVisible({ timeout: 60_000 })
+    await expect(row(1)).toContainText('Done')
+    await expect(row(2)).toContainText('Failed:')
+    await expect(window.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+    await expect(window.getByText('1 of 2 lines read, 1 could not be read')).toBeVisible()
+    await expect(window.getByRole('button', { name: 'Start reading' })).toHaveCount(0)
+    expect(saved().lines.map((l) => [l.line, l.status])).toEqual([
+      [1, 'ok'],
+      [2, 'failed']
+    ])
+    expect(mine()).toEqual([])
+    expect(window.getByText('Next: check the notes')).toHaveCount(0)
+
+    // Try failed lines again reads only line 2, and it has an unsure note.
+    setControl({})
+    await window.getByRole('button', { name: 'Try failed lines again' }).click()
+    await expect(status.filter({ hasText: 'All the lines are read.' })).toBeVisible({ timeout: 60_000 })
+    await expect(row(2)).toContainText('Done. Unsure notes: 1')
+    await expect(window.getByRole('button', { name: 'Try failed lines again' })).toHaveCount(0)
+    await expect(window.getByRole('button', { name: 'Start reading' })).toHaveAttribute('aria-disabled', 'true')
+    expect(saved().lines.map((l) => [l.line, l.status])).toEqual([
+      [1, 'ok'],
+      [2, 'ok']
+    ])
+
+    // Leaving and coming back shows what was read, without reading again.
+    await window.getByRole('link', { name: 'Back to the lines' }).click()
+    await expect(window.getByRole('heading', { name: 'Split into lines', level: 1 })).toBeVisible()
+    await window.getByRole('link', { name: 'Read the music' }).click()
+    await expect(row(1)).toContainText('Done')
+    await expect(row(2)).toContainText('Done. Unsure notes: 1')
+    expect(mine()).toEqual([])
   } finally {
     await app.close()
     fs.rmSync(fixtures, { recursive: true, force: true })

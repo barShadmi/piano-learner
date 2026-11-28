@@ -6,7 +6,7 @@ Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to buil
 - [x] PDF and photo import screen; pages turned into images (B)
 - [x] Photo clean-up: crop, straighten, contrast (B+)
 - [x] Split each page into lines of music (B+, hard)
-- [ ] Claude scanner through Claude Code on Bar's account, one line at a time, fixed JSON output (B+, hard) [claude-api]
+- [x] Claude scanner through Claude Code on Bar's account, one line at a time, fixed JSON output (B+, hard) [claude-api]
 - [ ] Bar-sum and hand checks, re-ask on failure, unsure notes marked (B+, hard)
 - [ ] Review screen: image beside notes, fix by clicking or by playing the P-121 (B+) [interaction-design]
 - [ ] Sheet view with a moving cursor (B)

@@ -10,6 +10,7 @@ describe('documentTitle', () => {
     expect(documentTitle('scan')).toBe('Scan sheet music · PianoLearner')
     expect(documentTitle('clean')).toBe('Clean up pages · PianoLearner')
     expect(documentTitle('lines')).toBe('Split into lines · PianoLearner')
+    expect(documentTitle('read')).toBe('Read the music · PianoLearner')
     expect(documentTitle('not-found')).toBe('Screen not found · PianoLearner')
   })
 })
@@ -108,10 +109,19 @@ describe('screenFor scan with an id', () => {
     expect(screenFor('#/scan/x/lines')).toBe('not-found')
   })
 
+  it('shows the read screen for #/scan/<scan id>/read', () => {
+    expect(screenFor(`#/scan/${id}/read`)).toBe('read')
+    expect(screenFor(`#/scan/${id}/readx`)).toBe('not-found')
+    expect(screenFor(`#/scan/${id}/read/x`)).toBe('not-found')
+    expect(screenFor('#/scan/x/read')).toBe('not-found')
+    expect(screenFor('#/scan/../read')).toBe('not-found')
+  })
+
   it('gives the scan id from each route, and none otherwise', () => {
     expect(scanIdFor(`#/scan/${id}`)).toBe(id)
     expect(scanIdFor(`#/scan/${id}/clean`)).toBe(id)
     expect(scanIdFor(`#/scan/${id}/lines`)).toBe(id)
+    expect(scanIdFor(`#/scan/${id}/read`)).toBe(id)
     expect(scanIdFor('#/scan')).toBeUndefined()
     expect(scanIdFor('#/play')).toBeUndefined()
   })
