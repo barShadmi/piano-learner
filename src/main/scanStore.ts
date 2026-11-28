@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  CLEAN_NOT_SAVED,
   MAX_SCAN_PAGES,
   PAGE_KIND_NOT_SAVED,
   PAGE_NOT_FOUND,
@@ -12,8 +13,10 @@ import {
   PAGES_NOT_SAVED,
   SCAN_NOT_FOUND,
   TOO_MANY_PAGES,
+  isCleanPng,
   isPageExtension,
   isScanId,
+  type CleanReply,
   type PageExtension,
   type ScanPage,
   type ScanPagesReply
@@ -25,6 +28,11 @@ const PAGE_NAME = /^page-(\d{3})\.(png|jpg|jpeg|webp)$/
 // The file name of the page with this number (1 is the first page).
 function pageFileName(number: number, ext: PageExtension): string {
   return `page-${String(number).padStart(3, '0')}.${ext}`
+}
+
+// The cleaned copy of the page with this number is always a PNG named clean-<number>.png, next to the page.
+function cleanFileName(number: number): string {
+  return `clean-${String(number).padStart(3, '0')}.png`
 }
 
 function parsePageName(name: string): { number: number; ext: PageExtension } | undefined {
@@ -111,6 +119,8 @@ async function savePagesNow(folder: string, scanId: string, pages: ScanPage[]): 
         throw error
       }
       written.push(target)
+      // A cleaned copy left under this number belongs to nothing now, so a new page never picks it up.
+      await rm(join(dir, cleanFileName(highest + i + 1)), { force: true })
     }
   } catch (error) {
     console.error('The pages could not be saved:', error)
@@ -134,15 +144,20 @@ async function removePageNow(folder: string, scanId: string, index: number): Pro
   }
   const dir = join(folder, scanId)
   try {
+    const removed = parsePageName(names[index])
+    if (!removed) throw new Error(`Not a page file: ${names[index]}`)
     await rm(join(dir, names[index]))
+    await rm(join(dir, cleanFileName(removed.number)), { force: true })
     // The pages left, in order. Each one moves to its place 1, 2, 3... going up, so a page only ever
     // moves into a number that is already free (the removed one, or one that was just moved away).
+    // Its cleaned copy, if it has one, moves with it.
     const left = names.filter((_, i) => i !== index)
     for (const [position, name] of left.entries()) {
       const parsed = parsePageName(name)
       if (!parsed) throw new Error(`Not a page file: ${name}`)
       const target = pageFileName(position + 1, parsed.ext)
       if (target !== name) await rename(join(dir, name), join(dir, target))
+      await moveCleanIfThere(dir, parsed.number, position + 1)
     }
   } catch (error) {
     console.error('The page could not be removed:', error)
@@ -168,4 +183,82 @@ async function readPageNow(folder: string, scanId: string, index: number): Promi
   } catch {
     return undefined
   }
+}
+
+// Moves the cleaned copy of the page numbered `from` to the number `to`, when that page has one.
+async function moveCleanIfThere(dir: string, from: number, to: number): Promise<void> {
+  if (from === to) return
+  try {
+    await rename(join(dir, cleanFileName(from)), join(dir, cleanFileName(to)))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+}
+
+// The number of the page at this index from 0, or undefined when there is no such page.
+function pageNumberAt(names: string[], index: number): number | undefined {
+  if (!Number.isInteger(index) || index < 0 || index >= names.length) return undefined
+  return parsePageName(names[index])?.number
+}
+
+// Saves the cleaned copy (a PNG) of the page at this index from 0. It is written next to the page as
+// clean-<number>.png, replacing any earlier cleaned copy. The original page is not changed.
+export function saveClean(folder: string, scanId: string, index: number, data: Uint8Array): Promise<CleanReply> {
+  if (!isScanId(scanId)) return Promise.resolve({ ok: false, error: SCAN_NOT_FOUND })
+  return inOrder(scanId, () => saveCleanNow(folder, scanId, index, data))
+}
+
+async function saveCleanNow(folder: string, scanId: string, index: number, data: Uint8Array): Promise<CleanReply> {
+  if (!(await scanExists(folder, scanId))) return { ok: false, error: SCAN_NOT_FOUND }
+  const number = pageNumberAt(await listPages(folder, scanId), index)
+  if (number === undefined) return { ok: false, error: PAGE_NOT_FOUND }
+  if (!isCleanPng(data)) return { ok: false, error: CLEAN_NOT_SAVED }
+
+  const target = join(folder, scanId, cleanFileName(number))
+  const temp = target + '.tmp'
+  try {
+    await writeFile(temp, data)
+    await rename(temp, target)
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => undefined)
+    console.error('The cleaned page could not be saved:', error)
+    return { ok: false, error: CLEAN_NOT_SAVED }
+  }
+  return { ok: true }
+}
+
+// The bytes of the cleaned copy of the page at this index from 0. Undefined when the page has none.
+export function readClean(folder: string, scanId: string, index: number): Promise<Uint8Array | undefined> {
+  if (!isScanId(scanId)) return Promise.resolve(undefined)
+  return inOrder(scanId, () => readCleanNow(folder, scanId, index))
+}
+
+async function readCleanNow(folder: string, scanId: string, index: number): Promise<Uint8Array | undefined> {
+  const number = pageNumberAt(await listPages(folder, scanId), index)
+  if (number === undefined) return undefined
+  try {
+    return new Uint8Array(await readFile(join(folder, scanId, cleanFileName(number))))
+  } catch {
+    return undefined
+  }
+}
+
+// Removes the cleaned copy of the page at this index from 0, so the original is used again.
+// Removing when there is no cleaned copy is fine.
+export function removeClean(folder: string, scanId: string, index: number): Promise<CleanReply> {
+  if (!isScanId(scanId)) return Promise.resolve({ ok: false, error: SCAN_NOT_FOUND })
+  return inOrder(scanId, () => removeCleanNow(folder, scanId, index))
+}
+
+async function removeCleanNow(folder: string, scanId: string, index: number): Promise<CleanReply> {
+  if (!(await scanExists(folder, scanId))) return { ok: false, error: SCAN_NOT_FOUND }
+  const number = pageNumberAt(await listPages(folder, scanId), index)
+  if (number === undefined) return { ok: false, error: PAGE_NOT_FOUND }
+  try {
+    await rm(join(folder, scanId, cleanFileName(number)), { force: true })
+  } catch (error) {
+    console.error('The cleaned page could not be removed:', error)
+    return { ok: false, error: PAGE_NOT_REMOVED }
+  }
+  return { ok: true }
 }

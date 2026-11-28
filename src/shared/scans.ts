@@ -43,6 +43,12 @@ export const FILE_TOO_BIG = 'That file is too big.'
 export const FILE_NOT_SCANNABLE = 'That kind of file cannot be scanned.'
 export const FILE_NOT_READ = 'That file could not be read.'
 export const SCAN_NOT_STARTED = 'The scan could not be started.'
+export const CLEAN_NOT_SAVED = 'The cleaned page could not be saved.'
+
+/** A cleaned page is a PNG and may be at most this many bytes (30 MB). */
+export const MAX_CLEAN_BYTES = 30 * 1024 * 1024
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
 /** A scan id is a lower-case random UUID, the only kind of name a scan folder ever has. */
 const SCAN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -74,8 +80,20 @@ export type ScanPagesReply = { ok: true; pageCount: number } | { ok: false; erro
 
 export type ScanPageReply = { ok: true; ext: PageExtension; data: Uint8Array } | { ok: false; error: string }
 
+/** The result of saving or removing one cleaned copy. */
+export type CleanReply = { ok: true } | { ok: false; error: string }
+
 export type CheckedSavePages = { ok: true; scanId: string; pages: ScanPage[] } | { ok: false; error: string }
 export type CheckedPageRef = { ok: true; scanId: string; index: number } | { ok: false; error: string }
+export type CheckedSaveClean =
+  | { ok: true; scanId: string; index: number; data: Uint8Array }
+  | { ok: false; error: string }
+
+/** True when the bytes are a PNG (they start with the PNG signature) and fit in MAX_CLEAN_BYTES. */
+export function isCleanPng(data: unknown): data is Uint8Array {
+  if (!(data instanceof Uint8Array) || data.length > MAX_CLEAN_BYTES) return false
+  return data.length >= PNG_SIGNATURE.length && PNG_SIGNATURE.every((byte, i) => data[i] === byte)
+}
 
 // Checks the request from the screen to save pages. Anything odd is refused before the store is called.
 export function checkSavePages(input: unknown): CheckedSavePages {
@@ -106,4 +124,15 @@ export function checkPageRef(input: unknown): CheckedPageRef {
     return { ok: false, error: PAGE_NOT_FOUND }
   }
   return { ok: true, scanId, index }
+}
+
+// Checks the request from the screen to save the cleaned copy of one page: a scan id, a page index
+// from 0 (checked as for remove and read), and PNG bytes no bigger than MAX_CLEAN_BYTES.
+export function checkSaveClean(input: unknown): CheckedSaveClean {
+  if (typeof input !== 'object' || input === null) return { ok: false, error: CLEAN_NOT_SAVED }
+  const { data } = input as { data?: unknown }
+  const ref = checkPageRef(input)
+  if (!ref.ok) return ref
+  if (!isCleanPng(data)) return { ok: false, error: CLEAN_NOT_SAVED }
+  return { ok: true, scanId: ref.scanId, index: ref.index, data }
 }

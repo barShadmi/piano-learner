@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CLEAN_NOT_SAVED,
   PAGE_KIND_NOT_SAVED,
   PDF_TOO_MANY_PAGES,
+  MAX_CLEAN_BYTES,
   MAX_SCAN_FILE_BYTES,
   MAX_SCAN_PAGES,
   checkPageRef,
+  checkSaveClean,
   checkSavePages,
+  isCleanPng,
   isPageExtension,
   isScanId,
   scanFileType
 } from './scans'
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
 describe('limits', () => {
   it('allows 40 pages in one scan and 50 MB per file', () => {
@@ -111,9 +117,62 @@ describe('checkPageRef', () => {
   })
 })
 
+describe('checkSaveClean', () => {
+  const scanId = '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
+  const png = new Uint8Array([...PNG_SIGNATURE, 1, 2, 3])
+
+  it('accepts a scan id, a page index from 0 and PNG bytes', () => {
+    expect(checkSaveClean({ scanId, index: 2, data: png })).toEqual({ ok: true, scanId, index: 2, data: png })
+  })
+
+  it('refuses a scan id that is not a UUID', () => {
+    expect(checkSaveClean({ scanId: '../x', index: 0, data: png })).toEqual({
+      ok: false,
+      error: 'This scan could not be found.'
+    })
+  })
+
+  it('refuses a page index that is not a whole number from 0', () => {
+    expect(checkSaveClean({ scanId, index: -1, data: png })).toEqual({ ok: false, error: 'That page could not be found.' })
+    expect(checkSaveClean({ scanId, index: 0.5, data: png }).ok).toBe(false)
+    expect(checkSaveClean({ scanId, index: '0', data: png }).ok).toBe(false)
+  })
+
+  it('refuses bytes that are not a PNG, including a JPEG', () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2])
+    expect(checkSaveClean({ scanId, index: 0, data: jpeg })).toEqual({ ok: false, error: CLEAN_NOT_SAVED })
+    expect(checkSaveClean({ scanId, index: 0, data: 'not bytes' }).ok).toBe(false)
+  })
+
+  it('refuses a cleaned page over 30 MB', () => {
+    const big = new Uint8Array(MAX_CLEAN_BYTES + 1)
+    big.set(PNG_SIGNATURE, 0)
+    expect(checkSaveClean({ scanId, index: 0, data: big })).toEqual({ ok: false, error: CLEAN_NOT_SAVED })
+  })
+
+  it('refuses input that is not an object', () => {
+    expect(checkSaveClean(undefined).ok).toBe(false)
+    expect(checkSaveClean('scan').ok).toBe(false)
+  })
+})
+
+describe('isCleanPng', () => {
+  it('is true only for bytes that start with the PNG signature', () => {
+    expect(isCleanPng(new Uint8Array([...PNG_SIGNATURE, 9]))).toBe(true)
+    expect(isCleanPng(new Uint8Array([0x89, 0x50]))).toBe(false)
+    expect(isCleanPng(new Uint8Array([]))).toBe(false)
+    expect(isCleanPng('png')).toBe(false)
+  })
+})
+
 describe('shared wording', () => {
-  it('gives the PDF page-limit reason and the page-kind reason', () => {
+  it('gives the PDF page-limit reason, the page-kind reason and the cleaned-page reason', () => {
     expect(PDF_TOO_MANY_PAGES).toBe('That PDF has more than 40 pages. Scan it in parts.')
     expect(PAGE_KIND_NOT_SAVED).toBe('That kind of page cannot be saved.')
+    expect(CLEAN_NOT_SAVED).toBe('The cleaned page could not be saved.')
+  })
+
+  it('allows 30 MB for one cleaned page', () => {
+    expect(MAX_CLEAN_BYTES).toBe(30 * 1024 * 1024)
   })
 })

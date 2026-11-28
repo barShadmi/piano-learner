@@ -2,8 +2,18 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { MAX_SCAN_PAGES, type ScanPage } from '../shared/scans'
-import { createScan, listPages, readPage, removePage, savePages, scanExists } from './scanStore'
+import { CLEAN_NOT_SAVED, MAX_SCAN_PAGES, type ScanPage } from '../shared/scans'
+import {
+  createScan,
+  listPages,
+  readClean,
+  readPage,
+  removeClean,
+  removePage,
+  saveClean,
+  savePages,
+  scanExists
+} from './scanStore'
 
 let root: string
 let folder: string
@@ -21,6 +31,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 function page(ext: ScanPage['ext'], ...bytes: number[]): ScanPage {
   return { ext, data: new Uint8Array(bytes) }
+}
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+// The bytes of a cleaned page: a PNG signature followed by the payload numbers.
+function cleanPng(...payload: number[]): Uint8Array {
+  return new Uint8Array([...PNG_SIGNATURE, ...payload])
 }
 
 describe('createScan', () => {
@@ -218,5 +235,140 @@ describe('one request at a time per scan', () => {
     expect(removed).toEqual({ ok: true, pageCount: 2 })
     expect(await readPage(folder, scanId, 0)).toEqual({ ext: 'png', data: new Uint8Array([2]) })
     expect(await readPage(folder, scanId, 1)).toEqual({ ext: 'png', data: new Uint8Array([3]) })
+  })
+})
+
+describe('saveClean, readClean and removeClean', () => {
+  it('writes the cleaned copy of a page as clean-001.png, leaving only page and clean files', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('jpg', 1), page('png', 2)])
+    expect(await saveClean(folder, scanId, 1, cleanPng(7))).toEqual({ ok: true })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['clean-002.png', 'page-001.jpg', 'page-002.png'])
+    expect(await readClean(folder, scanId, 1)).toEqual(cleanPng(7))
+  })
+
+  it('does not list the cleaned copies as pages', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await saveClean(folder, scanId, 0, cleanPng(1))
+    expect(await listPages(folder, scanId)).toEqual(['page-001.png'])
+  })
+
+  it('replaces an earlier cleaned copy of the same page', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await saveClean(folder, scanId, 0, cleanPng(1))
+    await saveClean(folder, scanId, 0, cleanPng(2))
+    expect(await readClean(folder, scanId, 0)).toEqual(cleanPng(2))
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['clean-001.png', 'page-001.png'])
+  })
+
+  it('refuses an index that is not a page, and writes nothing', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    expect(await saveClean(folder, scanId, 1, cleanPng(1))).toEqual({ ok: false, error: 'That page could not be found.' })
+    expect(await saveClean(folder, scanId, -1, cleanPng(1))).toEqual({ ok: false, error: 'That page could not be found.' })
+    expect(readdirSync(join(folder, scanId))).toEqual(['page-001.png'])
+  })
+
+  it('refuses bytes that are not a PNG, and writes nothing', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    expect(await saveClean(folder, scanId, 0, new Uint8Array([0xff, 0xd8, 1]))).toEqual({
+      ok: false,
+      error: CLEAN_NOT_SAVED
+    })
+    expect(readdirSync(join(folder, scanId))).toEqual(['page-001.png'])
+  })
+
+  it('refuses a scan id that is not a UUID, and writes nothing outside the scans folder', async () => {
+    mkdirSync(folder, { recursive: true })
+    expect(await saveClean(folder, '../escape', 0, cleanPng(1))).toEqual({
+      ok: false,
+      error: 'This scan could not be found.'
+    })
+    expect(readdirSync(root)).toEqual(['scans'])
+    expect(readdirSync(folder)).toEqual([])
+  })
+
+  it('gives "The cleaned page could not be saved." when the file cannot be written, and leaves no temporary file', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    // A folder with the name of the cleaned copy makes the rename fail.
+    mkdirSync(join(folder, scanId, 'clean-001.png'))
+    expect(await saveClean(folder, scanId, 0, cleanPng(1))).toEqual({ ok: false, error: CLEAN_NOT_SAVED })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['clean-001.png', 'page-001.png'])
+  })
+
+  it('gives nothing for a page with no cleaned copy, and removes the cleaned copy on request', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    expect(await readClean(folder, scanId, 0)).toBeUndefined()
+    expect(await removeClean(folder, scanId, 0)).toEqual({ ok: true })
+
+    await saveClean(folder, scanId, 0, cleanPng(1))
+    expect(await removeClean(folder, scanId, 0)).toEqual({ ok: true })
+    expect(await readClean(folder, scanId, 0)).toBeUndefined()
+    expect(readdirSync(join(folder, scanId))).toEqual(['page-001.png'])
+  })
+
+  it('refuses to remove the cleaned copy of a page that is not there', async () => {
+    const scanId = await createScan(folder)
+    expect(await removeClean(folder, scanId, 0)).toEqual({ ok: false, error: 'That page could not be found.' })
+  })
+
+  it('removes the cleaned copy of a removed page, and renumbers the cleaned copies after it', async () => {
+    const scanId = await createScan(folder)
+    const dir = join(folder, scanId)
+    await savePages(folder, scanId, [page('png', 1), page('png', 2), page('png', 3)])
+    await saveClean(folder, scanId, 0, cleanPng(11))
+    await saveClean(folder, scanId, 2, cleanPng(33))
+
+    expect(await removePage(folder, scanId, 0)).toEqual({ ok: true, pageCount: 2 })
+    expect(readdirSync(dir).sort()).toEqual(['clean-002.png', 'page-001.png', 'page-002.png'])
+    expect(await readClean(folder, scanId, 0)).toBeUndefined()
+    expect(await readClean(folder, scanId, 1)).toEqual(cleanPng(33))
+  })
+
+  it('keeps the cleaned copies with their pages when a page with no cleaned copy is removed', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1), page('png', 2)])
+    await saveClean(folder, scanId, 1, cleanPng(22))
+
+    expect(await removePage(folder, scanId, 0)).toEqual({ ok: true, pageCount: 1 })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['clean-001.png', 'page-001.png'])
+    expect(await readClean(folder, scanId, 0)).toEqual(cleanPng(22))
+  })
+
+  it('gives nothing for a scan id that is not a UUID', async () => {
+    expect(await readClean(folder, '../x', 0)).toBeUndefined()
+  })
+})
+
+describe('cleaned copies with two requests at once', () => {
+  it('keeps a clean save and a page removal that start together', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1), page('png', 2)])
+    const [saved, removed] = await Promise.all([
+      saveClean(folder, scanId, 1, cleanPng(22)),
+      removePage(folder, scanId, 0)
+    ])
+    expect(saved).toEqual({ ok: true })
+    expect(removed).toEqual({ ok: true, pageCount: 1 })
+    expect(await readClean(folder, scanId, 0)).toEqual(cleanPng(22))
+  })
+})
+
+describe('a new page never picks up a leftover cleaned copy', () => {
+  it('deletes a leftover clean-NNN.png for each page number a save writes', async () => {
+    const scanId = await createScan(folder)
+    const dir = join(folder, scanId)
+    await savePages(folder, scanId, [page('png', 1)])
+    // A cleaned copy with no page beside it, left behind by an earlier job.
+    writeFileSync(join(dir, 'clean-002.png'), cleanPng(9))
+
+    expect(await savePages(folder, scanId, [page('jpg', 2)])).toEqual({ ok: true, pageCount: 2 })
+    expect(readdirSync(dir).sort()).toEqual(['page-001.png', 'page-002.jpg'])
+    expect(await readClean(folder, scanId, 1)).toBeUndefined()
   })
 })
