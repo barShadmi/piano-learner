@@ -2,6 +2,7 @@
 import { Midi } from '@tonejs/midi'
 import type { Hand, Measure, Note, Song, TempoChange, TimeSignature } from '../../shared/song'
 import type { ImportResult } from './index'
+import { chooseTitle } from './title'
 
 const LOWEST = 21
 const HIGHEST = 108
@@ -17,11 +18,6 @@ const NO_NOTES = 'This file has no notes. Pick another file.'
 
 function baseName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
-}
-
-function withoutExtension(name: string): string {
-  const dot = name.lastIndexOf('.')
-  return dot > 0 ? name.slice(0, dot) : name
 }
 
 const round = (x: number): number => Math.round(x * 1e6) / 1e6
@@ -122,10 +118,11 @@ export function parseMidi(bytes: Uint8Array, filePath: string): ImportResult {
     const keyIndex = KEY_NAMES.indexOf(midi.header.keySignatures[0]?.key ?? '')
     const keyFifths = keyIndex >= 0 ? keyIndex - 7 : 0
 
-    const title =
-      midi.header.name.trim() ||
-      midi.tracks.map((t) => t.name.trim()).find((n) => n.length > 0) ||
-      withoutExtension(fileName)
+    // A lone track is usually named after the song; with several, the names are parts (hands, instruments).
+    const title = chooseTitle(
+      [midi.header.name, ...(midi.tracks.length === 1 ? [midi.tracks[0].name] : [])],
+      filePath
+    )
 
     const song: Song = {
       formatVersion: 1,

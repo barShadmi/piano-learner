@@ -148,3 +148,15 @@ describe('getSong', () => {
     expect(getSong(dir, '6F1C2A3E-1B2C-4D5E-8F90-A1B2C3D4E5F6')).toBeUndefined()
   })
 })
+
+import { deleteSong } from './songStore'
+
+describe('deleteSong', () => {
+  it('removes a saved song and refuses anything that is not a song id', () => {
+    const saved = saveSong(dir, makeSong('Gone'))
+    expect(deleteSong(dir, '../x')).toBe(false)
+    expect(deleteSong(dir, saved.id)).toBe(true)
+    expect(deleteSong(dir, saved.id)).toBe(false)
+    expect(getSong(dir, saved.id)).toBeUndefined()
+  })
+})

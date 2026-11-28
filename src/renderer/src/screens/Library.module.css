@@ -90,3 +90,10 @@
   color: var(--text-muted);
   margin: var(--space-4) 0 0;
 }
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--space-3);
+}
