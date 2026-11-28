@@ -35,6 +35,12 @@ interface ScansBridge {
   saveLines(scanId: string, pageIndex: number, lines: LineToSave[]): Promise<unknown>
   lines(scanId: string): Promise<unknown>
   lineImage(scanId: string, pageIndex: number, lineIndex: number): Promise<unknown>
+  saveReview(scanId: string, draft: unknown): Promise<unknown>
+  review(scanId: string): Promise<unknown>
+}
+
+interface SongsBridge {
+  saveReviewed(scanId: string, title: string, composer?: string): Promise<unknown>
 }
 
 interface ScannerBridge {
@@ -47,11 +53,13 @@ interface ScannerBridge {
 
 let scans: ScansBridge
 let scanner: ScannerBridge
+let songs: SongsBridge
 
 beforeAll(async () => {
   await import('./index')
   scans = (bridge.api as { scans: ScansBridge }).scans
   scanner = (bridge.api as { scanner: ScannerBridge }).scanner
+  songs = (bridge.api as { songs: SongsBridge }).songs
 })
 
 beforeEach(() => {
@@ -77,6 +85,26 @@ describe('scan lines bridge', () => {
   it('asks for one line picture by scan id, page index and line index', async () => {
     await scans.lineImage(SCAN_ID, 1, 3)
     expect(bridge.invoke).toHaveBeenCalledWith('scan:line-image', { scanId: SCAN_ID, pageIndex: 1, lineIndex: 3 })
+  })
+})
+
+describe('review bridge', () => {
+  it('sends the scan id and the draft to save, and never a path', async () => {
+    const draft = { song: {}, lines: [], nextId: 1 }
+    await scans.saveReview(SCAN_ID, draft)
+    expect(bridge.invoke).toHaveBeenCalledWith('scans:saveReview', { scanId: SCAN_ID, draft })
+  })
+
+  it('asks for the saved draft by scan id', async () => {
+    await scans.review(SCAN_ID)
+    expect(bridge.invoke).toHaveBeenCalledWith('scans:review', { scanId: SCAN_ID })
+  })
+
+  it('saves the reviewed song with only the scan id, the title and the composer', async () => {
+    await songs.saveReviewed(SCAN_ID, 'My tune', 'Me')
+    expect(bridge.invoke).toHaveBeenLastCalledWith('songs:saveReviewed', { scanId: SCAN_ID, title: 'My tune', composer: 'Me' })
+    await songs.saveReviewed(SCAN_ID, 'My tune')
+    expect(bridge.invoke).toHaveBeenLastCalledWith('songs:saveReviewed', { scanId: SCAN_ID, title: 'My tune', composer: undefined })
   })
 })
 

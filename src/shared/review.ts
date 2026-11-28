@@ -223,6 +223,7 @@ export function notesOfLine(draft: Draft, spanIndex: number): MeasureGroup[] {
   if (!span) return []
   const groups: MeasureGroup[] = []
   for (let m = span.firstMeasure; m <= span.lastMeasure; m++) {
+    if (!draft.song.measures[m]) continue
     const from = draft.song.measures[m].start
     const to = measureEnd(draft.song, m)
     const inBar = sortNotes(draft.song.notes.filter((n) => n.start >= from && n.start < to))

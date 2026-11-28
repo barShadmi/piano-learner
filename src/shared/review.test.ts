@@ -329,6 +329,12 @@ describe('addNote', () => {
 })
 
 describe('notesOfLine', () => {
+  it('skips bars the song does not have instead of throwing', () => {
+    const d = sample()
+    const broken: Draft = { ...d, lines: [{ ...d.lines[0], firstMeasure: 1, lastMeasure: 5 }] }
+    expect(notesOfLine(broken, 0).map((g) => g.measure)).toEqual([1])
+  })
+
   it('groups by bar and hand and sorts by time then pitch', () => {
     const d = sample()
     const groups = notesOfLine(d, 0)

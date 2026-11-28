@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,7 +13,10 @@ import {
 import { createAudioController, type Engine } from './audioController'
 import type { ClaudeCheck } from './claude/check'
 import type { ScanRunner } from './claude/scanRunner'
-import { registerAudioIpc, registerScannerIpc, registerScansIpc, sendScanProgress } from './ipc'
+import { registerAudioIpc, registerScannerIpc, registerScansIpc, registerSongsIpc, sendScanProgress } from './ipc'
+import { buildDraft, type Draft } from '../shared/review'
+import type { LineReading } from '../shared/scanResult'
+import { validateSong } from '../shared/song'
 
 // Records the handlers that ipc.ts registers, so a test can call them the way the renderer does.
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
@@ -632,5 +635,173 @@ describe('sendScanProgress', () => {
     const gone = { isDestroyed: () => true, webContents: { isDestroyed: () => false, send: (...a: unknown[]) => sent.push(a) } }
     sendScanProgress(() => gone as never)(event)
     expect(sent).toEqual([])
+  })
+})
+
+describe('review IPC', () => {
+  let root: string
+  let scansFolder: string
+  let songsFolder: string
+
+  beforeEach(() => {
+    handlers.clear()
+    root = mkdtempSync(join(tmpdir(), 'review-ipc-'))
+    scansFolder = join(root, 'scans')
+    songsFolder = join(root, 'songs')
+    registerScansIpc({ folder: scansFolder, chooseFiles: async () => undefined })
+    registerSongsIpc({
+      folder: songsFolder,
+      scansFolder,
+      chooseFile: async () => undefined,
+      importFile: async () => ({ ok: false, error: 'no' })
+    })
+  })
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  type Reply = Record<string, unknown>
+  const call = async (channel: string, input?: unknown): Promise<Reply> => (await handlers.get(channel)!({}, input)) as Reply
+
+  async function makeScan(): Promise<string> {
+    const photo = join(root, 'photo.png')
+    writeFileSync(photo, Buffer.from([0]))
+    registerScansIpc({ folder: scansFolder, chooseFiles: async () => [photo] })
+    return (await call('scan:choose')).scanId as string
+  }
+
+  function draft(): Draft {
+    const reading = {
+      clef: { treble: 'treble', bass: 'bass' },
+      keyFifths: 0,
+      startMeasure: 1,
+      measureCount: 1,
+      staves: [
+        {
+          staff: 'treble',
+          measures: [
+            {
+              number: 1,
+              voices: [
+                {
+                  voice: 1,
+                  items: [
+                    { kind: 'note', pitches: ['C4'], start: 0, duration: 2 },
+                    { kind: 'note', pitches: ['E4'], start: 2, duration: 2, unsure: 'blurry' }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    } as LineReading
+    return buildDraft([{ page: 1, line: 1, reading }], { id: 'scan-1', title: 'Read title', fileName: 'scan.pdf' })
+  }
+
+  it('saves the draft the screen sends and gives it back', async () => {
+    const scanId = await makeScan()
+    expect(await call('scans:review', { scanId })).toEqual({ ok: true, draft: null })
+    expect(await call('scans:saveReview', { scanId, draft: draft() })).toEqual({ ok: true })
+    expect(await call('scans:review', { scanId })).toEqual({ ok: true, draft: draft() })
+  })
+
+  it('refuses a bad scan id, a missing draft and a draft that is not valid', async () => {
+    const scanId = await makeScan()
+    expect(await call('scans:saveReview', { scanId: '../x', draft: draft() })).toEqual({
+      ok: false,
+      error: 'This scan could not be found.'
+    })
+    expect((await call('scans:saveReview', 'nonsense')).ok).toBe(false)
+    expect((await call('scans:saveReview', { scanId })).ok).toBe(false)
+    expect((await call('scans:saveReview', { scanId, draft: { ...draft(), song: {} } })).ok).toBe(false)
+    expect(await call('scans:review', { scanId: '../x' })).toEqual({ ok: false, error: 'This scan could not be found.' })
+    expect((await call('scans:review', undefined)).ok).toBe(false)
+  })
+
+  it('builds the song in the main process from the saved draft, with a new id and the sheet source', async () => {
+    const scanId = await makeScan()
+    const saved = draft()
+    await call('scans:saveReview', { scanId, draft: saved })
+
+    const reply = await call('songs:saveReviewed', { scanId, title: '  My tune ', composer: ' Me ' })
+    expect(reply).toEqual({ ok: true, song: { id: expect.any(String), title: 'My tune', composer: 'Me', noteCount: 2 } })
+
+    const id = (reply.song as { id: string }).id
+    expect(id).not.toBe(saved.song.id)
+    expect(readdirSync(songsFolder)).toEqual([`${id}.json`])
+    const file = JSON.parse(readFileSync(join(songsFolder, `${id}.json`), 'utf8')) as Record<string, unknown>
+    expect(validateSong(file).ok).toBe(true)
+    expect(file).toMatchObject({
+      id,
+      title: 'My tune',
+      composer: 'Me',
+      source: { kind: 'sheet', fileName: 'My tune' },
+      notes: saved.song.notes.map((n) => ({ ...n }))
+    })
+  })
+
+  it('keeps the unsure notes unsure in the saved song', async () => {
+    const scanId = await makeScan()
+    await call('scans:saveReview', { scanId, draft: draft() })
+    const reply = await call('songs:saveReviewed', { scanId, title: 'T' })
+    const id = (reply.song as { id: string }).id
+    const file = JSON.parse(readFileSync(join(songsFolder, `${id}.json`), 'utf8')) as { notes: { confidence?: number }[] }
+    expect(file.notes.some((n) => (n.confidence ?? 1) < 1)).toBe(true)
+  })
+
+  it('names an untitled song "Scanned sheet" and leaves out a blank composer', async () => {
+    const scanId = await makeScan()
+    await call('scans:saveReview', { scanId, draft: draft() })
+    const reply = await call('songs:saveReviewed', { scanId, title: '   ', composer: '  ' })
+    expect(reply).toEqual({ ok: true, song: { id: expect.any(String), title: 'Scanned sheet', noteCount: 2 } })
+    const id = (reply.song as { id: string }).id
+    const file = JSON.parse(readFileSync(join(songsFolder, `${id}.json`), 'utf8')) as Record<string, unknown>
+    expect(file.source).toEqual({ kind: 'sheet', fileName: 'Scanned sheet' })
+    expect('composer' in file).toBe(false)
+  })
+
+  it('saves a new song each time, and never changes the saved draft', async () => {
+    const scanId = await makeScan()
+    await call('scans:saveReview', { scanId, draft: draft() })
+    await call('songs:saveReviewed', { scanId, title: 'A' })
+    await call('songs:saveReviewed', { scanId, title: 'B' })
+    expect(readdirSync(songsFolder)).toHaveLength(2)
+    expect(await call('scans:review', { scanId })).toEqual({ ok: true, draft: draft() })
+  })
+
+  it('refuses when there is no saved draft, and writes no song', async () => {
+    const scanId = await makeScan()
+    const reply = await call('songs:saveReviewed', { scanId, title: 'T' })
+    expect(reply.ok).toBe(false)
+    expect(typeof reply.error).toBe('string')
+    expect(readdirSync(root)).not.toContain('songs')
+  })
+
+  it('refuses a bad request: scan id, title and composer must be what they say', async () => {
+    const scanId = await makeScan()
+    await call('scans:saveReview', { scanId, draft: draft() })
+    const bad: unknown[] = [
+      undefined,
+      'x',
+      { scanId: '../x', title: 'T' },
+      { scanId, title: 7 },
+      { scanId },
+      { scanId, title: 'T', composer: 5 },
+      { scanId, title: 'x'.repeat(201) },
+      { scanId, title: 'T', composer: 'x'.repeat(201) }
+    ]
+    for (const input of bad) expect((await call('songs:saveReviewed', input)).ok).toBe(false)
+    expect(readdirSync(root)).not.toContain('songs')
+  })
+
+  it('ignores a path in the request: the song only ever goes to the songs folder', async () => {
+    const scanId = await makeScan()
+    await call('scans:saveReview', { scanId, draft: draft() })
+    const elsewhere = join(root, 'elsewhere')
+    const reply = await call('songs:saveReviewed', { scanId, title: 'T', path: elsewhere, folder: elsewhere })
+    expect(reply.ok).toBe(true)
+    expect(readdirSync(root).sort()).toEqual(['photo.png', 'scans', 'songs'])
   })
 })
