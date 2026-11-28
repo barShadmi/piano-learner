@@ -80,6 +80,12 @@ export type ScanPagesReply = { ok: true; pageCount: number } | { ok: false; erro
 
 export type ScanPageReply = { ok: true; ext: PageExtension; data: Uint8Array } | { ok: false; error: string }
 
+/** What is stored for a page: its cleaned copy (a PNG), or the choice to use the original. */
+export type CleanPageReply =
+  | { ok: true; ext: 'png'; data: Uint8Array }
+  | { ok: true; choice: 'original' }
+  | { ok: false; error: string }
+
 /** The result of saving or removing one cleaned copy. */
 export type CleanReply = { ok: true } | { ok: false; error: string }
 

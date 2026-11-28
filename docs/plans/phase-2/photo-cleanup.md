@@ -29,3 +29,6 @@ Acceptance: npm test, lint, typecheck, `npx electron-vite build`, e2e (xvfb-run 
 ## Log
 | Step | Built by | Tries | Verifier |
 | --- | --- | --- | --- |
+| 1 | builder-plus (Sonnet) | 4 | FAIL (crop threw music away on small clean pages), FAIL (lighting falloff mistaken for a table), FAIL (faint table plus strong falloff, accepted by the lead as a known limit, see docs/reviews/phase-2/later.md), accepted. |
+| 2 | builder (Haiku) | 2 | PASS with small asks (leftover clean file, removeClean route), then PASS. |
+| 3 | builder-plus (Sonnet) | 2 | FAIL ("Use original" was forgotten on reopening; fixed with an original-NNN marker file), then PASS. Later: PNG encoding could move into the worker for very large photos. Real-photo tuning of the clean-up numbers is still to do. |

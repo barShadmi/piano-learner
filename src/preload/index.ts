@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { MidiEvent, SongEvent, StartConfig, ToneArgs } from '../shared/audio'
 import type { SoundSettings } from '../shared/settings'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
-import type { CleanReply, ScanChooseReply, ScanPage, ScanPagesReply, ScanPageReply } from '../shared/scans'
+import type { CleanPageReply, CleanReply, ScanChooseReply, ScanPage, ScanPagesReply, ScanPageReply } from '../shared/scans'
 
 // The main process passes a forced theme as a command-line argument.
 const themeArg = process.argv.find((arg) => arg.startsWith('--piano-theme='))
@@ -74,7 +74,7 @@ const scans = {
   // The cleaned copy of a page: a PNG, saved next to the page. The main process checks the bytes.
   saveClean: (scanId: string, index: number, data: Uint8Array): Promise<CleanReply> =>
     ipcRenderer.invoke('scan:save-clean', { scanId, index, data }),
-  cleanPage: (scanId: string, index: number): Promise<ScanPageReply> =>
+  cleanPage: (scanId: string, index: number): Promise<CleanPageReply> =>
     ipcRenderer.invoke('scan:clean-page', { scanId, index }),
   removeClean: (scanId: string, index: number): Promise<CleanReply> =>
     ipcRenderer.invoke('scan:remove-clean', { scanId, index })

@@ -7,6 +7,7 @@ import {
   createScan,
   listPages,
   readClean,
+  readCleanChoice,
   readPage,
   removeClean,
   removePage,
@@ -309,7 +310,8 @@ describe('saveClean, readClean and removeClean', () => {
     await saveClean(folder, scanId, 0, cleanPng(1))
     expect(await removeClean(folder, scanId, 0)).toEqual({ ok: true })
     expect(await readClean(folder, scanId, 0)).toBeUndefined()
-    expect(readdirSync(join(folder, scanId))).toEqual(['page-001.png'])
+    // The choice "use the original" is kept as a marker file.
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['original-001', 'page-001.png'])
   })
 
   it('refuses to remove the cleaned copy of a page that is not there', async () => {
@@ -370,5 +372,62 @@ describe('a new page never picks up a leftover cleaned copy', () => {
     expect(await savePages(folder, scanId, [page('jpg', 2)])).toEqual({ ok: true, pageCount: 2 })
     expect(readdirSync(dir).sort()).toEqual(['page-001.png', 'page-002.jpg'])
     expect(await readClean(folder, scanId, 1)).toBeUndefined()
+  })
+})
+
+describe('the choice to use the original is kept on disk', () => {
+  it('says nothing for a page with no choice, the cleaned bytes for a cleaned page, and original after removeClean', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    expect(await readCleanChoice(folder, scanId, 0)).toBeUndefined()
+    await saveClean(folder, scanId, 0, cleanPng(4))
+    expect(await readCleanChoice(folder, scanId, 0)).toEqual({ choice: 'cleaned', data: cleanPng(4) })
+    await removeClean(folder, scanId, 0)
+    expect(await readCleanChoice(folder, scanId, 0)).toEqual({ choice: 'original' })
+    expect(await readClean(folder, scanId, 0)).toBeUndefined()
+  })
+
+  it('saving a cleaned copy clears the marker', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await removeClean(folder, scanId, 0)
+    await saveClean(folder, scanId, 0, cleanPng(5))
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['clean-001.png', 'page-001.png'])
+  })
+
+  it('does not list the marker as a page, and refuses a page that is not there', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await removeClean(folder, scanId, 0)
+    expect(await listPages(folder, scanId)).toEqual(['page-001.png'])
+    expect(await readCleanChoice(folder, scanId, 3)).toBeUndefined()
+    expect(await readCleanChoice(folder, '../x', 0)).toBeUndefined()
+  })
+
+  it('removes the marker with its page and renumbers the markers after it', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1), page('png', 2), page('png', 3)])
+    await removeClean(folder, scanId, 0)
+    await removeClean(folder, scanId, 2)
+    await removePage(folder, scanId, 0)
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['original-002', 'page-001.png', 'page-002.png'])
+    expect(await readCleanChoice(folder, scanId, 0)).toBeUndefined()
+    expect(await readCleanChoice(folder, scanId, 1)).toEqual({ choice: 'original' })
+  })
+
+  it('a new page never picks up a leftover marker', async () => {
+    const scanId = await createScan(folder)
+    const dir = join(folder, scanId)
+    await savePages(folder, scanId, [page('png', 1)])
+    writeFileSync(join(dir, 'original-002'), '')
+    await savePages(folder, scanId, [page('png', 2)])
+    expect(readdirSync(dir).sort()).toEqual(['page-001.png', 'page-002.png'])
+  })
+
+  it('two choices at once leave one marker and no temporary files', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await Promise.all([removeClean(folder, scanId, 0), removeClean(folder, scanId, 0)])
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['original-001', 'page-001.png'])
   })
 })

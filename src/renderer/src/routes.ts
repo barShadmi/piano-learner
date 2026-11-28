@@ -1,7 +1,8 @@
+import { isScanId } from '../../shared/scans'
 import { isSongId } from '../../shared/songs'
 
 // The screens the app knows about. Anything else is 'not-found'.
-export type Screen = 'library' | 'sound' | 'latency' | 'play' | 'scan' | 'not-found'
+export type Screen = 'library' | 'sound' | 'latency' | 'play' | 'scan' | 'clean' | 'not-found'
 
 // An empty hash, a lone '#' or '#/' is the start page (the library).
 // '#/play' is the Play screen with the sample song; '#/play/<song id>' plays a song from the library.
@@ -12,6 +13,7 @@ export function screenFor(hash: string): Screen {
   if (hash === '#/play') return 'play'
   if (hash === '#/scan') return 'scan'
   if (songIdFor(hash) !== undefined) return 'play'
+  if (scanIdFor(hash) !== undefined) return hash.endsWith('/clean') ? 'clean' : 'scan'
   return 'not-found'
 }
 
@@ -22,6 +24,7 @@ const SCREEN_NAMES: Record<Screen, string> = {
   latency: 'Delay test',
   play: 'Play',
   scan: 'Scan sheet music',
+  clean: 'Clean up pages',
   'not-found': 'Screen not found'
 }
 
@@ -36,4 +39,10 @@ export function songIdFor(hash: string): string | undefined {
   if (!hash.startsWith(prefix)) return undefined
   const id = hash.slice(prefix.length)
   return isSongId(id) ? id : undefined
+}
+
+// The scan id in '#/scan/<scan id>' or '#/scan/<scan id>/clean', or undefined for '#/scan' and anything else.
+export function scanIdFor(hash: string): string | undefined {
+  const match = /^#\/scan\/([^/]+)(\/clean)?$/.exec(hash)
+  return match !== null && isScanId(match[1]) ? match[1] : undefined
 }

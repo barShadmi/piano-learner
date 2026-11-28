@@ -26,13 +26,14 @@ import {
   type ScanChooseReply,
   type ScanFile,
   type ScanPageReply,
+  type CleanPageReply,
   type ScanPagesReply
 } from '../shared/scans'
 import type { AudioController } from './audioController'
 import { parseSongPlay, parseStartConfig, parseToneArgs, parseVolume } from './audioValidate'
 import type { ImportResult } from './import'
 import { getSong, listSongs, saveSong } from './songStore'
-import { createScan, listPages, readClean, readPage, removeClean, removePage, saveClean, savePages, scanExists } from './scanStore'
+import { createScan, listPages, readCleanChoice, readPage, removeClean, removePage, saveClean, savePages, scanExists } from './scanStore'
 import { saveSettings } from './settingsStore'
 
 export interface SongsIpcOptions {
@@ -139,11 +140,12 @@ export function registerScansIpc({ folder, chooseFiles }: ScansIpcOptions): void
     if (!checked.ok) return checked
     return saveClean(folder, checked.scanId, checked.index, checked.data)
   })
-  ipcMain.handle('scan:clean-page', async (_event, input: unknown): Promise<ScanPageReply> => {
+  ipcMain.handle('scan:clean-page', async (_event, input: unknown): Promise<CleanPageReply> => {
     const checked = checkPageRef(input)
     if (!checked.ok) return checked
-    const data = await readClean(folder, checked.scanId, checked.index)
-    return data ? { ok: true, ext: 'png', data } : { ok: false, error: PAGE_NOT_FOUND }
+    const stored = await readCleanChoice(folder, checked.scanId, checked.index)
+    if (!stored) return { ok: false, error: PAGE_NOT_FOUND }
+    return stored.choice === 'original' ? { ok: true, choice: 'original' } : { ok: true, ext: 'png', data: stored.data }
   })
   // Removes the cleaned copy of a page, so the original is used again.
   ipcMain.handle('scan:remove-clean', async (_event, input: unknown): Promise<CleanReply> => {

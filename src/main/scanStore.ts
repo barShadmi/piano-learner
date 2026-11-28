@@ -35,6 +35,11 @@ function cleanFileName(number: number): string {
   return `clean-${String(number).padStart(3, '0')}.png`
 }
 
+// The marker "Bar chose the original for this page" is an empty file original-<number>, next to the page.
+function originalMarkerName(number: number): string {
+  return `original-${String(number).padStart(3, '0')}`
+}
+
 function parsePageName(name: string): { number: number; ext: PageExtension } | undefined {
   const match = PAGE_NAME.exec(name)
   if (!match || !isPageExtension(match[2])) return undefined
@@ -121,6 +126,7 @@ async function savePagesNow(folder: string, scanId: string, pages: ScanPage[]): 
       written.push(target)
       // A cleaned copy left under this number belongs to nothing now, so a new page never picks it up.
       await rm(join(dir, cleanFileName(highest + i + 1)), { force: true })
+      await rm(join(dir, originalMarkerName(highest + i + 1)), { force: true })
     }
   } catch (error) {
     console.error('The pages could not be saved:', error)
@@ -148,6 +154,7 @@ async function removePageNow(folder: string, scanId: string, index: number): Pro
     if (!removed) throw new Error(`Not a page file: ${names[index]}`)
     await rm(join(dir, names[index]))
     await rm(join(dir, cleanFileName(removed.number)), { force: true })
+    await rm(join(dir, originalMarkerName(removed.number)), { force: true })
     // The pages left, in order. Each one moves to its place 1, 2, 3... going up, so a page only ever
     // moves into a number that is already free (the removed one, or one that was just moved away).
     // Its cleaned copy, if it has one, moves with it.
@@ -158,6 +165,7 @@ async function removePageNow(folder: string, scanId: string, index: number): Pro
       const target = pageFileName(position + 1, parsed.ext)
       if (target !== name) await rename(join(dir, name), join(dir, target))
       await moveCleanIfThere(dir, parsed.number, position + 1)
+      await moveIfThere(dir, originalMarkerName(parsed.number), originalMarkerName(position + 1))
     }
   } catch (error) {
     console.error('The page could not be removed:', error)
@@ -188,8 +196,14 @@ async function readPageNow(folder: string, scanId: string, index: number): Promi
 // Moves the cleaned copy of the page numbered `from` to the number `to`, when that page has one.
 async function moveCleanIfThere(dir: string, from: number, to: number): Promise<void> {
   if (from === to) return
+  await moveIfThere(dir, cleanFileName(from), cleanFileName(to))
+}
+
+// Renames a file in the scan folder, when it is there.
+async function moveIfThere(dir: string, from: string, to: string): Promise<void> {
+  if (from === to) return
   try {
-    await rename(join(dir, cleanFileName(from)), join(dir, cleanFileName(to)))
+    await rename(join(dir, from), join(dir, to))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
@@ -224,6 +238,8 @@ async function saveCleanNow(folder: string, scanId: string, index: number, data:
     console.error('The cleaned page could not be saved:', error)
     return { ok: false, error: CLEAN_NOT_SAVED }
   }
+  // A cleaned copy is the choice now, so the "use the original" marker goes.
+  await rm(join(folder, scanId, originalMarkerName(number)), { force: true }).catch(() => undefined)
   return { ok: true }
 }
 
@@ -243,8 +259,30 @@ async function readCleanNow(folder: string, scanId: string, index: number): Prom
   }
 }
 
-// Removes the cleaned copy of the page at this index from 0, so the original is used again.
-// Removing when there is no cleaned copy is fine.
+// What is stored for the page at this index from 0: its cleaned copy, or the choice to use the original,
+// or undefined when nothing is stored (the page has not been cleaned yet).
+export function readCleanChoice(
+  folder: string,
+  scanId: string,
+  index: number
+): Promise<{ choice: 'cleaned'; data: Uint8Array } | { choice: 'original' } | undefined> {
+  if (!isScanId(scanId)) return Promise.resolve(undefined)
+  return inOrder(scanId, async () => {
+    const data = await readCleanNow(folder, scanId, index)
+    if (data) return { choice: 'cleaned' as const, data }
+    const number = pageNumberAt(await listPages(folder, scanId), index)
+    if (number === undefined) return undefined
+    try {
+      await stat(join(folder, scanId, originalMarkerName(number)))
+      return { choice: 'original' as const }
+    } catch {
+      return undefined
+    }
+  })
+}
+
+// Removes the cleaned copy of the page at this index from 0, so the original is used again, and remembers
+// that choice (an empty marker file, written to a temporary name and renamed). Fine when there is no copy.
 export function removeClean(folder: string, scanId: string, index: number): Promise<CleanReply> {
   if (!isScanId(scanId)) return Promise.resolve({ ok: false, error: SCAN_NOT_FOUND })
   return inOrder(scanId, () => removeCleanNow(folder, scanId, index))
@@ -255,7 +293,11 @@ async function removeCleanNow(folder: string, scanId: string, index: number): Pr
   const number = pageNumberAt(await listPages(folder, scanId), index)
   if (number === undefined) return { ok: false, error: PAGE_NOT_FOUND }
   try {
-    await rm(join(folder, scanId, cleanFileName(number)), { force: true })
+    const dir = join(folder, scanId)
+    await rm(join(dir, cleanFileName(number)), { force: true })
+    const marker = join(dir, originalMarkerName(number))
+    await writeFile(marker + '.tmp', '')
+    await rename(marker + '.tmp', marker)
   } catch (error) {
     console.error('The cleaned page could not be removed:', error)
     return { ok: false, error: PAGE_NOT_REMOVED }

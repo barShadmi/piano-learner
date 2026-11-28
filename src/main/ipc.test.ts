@@ -380,8 +380,11 @@ describe('cleaned page removal IPC', () => {
     await call('scan:save-clean', { scanId, index: 0, data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) })
 
     expect(await call('scan:remove-clean', { scanId, index: 0 })).toEqual({ ok: true })
-    expect(readdirSync(join(folder, scanId))).toEqual(['page-001.png'])
-    expect(await call('scan:clean-page', { scanId, index: 0 })).toEqual({ ok: false, error: 'That page could not be found.' })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['original-001', 'page-001.png'])
+    // The choice is remembered: the screen is told "original", not "not found".
+    expect(await call('scan:clean-page', { scanId, index: 0 })).toEqual({ ok: true, choice: 'original' })
+    await call('scan:save-clean', { scanId, index: 0, data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]) })
+    expect(readdirSync(join(folder, scanId)).sort()).toEqual(['clean-001.png', 'page-001.png'])
   })
 
   it('refuses a scan id that is not a UUID, and an index that is not a page', async () => {

@@ -16,7 +16,7 @@ import type {
 import type { LatencyClearReply, LatencyOpenReply, LatencyReply, LatencySaveReply } from '../shared/latency'
 import type { SettingsSetReply, SoundSettings } from '../shared/settings'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
-import type { CleanReply, ScanChooseReply, ScanPage, ScanPagesReply, ScanPageReply } from '../shared/scans'
+import type { CleanPageReply, CleanReply, ScanChooseReply, ScanPage, ScanPagesReply, ScanPageReply } from '../shared/scans'
 
 export {}
 
@@ -63,8 +63,8 @@ declare global {
         page(scanId: string, index: number): Promise<ScanPageReply>
         /** Saves the cleaned copy (a PNG) of the page at `index` (from 0), next to the original. */
         saveClean(scanId: string, index: number, data: Uint8Array): Promise<CleanReply>
-        /** The cleaned copy of the page at `index`, as a PNG. Fails when the page has none. */
-        cleanPage(scanId: string, index: number): Promise<ScanPageReply>
+        /** What is stored for the page at `index`: the cleaned PNG, or the choice "original". Fails when nothing is stored. */
+        cleanPage(scanId: string, index: number): Promise<CleanPageReply>
         /** Removes the cleaned copy of the page at `index`, so the original is used. Fine when there is none. */
         removeClean(scanId: string, index: number): Promise<CleanReply>
       }

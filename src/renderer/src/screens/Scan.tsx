@@ -3,6 +3,7 @@ import {
   MAX_SCAN_PAGES,
   PAGES_NOT_SAVED,
   PAGE_NOT_REMOVED,
+  SCAN_NOT_FOUND,
   SCAN_NOT_STARTED,
   TOO_MANY_PAGES,
   isPageExtension,
@@ -30,11 +31,12 @@ function thumbFor(key: number, page: ScanPage): Thumb {
   return { key, url: URL.createObjectURL(new Blob([bytes], { type: MIME[page.ext] })) }
 }
 
-export default function Scan() {
+export default function Scan({ scanId: startId }: { scanId?: string }) {
   // The scan folder in the main process. Made by the first "Choose a file"; later files are added to it.
-  const [scanId, setScanId] = useState<string | undefined>(undefined)
+  // Coming back from the clean-up screen, it is in the address (#/scan/<id>) and the pages are read again.
+  const [scanId, setScanId] = useState<string | undefined>(startId)
   const [pages, setPages] = useState<Thumb[]>([])
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(startId !== undefined)
   // "Reading page 3 of 6…" while a PDF is drawn.
   const [progress, setProgress] = useState('')
   // The last result: the reason something failed, or "Removed page 2.". Empty at the start.
@@ -47,6 +49,37 @@ export default function Scan() {
   useEffect(() => {
     shown.current = pages
   }, [pages])
+
+  // Back from the clean-up screen: read the pages of this scan again.
+  useEffect(() => {
+    if (startId === undefined) return
+    let cancelled = false
+    void (async () => {
+      const found: Thumb[] = []
+      try {
+        for (let index = 0; index < MAX_SCAN_PAGES; index++) {
+          const reply = await window.pianoLearner.scans.page(startId, index)
+          if (!reply.ok) {
+            if (index === 0 && !cancelled) setMessage(reply.error)
+            break
+          }
+          found.push(thumbFor(nextKey.current++, reply))
+        }
+      } catch (error) {
+        console.error('The pages could not be read:', error)
+        if (!cancelled) setMessage(SCAN_NOT_FOUND)
+      }
+      if (cancelled) {
+        for (const thumb of found) URL.revokeObjectURL(thumb.url)
+        return
+      }
+      setPages(found)
+      setBusy(false)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [startId])
 
   useEffect(() => {
     return () => {
@@ -67,6 +100,9 @@ export default function Scan() {
         return
       }
       setScanId(reply.scanId)
+      // Keep the scan id in the address, so coming back from the clean-up screen finds the pages.
+      // (replaceState: no page change, and no new entry in the history.)
+      window.history.replaceState(null, '', `#/scan/${reply.scanId}`)
 
       // Files in the order they were chosen; a PDF's pages in page order.
       const added: ScanPage[] = []
@@ -152,6 +188,11 @@ export default function Scan() {
           >
             {pages.length === 0 ? 'Choose a file' : 'Choose another file'}
           </button>
+          {pages.length > 0 && scanId !== undefined ? (
+            <a href={`#/scan/${scanId}/clean`} className="button">
+              Clean up pages
+            </a>
+          ) : null}
           <a href="#/" className="button button-secondary">
             Back to your songs
           </a>
