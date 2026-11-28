@@ -16,9 +16,12 @@
 //   mode: 'hang' | 'fail' | 'badjson' | 'limit' | 'notsignedin'   (default: answer)
 //   failMeasure: N   fail (exit 1) only for the line that starts on measure N
 //   delayMs: N       wait this long before answering
+//   shortBarFirst: true  a prompt without "A first reading of this line had these problems" gets a reading whose first treble bar is half a
+//                    beat short; the second look (the prompt has that phrase) gets the correct one
+//   callLog: FILE    append "short" or "good" to this file for every answered scan call
 // Anything else answers a small empty reading as structured_output.
 import { spawn } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 
 let prompt = ''
 process.stdin.setEncoding('utf8')
@@ -112,6 +115,9 @@ function scan(text) {
       process.exit(1)
     }
     const reading = cannedReading(start)
+    const short = control.shortBarFirst === true && !text.includes('A first reading of this line had these problems')
+    if (short) reading.staves[0].measures[0].voices[0].items[3].duration = 0.5
+    if (typeof control.callLog === 'string') appendFileSync(control.callLog, (short ? 'short' : 'good') + '\n')
     process.stdout.write(envelope({ result: JSON.stringify(reading), structured_output: reading }))
   }
   if (typeof control.delayMs === 'number' && control.delayMs > 0) setTimeout(answer, control.delayMs)

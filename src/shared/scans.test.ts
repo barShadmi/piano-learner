@@ -26,11 +26,13 @@ import {
   isPageExtension,
   isScanId,
   lineStatusText,
+  countProblems,
   parseScanResult,
   readingText,
   scanFileType
 } from './scans'
 import type { LineReading } from './scanResult'
+import type { ReadProblem } from './scanChecks'
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
@@ -362,6 +364,24 @@ describe('words for the Read screen', () => {
     expect(lineStatusText({ kind: 'ok', unsure: 2 })).toBe('Done. Unsure notes: 2')
     expect(lineStatusText({ kind: 'failed', error: 'It timed out.' })).toBe('Failed: It timed out.')
   })
+
+  it('says how many bars may not add up, beside the unsure count', () => {
+    expect(lineStatusText({ kind: 'ok', unsure: 0, problems: 0 })).toBe('Done')
+    expect(lineStatusText({ kind: 'ok', unsure: 0, problems: 1 })).toBe('Done. 1 bar may not add up')
+    expect(lineStatusText({ kind: 'ok', unsure: 0, problems: 3 })).toBe('Done. 3 bars may not add up')
+    expect(lineStatusText({ kind: 'ok', unsure: 2, problems: 1 })).toBe(
+      'Done. Unsure notes: 2. 1 bar may not add up'
+    )
+  })
+
+  it('says unusual notes and swapped hands in words', () => {
+    expect(lineStatusText({ kind: 'ok', unsure: 0, problems: 0, unusual: 1 })).toBe('Done. 1 note looks unusual')
+    expect(lineStatusText({ kind: 'ok', unsure: 0, problems: 0, unusual: 2 })).toBe('Done. 2 notes look unusual')
+    expect(lineStatusText({ kind: 'ok', unsure: 0, swapped: true })).toBe('Done. The hands may be swapped')
+    expect(lineStatusText({ kind: 'ok', unsure: 1, problems: 2, unusual: 1, swapped: true })).toBe(
+      'Done. Unsure notes: 1. 2 bars may not add up. 1 note looks unusual. The hands may be swapped'
+    )
+  })
 })
 
 describe('parseScanResult', () => {
@@ -379,6 +399,53 @@ describe('parseScanResult', () => {
     const parsed = parseScanResult(good)
     expect(parsed?.lines).toHaveLength(2)
     expect(parsed?.model).toBe('opus')
+  })
+
+  it('keeps the problems of an ok line, and drops them when they are not a list of short strings', () => {
+    const withProblems = (problems: unknown) =>
+      parseScanResult({ ...good, lines: [{ ...good.lines[0], problems }] })?.lines[0]
+    expect(withProblems(['Bar 1, right hand: short.'])?.problems).toEqual(['Bar 1, right hand: short.'])
+    expect(withProblems([])?.problems).toEqual([])
+    expect(withProblems('Bar 1')?.problems).toBeUndefined()
+    expect(withProblems(['ok', 5])?.problems).toBeUndefined()
+    expect(withProblems(['x'.repeat(201)])?.problems).toBeUndefined()
+    expect(withProblems(Array.from({ length: 21 }, (_, i) => `p${i}`))?.problems).toBeUndefined()
+    expect(withProblems(undefined)).not.toHaveProperty('problems')
+    expect(parseScanResult(good)?.lines[0]).not.toHaveProperty('problems')
+  })
+
+  it('keeps the problem counts of an ok line only when they are whole numbers and a flag', () => {
+    const withCounts = (c: unknown) =>
+      parseScanResult({ ...good, lines: [{ ...good.lines[0], problemCounts: c }] })?.lines[0].problemCounts
+    expect(withCounts({ bars: 2, unusual: 1, swapped: true })).toEqual({ bars: 2, unusual: 1, swapped: true })
+    expect(withCounts({ bars: -1, unusual: 1, swapped: true })).toBeUndefined()
+    expect(withCounts({ bars: 1, unusual: 1.5, swapped: true })).toBeUndefined()
+    expect(withCounts({ bars: 1, unusual: 1, swapped: 'yes' })).toBeUndefined()
+    expect(withCounts('x')).toBeUndefined()
+  })
+
+  it('counts bars once per staff and measure, and notes and swaps apart', () => {
+    const p = (kind: ReadProblem['kind'], staff: 'treble' | 'bass', measureIndex: number, voice = 1): ReadProblem => ({
+      kind,
+      measure: measureIndex + 1,
+      measureIndex,
+      staff,
+      voice,
+      message: 'm',
+      reask: kind !== 'hand-range'
+    })
+    expect(countProblems([])).toEqual({ bars: 0, unusual: 0, swapped: false })
+    expect(
+      countProblems([
+        p('bar-sum', 'treble', 0, 1),
+        p('gap', 'treble', 0, 2),
+        p('overlap', 'bass', 0),
+        p('bar-sum', 'treble', 1),
+        p('hand-range', 'treble', 0),
+        p('hand-range', 'treble', 0),
+        p('clef-swap', 'treble', 0)
+      ])
+    ).toEqual({ bars: 3, unusual: 2, swapped: true })
   })
 
   it('gives nothing for text that is not a result file', () => {

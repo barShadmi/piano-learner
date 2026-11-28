@@ -26,7 +26,13 @@ function statesFrom(result: ScanResultFile | null): Map<string, LineState> {
     states.set(
       keyOf(entry.page, entry.line),
       entry.status === 'ok' && entry.reading
-        ? { kind: 'ok', unsure: countUnsure(entry.reading) }
+        ? {
+            kind: 'ok',
+            unsure: countUnsure(entry.reading),
+            problems: entry.problemCounts?.bars ?? 0,
+            unusual: entry.problemCounts?.unusual ?? 0,
+            swapped: entry.problemCounts?.swapped ?? false
+          }
         : { kind: 'failed', error: entry.error ?? 'Claude did not give a reading.' }
     )
   }
@@ -78,7 +84,7 @@ export default function Read({ scanId }: { scanId: string }) {
           next.set(
             keyOf(event.page, event.line),
             event.status === 'ok'
-              ? { kind: 'ok', unsure: event.unsure }
+              ? { kind: 'ok', unsure: event.unsure, problems: event.problems, unusual: event.unusual, swapped: event.swapped }
               : { kind: 'failed', error: event.error ?? 'Claude did not give a reading.' }
           )
           return next

@@ -173,15 +173,18 @@ describe('Read screen', () => {
     expect(bar.getAttribute('aria-valuemax')).toBe('2')
     expect(bar.getAttribute('aria-valuenow')).toBe('0')
 
-    await send({ type: 'result', scanId: SCAN, page: 1, line: 1, status: 'ok', unsure: 2 })
+    await send({ type: 'result', scanId: SCAN, page: 1, line: 1, status: 'ok', unsure: 2, problems: 0, unusual: 0, swapped: false })
     expect(items()[0]).toBe('Page 1, line 1Done. Unsure notes: 2')
     expect(bar.getAttribute('aria-valuenow')).toBe('1')
     await send({ type: 'line', scanId: SCAN, page: 1, line: 2, position: 2, total: 2 })
     expect(text()).toContain('Reading line 2 of 2')
-    await send({ type: 'result', scanId: SCAN, page: 1, line: 2, status: 'ok', unsure: 0 })
+    await send({ type: 'result', scanId: SCAN, page: 1, line: 2, status: 'ok', unsure: 0, problems: 0, unusual: 0, swapped: false })
     await send({ type: 'end', scanId: SCAN, reason: 'done', message: 'All the lines are read.' })
 
     expect(items()).toEqual(['Page 1, line 1Done. Unsure notes: 2', 'Page 1, line 2Done'])
+    await send({ type: 'result', scanId: SCAN, page: 1, line: 2, status: 'ok', unsure: 1, problems: 2, unusual: 0, swapped: false })
+    expect(items()[1]).toBe('Page 1, line 2Done. Unsure notes: 1. 2 bars may not add up')
+    await send({ type: 'result', scanId: SCAN, page: 1, line: 2, status: 'ok', unsure: 0, problems: 0, unusual: 0, swapped: false })
     expect(host.querySelector('[role="status"]')?.textContent).toBe('All the lines are read.')
     expect(button('Stop')).toBeUndefined()
     expect(button('Try failed lines again')).toBeUndefined()
@@ -192,12 +195,12 @@ describe('Read screen', () => {
   it('shows a failed line with its reason, and Try failed lines again starts with redo', async () => {
     await show()
     await click('Start reading')
-    await send({ type: 'result', scanId: SCAN, page: 1, line: 1, status: 'failed', unsure: 0, error: 'Claude did not answer in time.' })
+    await send({ type: 'result', scanId: SCAN, page: 1, line: 1, status: 'failed', unsure: 0, problems: 0, unusual: 0, swapped: false, error: 'Claude did not answer in time.' })
     await send({ type: 'end', scanId: SCAN, reason: 'done', message: 'Finished. 1 line could not be read. You can try them again.' })
     expect(items()[0]).toBe('Page 1, line 1Failed: Claude did not answer in time.')
     expect(button('Try failed lines again')).toBeDefined()
     // One line read, one failed, none waiting for a first try: only the retry button, and a bar that is not full.
-    await send({ type: 'result', scanId: SCAN, page: 1, line: 2, status: 'ok', unsure: 0 })
+    await send({ type: 'result', scanId: SCAN, page: 1, line: 2, status: 'ok', unsure: 0, problems: 0, unusual: 0, swapped: false })
     expect(text()).toContain('1 of 2 lines read, 1 could not be read')
     expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('1')
     expect(button('Start reading')).toBeUndefined()
@@ -268,7 +271,7 @@ describe('Read screen', () => {
 
   it('ignores progress for another scan', async () => {
     await show()
-    await send({ type: 'result', scanId: '11111111-1111-4111-8111-111111111111', page: 1, line: 1, status: 'ok', unsure: 0 })
+    await send({ type: 'result', scanId: '11111111-1111-4111-8111-111111111111', page: 1, line: 1, status: 'ok', unsure: 0, problems: 0, unusual: 0, swapped: false })
     expect(items()[0]).toBe('Page 1, line 1Waiting')
   })
 

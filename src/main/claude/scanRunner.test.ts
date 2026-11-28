@@ -545,13 +545,13 @@ describe('starting, resuming and stopping', () => {
   it('reports each line and its position among all the lines', async () => {
     const scanId = await makeScan(2)
     const { runner, events } = setup(async () =>
-      answer(reading({ staves: [{ staff: 'treble', measures: [{ number: 1, voices: [{ voice: 1, items: [{ kind: 'note', pitches: ['C4'], start: 0, duration: 1, unsure: 'smudge' }] }] }] }], measureCount: 1 }))
+      answer(reading({ staves: [{ staff: 'treble', measures: [{ number: 1, voices: [{ voice: 1, items: [{ kind: 'note', pitches: ['C4'], start: 0, duration: 3, unsure: 'smudge' }] }] }] }], measureCount: 1 }))
     )
     await runner.start(scanId)
     await runner.whenIdle()
     expect(events.map((e) => e.type)).toEqual(['line', 'result', 'line', 'result', 'end'])
     expect(events[0]).toEqual({ type: 'line', scanId, page: 1, line: 1, position: 1, total: 2 })
-    expect(events[1]).toEqual({ type: 'result', scanId, page: 1, line: 1, status: 'ok', unsure: 1 })
+    expect(events[1]).toEqual({ type: 'result', scanId, page: 1, line: 1, status: 'ok', unsure: 1, problems: 0, unusual: 0, swapped: false })
     expect(events[2]).toMatchObject({ position: 2, total: 2 })
   })
 
@@ -716,6 +716,191 @@ describe('starting, resuming and stopping', () => {
   })
 })
 
+// A reading whose first bar holds 2.5 beats where the 3/4 bar holds 3.
+function shortBar(): LineReading {
+  const r = reading()
+  r.staves[0].measures[0].voices[0].items = [{ kind: 'note', pitches: ['F#4'], start: 0, duration: 2.5 }]
+  return r
+}
+
+describe('checking the reading and asking again', () => {
+  it('asks once more when a bar is short, keeps the good answer, and saves no problems', async () => {
+    const scanId = await makeScan(1)
+    const prompts: string[] = []
+    const { runner, events } = setup(async (o) => {
+      prompts.push(o.stdin)
+      return answer(prompts.length === 1 ? shortBar() : reading())
+    })
+    await runner.start(scanId)
+    await runner.whenIdle()
+    expect(prompts).toHaveLength(2)
+    expect(prompts[0]).not.toContain('A first reading of this line had these problems')
+    expect(prompts[1]).toContain('A first reading of this line had these problems: Bar 1, right hand')
+    expect(prompts[1]).toContain('Read the line again carefully and count the beats in each bar.')
+    expect(prompts[1]).not.toContain('was not accepted')
+    const line = resultFile(scanId).lines[0]
+    expect(line.status).toBe('ok')
+    expect(line.attempts).toBe(1)
+    expect(line.reading?.staves[0].measures[0].voices[0].items[0].duration).toBe(3)
+    expect(line.problems ?? []).toEqual([])
+    expect(events.find((e) => e.type === 'result')).toMatchObject({ status: 'ok', problems: 0, unsure: 0 })
+  })
+
+  it('asks only once when both answers are bad, marks the bar unsure and saves the problems', async () => {
+    const scanId = await makeScan(1)
+    let calls = 0
+    const { runner, events } = setup(async () => {
+      calls++
+      return answer(shortBar())
+    })
+    await runner.start(scanId)
+    await runner.whenIdle()
+    expect(calls).toBe(2)
+    const line = resultFile(scanId).lines[0]
+    expect(line.status).toBe('ok')
+    expect(line.reading?.staves[0].measures[0].voices[0].items[0]).toMatchObject({
+      pitches: ['F#4'],
+      duration: 2.5,
+      unsure: 'the bar does not add up'
+    })
+    expect(line.reading?.staves[0].measures[1].voices[0].items[0].unsure).toBeUndefined()
+    expect(line.problems).toHaveLength(1)
+    expect(line.problems?.[0]).toContain('Bar 1, right hand')
+    expect(events.find((e) => e.type === 'result')).toMatchObject({ problems: 1, unusual: 0, swapped: false, unsure: 1 })
+  })
+
+  it('reads a line with no problem with one call', async () => {
+    const scanId = await makeScan(1)
+    let calls = 0
+    const { runner, events } = setup(async () => {
+      calls++
+      return answer(reading())
+    })
+    await runner.start(scanId)
+    await runner.whenIdle()
+    expect(calls).toBe(1)
+    expect(resultFile(scanId).lines[0].problems ?? []).toEqual([])
+    expect(events.find((e) => e.type === 'result')).toMatchObject({ problems: 0 })
+  })
+
+  it('keeps the first reading when the second answer is not valid JSON', async () => {
+    const scanId = await makeScan(1)
+    let calls = 0
+    const { runner } = setup(async () => (++calls === 1 ? answer(shortBar()) : exited('this is not json')))
+    await runner.start(scanId)
+    await runner.whenIdle()
+    expect(calls).toBe(2)
+    const line = resultFile(scanId).lines[0]
+    expect(line).toMatchObject({ status: 'ok', attempts: 1 })
+    expect(line.reading?.staves[0].measures[0].voices[0].items[0].duration).toBe(2.5)
+    expect(line.problems).toHaveLength(1)
+  })
+
+  it('keeps the first reading when the second one is worse', async () => {
+    const scanId = await makeScan(1)
+    const worse = shortBar()
+    worse.staves[0].measures[1].voices[0].items = [{ kind: 'rest', start: 0, duration: 2 }]
+    let calls = 0
+    const { runner } = setup(async () => answer(++calls === 1 ? shortBar() : worse))
+    await runner.start(scanId)
+    await runner.whenIdle()
+    const line = resultFile(scanId).lines[0]
+    expect(line.reading?.staves[0].measures[1].voices[0].items[0].duration).toBe(3)
+    expect(line.problems).toHaveLength(1)
+  })
+
+  it('keeps and saves the first reading, marked unsure, when Bar stops during the second look, then ends as stopped', async () => {
+    const scanId = await makeScan(2)
+    let calls = 0
+    const holder: { stop?: () => void } = {}
+    const { runner, events } = setup(async (o) => {
+      calls++
+      if (calls === 1) return answer(shortBar())
+      holder.stop?.()
+      return new Promise<RunResult>((resolve) => {
+        if (o.signal?.aborted) resolve(outcome('aborted'))
+        else o.signal?.addEventListener('abort', () => resolve(outcome('aborted')))
+      })
+    })
+    holder.stop = () => runner.stop()
+    await runner.start(scanId)
+    await runner.whenIdle()
+    expect(calls).toBe(2)
+    const lines = resultFile(scanId).lines
+    expect(lines.map((l) => [l.line, l.status])).toEqual([[1, 'ok']])
+    expect(lines[0].reading?.staves[0].measures[0].voices[0].items[0]).toMatchObject({
+      duration: 2.5,
+      unsure: 'the bar does not add up'
+    })
+    expect(lines[0].problems).toHaveLength(1)
+    expect(events.filter((e) => e.type === 'result')).toHaveLength(1)
+    expect(events.at(-1)).toMatchObject({ type: 'end', reason: 'stopped' })
+    expect(readdirSync(tmpRoot)).toEqual([])
+  })
+
+  it('counts a bar once however many voices are wrong, and counts unusual notes and a swap apart', async () => {
+    const scanId = await makeScan(1)
+    const r = shortBar()
+    // A second voice in the same bar is also short: still one bar.
+    r.staves[0].measures[0].voices.push({ voice: 2, items: [{ kind: 'note', pitches: ['C4'], start: 0, duration: 1 }] })
+    // The treble staff has a note far too low, and the clefs are swapped.
+    r.staves[0].measures[1].voices[0].items = [{ kind: 'note', pitches: ['C2'], start: 0, duration: 3 }]
+    r.clef = { treble: 'bass', bass: 'treble' }
+    const { runner, events } = setup(async () => answer(r))
+    await runner.start(scanId)
+    await runner.whenIdle()
+    expect(events.find((e) => e.type === 'result')).toMatchObject({ problems: 1, unusual: 0, swapped: true })
+    expect(resultFile(scanId).lines[0].problemCounts).toEqual({ bars: 1, unusual: 0, swapped: true })
+  })
+
+  it('counts a low note on the treble staff as unusual, not as a bar', async () => {
+    const scanId = await makeScan(1)
+    const r = reading()
+    r.staves[0].measures[0].voices[0].items = [{ kind: 'note', pitches: ['C2'], start: 0, duration: 3 }]
+    let calls = 0
+    const { runner, events } = setup(async () => {
+      calls++
+      return answer(r)
+    })
+    await runner.start(scanId)
+    await runner.whenIdle()
+    expect(calls).toBe(1)
+    expect(events.find((e) => e.type === 'result')).toMatchObject({ problems: 0, unusual: 1, swapped: false })
+    expect(resultFile(scanId).lines[0].problems).toHaveLength(1)
+  })
+
+  it('leaves out the counting sentence when no bar problem is asked about', async () => {
+    const scanId = await makeScan(1)
+    const r = reading()
+    r.clef = { treble: 'bass', bass: 'treble' }
+    const prompts: string[] = []
+    const { runner } = setup(async (o) => {
+      prompts.push(o.stdin)
+      return answer(r)
+    })
+    await runner.start(scanId)
+    await runner.whenIdle()
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('Read the line again carefully.')
+    expect(prompts[1]).not.toContain('count the beats')
+  })
+
+  it('does not use up the failure attempts: a failed first call still gets its second try, then the check', async () => {
+    const scanId = await makeScan(1)
+    let calls = 0
+    const { runner } = setup(async () => {
+      calls++
+      if (calls === 1) return exited('', 1)
+      return answer(calls === 2 ? shortBar() : reading())
+    })
+    await runner.start(scanId)
+    await runner.whenIdle()
+    expect(calls).toBe(3)
+    expect(resultFile(scanId).lines[0]).toMatchObject({ status: 'ok', attempts: 2 })
+    expect(resultFile(scanId).lines[0].problems ?? []).toEqual([])
+  })
+})
+
 describe('with the fake claude program', () => {
   const { run: viaFake, locate: fakeLocate } = fakeClaudeTools(FAKE)
 
@@ -745,6 +930,23 @@ describe('with the fake claude program', () => {
     expect(await b.runner.start(scanId, { redo: true })).toMatchObject({ ok: true, toRead: 1 })
     await b.runner.whenIdle()
     expect(resultFile(scanId).lines.map((l) => l.status)).toEqual(['ok', 'ok'])
+  })
+
+  it('shows no problem for a line whose first answer was a short bar (second look gets it right)', async () => {
+    const scanId = await makeScan(1)
+    const control = join(root, 'control.json')
+    const callLog = join(root, 'calls.log')
+    writeFileSync(control, JSON.stringify({ shortBarFirst: true, callLog }))
+    const { runner } = setup(viaFake, {
+      locate: fakeLocate,
+      env: { ...process.env, FAKE_CLAUDE_CONTROL: control }
+    })
+    await runner.start(scanId)
+    await runner.whenIdle()
+    expect(readFileSync(callLog, 'utf8').trim().split('\n')).toEqual(['short', 'good'])
+    const line = resultFile(scanId).lines[0]
+    expect(line.status).toBe('ok')
+    expect(line.problems ?? []).toEqual([])
   })
 
   it('times a hanging call out and goes on', async () => {
