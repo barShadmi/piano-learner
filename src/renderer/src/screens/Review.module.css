@@ -299,3 +299,27 @@
   flex: 1;
   min-width: var(--space-9);
 }
+
+/* "Waiting for your key": a solid accent frame, a dot and words, so it is never colour alone. */
+.waiting {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-md);
+  font-weight: 700;
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-2);
+}
+
+.waitingOff {
+  margin: 0;
+}
+
+.playKey[aria-pressed='true'] {
+  border-width: 2px;
+  font-weight: 700;
+  background: var(--surface-raised);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { MidiEvent, MidiStatusReply } from '../../../shared/audio'
 import {
   addNote,
   buildDraft,
@@ -22,7 +23,11 @@ import {
 } from '../../../shared/review'
 import { DEFAULT_SCAN_TITLE, MAX_SONG_TEXT } from '../../../shared/scans'
 import type { Hand, Note } from '../../../shared/song'
+import { songEventsPlan } from '../falling/songEvents'
+import { beatToSeconds, songNotesInSeconds } from '../falling/songTime'
 import styles from './Review.module.css'
+import { SOUND_OFF, soundIsRunning } from './playState'
+import { pianoHelp } from './soundText'
 
 // Lengths in beats (a quarter note is 1) in words.
 const LENGTH_NAMES: Record<number, string> = {
@@ -93,6 +98,15 @@ function Keys({ onKey }: { onKey: (event: KeyboardEvent) => void }): null {
   return null
 }
 
+// Listens to the piano's keys while it is shown. Only the screen's "Play the right key" state shows it.
+function PianoKeys({ onKeys }: { onKeys: (events: MidiEvent[]) => void }): null {
+  useEffect(() => window.pianoLearner.midi.onEvents(onKeys), [onKeys])
+  return null
+}
+
+const WAITING_HELP = 'Waiting for your key. Press the right key on your piano, or press Esc to cancel.'
+const COULD_NOT_START = 'The song could not start.'
+
 export default function Review({ scanId }: { scanId: string }) {
   const [phase, setPhase] = useState<'loading' | 'empty' | 'ready'>('loading')
   const [history, setHistory] = useState<History<Draft> | null>(null)
@@ -115,6 +129,65 @@ export default function Review({ scanId }: { scanId: string }) {
   const queue = useRef<Promise<SaveReply>>(Promise.resolve({ ok: true }))
   const focusId = useRef<string | undefined>(undefined)
   const host = useRef<HTMLElement>(null)
+
+  // "Play the right key": the note it waits for (it only counts while that note is selected), and the piano.
+  const [waitingFor, setWaitingFor] = useState<string | undefined>(undefined)
+  const [piano, setPiano] = useState<MidiStatusReply | undefined>(undefined)
+  const taken = useRef(false)
+  // Listening: what the engine plays now. `session` changes on every start and stop, so a late answer is ignored.
+  const [listening, setListening] = useState<'line' | 'song' | undefined>(undefined)
+  const session = useRef(0)
+  const soundOn = useRef(false)
+  const endTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  // Stops the engine song and the timer that ends it. Silent when nothing plays.
+  const stopSound = (): void => {
+    session.current++
+    clearTimeout(endTimer.current)
+    endTimer.current = undefined
+    setListening(undefined)
+    if (!soundOn.current) return
+    soundOn.current = false
+    window.pianoLearner.song.stop().then(
+      () => undefined,
+      () => undefined
+    )
+  }
+
+  // Leaving the screen stops the sound.
+  useEffect(() => {
+    return () => {
+      // A counter, not a node: the latest value is wanted here, so a late answer cannot start sound after leaving.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      session.current++
+      clearTimeout(endTimer.current)
+      if (soundOn.current) {
+        soundOn.current = false
+        window.pianoLearner.song.stop().then(
+          () => undefined,
+          () => undefined
+        )
+      }
+    }
+  }, [])
+
+  // Is the piano connected? Checked now and every 2 seconds, as on the Play screen.
+  useEffect(() => {
+    if (phase !== 'ready') return
+    let cancelled = false
+    const ask = (): void => {
+      const show = (reply: MidiStatusReply): void => {
+        if (!cancelled) setPiano(reply)
+      }
+      window.pianoLearner.midi.status().then(show, () => show({ ok: false, error: 'The piano did not answer.' }))
+    }
+    ask()
+    const timer = setInterval(ask, 2000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [phase])
 
   // Opens the saved draft, or builds one from what Claude read.
   useEffect(() => {
@@ -334,6 +407,7 @@ export default function Review({ scanId }: { scanId: string }) {
   }
 
   const select = (id: string, fromKeyboard = false): void => {
+    setWaitingFor(undefined)
     setSelectedId(id)
     if (fromKeyboard) focusId.current = id
   }
@@ -403,8 +477,116 @@ export default function Review({ scanId }: { scanId: string }) {
   }
 
   const goToLine = (index: number): void => {
+    setWaitingFor(undefined)
     setLineIndex(index)
     setSelectedId(undefined)
+  }
+
+  const waiting = selected !== undefined && waitingFor === selected.id
+
+  // Starts or cancels "Play the right key" on the selected note. Starting stops any song that plays.
+  const toggleWaiting = (): void => {
+    if (!selected) return
+    if (waiting) {
+      setWaitingFor(undefined)
+      setMessage('Cancelled. The note was not changed.')
+      return
+    }
+    stopSound()
+    taken.current = false
+    setWaitingFor(selected.id)
+    setMessage('')
+  }
+
+  // The next key pressed down replaces the pitch, then the next note to check is selected.
+  const onPianoKeys = (events: MidiEvent[]): void => {
+    if (!selected || !waiting || taken.current) return
+    const key = events.find((e) => e.kind === 'on')
+    if (!key) return
+    const next = setPitch(draft, selected.id, key.note)
+    if (next === draft) {
+      setMessage('That key is outside the notes a song can have. Try another key.')
+      return
+    }
+    taken.current = true
+    setHistory(pushHistory(history, next))
+    setWaitingFor(undefined)
+    const rest = unsureNotes(next)
+    const target = rest.find((p) => p.note.start > selected.start) ?? rest[0]
+    if (target) {
+      if (target.lineIndex >= 0) setLineIndex(target.lineIndex)
+      setSelectedId(target.note.id)
+      setMessage(`Changed to ${noteName(key.note)}. Next note to check selected.`)
+    } else {
+      setMessage(`Changed to ${noteName(key.note)}. No more notes to check.`)
+    }
+  }
+
+  // Plays this line (from the start of the line) or the whole song through the engine, as the Play screen does.
+  const listenTo = (scope: 'line' | 'song'): void => {
+    const mine = ++session.current
+    clearTimeout(endTimer.current)
+    endTimer.current = undefined
+    setWaitingFor(undefined)
+    const timed = songNotesInSeconds(draft.song)
+    let notes = timed.notes
+    if (scope === 'line' && span) {
+      const inside = new Set(
+        draft.song.notes.filter((n) => n.start >= span.startBeat && n.start < span.endBeat).map((n) => n.id)
+      )
+      const offset = beatToSeconds(draft.song.tempos, span.startBeat)
+      notes = notes.filter((n) => inside.has(n.id)).map((n) => ({ ...n, startS: n.startS - offset, endS: n.endS - offset }))
+    }
+    if (notes.length === 0) {
+      setListening(undefined)
+      setMessage('There are no notes to listen to.')
+      return
+    }
+    const { events } = songEventsPlan({ notes, maxDurationS: timed.maxDurationS })
+    const endMs = events.reduce((most, e) => Math.max(most, e.timeMs), 0)
+    const failed = (reason: string): void => {
+      if (mine !== session.current) return
+      soundOn.current = false
+      setListening(undefined)
+      setMessage(reason)
+    }
+    window.pianoLearner.audio.state().then(
+      (state) => {
+        if (mine !== session.current) return
+        if (!soundIsRunning(state)) {
+          failed(SOUND_OFF)
+          return
+        }
+        soundOn.current = true
+        window.pianoLearner.song.play(events, 0).then(
+          (reply) => {
+            if (mine !== session.current) return
+            if (!reply.ok) {
+              failed(reply.error)
+              return
+            }
+            setListening(scope)
+            setMessage(scope === 'line' ? 'Playing this line.' : 'Playing the whole song.')
+            // The engine does not say when the song ends, so the screen works it out.
+            endTimer.current = setTimeout(() => {
+              if (mine !== session.current) return
+              endTimer.current = undefined
+              soundOn.current = false
+              setListening(undefined)
+              setMessage('')
+            }, endMs + 500)
+          },
+          () => failed(COULD_NOT_START)
+        )
+      },
+      () => failed(COULD_NOT_START)
+    )
+  }
+
+  const stop = (): void => {
+    if (!listening && !soundOn.current) return
+    stopSound()
+    setMessage('Stopped.')
   }
 
   const save = async (): Promise<void> => {
@@ -442,6 +624,9 @@ export default function Review({ scanId }: { scanId: string }) {
     } else if (command && key === 'y') {
       event.preventDefault()
       redo()
+    } else if (event.key === 'Escape' && waiting) {
+      event.preventDefault()
+      toggleWaiting()
     } else if (event.key === 'Delete' && selected) {
       event.preventDefault()
       remove()
@@ -501,6 +686,32 @@ export default function Review({ scanId }: { scanId: string }) {
               )
             })}
           </nav>
+          <div className={styles.controls}>
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-pressed={listening === 'line'}
+              onClick={() => listenTo('line')}
+            >
+              Listen to this line
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-pressed={listening === 'song'}
+              onClick={() => listenTo('song')}
+            >
+              Listen to the whole song
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-disabled={!listening}
+              onClick={stop}
+            >
+              Stop
+            </button>
+          </div>
           <div className={styles.controls}>
             <p className={styles.progress}>{toCheck(problems.length)}</p>
             <button
@@ -613,6 +824,30 @@ export default function Review({ scanId }: { scanId: string }) {
                   Selected note: {noteName(selected.pitch)}, {lengthName(selected.duration)}, {handWord(selected.hand)}
                 </h2>
                 <div className={styles.controls}>
+                  <button
+                    type="button"
+                    className={`button button-secondary ${styles.playKey}`}
+                    aria-pressed={waiting}
+                    onClick={toggleWaiting}
+                  >
+                    Play the right key
+                  </button>
+                  {pianoHelp(piano) || (piano && !piano.ok) ? (
+                    <p className={styles.note} data-piano-note="">
+                      No piano is connected, so this cannot work yet. {pianoHelp(piano) ?? 'Check that the piano is on.'}
+                    </p>
+                  ) : null}
+                </div>
+                <p
+                  className={waiting ? styles.waiting : styles.waitingOff}
+                  role="status"
+                  aria-live="polite"
+                  data-waiting=""
+                >
+                  {waiting ? <span aria-hidden="true">● </span> : null}
+                  {waiting ? WAITING_HELP : ''}
+                </p>
+                <div className={styles.controls}>
                   <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, 1))}>
                     Semitone up
                   </button>
@@ -699,6 +934,8 @@ export default function Review({ scanId }: { scanId: string }) {
       </section>
       {/* Ctrl+Z, Ctrl+Y and Delete anywhere on the screen, except inside a text field (which has its own). */}
       <Keys onKey={onKeys} />
+      {/* Listens to the piano only while the screen waits for a key. */}
+      {waiting ? <PianoKeys onKeys={onPianoKeys} /> : null}
     </main>
   )
 }

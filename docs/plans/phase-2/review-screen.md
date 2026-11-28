@@ -36,4 +36,8 @@ Interaction design (lead, from the interaction-design skill):
 - Tests: fake midi events in a component test; e2e without a device checks the button state and cancel.
 
 ## Log
-(filled in by the lead)
+- Step 1 (draft model): builder-plus, 2 tries (build, then 4 verifier fixes: ids after undo, 64-beat cap, notes past last line, draftFromSong). Verifier: PASS.
+- Step 2 (saving, IPC): builder-plus, 2 tries (verifier FAIL: line spans not checked against the song; also known-fields copy, symlink, size first). Verifier: PASS after fix (lead re-ran npm test 1104).
+- Step 3 (screen): builder-plus, 2 tries (verifier FAIL: blank title broke autosave, focus lost on load; also save queue, flush on close). Fixed, lead re-ran npm test 1136.
+- Step 4 (play to replace, listen): builder-plus, 1 try. Verifier: PASS.
+- Lead: npm test 1154 passed, lint, typecheck, electron-vite build clean; e2e 24 pass, 3 known engine failures need the sound engine (not available here). `npm run build` is checked by CI.

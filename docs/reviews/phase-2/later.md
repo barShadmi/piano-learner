@@ -10,3 +10,10 @@
 - Scan reading: a note struck again while a held note of the same pitch from another voice is still sounding is not trimmed (overlap on one key); the checks in task 5 may trim. Add the 64-beat limits to LINE_READING_SCHEMA so Claude and the checker agree.
 - Claude Code on Windows must be the standard `claude.exe` install; a `.cmd` shim is refused for scanning (quotes in the schema argument). The check screen says so.
 - `--allowedTools Read(...)` does not restrict reading inside the working folder; every call runs in a private temp folder holding one picture.
+
+## From task 6 (review screen)
+- "Play the right key" still starts waiting with no piano connected (the note explains); disabling it would be clearer.
+- Esc does not cancel waiting while the note-name field has focus (the button still does).
+- Piano listener is re-created on every redraw while waiting (harmless; a ref would be tidier).
+- Bar numbers on the review screen are song positions, not the numbers printed on the sheet (differs with a pickup bar).
+- A draft is kept when pages or lines change afterwards, so it may no longer match the pictures.

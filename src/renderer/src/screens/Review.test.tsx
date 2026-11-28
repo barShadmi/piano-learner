@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MidiEvent, MidiStatusReply, SongEvent } from '../../../shared/audio'
 import { buildDraft, type Draft } from '../../../shared/review'
 import type { LineReading } from '../../../shared/scanResult'
 import type {
@@ -77,12 +78,25 @@ let lineImages: Array<[string, number, number]>
 let resultReply: ScannerResultReply
 let reviewGate: Promise<void> | undefined
 let saveHandler: ((draft: Draft) => Promise<ReviewSaveReply>) | undefined
+// The fake piano and the fake engine song.
+let midiListeners: Array<(events: MidiEvent[]) => void>
+let midiReply: MidiStatusReply
+let songPlays: Array<{ events: SongEvent[]; fromMs: number }>
+let songStops: number
+let audioPhase: 'starting' | 'on' | 'off' | 'failed'
+let songReply: { ok: true } | { ok: false; error: string }
 
 beforeEach(() => {
   saved = []
   savedDraft = null
   reviewGate = undefined
   saveHandler = undefined
+  midiListeners = []
+  midiReply = { ok: true, status: { connected: true, portName: 'Yamaha P-121', localControl: 'off' } } as MidiStatusReply
+  songPlays = []
+  songStops = 0
+  audioPhase = 'on'
+  songReply = { ok: true }
   saveReply = { ok: true }
   reviewedReply = { ok: true, song: { id: SONG, title: 'x', noteCount: 1 } }
   reviewedCalls = []
@@ -107,6 +121,26 @@ beforeEach(() => {
       }
     },
     scanner: { result: () => Promise.resolve(resultReply) },
+    midi: {
+      status: () => Promise.resolve(midiReply),
+      onEvents: (callback: (events: MidiEvent[]) => void) => {
+        midiListeners.push(callback)
+        return () => {
+          midiListeners = midiListeners.filter((l) => l !== callback)
+        }
+      }
+    },
+    audio: { state: () => Promise.resolve({ phase: audioPhase }) },
+    song: {
+      play: (events: SongEvent[], fromMs: number) => {
+        songPlays.push({ events, fromMs })
+        return Promise.resolve(songReply)
+      },
+      stop: () => {
+        songStops++
+        return Promise.resolve({ ok: true })
+      }
+    },
     songs: {
       saveReviewed: (scanId: string, title: string, composer?: string) => {
         reviewedCalls.push({ scanId, title, composer })
@@ -555,5 +589,194 @@ describe('Review screen', () => {
       window.dispatchEvent(new Event('beforeunload'))
     })
     expect(saved).toHaveLength(3)
+  })
+
+  describe('Play the right key', () => {
+    const keyOn = (note: number, kind: MidiEvent['kind'] = 'on'): MidiEvent => ({ kind, note, velocity: 80, timeUs: 0 })
+    const emit = (events: MidiEvent[]) =>
+      act(async () => {
+        for (const listener of [...midiListeners]) listener(events)
+      })
+    const waitingText = (): string => host.querySelector('[data-waiting]')?.textContent ?? ''
+
+    it('turns on a marked state "Waiting for your key", announced politely, and not by colour alone', async () => {
+      await show()
+      await clickChip('D4')
+      expect(waitingText()).toBe('')
+      expect(button('Play the right key')!.getAttribute('aria-pressed')).toBe('false')
+      await click('Play the right key')
+      expect(button('Play the right key')!.getAttribute('aria-pressed')).toBe('true')
+      expect(waitingText()).toContain('Waiting for your key')
+      expect(host.querySelector('[data-waiting]')!.getAttribute('aria-live')).toBe('polite')
+      expect(host.querySelector('[data-waiting]')!.getAttribute('role')).toBe('status')
+      expect(midiListeners).toHaveLength(1)
+    })
+
+    it('replaces the pitch with the next key, leaves the mode and selects the next unsure note', async () => {
+      await show()
+      await clickChip('D4')
+      await click('Play the right key')
+      await emit([keyOn(70)])
+      await click('Line 1')
+      expect(chips()[1]).toBe('A#4, quarter note, right hand')
+      expect(waitingText()).toBe('')
+      expect(midiListeners).toHaveLength(0)
+    })
+
+    it('selects the next unsure note, even on the next line', async () => {
+      await show()
+      await clickChip('D4')
+      await click('Play the right key')
+      await emit([keyOn(70)])
+      expect(host.querySelector('img')?.getAttribute('alt')).toBe('Line 2 of page 1')
+      expect(chip('G4')!.getAttribute('aria-pressed')).toBe('true')
+      expect(button('Play the right key')!.getAttribute('aria-pressed')).toBe('false')
+    })
+
+    it('can be undone like any other change', async () => {
+      await show()
+      await clickChip('D4')
+      await click('Play the right key')
+      await emit([keyOn(70)])
+      await click('Undo')
+      await click('Line 1, 1 note to check')
+      expect(chips()[1]).toBe('D4, quarter note, right hand, not sure')
+    })
+
+    it('ignores key releases and the pedal and keeps waiting', async () => {
+      await show()
+      await clickChip('D4')
+      await click('Play the right key')
+      await emit([keyOn(70, 'off'), { kind: 'sustain', note: 64, velocity: 127, down: true, timeUs: 0 }])
+      expect(waitingText()).toContain('Waiting for your key')
+      expect(chips()[1]).toBe('D4, quarter note, right hand, not sure')
+    })
+
+    it('keeps waiting when the key is outside the notes a song can have', async () => {
+      await show()
+      await clickChip('D4')
+      await click('Play the right key')
+      await emit([keyOn(10)])
+      expect(waitingText()).toContain('Waiting for your key')
+      expect(chips()[1]).toBe('D4, quarter note, right hand, not sure')
+    })
+
+    it('takes only one key even when two arrive together', async () => {
+      await show()
+      await clickChip('D4')
+      await click('Play the right key')
+      await emit([keyOn(70), keyOn(72)])
+      await click('Line 1')
+      expect(chips()[1]).toBe('A#4, quarter note, right hand')
+    })
+
+    it('is cancelled by Esc, and by the button again', async () => {
+      await show()
+      await clickChip('D4')
+      await click('Play the right key')
+      await press('Escape')
+      expect(waitingText()).toBe('')
+      expect(midiListeners).toHaveLength(0)
+      expect(chips()[1]).toBe('D4, quarter note, right hand, not sure')
+      await click('Play the right key')
+      expect(waitingText()).toContain('Waiting for your key')
+      await click('Play the right key')
+      expect(waitingText()).toBe('')
+      expect(midiListeners).toHaveLength(0)
+    })
+
+    it('is cancelled by choosing another note', async () => {
+      await show()
+      await clickChip('D4')
+      await click('Play the right key')
+      await clickChip('E4')
+      expect(waitingText()).toBe('')
+      expect(midiListeners).toHaveLength(0)
+    })
+
+    it('stops listening to the piano when the screen is left', async () => {
+      await show()
+      await clickChip('D4')
+      await click('Play the right key')
+      expect(midiListeners).toHaveLength(1)
+      act(() => root.unmount())
+      expect(midiListeners).toHaveLength(0)
+      root = createRoot(host)
+    })
+
+    it('says in plain words that no piano is connected, next to the button', async () => {
+      midiReply = { ok: true, status: { connected: false } } as MidiStatusReply
+      await show()
+      await clickChip('D4')
+      expect(host.querySelector('[data-piano-note]')?.textContent).toContain('No piano is connected')
+    })
+
+    it('says nothing about the piano when it is connected', async () => {
+      await show()
+      await clickChip('D4')
+      expect(host.querySelector('[data-piano-note]')).toBeNull()
+    })
+  })
+
+  describe('Listening', () => {
+    const times = (events: SongEvent[]): number[] => events.filter((e) => e.on).map((e) => e.timeMs)
+
+    it('plays the notes of this line from the start of the line', async () => {
+      await show()
+      await click('Listen to this line')
+      expect(songPlays).toHaveLength(1)
+      expect(songPlays[0].fromMs).toBe(0)
+      expect(songPlays[0].events.filter((e) => e.on).map((e) => e.note)).toEqual([48, 60, 62, 64, 65])
+      expect(times(songPlays[0].events)).toEqual([0, 0, 600, 1200, 1800])
+      expect(button('Stop')).toBeDefined()
+    })
+
+    it('plays line 2 starting at its own start, not after line 1', async () => {
+      await show()
+      await click('Line 2, 2 notes to check')
+      await click('Listen to this line')
+      expect(times(songPlays[0].events)).toEqual([0, 0, 600, 1200, 1800])
+      expect(songPlays[0].events.filter((e) => e.on).map((e) => e.note)).toEqual([48, 67, 69, 71, 72])
+    })
+
+    it('plays the whole song with the changes made so far', async () => {
+      await show()
+      await clickChip('D4')
+      await click('Semitone up')
+      await click('Listen to the whole song')
+      const ons = songPlays[0].events.filter((e) => e.on)
+      expect(ons).toHaveLength(10)
+      expect(ons.map((e) => e.note)).toContain(63)
+      expect(ons.map((e) => e.note)).not.toContain(62)
+      expect(Math.max(...times(songPlays[0].events))).toBe(4200)
+    })
+
+    it('stops with Stop, and stops when the screen is left', async () => {
+      await show()
+      await click('Listen to the whole song')
+      const before = songStops
+      await click('Stop')
+      expect(songStops).toBe(before + 1)
+      await click('Listen to this line')
+      const mid = songStops
+      act(() => root.unmount())
+      expect(songStops).toBeGreaterThan(mid)
+      root = createRoot(host)
+    })
+
+    it('says why when the sound is off, and plays nothing', async () => {
+      audioPhase = 'off'
+      await show()
+      await click('Listen to this line')
+      expect(songPlays).toHaveLength(0)
+      expect(status()).toContain('Sound is off')
+    })
+
+    it('says why when the engine could not play the song', async () => {
+      songReply = { ok: false, error: 'The engine is busy.' }
+      await show()
+      await click('Listen to this line')
+      expect(status()).toContain('The engine is busy.')
+    })
   })
 })

@@ -1343,8 +1343,30 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     await expect(unsure).toHaveAttribute('aria-pressed', 'true')
     await expect(unsure).toContainText('?')
 
-    // Light and dark screenshots, and every button is at least 44 px tall.
+    // Play the right key: without a piano it says so, and the waiting state can be cancelled (Esc, or the button).
     const shots = process.env['SCAN_SHOTS']
+    const playKey = window.getByRole('button', { name: 'Play the right key' })
+    await expect(window.getByText('No piano is connected')).toBeVisible()
+    await expect(playKey).toHaveAttribute('aria-pressed', 'false')
+    await playKey.click()
+    await expect(playKey).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.getByText('Waiting for your key', { exact: false })).toBeVisible()
+    for (const theme of ['light', 'dark'] as const) {
+      await window.evaluate((t) => {
+        document.documentElement.dataset.theme = t
+      }, theme)
+      if (shots) await window.screenshot({ path: path.join(shots, `review-waiting-${theme}.png`), fullPage: true })
+    }
+    await window.keyboard.press('Escape')
+    await expect(playKey).toHaveAttribute('aria-pressed', 'false')
+    await expect(window.getByText('Waiting for your key', { exact: false })).toHaveCount(0)
+    await playKey.click()
+    await expect(playKey).toHaveAttribute('aria-pressed', 'true')
+    await playKey.click()
+    await expect(playKey).toHaveAttribute('aria-pressed', 'false')
+    await expect(unsure).toHaveAttribute('aria-pressed', 'true')
+
+    // Light and dark screenshots, and every button is at least 44 px tall.
     for (const theme of ['light', 'dark'] as const) {
       await window.evaluate((t) => {
         document.documentElement.dataset.theme = t
