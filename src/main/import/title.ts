@@ -5,7 +5,7 @@
 const MAX_TITLE = 80
 
 // Names that programs put in a file when nobody typed a real one. Compared in lower case.
-const PLACEHOLDER = /^(untitled([ -]?(score|song|track))?([ -]?\d+)?|unnamed|no title|title|new (song|score)|track ?\d*|piano( \d+)?|midi( file)?|sequence ?\d*|score|song|music|instrument ?\d*|acoustic grand piano|composer)$/i
+const PLACEHOLDER = /^(untitled([ -]?(score|song|track))?([ -]?\d+)?|unnamed|no title|title|new (song|score)|track ?\d*|piano( \d+)?|midi( file)?|sequence ?\d*|score|song|music|instrument ?\d*|acoustic grand piano|(grand |electric )?piano|(right|left)[ -]hand|piano (rh|lh|right|left)|staff ?\d+|part ?\d+|voice ?\d*|composer)$/i
 
 // Removes control characters, squeezes spaces and cuts a very long name.
 function tidy(text: string): string {

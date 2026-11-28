@@ -20,5 +20,6 @@ describe('song titles', () => {
 describe('numbered defaults', () => {
   it('skips Untitled 1', () => {
     expect(chooseTitle(['Untitled-1', 'Untitled song 2'], 'Tune.mid')).toBe('Tune')
+    expect(chooseTitle(['Right Hand', 'Staff 1'], 'Tune.mid')).toBe('Tune')
   })
 })

@@ -118,7 +118,11 @@ export function parseMidi(bytes: Uint8Array, filePath: string): ImportResult {
     const keyIndex = KEY_NAMES.indexOf(midi.header.keySignatures[0]?.key ?? '')
     const keyFifths = keyIndex >= 0 ? keyIndex - 7 : 0
 
-    const title = chooseTitle([midi.header.name], filePath)
+    // A lone track is usually named after the song; with several, the names are parts (hands, instruments).
+    const title = chooseTitle(
+      [midi.header.name, ...(midi.tracks.length === 1 ? [midi.tracks[0].name] : [])],
+      filePath
+    )
 
     const song: Song = {
       formatVersion: 1,
