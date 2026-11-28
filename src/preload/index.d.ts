@@ -16,6 +16,7 @@ import type {
 import type { LatencyClearReply, LatencyOpenReply, LatencyReply, LatencySaveReply } from '../shared/latency'
 import type { SettingsSetReply, SoundSettings } from '../shared/settings'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
+import type { ScanChooseReply, ScanPage, ScanPagesReply, ScanPageReply } from '../shared/scans'
 
 export {}
 
@@ -53,6 +54,13 @@ declare global {
         list(): Promise<SongSummary[]>
         get(id: string): Promise<SongGetReply>
         import(): Promise<SongImportReply>
+      }
+      scans: {
+        /** Opens the file dialog (or adds to the scan `scanId` when given). Gives the scan id and the files read. */
+        choose(scanId?: string): Promise<ScanChooseReply>
+        savePages(scanId: string, pages: ScanPage[]): Promise<ScanPagesReply>
+        removePage(scanId: string, index: number): Promise<ScanPagesReply>
+        page(scanId: string, index: number): Promise<ScanPageReply>
       }
       midi: {
         status(): Promise<MidiStatusReply>

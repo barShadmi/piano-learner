@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { MidiEvent, SongEvent, StartConfig, ToneArgs } from '../shared/audio'
 import type { SoundSettings } from '../shared/settings'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
+import type { ScanChooseReply, ScanPage, ScanPagesReply, ScanPageReply } from '../shared/scans'
 
 // The main process passes a forced theme as a command-line argument.
 const themeArg = process.argv.find((arg) => arg.startsWith('--piano-theme='))
@@ -61,7 +62,18 @@ const songs = {
   import: (): Promise<SongImportReply> => ipcRenderer.invoke('songs:import')
 }
 
-// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, song and songs.
+// Scan sheet music. The screens never give a path: the main process opens the dialog and reads the files.
+// They send page pictures back to be saved, and ask for a page by its index (from 0).
+const scans = {
+  choose: (scanId?: string): Promise<ScanChooseReply> => ipcRenderer.invoke('scan:choose', scanId),
+  savePages: (scanId: string, pages: ScanPage[]): Promise<ScanPagesReply> =>
+    ipcRenderer.invoke('scan:save-pages', { scanId, pages }),
+  removePage: (scanId: string, index: number): Promise<ScanPagesReply> =>
+    ipcRenderer.invoke('scan:remove-page', { scanId, index }),
+  page: (scanId: string, index: number): Promise<ScanPageReply> => ipcRenderer.invoke('scan:page', { scanId, index })
+}
+
+// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, song, songs and scans.
 const api = {
   version: '0.0.1',
   audio,
@@ -70,6 +82,7 @@ const api = {
   settings,
   song,
   songs,
+  scans,
   ...(forcedTheme ? { forcedTheme } : {})
 }
 

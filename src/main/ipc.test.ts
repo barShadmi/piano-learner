@@ -1,7 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaultSettings } from '../shared/settings'
+import { MAX_SCAN_FILE_BYTES } from '../shared/scans'
 import { createAudioController, type Engine } from './audioController'
-import { registerAudioIpc } from './ipc'
+import { registerAudioIpc, registerScansIpc } from './ipc'
 
 // Records the handlers that ipc.ts registers, so a test can call them the way the renderer does.
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
@@ -53,5 +57,221 @@ describe('audio:start', () => {
     const reply = await handler!({}, { volume: 1 })
 
     expect(reply).toEqual({ phase: 'failed', error: expect.any(String), piano: audio.state().piano })
+  })
+})
+
+describe('scan IPC', () => {
+  let root: string
+  let folder: string
+  // The paths the fake dialog hands back. A test sets them; undefined means Bar cancelled.
+  let chosen: string[] | undefined
+
+  beforeEach(() => {
+    handlers.clear()
+    root = mkdtempSync(join(tmpdir(), 'scan-ipc-'))
+    folder = join(root, 'scans')
+    chosen = undefined
+    registerScansIpc({ folder, chooseFiles: async () => chosen })
+  })
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  type Reply = Record<string, unknown>
+  const call = async (channel: string, input?: unknown): Promise<Reply> => (await handlers.get(channel)!({}, input)) as Reply
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+  it('gives a cancelled reply and creates no scan when Bar cancels the dialog', async () => {
+    expect(await call('scan:choose')).toEqual({ ok: false, cancelled: true })
+    expect(readdirSync(root)).toEqual([])
+  })
+
+  it('reads the chosen files in the order they were chosen, and makes a new scan', async () => {
+    const first = join(root, 'a.png')
+    const second = join(root, 'b.PDF')
+    writeFileSync(first, Buffer.from([1, 2]))
+    writeFileSync(second, Buffer.from([3]))
+    chosen = [first, second]
+
+    const reply = await call('scan:choose')
+    expect(reply.ok).toBe(true)
+    expect(reply.scanId).toMatch(UUID)
+    expect(reply.files).toEqual([
+      { name: 'a.png', kind: 'image', ext: 'png', data: new Uint8Array([1, 2]) },
+      { name: 'b.PDF', kind: 'pdf', ext: 'pdf', data: new Uint8Array([3]) }
+    ])
+    expect(readdirSync(folder)).toEqual([reply.scanId])
+  })
+
+  it('adds the chosen files to the scan it is given, and makes no new one', async () => {
+    const photo = join(root, 'p.jpg')
+    writeFileSync(photo, Buffer.from([9]))
+    chosen = [photo]
+    const existing = await call('scan:choose')
+    const again = await call('scan:choose', existing.scanId)
+    expect(again.ok).toBe(true)
+    expect(again.scanId).toBe(existing.scanId)
+    expect(readdirSync(folder)).toEqual([existing.scanId])
+  })
+
+  it('refuses a scan id that is not a UUID, or a scan that does not exist, without opening the dialog', async () => {
+    let asked = false
+    registerScansIpc({
+      folder,
+      chooseFiles: async () => {
+        asked = true
+        return undefined
+      }
+    })
+    expect(await call('scan:choose', '../x')).toEqual({ ok: false, error: 'This scan could not be found.' })
+    expect(await call('scan:choose', '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6')).toEqual({
+      ok: false,
+      error: 'This scan could not be found.'
+    })
+    expect(asked).toBe(false)
+  })
+
+  it('refuses a file over 50 MB before it is read, and says so plainly', async () => {
+    const big = join(root, 'huge.pdf')
+    writeFileSync(big, '')
+    truncateSync(big, MAX_SCAN_FILE_BYTES + 1)
+    chosen = [big]
+    expect(await call('scan:choose')).toEqual({ ok: false, error: 'That file is too big.' })
+    expect(readdirSync(root)).not.toContain('scans')
+  })
+
+  it('refuses a file type a scan does not take, and reads nothing', async () => {
+    const midi = join(root, 'tune.mid')
+    writeFileSync(midi, Buffer.from([1]))
+    chosen = [midi]
+    expect(await call('scan:choose')).toEqual({ ok: false, error: 'That kind of file cannot be scanned.' })
+  })
+
+  it('saves pages sent by the screen and answers with the page count', async () => {
+    const { scanId } = await makeScan()
+    const reply = await call('scan:save-pages', {
+      scanId,
+      pages: [{ ext: 'png', data: new Uint8Array([5]) }, { ext: 'jpeg', data: new Uint8Array([6]) }]
+    })
+    expect(reply).toEqual({ ok: true, pageCount: 2 })
+    expect(readdirSync(join(folder, scanId))).toEqual(['page-001.png', 'page-002.jpeg'])
+  })
+
+  it('refuses a save with a scan id that is not a UUID, or pages that are not pictures', async () => {
+    const { scanId } = await makeScan()
+    expect((await call('scan:save-pages', { scanId: '../x', pages: [{ ext: 'png', data: new Uint8Array([1]) }] })).ok).toBe(false)
+    expect((await call('scan:save-pages', { scanId, pages: [{ ext: 'pdf', data: new Uint8Array([1]) }] })).ok).toBe(false)
+    expect((await call('scan:save-pages', 'nonsense')).ok).toBe(false)
+  })
+
+  it('answers "The pages could not be saved." when the pages cannot be written', async () => {
+    const { scanId } = await makeScan()
+    // A folder with the name of the first page makes the write fail.
+    mkdirSync(join(folder, scanId, 'page-001.png'))
+    const reply = await call('scan:save-pages', { scanId, pages: [{ ext: 'png', data: new Uint8Array([1]) }] })
+    expect(reply).toEqual({ ok: false, error: 'The pages could not be saved.' })
+  })
+
+  it('removes one page and renumbers the rest', async () => {
+    const { scanId } = await makeScan()
+    await call('scan:save-pages', {
+      scanId,
+      pages: [{ ext: 'png', data: new Uint8Array([1]) }, { ext: 'png', data: new Uint8Array([2]) }]
+    })
+    expect(await call('scan:remove-page', { scanId, index: 0 })).toEqual({ ok: true, pageCount: 1 })
+    expect(readdirSync(join(folder, scanId))).toEqual(['page-001.png'])
+    expect((await call('scan:page', { scanId, index: 0 })).data).toEqual(new Uint8Array([2]))
+  })
+
+  it('refuses to remove a page that is not there', async () => {
+    const { scanId } = await makeScan()
+    expect(await call('scan:remove-page', { scanId, index: 0 })).toEqual({
+      ok: false,
+      error: 'That page could not be found.'
+    })
+    expect(await call('scan:remove-page', { scanId: '../x', index: 0 })).toEqual({
+      ok: false,
+      error: 'This scan could not be found.'
+    })
+  })
+
+  it('returns one page\'s type and bytes by scan id and index', async () => {
+    const { scanId } = await makeScan()
+    await call('scan:save-pages', { scanId, pages: [{ ext: 'webp', data: new Uint8Array([7, 7]) }] })
+    expect(await call('scan:page', { scanId, index: 0 })).toEqual({
+      ok: true,
+      ext: 'webp',
+      data: new Uint8Array([7, 7])
+    })
+    expect(await call('scan:page', { scanId, index: 1 })).toEqual({ ok: false, error: 'That page could not be found.' })
+    expect(await call('scan:page', { scanId: '../x', index: 0 })).toEqual({
+      ok: false,
+      error: 'This scan could not be found.'
+    })
+  })
+
+  // Makes a scan the way the dialog does: one chosen photo, so the scan folder exists.
+  async function makeScan(): Promise<{ scanId: string }> {
+    const photo = join(root, `photo-${Math.random().toString(36).slice(2)}.png`)
+    writeFileSync(photo, Buffer.from([0]))
+    chosen = [photo]
+    const reply = await call('scan:choose')
+    return { scanId: reply.scanId as string }
+  }
+})
+
+describe('scan:choose page limit', () => {
+  let root: string
+  let folder: string
+
+  beforeEach(() => {
+    handlers.clear()
+    root = mkdtempSync(join(tmpdir(), 'scan-limit-'))
+    folder = join(root, 'scans')
+  })
+
+  type Reply = Record<string, unknown>
+  const call = async (channel: string, input?: unknown): Promise<Reply> => (await handlers.get(channel)!({}, input)) as Reply
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('refuses before reading anything when the images chosen would go over 40 pages', async () => {
+    // The paths do not exist: a read would fail with another message, so the refusal must come first.
+    const missing = Array.from({ length: 41 }, (_, i) => join(root, `missing-${i}.png`))
+    registerScansIpc({ folder, chooseFiles: async () => missing })
+    expect(await call('scan:choose')).toEqual({
+      ok: false,
+      error: 'This scan would have more than 40 pages. Scan it in parts.'
+    })
+    expect(readdirSync(root)).toEqual([])
+  })
+
+  it('counts the pages the scan already has when deciding', async () => {
+    const photo = join(root, 'one.png')
+    writeFileSync(photo, Buffer.from([1]))
+    registerScansIpc({ folder, chooseFiles: async () => [photo] })
+    const first = await call('scan:choose')
+    const scanId = first.scanId as string
+    const full = Array.from({ length: 40 }, () => ({ ext: 'png', data: new Uint8Array([1]) }))
+    expect(await call('scan:save-pages', { scanId, pages: full })).toEqual({ ok: true, pageCount: 40 })
+
+    const missing = join(root, 'missing.png')
+    registerScansIpc({ folder, chooseFiles: async () => [missing] })
+    expect(await call('scan:choose', scanId)).toEqual({
+      ok: false,
+      error: 'This scan would have more than 40 pages. Scan it in parts.'
+    })
+  })
+
+  it('allows a choice that lands exactly on 40 pages', async () => {
+    const photo = join(root, 'exact.png')
+    writeFileSync(photo, Buffer.from([1]))
+    registerScansIpc({ folder, chooseFiles: async () => Array.from({ length: 40 }, () => photo) })
+    const reply = await call('scan:choose')
+    expect(reply.ok).toBe(true)
+    expect((reply.files as unknown[]).length).toBe(40)
   })
 })

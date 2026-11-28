@@ -1,0 +1,171 @@
+// Keeps the pages of each scan in the user data folder: one folder per scan, named by a random UUID,
+// holding page-001.png, page-002.jpg and so on. Only the main process uses this. Every folder name is
+// made here, and a scan id is checked as a UUID before any path is made from it.
+import { randomUUID } from 'node:crypto'
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  MAX_SCAN_PAGES,
+  PAGE_KIND_NOT_SAVED,
+  PAGE_NOT_FOUND,
+  PAGE_NOT_REMOVED,
+  PAGES_NOT_SAVED,
+  SCAN_NOT_FOUND,
+  TOO_MANY_PAGES,
+  isPageExtension,
+  isScanId,
+  type PageExtension,
+  type ScanPage,
+  type ScanPagesReply
+} from '../shared/scans'
+
+// A page file is page-<number>.<type>, numbered from 001 in page order.
+const PAGE_NAME = /^page-(\d{3})\.(png|jpg|jpeg|webp)$/
+
+// The file name of the page with this number (1 is the first page).
+function pageFileName(number: number, ext: PageExtension): string {
+  return `page-${String(number).padStart(3, '0')}.${ext}`
+}
+
+function parsePageName(name: string): { number: number; ext: PageExtension } | undefined {
+  const match = PAGE_NAME.exec(name)
+  if (!match || !isPageExtension(match[2])) return undefined
+  return { number: Number(match[1]), ext: match[2] }
+}
+
+// Requests for one scan run one after another. Two saves (or a save and a remove) for the same scan
+// would otherwise share the temporary names and count the pages at the same time.
+const queues = new Map<string, Promise<unknown>>()
+
+function inOrder<T>(scanId: string, task: () => Promise<T>): Promise<T> {
+  const previous = queues.get(scanId) ?? Promise.resolve()
+  const next = previous.catch(() => undefined).then(task)
+  queues.set(scanId, next)
+  // Forget the queue once its last request is done, so the map does not grow.
+  const forget = (): void => {
+    if (queues.get(scanId) === next) queues.delete(scanId)
+  }
+  next.then(forget, forget)
+  return next
+}
+
+// True when the scan folder exists. A scan id that is not a UUID is never looked for.
+export async function scanExists(folder: string, scanId: string): Promise<boolean> {
+  if (!isScanId(scanId)) return false
+  try {
+    return (await stat(join(folder, scanId))).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+// Makes a new, empty scan and gives back its id.
+export async function createScan(folder: string): Promise<string> {
+  const scanId = randomUUID()
+  await mkdir(join(folder, scanId), { recursive: true })
+  return scanId
+}
+
+// The page file names of a scan, in page order. Anything else in the folder is ignored.
+export async function listPages(folder: string, scanId: string): Promise<string[]> {
+  if (!isScanId(scanId)) return []
+  let entries
+  try {
+    entries = await readdir(join(folder, scanId), { withFileTypes: true })
+  } catch {
+    return []
+  }
+  return entries
+    .filter((entry) => entry.isFile() && parsePageName(entry.name) !== undefined)
+    .map((entry) => entry.name)
+    .sort((a, b) => (parsePageName(a)?.number ?? 0) - (parsePageName(b)?.number ?? 0))
+}
+
+// Adds pages after the ones already in the scan, numbered after the highest page number there is.
+// Each page is written to a temporary name and then renamed. If one page fails, the pages written by
+// this call are removed again, so a save is all or nothing.
+export function savePages(folder: string, scanId: string, pages: ScanPage[]): Promise<ScanPagesReply> {
+  if (!isScanId(scanId)) return Promise.resolve({ ok: false, error: SCAN_NOT_FOUND })
+  return inOrder(scanId, () => savePagesNow(folder, scanId, pages))
+}
+
+async function savePagesNow(folder: string, scanId: string, pages: ScanPage[]): Promise<ScanPagesReply> {
+  if (!(await scanExists(folder, scanId))) return { ok: false, error: SCAN_NOT_FOUND }
+  if (pages.some((page) => !isPageExtension(page.ext))) return { ok: false, error: PAGE_KIND_NOT_SAVED }
+  const existing = await listPages(folder, scanId)
+  const pageCount = existing.length + pages.length
+  if (pageCount > MAX_SCAN_PAGES) return { ok: false, error: TOO_MANY_PAGES }
+  const highest = existing.reduce((max, name) => Math.max(max, parsePageName(name)?.number ?? 0), 0)
+
+  const dir = join(folder, scanId)
+  const written: string[] = []
+  try {
+    for (const [i, page] of pages.entries()) {
+      const target = join(dir, pageFileName(highest + i + 1, page.ext))
+      const temp = target + '.tmp'
+      try {
+        await writeFile(temp, page.data)
+        await rename(temp, target)
+      } catch (error) {
+        await rm(temp, { force: true }).catch(() => undefined)
+        throw error
+      }
+      written.push(target)
+    }
+  } catch (error) {
+    console.error('The pages could not be saved:', error)
+    for (const file of written) await rm(file, { force: true }).catch(() => undefined)
+    return { ok: false, error: PAGES_NOT_SAVED }
+  }
+  return { ok: true, pageCount }
+}
+
+// Removes one page (by its index from 0) and renumbers the pages left, so the numbers run 1, 2, 3 with no gap.
+export function removePage(folder: string, scanId: string, index: number): Promise<ScanPagesReply> {
+  if (!isScanId(scanId)) return Promise.resolve({ ok: false, error: SCAN_NOT_FOUND })
+  return inOrder(scanId, () => removePageNow(folder, scanId, index))
+}
+
+async function removePageNow(folder: string, scanId: string, index: number): Promise<ScanPagesReply> {
+  if (!(await scanExists(folder, scanId))) return { ok: false, error: SCAN_NOT_FOUND }
+  const names = await listPages(folder, scanId)
+  if (!Number.isInteger(index) || index < 0 || index >= names.length) {
+    return { ok: false, error: PAGE_NOT_FOUND }
+  }
+  const dir = join(folder, scanId)
+  try {
+    await rm(join(dir, names[index]))
+    // The pages left, in order. Each one moves to its place 1, 2, 3... going up, so a page only ever
+    // moves into a number that is already free (the removed one, or one that was just moved away).
+    const left = names.filter((_, i) => i !== index)
+    for (const [position, name] of left.entries()) {
+      const parsed = parsePageName(name)
+      if (!parsed) throw new Error(`Not a page file: ${name}`)
+      const target = pageFileName(position + 1, parsed.ext)
+      if (target !== name) await rename(join(dir, name), join(dir, target))
+    }
+  } catch (error) {
+    console.error('The page could not be removed:', error)
+    return { ok: false, error: PAGE_NOT_REMOVED }
+  }
+  return { ok: true, pageCount: names.length - 1 }
+}
+
+// The type and bytes of one page by its index from 0. Undefined when there is no such page.
+export function readPage(folder: string, scanId: string, index: number): Promise<ScanPage | undefined> {
+  if (!isScanId(scanId)) return Promise.resolve(undefined)
+  return inOrder(scanId, () => readPageNow(folder, scanId, index))
+}
+
+async function readPageNow(folder: string, scanId: string, index: number): Promise<ScanPage | undefined> {
+  const names = await listPages(folder, scanId)
+  if (!Number.isInteger(index) || index < 0 || index >= names.length) return undefined
+  const ext = parsePageName(names[index])?.ext
+  if (!ext) return undefined
+  try {
+    const bytes = await readFile(join(folder, scanId, names[index]))
+    return { ext, data: new Uint8Array(bytes) }
+  } catch {
+    return undefined
+  }
+}
