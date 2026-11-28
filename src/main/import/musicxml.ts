@@ -3,6 +3,7 @@ import { XMLParser, XMLValidator } from 'fast-xml-parser'
 import { strFromU8, unzipSync } from 'fflate'
 import type { Finger, Hand, Measure, Note, Song, TempoChange, TimeSignature } from '../../shared/song'
 import type { ImportResult } from './index'
+import { chooseTitle } from './title'
 
 const LOWEST = 21
 const HIGHEST = 108
@@ -78,11 +79,6 @@ const num = (s: string | undefined): number | undefined => {
 
 function baseName(p: string): string {
   return p.split(/[\\/]/).pop() ?? p
-}
-
-function withoutExtension(name: string): string {
-  const dot = name.lastIndexOf('.')
-  return dot > 0 ? name.slice(0, dot) : name
 }
 
 /** Decodes the five standard XML entities and numeric references (text is never expanded otherwise). */
@@ -354,7 +350,7 @@ export function parseMusicXml(xml: string, filePath: string): ImportResult {
     if (tempos.length === 0 || tempos[0].start !== 0) tempos.unshift({ start: 0, bpm: DEFAULT_BPM })
 
     const rawTitle = textOf(path(root, 'work', 'work-title')) || textOf(child(root, 'movement-title'))
-    const title = (rawTitle ? decodeEntities(rawTitle).trim() : '') || withoutExtension(fileName)
+    const title = chooseTitle([rawTitle ? decodeEntities(rawTitle) : undefined], filePath)
     const composer = childrenNamed(path(root, 'identification'), 'creator')
       .filter((c) => attr(c, 'type') === 'composer')
       .map((c) => decodeEntities(textOf(c) ?? '').trim())
