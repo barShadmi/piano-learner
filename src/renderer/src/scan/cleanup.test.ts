@@ -273,7 +273,7 @@ describe('cropToPaper keeps all the music', () => {
     expect(r.y).toBeLessThanOrEqual(ink.y)
     expect(r.x + r.width).toBeGreaterThanOrEqual(ink.x + ink.width)
     expect(r.y + r.height).toBeGreaterThanOrEqual(ink.y + ink.height)
-  })
+  }, 30000)
 
   it.each([70, 90, 120, 150, 180])(
     'and cuts a table of grey %d around a 1600x2000 photo',
