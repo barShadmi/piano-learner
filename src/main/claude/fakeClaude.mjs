@@ -8,9 +8,17 @@
 //   notsignedin / limit   an error envelope like the real one
 //   envcheck  answers with the names of key-like variables it can see
 //   ok        (the check prompt) answers "ok"
+// A scan prompt (it names line.png) is answered with a valid canned reading of two measures that starts
+// on the measure the prompt says ("startMeasure 3"), so the lines of a test page chain up. These words
+// are NOT read from a scan prompt, because a real prompt is full of ordinary words. What the fake does is
+// chosen by a small JSON file whose path is in FAKE_CLAUDE_CONTROL (read at every call, so a test can
+// change it between calls):
+//   mode: 'hang' | 'fail' | 'badjson' | 'limit' | 'notsignedin'   (default: answer)
+//   failMeasure: N   fail (exit 1) only for the line that starts on measure N
+//   delayMs: N       wait this long before answering
 // Anything else answers a small empty reading as structured_output.
 import { spawn } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 
 let prompt = ''
 process.stdin.setEncoding('utf8')
@@ -38,7 +46,80 @@ function envelope(fields) {
   })
 }
 
+function readControl() {
+  const file = process.env.FAKE_CLAUDE_CONTROL
+  if (!file) return {}
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return {}
+  }
+}
+
+// Two measures: the treble staff plays four quarter notes and then four more, the bass a whole note each.
+// A line that does not start on measure 1 has one note it is "unsure" about.
+function cannedReading(start) {
+  const quarters = (names, unsure) =>
+    names.map((name, i) => ({
+      kind: 'note',
+      pitches: [name],
+      start: i,
+      duration: 1,
+      ...(unsure && i === 3 ? { unsure: 'smudged' } : {})
+    }))
+  const bar = (number, items) => ({ number, voices: [{ voice: 1, items }] })
+  const whole = (name) => [{ kind: 'note', pitches: [name], start: 0, duration: 4 }]
+  return {
+    clef: { treble: 'treble', bass: 'bass' },
+    keyFifths: 0,
+    timeSignature: { beats: 4, beatUnit: 4 },
+    startMeasure: start,
+    measureCount: 2,
+    staves: [
+      {
+        staff: 'treble',
+        measures: [
+          bar(start, quarters(['C4', 'D4', 'E4', 'F4'], start > 1)),
+          bar(start + 1, quarters(['G4', 'A4', 'B4', 'C5'], false))
+        ]
+      },
+      { staff: 'bass', measures: [bar(start, whole('C3')), bar(start + 1, whole('G2'))] }
+    ]
+  }
+}
+
+function scan(text) {
+  const control = readControl()
+  const found = /startMeasure (\d+)/.exec(text)
+  const start = found ? Number(found[1]) : 1
+  const answer = () => {
+    if (control.mode === 'hang') return setInterval(() => {}, 1000)
+    if (control.mode === 'fail' || control.failMeasure === start) {
+      process.stderr.write('fake claude failed on purpose')
+      process.exit(1)
+    }
+    if (control.mode === 'badjson') return process.stdout.write('this is not json')
+    if (control.mode === 'limit') {
+      process.stdout.write(
+        envelope({ is_error: true, api_error_status: 429, result: 'Claude usage limit reached.' })
+      )
+      process.exit(1)
+    }
+    if (control.mode === 'notsignedin') {
+      process.stdout.write(
+        envelope({ is_error: true, api_error_status: 401, result: 'Not logged in · Please run /login' })
+      )
+      process.exit(1)
+    }
+    const reading = cannedReading(start)
+    process.stdout.write(envelope({ result: JSON.stringify(reading), structured_output: reading }))
+  }
+  if (typeof control.delayMs === 'number' && control.delayMs > 0) setTimeout(answer, control.delayMs)
+  else answer()
+}
+
 function run(text) {
+  if (text.includes('line.png')) return scan(text)
   const pidFile = process.env.FAKE_CLAUDE_PIDFILE
   if (text.includes('hang')) {
     if (pidFile) {
@@ -94,7 +175,7 @@ function run(text) {
     return
   }
   const reading = {
-    clef: { treble: true, bass: true },
+    clef: { treble: 'treble', bass: 'bass' },
     keyFifths: 0,
     startMeasure: 1,
     staves: [],

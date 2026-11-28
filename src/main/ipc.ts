@@ -15,6 +15,7 @@ import {
   MAX_SCAN_PAGES,
   TOO_MANY_PAGES,
   PAGE_NOT_FOUND,
+  READING_NOT_STARTED,
   SCAN_NOT_FOUND,
   SCAN_NOT_STARTED,
   checkLineRef,
@@ -23,6 +24,7 @@ import {
   checkSaveLines,
   checkSavePages,
   checkScanRef,
+  checkScannerStart,
   isScanId,
   scanFileType,
   type CleanReply,
@@ -31,11 +33,17 @@ import {
   type LinesReply,
   type ScanChooseReply,
   type ScanFile,
+  type ScanProgress,
+  type ScannerResultReply,
+  type ScannerStartReply,
+  type ScannerStopReply,
   type ScanPageReply,
   type CleanPageReply,
   type ScanPagesReply
 } from '../shared/scans'
 import type { AudioController } from './audioController'
+import type { ClaudeCheck } from './claude/check'
+import type { ScanRunner } from './claude/scanRunner'
 import { parseSongPlay, parseStartConfig, parseToneArgs, parseVolume } from './audioValidate'
 import type { ImportResult } from './import'
 import { deleteSong, getSong, listSongs, saveSong } from './songStore'
@@ -192,6 +200,58 @@ export function registerScansIpc({ folder, chooseFiles }: ScansIpcOptions): void
     if (!checked.ok) return checked
     return readLineImage(folder, checked.scanId, checked.pageIndex, checked.lineIndex)
   })
+}
+
+export interface ScannerIpcOptions {
+  /** Reads the line pictures with Claude, one at a time. */
+  runner: ScanRunner
+  /** Checks that Claude Code is installed and signed in. */
+  check: () => Promise<ClaudeCheck>
+}
+
+// The scanner: Claude reads the line pictures of a scan. The renderer only gives a scan id (checked as a
+// UUID) and whether to try the failed lines again; paths, the model and the arguments are made here. Nothing
+// rejects: a bad request or a problem comes back as a plain reply. Progress goes to the window as
+// 'scanner:progress' events (see sendScanProgress).
+export function registerScannerIpc({ runner, check }: ScannerIpcOptions): void {
+  ipcMain.handle('scanner:check', async (): Promise<ClaudeCheck> => {
+    try {
+      return await check()
+    } catch {
+      return { status: 'unknown', text: 'Claude could not be checked. Try again.' }
+    }
+  })
+  ipcMain.handle('scanner:start', async (_event, input: unknown): Promise<ScannerStartReply> => {
+    const checked = checkScannerStart(input)
+    if (!checked.ok) return checked
+    try {
+      return await runner.start(checked.scanId, { redo: checked.redo })
+    } catch {
+      return { ok: false, error: READING_NOT_STARTED }
+    }
+  })
+  ipcMain.handle('scanner:stop', (): ScannerStopReply => {
+    runner.stop()
+    return { ok: true }
+  })
+  ipcMain.handle('scanner:result', async (_event, input: unknown): Promise<ScannerResultReply> => {
+    const checked = checkScanRef(input)
+    if (!checked.ok) return checked
+    try {
+      return await runner.result(checked.scanId)
+    } catch {
+      return { ok: false, error: SCAN_NOT_FOUND }
+    }
+  })
+}
+
+// Gives each progress event to the screen. Does nothing when there is no window. Only this window is told.
+export function sendScanProgress(getWindow: () => BrowserWindow | null): (event: ScanProgress) => void {
+  return (event) => {
+    const win = getWindow()
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return
+    win.webContents.send('scanner:progress', event)
+  }
 }
 
 // Only the sound questions the Sound screen may ask. Each one checks its input,

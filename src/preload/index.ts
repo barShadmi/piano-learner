@@ -12,7 +12,12 @@ import type {
   ScanChooseReply,
   ScanPage,
   ScanPagesReply,
-  ScanPageReply
+  ScanPageReply,
+  ScanProgress,
+  ScannerCheckReply,
+  ScannerResultReply,
+  ScannerStartReply,
+  ScannerStopReply
 } from '../shared/scans'
 
 // The main process passes a forced theme as a command-line argument.
@@ -98,7 +103,24 @@ const scans = {
     ipcRenderer.invoke('scan:line-image', { scanId, pageIndex, lineIndex })
 }
 
-// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, song, songs and scans.
+// Claude reads the line pictures of a scan (in the main process). The screens give a scan id and nothing else:
+// no path, no prompt, no model. Progress arrives as events; onProgress returns a function that stops listening.
+const scanner = {
+  check: (): Promise<ScannerCheckReply> => ipcRenderer.invoke('scanner:check'),
+  start: (scanId: string, redo?: boolean): Promise<ScannerStartReply> =>
+    ipcRenderer.invoke('scanner:start', { scanId, redo: redo === true }),
+  stop: (): Promise<ScannerStopReply> => ipcRenderer.invoke('scanner:stop'),
+  result: (scanId: string): Promise<ScannerResultReply> => ipcRenderer.invoke('scanner:result', { scanId }),
+  onProgress: (callback: (event: ScanProgress) => void): (() => void) => {
+    const listener = (_event: unknown, progress: ScanProgress): void => callback(progress)
+    ipcRenderer.on('scanner:progress', listener)
+    return () => {
+      ipcRenderer.removeListener('scanner:progress', listener)
+    }
+  }
+}
+
+// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, song, songs, scans and scanner.
 const api = {
   version: '0.0.1',
   audio,
@@ -108,6 +130,7 @@ const api = {
   song,
   songs,
   scans,
+  scanner,
   ...(forcedTheme ? { forcedTheme } : {})
 }
 

@@ -1,6 +1,7 @@
 // Shared between the main process and the screens: the rules for a scan (sheet music photos and PDFs).
 // The renderer never gives a file path. The main process opens the dialog, reads the files and makes
 // every path from a random UUID.
+import { checkLineReading, type LineReading } from './scanResult'
 
 /** One scan holds at most this many pages. */
 export const MAX_SCAN_PAGES = 40
@@ -241,4 +242,155 @@ export function checkLineRef(input: unknown): CheckedLineRef {
     return { ok: false, error: LINE_NOT_FOUND }
   }
   return { ok: true, scanId: page.scanId, pageIndex: page.index, lineIndex }
+}
+
+// ---------- reading the music with Claude (the scanner) ----------
+
+/** How long a failure reason may be (it is kept short on purpose). */
+export const MAX_SCAN_ERROR = 200
+
+export const READING_ALREADY_RUNNING = 'Reading is already going on. Stop it first, or wait until it is done.'
+export const READING_NOTHING_TO_DO = 'There is nothing left to read.'
+export const READING_NO_LINES = 'There are no lines to read yet. Split the pages into lines first.'
+export const BAD_REQUEST = 'That request could not be understood.'
+export const READING_NOT_STARTED = 'Reading could not be started.'
+
+/** One line's answer in scan-result.json. Page and line are numbered from 1, like the picture names. */
+export interface ScanLineResult {
+  page: number
+  line: number
+  status: 'ok' | 'failed'
+  reading?: LineReading
+  error?: string
+  attempts: number
+  /** SHA-256 of the line picture that was read, so a changed line is read again. */
+  picture?: string
+}
+
+/** The file scan-result.json of a scan. */
+export interface ScanResultFile {
+  version: 1
+  model: string
+  startedAt: string
+  lines: ScanLineResult[]
+}
+
+/** Why a run ended. */
+export type ScanEndReason = 'done' | 'stopped' | 'limit' | 'not-signed-in' | 'error'
+
+/** What the main process tells the window while Claude reads. Page and line are numbered from 1. */
+export type ScanProgress =
+  | { type: 'line'; scanId: string; page: number; line: number; position: number; total: number }
+  | {
+      type: 'result'
+      scanId: string
+      page: number
+      line: number
+      status: 'ok' | 'failed'
+      unsure: number
+      error?: string
+    }
+  | { type: 'end'; scanId: string; reason: ScanEndReason; message: string }
+
+/** What the check of Claude Code says (the same shape as the main process's ClaudeCheck). */
+export interface ScannerCheckReply {
+  status: 'ready' | 'not-installed' | 'not-signed-in' | 'limit' | 'unknown'
+  /** Plain words for Bar. */
+  text: string
+  /** Where Claude Code was found. Never anything about the account. */
+  path?: string
+}
+
+export type ScannerStartReply = { ok: true; total: number; toRead: number } | { ok: false; error: string }
+export type ScannerStopReply = { ok: true }
+/** The line being read right now (page and line from 1, and "line 3 of 24"). */
+export interface ScanCurrent {
+  page: number
+  line: number
+  position: number
+  total: number
+}
+
+/** What was read so far (null before the first reading), and whether this scan is being read right now. */
+export type ScannerResultReply =
+  | { ok: true; result: ScanResultFile | null; running: boolean; current?: ScanCurrent }
+  | { ok: false; error: string }
+
+export type CheckedScannerStart =
+  | { ok: true; scanId: string; redo: boolean }
+  | { ok: false; error: string }
+
+// Checks the request to start reading: a scan id, and `redo` (only the failed lines again) when it is given.
+export function checkScannerStart(input: unknown): CheckedScannerStart {
+  const ref = checkScanRef(input)
+  if (!ref.ok) return ref
+  const { redo } = input as { redo?: unknown }
+  if (redo !== undefined && typeof redo !== 'boolean') return { ok: false, error: BAD_REQUEST }
+  return { ok: true, scanId: ref.scanId, redo: redo === true }
+}
+
+/** How many notes of a reading Claude was not sure about. */
+export function countUnsure(reading: LineReading): number {
+  let count = 0
+  for (const staff of reading.staves) {
+    for (const measure of staff.measures) {
+      for (const voice of measure.voices) {
+        for (const item of voice.items) if (item.unsure !== undefined) count++
+      }
+    }
+  }
+  return count
+}
+
+export function readingText(position: number, total: number): string {
+  return `Reading line ${position} of ${total}`
+}
+
+export type LineState =
+  | { kind: 'waiting' }
+  | { kind: 'reading' }
+  | { kind: 'ok'; unsure: number }
+  | { kind: 'failed'; error: string }
+
+/** The state of one line in words (never colour alone). */
+export function lineStatusText(state: LineState): string {
+  if (state.kind === 'waiting') return 'Waiting'
+  if (state.kind === 'reading') return 'Reading'
+  if (state.kind === 'failed') return `Failed: ${state.error}`
+  return state.unsure > 0 ? `Done. Unsure notes: ${state.unsure}` : 'Done'
+}
+
+const isCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 100000
+
+// Reads scan-result.json after it was parsed. An entry that does not look right is dropped (so that line is
+// simply read again). Gives undefined when the file is not a result file at all.
+export function parseScanResult(value: unknown): ScanResultFile | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const file = value as Record<string, unknown>
+  if (file.version !== 1 || typeof file.model !== 'string' || typeof file.startedAt !== 'string') return undefined
+  if (!Array.isArray(file.lines)) return undefined
+  const lines: ScanLineResult[] = []
+  for (const entry of file.lines) {
+    if (typeof entry !== 'object' || entry === null) continue
+    const e = entry as Record<string, unknown>
+    if (!isCount(e.page) || !isCount(e.line) || !isCount(e.attempts)) continue
+    const picture = typeof e.picture === 'string' ? { picture: e.picture } : {}
+    if (e.status === 'ok') {
+      const checked = checkLineReading(e.reading)
+      if (checked.ok) {
+        lines.push({ page: e.page, line: e.line, status: 'ok', reading: checked.reading, attempts: e.attempts, ...picture })
+      }
+    } else if (e.status === 'failed' && typeof e.error === 'string') {
+      lines.push({
+        page: e.page,
+        line: e.line,
+        status: 'failed',
+        error: e.error.slice(0, MAX_SCAN_ERROR),
+        attempts: e.attempts,
+        ...picture
+      })
+    }
+  }
+  return { version: 1, model: file.model.slice(0, 40), startedAt: file.startedAt.slice(0, 40), lines }
 }

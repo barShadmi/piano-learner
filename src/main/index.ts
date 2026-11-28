@@ -5,7 +5,17 @@ import { isAppUrl } from './appUrl'
 import { loadEngine, pianoFolder } from './audio'
 import { createAudioController } from './audioController'
 import { startAudio } from './startAudio'
-import { registerAudioIpc, registerScansIpc, registerSettingsIpc, registerSongsIpc, sendMidiEvents } from './ipc'
+import { checkClaude } from './claude/check'
+import { createScanRunner, fakeClaudeTools, scanCommandArgs } from './claude/scanRunner'
+import {
+  registerAudioIpc,
+  registerScannerIpc,
+  registerScansIpc,
+  registerSettingsIpc,
+  registerSongsIpc,
+  sendMidiEvents,
+  sendScanProgress
+} from './ipc'
 import { runImportInWorker } from './import/runInWorker'
 import { loadSettings } from './settingsStore'
 
@@ -44,7 +54,21 @@ const e2eScanFiles =
     ? process.env['PIANO_LEARNER_E2E_SCAN_FILES']
     : undefined
 
+// Used by the scanner tests only: the fake claude script to run instead of the real Claude Code. A packaged
+// app ignores it, so an installed app can only ever start the real one.
+const e2eClaude =
+  !app.isPackaged && process.env['PIANO_LEARNER_E2E'] === '1' ? process.env['PIANO_LEARNER_E2E_CLAUDE'] : undefined
+const claudeTools = e2eClaude ? fakeClaudeTools(e2eClaude) : undefined
+
 let mainWindow: BrowserWindow | null = null
+// Reads the line pictures with Claude Code (built when the app is ready, stopped when it quits).
+let scanRunner: ReturnType<typeof createScanRunner> | undefined
+
+// Ends any reading that is going and removes its private picture folder.
+function stopReading(): void {
+  scanRunner?.stop()
+  scanRunner?.cleanupNow()
+}
 // Stops the look at the sound output's health (set when the app is ready).
 let stopWatchingHealth: (() => void) | undefined
 
@@ -101,6 +125,7 @@ function createWindow(): void {
   })
   // Windows shutdown or log off skips before-quit, so give the piano its speakers back here too.
   win.on('session-end', () => {
+    stopReading()
     audio.stopSong()
     audio.stopMidi()
     audio.stop()
@@ -206,6 +231,21 @@ if (!app.requestSingleInstanceLock()) {
       })
       // The scans of sheet music pictures, kept in a folder of their own.
       registerScansIpc({ folder: join(settingsFolder, 'scans'), chooseFiles: chooseScanFiles })
+      // Claude Code reads each line picture (through Bar's own Claude account, never an API key).
+      const runner = createScanRunner({
+        folder: join(settingsFolder, 'scans'),
+        onProgress: sendScanProgress(() => mainWindow),
+        ...(claudeTools ?? {})
+      })
+      scanRunner = runner
+      registerScannerIpc({
+        runner,
+        check: () =>
+          checkClaude({
+            scanArgs: scanCommandArgs(),
+            ...(claudeTools ? { locate: claudeTools.locate, run: claudeTools.run } : {})
+          })
+      })
       createWindow()
       // Load the piano sound, then open the sound output (after the window exists, so it never
       // delays the window). The output opens with the piano already there, so the first sound is
@@ -223,6 +263,7 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 app.on('before-quit', () => {
+  stopReading()
   stopWatchingHealth?.()
   audio.stopSong()
   audio.stopMidi()

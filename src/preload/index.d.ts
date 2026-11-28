@@ -26,7 +26,12 @@ import type {
   ScanChooseReply,
   ScanPage,
   ScanPagesReply,
-  ScanPageReply
+  ScanPageReply,
+  ScanProgress,
+  ScannerCheckReply,
+  ScannerResultReply,
+  ScannerStartReply,
+  ScannerStopReply
 } from '../shared/scans'
 
 export {}
@@ -86,6 +91,18 @@ declare global {
         lines(scanId: string): Promise<LinesListReply>
         /** The cut picture (a PNG) of one line: the page at `pageIndex` and the line at `lineIndex` (both from 0). */
         lineImage(scanId: string, pageIndex: number, lineIndex: number): Promise<LineImageReply>
+      }
+      scanner: {
+        /** Checks that Claude Code is installed and signed in. Also says where it was found. */
+        check(): Promise<ScannerCheckReply>
+        /** Starts reading the lines of the scan that are not done yet, or with `redo` only the failed ones. Answers at once. */
+        start(scanId: string, redo?: boolean): Promise<ScannerStartReply>
+        /** Stops the reading. What was read is kept. */
+        stop(): Promise<ScannerStopReply>
+        /** What was read so far (null before the first reading). */
+        result(scanId: string): Promise<ScannerResultReply>
+        /** Progress events while reading. Returns a function that stops the listening. */
+        onProgress(callback: (event: ScanProgress) => void): () => void
       }
       midi: {
         status(): Promise<MidiStatusReply>

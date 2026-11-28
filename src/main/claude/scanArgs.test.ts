@@ -14,7 +14,7 @@ describe('buildScanArgs', () => {
       '--tools',
       'Read',
       '--allowedTools',
-      'Read(./line-*.png)',
+      'Read(./line.png)',
       '--permission-mode',
       'dontAsk',
       '--no-session-persistence',
