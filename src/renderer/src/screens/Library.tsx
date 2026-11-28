@@ -119,6 +119,8 @@ export default function Library() {
                     <button
                       type="button"
                       className="button button-secondary"
+                      autoFocus
+                      aria-label={`Keep ${song.title}`}
                       onClick={() => setConfirming(undefined)}
                     >
                       Keep

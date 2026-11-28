@@ -16,3 +16,9 @@ describe('song titles', () => {
     expect(chooseTitle(['a'.repeat(200)], 'x.mid').length).toBeLessThanOrEqual(80)
   })
 })
+
+describe('numbered defaults', () => {
+  it('skips Untitled 1', () => {
+    expect(chooseTitle(['Untitled-1', 'Untitled song 2'], 'Tune.mid')).toBe('Tune')
+  })
+})
