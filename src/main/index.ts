@@ -226,6 +226,7 @@ if (!app.requestSingleInstanceLock()) {
       // The song library. Each import runs in a worker thread (built next to this file).
       registerSongsIpc({
         folder: join(settingsFolder, 'songs'),
+        scansFolder: join(settingsFolder, 'scans'),
         chooseFile: chooseSongFile,
         importFile: (path) => runImportInWorker(path, { workerFile: join(__dirname, 'importWorker.js') })
       })

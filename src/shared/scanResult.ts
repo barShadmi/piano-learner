@@ -418,6 +418,26 @@ function usableItems(reading: LineReading, j: number): { staff: StaffName; item:
  * Bar sums are not checked here, but the result is structurally valid for `validateSong`.
  */
 export function assembleSong(readings: LineReading[], meta: AssembleMeta): Song {
+  return assembleSongWithSpans(readings, meta).song
+}
+
+/** The beats and bars one reading covers in the joined song. A bar cut by a line break is in both lines. */
+export interface ReadingSpan {
+  startBeat: number
+  endBeat: number
+  firstMeasure: number
+  lastMeasure: number
+}
+
+/**
+ * Same as `assembleSong`, and also says which beats and bars each reading covers. `spans` has one
+ * entry per reading, in order; it is undefined for a reading with no bars.
+ */
+export function assembleSongWithSpans(
+  readings: LineReading[],
+  meta: AssembleMeta
+): { song: Song; spans: (ReadingSpan | undefined)[] } {
+  const spans: (ReadingSpan | undefined)[] = []
   const measures: Measure[] = []
   const tempos: TempoChange[] = []
   const defaultBpm = Math.min(300, Math.max(20, meta.defaultBpm ?? DEFAULT_BPM))
@@ -435,7 +455,10 @@ export function assembleSong(readings: LineReading[], meta: AssembleMeta): Song 
       MAX_LINE_MEASURES,
       Math.max(0, ...reading.staves.map((s) => s.measures.length))
     )
-    if (count === 0) continue
+    if (count === 0) {
+      spans.push(undefined)
+      continue
+    }
 
     if (keyFifths === undefined && isWhole(reading.keyFifths)) {
       keyFifths = Math.min(7, Math.max(-7, reading.keyFifths))
@@ -445,6 +468,7 @@ export function assembleSong(readings: LineReading[], meta: AssembleMeta): Song 
       measures.length > 0 &&
       (previous.endsMidMeasure === true || reading.startsMidMeasure === true)
     const pickup = previous === undefined && reading.startsMidMeasure === true
+    const firstMeasure = join ? measures.length - 1 : measures.length
     pendingSignature = validSignature(reading.timeSignature) ?? pendingSignature
 
     for (let j = 0; j < count; j++) {
@@ -519,6 +543,12 @@ export function assembleSong(readings: LineReading[], meta: AssembleMeta): Song 
       openExtent = extentHere
     }
     previous = reading
+    spans.push({
+      startBeat: measures[firstMeasure].start,
+      endBeat: 0,
+      firstMeasure,
+      lastMeasure: measures.length - 1
+    })
   }
 
   if (measures.length === 0) {
@@ -575,8 +605,15 @@ export function assembleSong(readings: LineReading[], meta: AssembleMeta): Song 
 
   if (tempos.length === 0 || tempos[0].start !== 0) tempos.unshift({ start: 0, bpm: defaultBpm })
 
+  // The end of each reading is the end of its last bar.
+  for (const span of spans) {
+    if (!span) continue
+    const last = measures[span.lastMeasure]
+    span.endBeat = round(last.start + lengthOf(last.timeSignature))
+  }
+
   const composer = meta.composer?.trim()
-  return {
+  const song: Song = {
     formatVersion: 1,
     id: meta.id,
     title: meta.title.trim() || 'Untitled',
@@ -587,4 +624,5 @@ export function assembleSong(readings: LineReading[], meta: AssembleMeta): Song 
     notes,
     source: { kind: 'sheet', fileName: meta.fileName.trim() || 'scan' }
   }
+  return { song, spans }
 }

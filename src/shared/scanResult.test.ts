@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   LINE_READING_SCHEMA,
   assembleSong,
+  assembleSongWithSpans,
   checkLineReading,
   pitchNameToMidi,
   type LineReading,
@@ -670,5 +671,56 @@ describe('LINE_READING_SCHEMA', () => {
     const schema = JSON.parse(JSON.stringify(LINE_READING_SCHEMA)) as Record<string, unknown>
     expect(schema.type).toBe('object')
     expect(schema.required).toEqual(expect.arrayContaining(['clef', 'keyFifths', 'staves']))
+  })
+})
+
+describe('assembleSongWithSpans', () => {
+  const treble = (...ms: ReadMeasure[]) => staff('treble', ms)
+
+  it('gives the same song as assembleSong', () => {
+    const readings = [
+      line({ staves: [treble(measure(1, [note('C4', 0, 4)]), measure(2, [note('D4', 0, 4)]))] })
+    ]
+    expect(assembleSongWithSpans(readings, META).song).toEqual(assembleSong(readings, META))
+  })
+
+  it('gives each line its beats and bars', () => {
+    const readings = [
+      line({ staves: [treble(measure(1, [note('C4', 0, 4)]), measure(2, [note('D4', 0, 4)]))] }),
+      line({ startMeasure: 3, staves: [treble(measure(3, [note('E4', 0, 4)]))] })
+    ]
+    expect(assembleSongWithSpans(readings, META).spans).toEqual([
+      { startBeat: 0, endBeat: 8, firstMeasure: 0, lastMeasure: 1 },
+      { startBeat: 8, endBeat: 12, firstMeasure: 2, lastMeasure: 2 }
+    ])
+  })
+
+  it('puts a bar cut by a line break in both lines', () => {
+    const readings = [
+      line({
+        endsMidMeasure: true,
+        staves: [treble(measure(1, [note('C4', 0, 4)]), measure(2, [note('D4', 0, 2)]))]
+      }),
+      line({
+        startMeasure: 2,
+        startsMidMeasure: true,
+        staves: [treble(measure(2, [note('E4', 0, 2)]), measure(3, [note('F4', 0, 4)]))]
+      })
+    ]
+    const { song, spans } = assembleSongWithSpans(readings, META)
+    expect(song.measures).toHaveLength(3)
+    expect(spans[0]).toEqual({ startBeat: 0, endBeat: 8, firstMeasure: 0, lastMeasure: 1 })
+    expect(spans[1]).toEqual({ startBeat: 4, endBeat: 12, firstMeasure: 1, lastMeasure: 2 })
+  })
+
+  it('gives undefined for a reading with no bars and keeps the list in step', () => {
+    const readings = [
+      line({ staves: [], measureCount: 0 }),
+      line({ staves: [treble(measure(1, [note('C4', 0, 4)]))] })
+    ]
+    const { spans } = assembleSongWithSpans(readings, META)
+    expect(spans).toHaveLength(2)
+    expect(spans[0]).toBeUndefined()
+    expect(spans[1]).toEqual({ startBeat: 0, endBeat: 4, firstMeasure: 0, lastMeasure: 0 })
   })
 })

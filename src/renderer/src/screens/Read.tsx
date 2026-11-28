@@ -184,6 +184,11 @@ export default function Read({ scanId }: { scanId: string }) {
           <a href={`#/scan/${scanId}/lines`} className="button button-secondary">
             Back to the lines
           </a>
+          {done > 0 ? (
+            <a href={`#/scan/${scanId}/review`} className="button">
+              Next: check the notes
+            </a>
+          ) : null}
         </div>
       </div>
       <p className={styles.status} role="status">

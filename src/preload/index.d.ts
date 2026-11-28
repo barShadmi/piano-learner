@@ -15,6 +15,7 @@ import type {
 } from '../shared/audio'
 import type { LatencyClearReply, LatencyOpenReply, LatencyReply, LatencySaveReply } from '../shared/latency'
 import type { SettingsSetReply, SoundSettings } from '../shared/settings'
+import type { Draft } from '../shared/review'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
 import type {
   CleanPageReply,
@@ -26,6 +27,9 @@ import type {
   ScanChooseReply,
   ScanPage,
   ScanPagesReply,
+  ReviewReadReply,
+  ReviewSaveReply,
+  SaveReviewedReply,
   ScanPageReply,
   ScanProgress,
   ScannerCheckReply,
@@ -72,6 +76,8 @@ declare global {
         import(): Promise<SongImportReply>
         /** Deletes a song from the library. True when it was removed. */
         remove(id: string): Promise<boolean>
+        /** Saves the song of a scan's saved review draft to the library (new id, source sheet). Title may be blank. */
+        saveReviewed(scanId: string, title: string, composer?: string): Promise<SaveReviewedReply>
       }
       scans: {
         /** Opens the file dialog (or adds to the scan `scanId` when given). Gives the scan id and the files read. */
@@ -91,6 +97,10 @@ declare global {
         lines(scanId: string): Promise<LinesListReply>
         /** The cut picture (a PNG) of one line: the page at `pageIndex` and the line at `lineIndex` (both from 0). */
         lineImage(scanId: string, pageIndex: number, lineIndex: number): Promise<LineImageReply>
+        /** Saves the review draft of the scan (checked in the main process). */
+        saveReview(scanId: string, draft: Draft): Promise<ReviewSaveReply>
+        /** The saved review draft, or draft: null when there is none. */
+        review(scanId: string): Promise<ReviewReadReply>
       }
       scanner: {
         /** Checks that Claude Code is installed and signed in. Also says where it was found. */

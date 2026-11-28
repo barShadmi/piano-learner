@@ -1,8 +1,19 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { CLEAN_NOT_SAVED, LINES_NOT_SAVED, MAX_SCAN_PAGES, type LineBox, type LineToSave, type ScanPage } from '../shared/scans'
+import { buildDraft, type Draft } from '../shared/review'
+import type { LineReading } from '../shared/scanResult'
+import {
+  CLEAN_NOT_SAVED,
+  LINES_NOT_SAVED,
+  MAX_SCAN_PAGES,
+  REVIEW_NOT_SAVED,
+  SCAN_NOT_FOUND,
+  type LineBox,
+  type LineToSave,
+  type ScanPage
+} from '../shared/scans'
 import {
   createScan,
   listPages,
@@ -12,11 +23,13 @@ import {
   readLineImage,
   readLines,
   readPage,
+  readReviewDraft,
   removeClean,
   removePage,
   saveClean,
   saveLines,
   savePages,
+  saveReviewDraft,
   scanExists
 } from './scanStore'
 
@@ -640,5 +653,209 @@ describe('a page whose lines.json has a bad box, and clearing the lines', () => 
     expect(readdirSync(join(folder, scanId)).sort()).toEqual(['page-001.png'])
     expect(await readLines(folder, scanId)).toEqual({ ok: true, pages: [] })
     expect(await clearLines(folder, '../x')).toEqual({ ok: false, error: 'This scan could not be found.' })
+  })
+})
+
+// One line with two bars of 4/4: C4 and an unsure E4, then G4.
+function reviewDraft(title = 'Test piece'): Draft {
+  const reading: LineReading = {
+    clef: { treble: 'treble', bass: 'bass' },
+    keyFifths: 0,
+    startMeasure: 1,
+    measureCount: 2,
+    staves: [
+      {
+        staff: 'treble',
+        measures: [
+          {
+            number: 1,
+            voices: [
+              {
+                voice: 1,
+                items: [
+                  { kind: 'note', pitches: ['C4'], start: 0, duration: 2 },
+                  { kind: 'note', pitches: ['E4'], start: 2, duration: 2, unsure: 'blurry' }
+                ]
+              }
+            ]
+          },
+          { number: 2, voices: [{ voice: 1, items: [{ kind: 'note', pitches: ['G4'], start: 0, duration: 4 }] }] }
+        ]
+      }
+    ]
+  } as LineReading
+  return buildDraft([{ page: 1, line: 1, reading }], { id: 'scan-1', title, fileName: 'scan.pdf' })
+}
+
+describe('review draft', () => {
+  const DRAFT_FILE = 'review-draft.json'
+
+  it('reads back what was saved, including the unsure notes and the lines', async () => {
+    const scanId = await createScan(folder)
+    const draft = reviewDraft()
+    expect(await saveReviewDraft(folder, scanId, draft)).toEqual({ ok: true })
+    const reply = await readReviewDraft(folder, scanId)
+    expect(reply).toEqual({ ok: true, draft })
+    expect(draft.song.notes.some((n) => (n.confidence ?? 1) < 1)).toBe(true)
+    expect(draft.lines.length).toBeGreaterThan(0)
+  })
+
+  it('gives no draft (not an error) when none was saved', async () => {
+    const scanId = await createScan(folder)
+    expect(await readReviewDraft(folder, scanId)).toEqual({ ok: true, draft: null })
+  })
+
+  it('refuses a scan id that is not a UUID, and makes no path from it', async () => {
+    expect(await saveReviewDraft(folder, '../x', reviewDraft())).toEqual({ ok: false, error: SCAN_NOT_FOUND })
+    expect(await readReviewDraft(folder, '../x')).toEqual({ ok: false, error: SCAN_NOT_FOUND })
+    expect(readdirSync(root)).toEqual([])
+  })
+
+  it('refuses a scan that is not there, and creates nothing', async () => {
+    const missing = '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
+    expect(await saveReviewDraft(folder, missing, reviewDraft())).toEqual({ ok: false, error: SCAN_NOT_FOUND })
+    expect(await readReviewDraft(folder, missing)).toEqual({ ok: false, error: SCAN_NOT_FOUND })
+    expect(readdirSync(root)).toEqual([])
+  })
+
+  it('refuses a draft whose song is not valid, and keeps the draft saved before', async () => {
+    const scanId = await createScan(folder)
+    const good = reviewDraft()
+    await saveReviewDraft(folder, scanId, good)
+    const bad = { ...good, song: { ...good.song, notes: [{ ...good.song.notes[0], pitch: 5 }] } }
+    expect(await saveReviewDraft(folder, scanId, bad)).toEqual({ ok: false, error: REVIEW_NOT_SAVED })
+    expect(await readReviewDraft(folder, scanId)).toEqual({ ok: true, draft: good })
+  })
+
+  it('refuses a draft whose lines are not a list of whole line spans', async () => {
+    const scanId = await createScan(folder)
+    const good = reviewDraft()
+    const span = good.lines[0]
+    for (const lines of [
+      'nope',
+      [{ ...span, startBeat: 'zero' }],
+      [{ ...span, endBeat: Number.NaN }],
+      [{ ...span, page: 1.5 }],
+      [{ ...span, lastMeasure: undefined }],
+      [null],
+      Array.from({ length: 1001 }, () => span)
+    ]) {
+      expect(await saveReviewDraft(folder, scanId, { ...good, lines })).toEqual({ ok: false, error: REVIEW_NOT_SAVED })
+    }
+    expect(readdirSync(join(folder, scanId))).toEqual([])
+  })
+
+  it('refuses something that is not a draft at all', async () => {
+    const scanId = await createScan(folder)
+    for (const value of [undefined, null, 'x', 7, [], {}]) {
+      expect(await saveReviewDraft(folder, scanId, value)).toEqual({ ok: false, error: REVIEW_NOT_SAVED })
+    }
+  })
+
+  it('refuses a draft over 5 MB and writes nothing', async () => {
+    const scanId = await createScan(folder)
+    const big = reviewDraft('x'.repeat(5 * 1024 * 1024 + 1))
+    expect(await saveReviewDraft(folder, scanId, big)).toEqual({ ok: false, error: REVIEW_NOT_SAVED })
+    expect(readdirSync(join(folder, scanId))).toEqual([])
+  })
+
+  it('writes atomically: no temporary file is left, and the file is the only thing added', async () => {
+    const scanId = await createScan(folder)
+    await saveReviewDraft(folder, scanId, reviewDraft())
+    expect(readdirSync(join(folder, scanId))).toEqual([DRAFT_FILE])
+  })
+
+  it('keeps the last save when several come at once', async () => {
+    const scanId = await createScan(folder)
+    const saves = ['one', 'two', 'three', 'four'].map((title) => saveReviewDraft(folder, scanId, reviewDraft(title)))
+    expect((await Promise.all(saves)).every((reply) => reply.ok)).toBe(true)
+    const reply = await readReviewDraft(folder, scanId)
+    expect(reply.ok && reply.draft?.song.title).toBe('four')
+    expect(readdirSync(join(folder, scanId))).toEqual([DRAFT_FILE])
+  })
+
+  it('ignores a file that is not JSON, not a valid song, or has bad lines', async () => {
+    const scanId = await createScan(folder)
+    const file = join(folder, scanId, DRAFT_FILE)
+    const good = reviewDraft()
+    const broken = [
+      '{not json',
+      JSON.stringify({ ...good, song: { ...good.song, notes: [{ ...good.song.notes[0], duration: 0 }] } }),
+      JSON.stringify({ ...good, lines: [{ page: 'one' }] }),
+      JSON.stringify([1, 2])
+    ]
+    for (const text of broken) {
+      writeFileSync(file, text)
+      expect(await readReviewDraft(folder, scanId)).toEqual({ ok: true, draft: null })
+    }
+  })
+
+  it('ignores a file over 5 MB', async () => {
+    const scanId = await createScan(folder)
+    writeFileSync(join(folder, scanId, DRAFT_FILE), JSON.stringify(reviewDraft('x'.repeat(5 * 1024 * 1024 + 1))))
+    expect(await readReviewDraft(folder, scanId)).toEqual({ ok: true, draft: null })
+  })
+
+  it('keeps next ids moving up when the saved file has no usable nextId', async () => {
+    const scanId = await createScan(folder)
+    const good = reviewDraft()
+    writeFileSync(join(folder, scanId, DRAFT_FILE), JSON.stringify({ ...good, nextId: undefined }))
+    const reply = await readReviewDraft(folder, scanId)
+    expect(reply.ok && reply.draft?.nextId).toBe(good.nextId)
+  })
+
+  it('refuses a line span outside the song, or one that runs backwards', async () => {
+    const scanId = await createScan(folder)
+    const good = reviewDraft()
+    const span = good.lines[0]
+    const bars = good.song.measures.length
+    for (const bad of [
+      { ...span, lastMeasure: bars },
+      { ...span, firstMeasure: -1 },
+      { ...span, firstMeasure: 1, lastMeasure: 0 },
+      { ...span, endBeat: span.startBeat },
+      { ...span, startBeat: 5, endBeat: 2 }
+    ]) {
+      expect(await saveReviewDraft(folder, scanId, { ...good, lines: [bad] })).toEqual({ ok: false, error: REVIEW_NOT_SAVED })
+    }
+    expect(readdirSync(join(folder, scanId))).toEqual([])
+  })
+
+  it('treats a saved file with a bad span as broken', async () => {
+    const scanId = await createScan(folder)
+    const good = reviewDraft()
+    const bad = { ...good, lines: [{ ...good.lines[0], lastMeasure: 99 }] }
+    writeFileSync(join(folder, scanId, 'review-draft.json'), JSON.stringify(bad))
+    expect(await readReviewDraft(folder, scanId)).toEqual({ ok: true, draft: null })
+  })
+
+  it('drops fields the song and its notes do not have', async () => {
+    const scanId = await createScan(folder)
+    const good = reviewDraft()
+    const extra = {
+      ...good,
+      secret: 1,
+      song: { ...good.song, extra: 'x', notes: good.song.notes.map((n) => ({ ...n, extra: 'y' })) }
+    }
+    expect(await saveReviewDraft(folder, scanId, extra)).toEqual({ ok: true })
+    const text = readFileSync(join(folder, scanId, 'review-draft.json'), 'utf8')
+    expect(text).not.toContain('secret')
+    expect(text).not.toContain('"extra"')
+    expect(await readReviewDraft(folder, scanId)).toEqual({ ok: true, draft: good })
+  })
+
+  it('ignores a draft file that is a symbolic link', async () => {
+    const scanId = await createScan(folder)
+    const target = join(root, 'real.json')
+    writeFileSync(target, JSON.stringify(reviewDraft()))
+    symlinkSync(target, join(folder, scanId, 'review-draft.json'))
+    expect(await readReviewDraft(folder, scanId)).toEqual({ ok: true, draft: null })
+  })
+
+  it('refuses a draft that cannot be turned into JSON, without throwing', async () => {
+    const scanId = await createScan(folder)
+    const loop: Record<string, unknown> = {}
+    loop.self = loop
+    expect(await saveReviewDraft(folder, scanId, loop)).toEqual({ ok: false, error: REVIEW_NOT_SAVED })
   })
 })

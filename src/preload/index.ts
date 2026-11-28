@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { MidiEvent, SongEvent, StartConfig, ToneArgs } from '../shared/audio'
 import type { SoundSettings } from '../shared/settings'
+import type { Draft } from '../shared/review'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
 import type {
   CleanPageReply,
@@ -12,6 +13,9 @@ import type {
   ScanChooseReply,
   ScanPage,
   ScanPagesReply,
+  ReviewReadReply,
+  ReviewSaveReply,
+  SaveReviewedReply,
   ScanPageReply,
   ScanProgress,
   ScannerCheckReply,
@@ -76,7 +80,10 @@ const songs = {
   list: (): Promise<SongSummary[]> => ipcRenderer.invoke('songs:list'),
   get: (id: string): Promise<SongGetReply> => ipcRenderer.invoke('songs:get', id),
   import: (): Promise<SongImportReply> => ipcRenderer.invoke('songs:import'),
-  remove: (id: string): Promise<boolean> => ipcRenderer.invoke('songs:remove', id)
+  remove: (id: string): Promise<boolean> => ipcRenderer.invoke('songs:remove', id),
+  // Saves the reviewed song of a scan. The main process builds it from the saved draft; no notes or paths are sent.
+  saveReviewed: (scanId: string, title: string, composer?: string): Promise<SaveReviewedReply> =>
+    ipcRenderer.invoke('songs:saveReviewed', { scanId, title, composer })
 }
 
 // Scan sheet music. The screens never give a path: the main process opens the dialog and reads the files.
@@ -100,7 +107,11 @@ const scans = {
     ipcRenderer.invoke('scan:save-lines', { scanId, pageIndex, lines }),
   lines: (scanId: string): Promise<LinesListReply> => ipcRenderer.invoke('scan:lines', { scanId }),
   lineImage: (scanId: string, pageIndex: number, lineIndex: number): Promise<LineImageReply> =>
-    ipcRenderer.invoke('scan:line-image', { scanId, pageIndex, lineIndex })
+    ipcRenderer.invoke('scan:line-image', { scanId, pageIndex, lineIndex }),
+  // The review draft of a scan, saved on every change and read when the review screen opens.
+  saveReview: (scanId: string, draft: Draft): Promise<ReviewSaveReply> =>
+    ipcRenderer.invoke('scans:saveReview', { scanId, draft }),
+  review: (scanId: string): Promise<ReviewReadReply> => ipcRenderer.invoke('scans:review', { scanId })
 }
 
 // Claude reads the line pictures of a scan (in the main process). The screens give a scan id and nothing else:

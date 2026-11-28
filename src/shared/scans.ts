@@ -2,7 +2,9 @@
 // The renderer never gives a file path. The main process opens the dialog, reads the files and makes
 // every path from a random UUID.
 import type { ReadProblem } from './scanChecks'
+import type { Draft } from './review'
 import { checkLineReading, type LineReading } from './scanResult'
+import type { SongSummary } from './songs'
 
 /** One scan holds at most this many pages. */
 export const MAX_SCAN_PAGES = 40
@@ -83,6 +85,54 @@ export type LineImageReply = { ok: true; data: Uint8Array } | { ok: false; error
 
 /** The result of saving the lines of one page. */
 export type LinesReply = { ok: true } | { ok: false; error: string }
+
+// ---------- the review screen: saving the draft and the song made from it ----------
+
+export const REVIEW_NOT_SAVED = 'The review could not be saved.'
+export const REVIEW_NOT_FOUND = 'There is no saved review for this scan yet.'
+export const SONG_NOT_SAVED = 'The song could not be saved.'
+/** The saved draft file may be at most this big (5 MB). */
+export const MAX_REVIEW_BYTES = 5 * 1024 * 1024
+/** A draft has at most this many lines. */
+export const MAX_REVIEW_LINES = 1000
+/** A title or composer is at most this many characters. */
+export const MAX_SONG_TEXT = 200
+/** The title and file name of a reviewed song when Bar leaves the title empty. */
+export const DEFAULT_SCAN_TITLE = 'Scanned sheet'
+
+/** The result of saving the review draft of a scan. */
+export type ReviewSaveReply = { ok: true } | { ok: false; error: string }
+/** The saved draft of a scan, or null when none was saved (or the file was broken). */
+export type ReviewReadReply = { ok: true; draft: Draft | null } | { ok: false; error: string }
+/** The result of saving the reviewed song to the library. */
+export type SaveReviewedReply = { ok: true; song: SongSummary } | { ok: false; error: string }
+
+export type CheckedSaveReview = { ok: true; scanId: string; draft: unknown } | { ok: false; error: string }
+export type CheckedSaveReviewed =
+  | { ok: true; scanId: string; title: string; composer?: string }
+  | { ok: false; error: string }
+
+// Checks the request to save a draft: a scan id and something to check later (the store checks the draft).
+export function checkSaveReview(input: unknown): CheckedSaveReview {
+  if (typeof input !== 'object' || input === null) return { ok: false, error: REVIEW_NOT_SAVED }
+  const { scanId, draft } = input as { scanId?: unknown; draft?: unknown }
+  if (!isScanId(scanId)) return { ok: false, error: SCAN_NOT_FOUND }
+  return { ok: true, scanId, draft }
+}
+
+// Checks the request to save the reviewed song: a scan id, a title (may be blank) and an optional composer.
+// Nothing else is taken from the request, so it can never carry a path.
+export function checkSaveReviewed(input: unknown): CheckedSaveReviewed {
+  if (typeof input !== 'object' || input === null) return { ok: false, error: BAD_REQUEST }
+  const { scanId, title, composer } = input as { scanId?: unknown; title?: unknown; composer?: unknown }
+  if (!isScanId(scanId)) return { ok: false, error: SCAN_NOT_FOUND }
+  if (typeof title !== 'string' || title.length > MAX_SONG_TEXT) return { ok: false, error: BAD_REQUEST }
+  if (composer !== undefined && (typeof composer !== 'string' || composer.length > MAX_SONG_TEXT)) {
+    return { ok: false, error: BAD_REQUEST }
+  }
+  const trimmed = typeof composer === 'string' ? composer.trim() : ''
+  return { ok: true, scanId, title: title.trim(), ...(trimmed ? { composer: trimmed } : {}) }
+}
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 

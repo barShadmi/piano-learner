@@ -17,12 +17,17 @@ import {
   PAGE_NOT_FOUND,
   READING_NOT_STARTED,
   SCAN_NOT_FOUND,
+  REVIEW_NOT_FOUND,
   SCAN_NOT_STARTED,
+  DEFAULT_SCAN_TITLE,
+  SONG_NOT_SAVED,
   checkLineRef,
   checkPageRef,
   checkSaveClean,
   checkSaveLines,
   checkSavePages,
+  checkSaveReview,
+  checkSaveReviewed,
   checkScanRef,
   checkScannerStart,
   isScanId,
@@ -31,6 +36,9 @@ import {
   type LineImageReply,
   type LinesListReply,
   type LinesReply,
+  type ReviewReadReply,
+  type ReviewSaveReply,
+  type SaveReviewedReply,
   type ScanChooseReply,
   type ScanFile,
   type ScanProgress,
@@ -54,11 +62,13 @@ import {
   readLineImage,
   readLines,
   readPage,
+  readReviewDraft,
   removeClean,
   removePage,
   saveClean,
   saveLines,
   savePages,
+  saveReviewDraft,
   scanExists
 } from './scanStore'
 import { saveSettings } from './settingsStore'
@@ -66,6 +76,8 @@ import { saveSettings } from './settingsStore'
 export interface SongsIpcOptions {
   /** The songs folder in the user data folder. */
   folder: string
+  /** The scans folder, where the saved review drafts are. Only used to build a song from a draft by its scan id. */
+  scansFolder: string
   /** Shows the file dialog. Resolves to the chosen path, or undefined when Bar cancels. */
   chooseFile: () => Promise<string | undefined>
   /** Imports one file (in a worker thread). */
@@ -74,7 +86,7 @@ export interface SongsIpcOptions {
 
 // The song library questions. The renderer never gives a path: the import dialog is opened here,
 // and a song is only read by its id (checked to be a UUID).
-export function registerSongsIpc({ folder, chooseFile, importFile }: SongsIpcOptions): void {
+export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile }: SongsIpcOptions): void {
   ipcMain.handle('songs:list', async (): Promise<SongSummary[]> => listSongs(folder))
   ipcMain.handle('songs:get', (_event, id: unknown): SongGetReply => {
     const song = isSongId(id) ? getSong(folder, id) : undefined
@@ -91,6 +103,29 @@ export function registerSongsIpc({ folder, chooseFile, importFile }: SongsIpcOpt
     } catch (error) {
       console.error('The song could not be saved:', error)
       return { ok: false, error: 'The song could not be saved.' }
+    }
+  })
+  // Saves the song Bar reviewed. The renderer gives a scan id, a title and a composer. The notes come from the
+  // draft saved in the scan folder, so the renderer never sends notes or a path. The song gets a new id.
+  ipcMain.handle('songs:saveReviewed', async (_event, input: unknown): Promise<SaveReviewedReply> => {
+    const checked = checkSaveReviewed(input)
+    if (!checked.ok) return checked
+    const saved = await readReviewDraft(scansFolder, checked.scanId)
+    if (!saved.ok) return saved
+    if (!saved.draft) return { ok: false, error: REVIEW_NOT_FOUND }
+    const title = checked.title || DEFAULT_SCAN_TITLE
+    // The composer Bar typed replaces the draft's; a blank one leaves it out (an undefined key is not saved).
+    const song = {
+      ...saved.draft.song,
+      title,
+      composer: checked.composer,
+      source: { kind: 'sheet' as const, fileName: title }
+    }
+    try {
+      return { ok: true, song: saveSong(folder, song) }
+    } catch (error) {
+      console.error('The reviewed song could not be saved:', error)
+      return { ok: false, error: SONG_NOT_SAVED }
     }
   })
 }
@@ -187,6 +222,17 @@ export function registerScansIpc({ folder, chooseFiles }: ScansIpcOptions): void
     const checked = checkSaveLines(input)
     if (!checked.ok) return checked
     return saveLines(folder, checked.scanId, checked.pageIndex, checked.lines)
+  })
+  // The review draft of a scan (the song Claude read plus its line spans). It is checked before it is saved.
+  ipcMain.handle('scans:saveReview', async (_event, input: unknown): Promise<ReviewSaveReply> => {
+    const checked = checkSaveReview(input)
+    if (!checked.ok) return checked
+    return saveReviewDraft(folder, checked.scanId, checked.draft)
+  })
+  ipcMain.handle('scans:review', async (_event, input: unknown): Promise<ReviewReadReply> => {
+    const checked = checkScanRef(input)
+    if (!checked.ok) return checked
+    return readReviewDraft(folder, checked.scanId)
   })
   // The boxes of every page's lines, in page order (the content of lines.json).
   ipcMain.handle('scan:lines', async (_event, input: unknown): Promise<LinesListReply> => {

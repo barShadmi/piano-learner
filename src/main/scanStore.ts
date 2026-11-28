@@ -2,18 +2,21 @@
 // holding page-001.png, page-002.jpg and so on. Only the main process uses this. Every folder name is
 // made here, and a scan id is checked as a UUID before any path is made from it.
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   CLEAN_NOT_SAVED,
   LINES_NOT_SAVED,
   LINE_NOT_FOUND,
   MAX_LINES_PER_PAGE,
+  MAX_REVIEW_BYTES,
+  MAX_REVIEW_LINES,
   MAX_SCAN_PAGES,
   PAGE_KIND_NOT_SAVED,
   PAGE_NOT_FOUND,
   PAGE_NOT_REMOVED,
   PAGES_NOT_SAVED,
+  REVIEW_NOT_SAVED,
   SCAN_NOT_FOUND,
   TOO_MANY_LINES,
   TOO_MANY_PAGES,
@@ -29,9 +32,14 @@ import {
   type LinesListReply,
   type LinesReply,
   type PageExtension,
+  type ReviewReadReply,
+  type ReviewSaveReply,
   type ScanPage,
   type ScanPagesReply
 } from '../shared/scans'
+import type { Draft, LineSpan } from '../shared/review'
+import { draftFromSong } from '../shared/review'
+import { validateSong, type Song } from '../shared/song'
 
 // A page file is page-<number>.<type>, numbered from 001 in page order.
 const PAGE_NAME = /^page-(\d{3})\.(png|jpg|jpeg|webp)$/
@@ -467,4 +475,126 @@ async function readLineImageNow(folder: string, scanId: string, pageIndex: numbe
   } catch {
     return { ok: false, error: LINE_NOT_FOUND }
   }
+}
+
+// The review draft: the song Claude read, its line spans and the next note id, kept in review-draft.json
+// in the scan folder. It is saved on every change, so leaving the review screen loses nothing.
+const REVIEW_FILE = 'review-draft.json'
+
+const isWhole = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0
+const isBeat = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+
+function isLineSpan(value: unknown): value is LineSpan {
+  if (typeof value !== 'object' || value === null) return false
+  const span = value as Record<string, unknown>
+  return (
+    isWhole(span.page) &&
+    isWhole(span.line) &&
+    isBeat(span.startBeat) &&
+    isBeat(span.endBeat) &&
+    isWhole(span.firstMeasure) &&
+    isWhole(span.lastMeasure)
+  )
+}
+
+type Plain = Record<string, unknown>
+
+// Copies only the named fields (and drops the ones that are undefined).
+function pick(from: object, keys: string[]): Plain {
+  const out: Plain = {}
+  for (const key of keys) {
+    const value = (from as Plain)[key]
+    if (value !== undefined) out[key] = value
+  }
+  return out
+}
+
+// A copy of the song with only the fields the song format has, so nothing unknown is ever saved.
+function onlyKnownFields(song: Song): Song {
+  return {
+    ...pick(song, ['formatVersion', 'id', 'title', 'composer', 'keyFifths', 'level']),
+    measures: song.measures.map((m) => ({
+      ...pick(m, ['index', 'start']),
+      timeSignature: pick(m.timeSignature, ['beats', 'beatUnit'])
+    })),
+    tempos: song.tempos.map((t) => pick(t, ['start', 'bpm'])),
+    notes: song.notes.map((n) =>
+      pick(n, ['id', 'pitch', 'start', 'duration', 'hand', 'finger', 'fingerSource', 'velocity', 'confidence'])
+    ),
+    source: pick(song.source, ['kind', 'fileName', 'url'])
+  } as unknown as Song
+}
+
+// A draft is only trusted after its song passes validateSong and its lines are whole line spans. The next id is
+// worked out from the notes (and a saved nextId can only raise it), so a new note never reuses an id.
+export function checkReviewDraft(value: unknown): Draft | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const { song, lines, nextId } = value as { song?: unknown; lines?: unknown; nextId?: unknown }
+  if (!Array.isArray(lines) || lines.length > MAX_REVIEW_LINES || !lines.every(isLineSpan)) return undefined
+  const checked = validateSong(song)
+  if (!checked.ok) return undefined
+  const bars = checked.song.measures.length
+  // Every span must sit inside the song and run forwards, so the screen never asks for a bar that is not there.
+  if (!lines.every((l) => l.firstMeasure <= l.lastMeasure && l.lastMeasure < bars && l.endBeat > l.startBeat)) {
+    return undefined
+  }
+  // Only the known fields are kept. draftFromSong works out the next id and stretches the last line to the
+  // song's end (a saved draft already has that, so it changes nothing).
+  const spans = lines.map(({ page, line, startBeat, endBeat, firstMeasure, lastMeasure }: LineSpan) => ({
+    page,
+    line,
+    startBeat,
+    endBeat,
+    firstMeasure,
+    lastMeasure
+  }))
+  const draft = draftFromSong(onlyKnownFields(checked.song), spans)
+  return isWhole(nextId) ? { ...draft, nextId: Math.max(nextId, draft.nextId) } : draft
+}
+
+// Saves the draft of a scan. The draft is checked first and must fit in 5 MB, so a bad draft writes nothing and
+// keeps the one saved before. The file is replaced atomically.
+export function saveReviewDraft(folder: string, scanId: string, draft: unknown): Promise<ReviewSaveReply> {
+  if (!isScanId(scanId)) return Promise.resolve({ ok: false, error: SCAN_NOT_FOUND })
+  return inOrder<ReviewSaveReply>(scanId, async () => {
+    if (!(await scanExists(folder, scanId))) return { ok: false, error: SCAN_NOT_FOUND }
+    // The size is checked on the JSON before anything else looks at the draft.
+    let sent: string | undefined
+    try {
+      sent = JSON.stringify(draft)
+    } catch {
+      return { ok: false, error: REVIEW_NOT_SAVED }
+    }
+    if (sent === undefined || Buffer.byteLength(sent, 'utf8') > MAX_REVIEW_BYTES) {
+      return { ok: false, error: REVIEW_NOT_SAVED }
+    }
+    const checked = checkReviewDraft(JSON.parse(sent))
+    if (!checked) return { ok: false, error: REVIEW_NOT_SAVED }
+    const text = JSON.stringify(checked)
+    if (Buffer.byteLength(text, 'utf8') > MAX_REVIEW_BYTES) return { ok: false, error: REVIEW_NOT_SAVED }
+    try {
+      await writeFileAtomic(join(folder, scanId, REVIEW_FILE), text)
+    } catch (error) {
+      console.error('The review could not be saved:', error)
+      return { ok: false, error: REVIEW_NOT_SAVED }
+    }
+    return { ok: true }
+  })
+}
+
+// The saved draft of a scan. A file that is missing, too big, broken or not a valid draft gives no draft (null).
+export function readReviewDraft(folder: string, scanId: string): Promise<ReviewReadReply> {
+  if (!isScanId(scanId)) return Promise.resolve({ ok: false, error: SCAN_NOT_FOUND })
+  return inOrder<ReviewReadReply>(scanId, async () => {
+    if (!(await scanExists(folder, scanId))) return { ok: false, error: SCAN_NOT_FOUND }
+    const file = join(folder, scanId, REVIEW_FILE)
+    try {
+      const info = await lstat(file)
+      if (!info.isFile() || info.size > MAX_REVIEW_BYTES) return { ok: true, draft: null }
+      const draft = checkReviewDraft(JSON.parse(await readFile(file, 'utf8')))
+      return { ok: true, draft: draft ?? null }
+    } catch {
+      return { ok: true, draft: null }
+    }
+  })
 }
