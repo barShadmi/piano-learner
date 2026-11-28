@@ -1,0 +1,301 @@
+.screen {
+  padding: var(--space-6);
+}
+
+@media (min-width: 1600px) {
+  .screen {
+    padding: var(--space-7);
+  }
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.title {
+  font-size: var(--text-2xl);
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.status {
+  min-height: var(--space-5);
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-md);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.panel {
+  margin-top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-4);
+  padding: var(--space-5);
+}
+
+.note {
+  font-size: var(--text-md);
+  color: var(--text-muted);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+
+/* The line strip: one button per line, with a count of the notes to check. */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.lineButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.lineButton[aria-current='true'] {
+  border-width: 2px;
+  font-weight: 700;
+  background: var(--surface-raised);
+}
+
+.badge {
+  min-width: var(--space-5);
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--wrong-soft);
+  color: var(--wrong);
+  border: 1px solid var(--wrong);
+  font-size: var(--text-sm);
+  line-height: var(--space-5);
+  text-align: center;
+}
+
+.progress {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+@media (min-width: 1000px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.pictureColumn,
+.notesColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+/* The line picture fits the width of its column. */
+.picture {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2);
+}
+
+.bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.bar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+}
+
+.barTitle {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  width: 100%;
+}
+
+.handTitle {
+  margin: 0;
+  width: var(--space-9);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+}
+
+.none {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+/* A note. The hand is the colour of the left edge and the row it sits in. A note Claude was not sure about
+   has a dashed outline and a "?" as well. */
+.chip {
+  font: inherit;
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-left-width: var(--space-1);
+  border-radius: var(--radius-2);
+  cursor: pointer;
+}
+
+.chip[data-hand='right'] {
+  background: var(--hand-right-soft);
+  border-left-color: var(--hand-right);
+}
+
+.chip[data-hand='left'] {
+  background: var(--hand-left-soft);
+  border-left-color: var(--hand-left);
+}
+
+.chip[data-unsure='true'] {
+  border-style: dashed;
+  border-left-style: solid;
+}
+
+.chip[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  font-weight: 700;
+}
+
+.chipName {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.chipLength {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.unsure {
+  font-weight: 700;
+  color: var(--wrong);
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-3);
+}
+
+.handButton[aria-pressed='true'] {
+  border-width: 2px;
+  font-weight: 700;
+  background: var(--surface-raised);
+}
+
+.nameField,
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.fieldLabel {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.input {
+  font: inherit;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-2);
+}
+
+.saveRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.saveRow .field {
+  flex: 1;
+  min-width: var(--space-9);
+}

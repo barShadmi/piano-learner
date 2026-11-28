@@ -125,6 +125,8 @@ const click = (name: string) =>
     button(name)?.click()
   })
 const items = (): string[] => [...host.querySelectorAll('li')].map((li) => li.textContent ?? '')
+const nextLink = (): HTMLAnchorElement | undefined =>
+  [...host.querySelectorAll('a')].find((a) => a.textContent === 'Next: check the notes')
 const disabled = (name: string): boolean => button(name)?.getAttribute('aria-disabled') === 'true'
 
 describe('Read screen', () => {
@@ -188,8 +190,27 @@ describe('Read screen', () => {
     expect(host.querySelector('[role="status"]')?.textContent).toBe('All the lines are read.')
     expect(button('Stop')).toBeUndefined()
     expect(button('Try failed lines again')).toBeUndefined()
-    // Task 6 connects "Next: check the notes"; until then there is no such link.
-    expect(text()).not.toContain('Next: check the notes')
+    // Two lines are read, so the way on to checking the notes is there.
+    expect(nextLink()?.getAttribute('href')).toBe(`#/scan/${SCAN}/review`)
+  })
+
+  it('shows Next: check the notes only once a line has been read, and not for a failed line alone', async () => {
+    await show()
+    expect(nextLink()).toBeUndefined()
+    await send({ type: 'result', scanId: SCAN, page: 1, line: 1, status: 'failed', unsure: 0, problems: 0, unusual: 0, swapped: false, error: 'x' })
+    expect(nextLink()).toBeUndefined()
+    await send({ type: 'result', scanId: SCAN, page: 1, line: 2, status: 'ok', unsure: 0, problems: 0, unusual: 0, swapped: false })
+    expect(nextLink()?.getAttribute('href')).toBe(`#/scan/${SCAN}/review`)
+  })
+
+  it('shows Next: check the notes for lines read in an earlier run', async () => {
+    resultReply = {
+      ok: true,
+      running: false,
+      result: file([{ page: 1, line: 1, status: 'ok', reading: reading(1), attempts: 1, picture: 'a' }])
+    }
+    await show()
+    expect(nextLink()).toBeDefined()
   })
 
   it('shows a failed line with its reason, and Try failed lines again starts with redo', async () => {

@@ -6,6 +6,7 @@ import Lines from './screens/Lines'
 import NotFound from './screens/NotFound'
 import Play from './screens/Play'
 import Read from './screens/Read'
+import Review from './screens/Review'
 import Scan from './screens/Scan'
 import Sound from './screens/Sound'
 import { documentTitle, scanIdFor, screenFor, songIdFor } from './routes'
@@ -44,5 +45,6 @@ export default function App() {
   if (screen === 'clean') return <Clean scanId={scanIdFor(hash) as string} />
   if (screen === 'lines') return <Lines scanId={scanIdFor(hash) as string} />
   if (screen === 'read') return <Read scanId={scanIdFor(hash) as string} />
+  if (screen === 'review') return <Review key={scanIdFor(hash)} scanId={scanIdFor(hash) as string} />
   return <NotFound />
 }

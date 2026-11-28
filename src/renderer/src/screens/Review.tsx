@@ -1,0 +1,704 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  addNote,
+  buildDraft,
+  canRedo,
+  canUndo,
+  createHistory,
+  deleteNote,
+  noteName,
+  notesOfLine,
+  nudgePitch,
+  pushHistory,
+  redoDraft,
+  setHand,
+  setPitch,
+  stepDuration,
+  undoDraft,
+  unsureNotes,
+  type Draft,
+  type History,
+  type PlacedReading
+} from '../../../shared/review'
+import { DEFAULT_SCAN_TITLE, MAX_SONG_TEXT } from '../../../shared/scans'
+import type { Hand, Note } from '../../../shared/song'
+import styles from './Review.module.css'
+
+// Lengths in beats (a quarter note is 1) in words.
+const LENGTH_NAMES: Record<number, string> = {
+  4: 'whole',
+  3: 'dotted half',
+  2: 'half',
+  1.5: 'dotted quarter',
+  1: 'quarter',
+  0.75: 'dotted eighth',
+  0.5: 'eighth',
+  0.375: 'dotted sixteenth',
+  0.25: 'sixteenth',
+  0.125: 'thirty-second'
+}
+
+const SAVE_AFTER_MS = 500
+const NOT_OPENED = 'The notes could not be opened.'
+const NO_PICTURE = 'The picture of this line could not be opened.'
+const NOTE_BASES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
+
+// "C#4", "Bb3" or "d5" as a MIDI number, or undefined when it is not a note name.
+export function pitchFromName(input: string): number | undefined {
+  const match = /^([A-Ga-g])([#♯b♭]?)(-?\d)$/.exec(input.trim())
+  if (!match) return undefined
+  const sharp = match[2] === '#' || match[2] === '♯' ? 1 : match[2] === '' ? 0 : -1
+  return (Number(match[3]) + 1) * 12 + NOTE_BASES[match[1].toUpperCase()] + sharp
+}
+
+const lengthName = (beats: number): string => LENGTH_NAMES[beats] ?? `${beats} beats`
+const lengthWords = (beats: number): string => (beats in LENGTH_NAMES ? `${lengthName(beats)} note` : lengthName(beats))
+const handWord = (hand: Hand): string => (hand === 'right' ? 'right hand' : 'left hand')
+const toCheck = (count: number): string =>
+  count === 0 ? 'No notes to check' : `${count} ${count === 1 ? 'note' : 'notes'} to check`
+
+function chipLabel(note: Note): string {
+  const parts = [noteName(note.pitch), lengthWords(note.duration), handWord(note.hand)]
+  if (note.finger !== undefined) parts.push(`finger ${note.finger}`)
+  if ((note.confidence ?? 1) < 1) parts.push('not sure')
+  return parts.join(', ')
+}
+
+// The draft as it is saved: with the title and composer from the fields.
+function withText(draft: Draft, title: string, composer: string): Draft {
+  const song = { ...draft.song, title: title.trim() || DEFAULT_SCAN_TITLE }
+  const trimmed = composer.trim()
+  if (trimmed) song.composer = trimmed
+  else delete song.composer
+  return { ...draft, song }
+}
+
+type SaveReply = { ok: true } | { ok: false; error: string }
+
+interface Saved {
+  present: Draft
+  title: string
+  composer: string
+}
+
+const isTyping = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)
+
+// Listens for keys on the whole window while it is shown.
+function Keys({ onKey }: { onKey: (event: KeyboardEvent) => void }): null {
+  useEffect(() => {
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onKey])
+  return null
+}
+
+export default function Review({ scanId }: { scanId: string }) {
+  const [phase, setPhase] = useState<'loading' | 'empty' | 'ready'>('loading')
+  const [history, setHistory] = useState<History<Draft> | null>(null)
+  const [title, setTitle] = useState('')
+  const [composer, setComposer] = useState('')
+  const [lineIndex, setLineIndex] = useState(0)
+  const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
+  const [message, setMessage] = useState('')
+  const [saving, setSaving] = useState(false)
+  // The blob address of each line picture, by "page:line" (null when it could not be opened).
+  const [pictures, setPictures] = useState<Record<string, string | null>>({})
+
+  const alive = useRef(true)
+  const urls = useRef(new Set<string>())
+  const asked = useRef(new Set<string>())
+  // What was last saved (null: nothing yet), and what is waiting for the timer.
+  const lastSaved = useRef<Saved | null>(null)
+  const pending = useRef<Saved | null>(null)
+  const inFlight = useRef(0)
+  const queue = useRef<Promise<SaveReply>>(Promise.resolve({ ok: true }))
+  const focusId = useRef<string | undefined>(undefined)
+  const host = useRef<HTMLElement>(null)
+
+  // Opens the saved draft, or builds one from what Claude read.
+  useEffect(() => {
+    alive.current = true
+    void (async () => {
+      try {
+        const saved = await window.pianoLearner.scans.review(scanId)
+        if (!alive.current) return
+        if (saved.ok && saved.draft && saved.draft.lines.length > 0) {
+          lastSaved.current = {
+            present: saved.draft,
+            title: saved.draft.song.title,
+            composer: saved.draft.song.composer ?? ''
+          }
+          open(saved.draft)
+          return
+        }
+        const result = await window.pianoLearner.scanner.result(scanId)
+        if (!alive.current) return
+        const readings: PlacedReading[] = []
+        if (result.ok && result.result) {
+          for (const entry of result.result.lines) {
+            if (entry.status === 'ok' && entry.reading) {
+              readings.push({ page: entry.page, line: entry.line, reading: entry.reading })
+            }
+          }
+        }
+        readings.sort((a, b) => a.page - b.page || a.line - b.line)
+        const draft =
+          readings.length > 0
+            ? buildDraft(readings, {
+                id: crypto.randomUUID(),
+                title: DEFAULT_SCAN_TITLE,
+                fileName: DEFAULT_SCAN_TITLE
+              })
+            : undefined
+        if (draft && draft.lines.length > 0) open(draft)
+        else setPhase('empty')
+      } catch (error) {
+        console.error('The review could not be opened:', error)
+        if (alive.current) {
+          setMessage(NOT_OPENED)
+          setPhase('empty')
+        }
+      }
+    })()
+    function open(draft: Draft): void {
+      setHistory(createHistory(draft))
+      setTitle(draft.song.title)
+      setComposer(draft.song.composer ?? '')
+      setPhase('ready')
+    }
+    const ownUrls = urls.current
+    return () => {
+      alive.current = false
+      for (const url of ownUrls) URL.revokeObjectURL(url)
+      ownUrls.clear()
+    }
+  }, [scanId])
+
+  // Saves what is waiting. Saves go one after another, so an older save that fails can never land after a newer
+  // one. Gives the reply of the last save, so Save to my songs can wait for it.
+  const flush = (): Promise<SaveReply> => {
+    const wanted = pending.current
+    if (!wanted) return queue.current
+    pending.current = null
+    const before = lastSaved.current
+    lastSaved.current = wanted
+    const draft = withText(wanted.present, wanted.title, wanted.composer)
+    const run = async (): Promise<SaveReply> => {
+      let reply: SaveReply
+      try {
+        reply = await window.pianoLearner.scans.saveReview(scanId, draft)
+      } catch (error) {
+        console.error('The review could not be saved:', error)
+        reply = { ok: false, error: 'The review could not be saved.' }
+      }
+      if (!reply.ok) {
+        // Keep it waiting, so the next change or Save tries again, unless something newer was already sent.
+        if (lastSaved.current === wanted) {
+          lastSaved.current = before
+          if (pending.current === null) pending.current = wanted
+        }
+        if (alive.current) setMessage(reply.error)
+      }
+      return reply
+    }
+    // With nothing in flight the save is sent at once (so a closing window still sends it), else it waits its turn.
+    const task = inFlight.current === 0 ? run() : queue.current.then(run)
+    inFlight.current++
+    queue.current = task.then((reply) => {
+      inFlight.current--
+      return reply
+    })
+    return queue.current
+  }
+
+  // Every change is saved 500 ms after the last one. Going back to what is already saved saves nothing.
+  const present = history?.present
+  useEffect(() => {
+    if (!present) return
+    const last = lastSaved.current
+    if (last && last.present === present && last.title === title && last.composer === composer) {
+      pending.current = null
+      return
+    }
+    pending.current = { present, title, composer }
+    const timer = setTimeout(() => void flush(), SAVE_AFTER_MS)
+    return () => clearTimeout(timer)
+    // flush only uses refs and the scan id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [present, title, composer])
+
+  // Leaving the screen, or closing the window, saves a change that is still waiting.
+  useEffect(() => {
+    const closing = (): void => void flush()
+    window.addEventListener('pagehide', closing)
+    window.addEventListener('beforeunload', closing)
+    return () => {
+      window.removeEventListener('pagehide', closing)
+      window.removeEventListener('beforeunload', closing)
+      void flush()
+    }
+  },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  )
+
+  // The picture of the line shown.
+  const span = present?.lines[lineIndex]
+  const pictureKey = span ? `${span.page}:${span.line}` : undefined
+  useEffect(() => {
+    if (!span || !pictureKey || asked.current.has(pictureKey)) return
+    asked.current.add(pictureKey)
+    void (async () => {
+      let url: string | null = null
+      try {
+        const reply = await window.pianoLearner.scans.lineImage(scanId, span.page - 1, span.line - 1)
+        if (reply.ok && alive.current) {
+          url = URL.createObjectURL(new Blob([new Uint8Array(reply.data)], { type: 'image/png' }))
+          urls.current.add(url)
+        }
+      } catch (error) {
+        console.error('The line picture could not be opened:', error)
+      }
+      if (alive.current) setPictures((old) => ({ ...old, [pictureKey]: url }))
+    })()
+  }, [scanId, span, pictureKey])
+
+  // Moves keyboard focus to the note chosen with the arrow keys.
+  useEffect(() => {
+    if (focusId.current === undefined) return
+    host.current?.querySelector<HTMLElement>(`[data-note-id="${focusId.current}"]`)?.focus()
+    focusId.current = undefined
+  })
+
+  if (phase === 'loading') {
+    return (
+      <main className={styles.screen}>
+      <div className={styles.header}>
+        <h1 className={styles.title} id="review-title">
+          Check the notes
+        </h1>
+        <div className={styles.actions}>
+          <a href={`#/scan/${scanId}/read`} className="button button-secondary">
+            Back to reading
+          </a>
+        </div>
+      </div>
+        <p className={styles.note}>Opening the notes…</p>
+      </main>
+    )
+  }
+  if (phase === 'empty' || !history) {
+    return (
+      <main className={styles.screen}>
+      <div className={styles.header}>
+        <h1 className={styles.title} id="review-title">
+          Check the notes
+        </h1>
+        <div className={styles.actions}>
+          <a href={`#/scan/${scanId}/read`} className="button button-secondary">
+            Back to reading
+          </a>
+        </div>
+      </div>
+        <section className={styles.panel}>
+          <p className={styles.note} role="status">
+            {message || 'No notes were read yet. Read the music first, then come back here to check the notes.'}
+          </p>
+          <div className={styles.controls}>
+            <a href={`#/scan/${scanId}/read`} className="button">
+              Go to Read the music
+            </a>
+          </div>
+        </section>
+      </main>
+    )
+  }
+
+  const draft = history.present
+  const groups = notesOfLine(draft, lineIndex)
+  const flat = groups.flatMap((g) => [...g.right, ...g.left])
+  const selected = draft.song.notes.find((n) => n.id === selectedId)
+  const problems = unsureNotes(draft)
+  const picture = pictureKey ? pictures[pictureKey] : undefined
+
+  // Gives the change to the history, or says nothing changed.
+  const change = (next: Draft, nowSelected?: string): void => {
+    if (next === draft) {
+      setMessage('That cannot go any further.')
+      return
+    }
+    setHistory(pushHistory(history, next))
+    setMessage('')
+    if (nowSelected !== undefined) setSelectedId(nowSelected)
+  }
+
+  const select = (id: string, fromKeyboard = false): void => {
+    setSelectedId(id)
+    if (fromKeyboard) focusId.current = id
+  }
+
+  const undo = (): void => {
+    if (!canUndo(history)) return
+    setHistory(undoDraft(history))
+    setMessage('Undid the last change.')
+  }
+  const redo = (): void => {
+    if (!canRedo(history)) return
+    setHistory(redoDraft(history))
+    setMessage('Did the change again.')
+  }
+
+  const remove = (): void => {
+    if (!selected) return
+    const at = flat.findIndex((n) => n.id === selected.id)
+    const neighbour = flat[at + 1] ?? flat[at - 1]
+    const next = deleteNote(draft, selected.id)
+    if (next === draft) return
+    setHistory(pushHistory(history, next))
+    setSelectedId(neighbour?.id)
+    setMessage(`Deleted ${noteName(selected.pitch)}. Undo brings it back.`)
+  }
+
+  const setName = (value: string): void => {
+    if (!selected) return
+    const midi = pitchFromName(value)
+    if (midi === undefined) {
+      setMessage(`“${value.trim()}” is not a note name. Try C4 or F#3.`)
+      return
+    }
+    const next = setPitch(draft, selected.id, midi)
+    if (next === draft && midi !== selected.pitch) setMessage('That note is outside the piano.')
+    else change(next)
+  }
+
+  const add = (measure: number): void => {
+    const group = groups.find((g) => g.measure === measure)
+    const inThisBar = selected && group && [...group.right, ...group.left].some((n) => n.id === selected.id)
+    const result = addNote(draft, inThisBar && selected ? { afterId: selected.id } : { measure, hand: 'right' })
+    if (result.id === undefined) {
+      setMessage('A note could not be added there.')
+      return
+    }
+    setHistory(pushHistory(history, result.draft))
+    setSelectedId(result.id)
+    setMessage('Added a note. Change its pitch and length below.')
+  }
+
+  // Jumps to the next or previous note Claude was not sure about, across lines, and wraps around.
+  const jump = (direction: 1 | -1): void => {
+    if (problems.length === 0) return
+    const at = problems.findIndex((p) => p.note.id === selectedId)
+    let target = problems[direction === 1 ? 0 : problems.length - 1]
+    if (at >= 0) {
+      target = problems[(at + direction + problems.length) % problems.length]
+    } else if (selected) {
+      const after = problems.find((p) => p.note.start > selected.start)
+      const before = [...problems].reverse().find((p) => p.note.start < selected.start)
+      target = (direction === 1 ? after : before) ?? target
+    }
+    if (target.lineIndex >= 0) setLineIndex(target.lineIndex)
+    select(target.note.id)
+    setMessage('')
+  }
+
+  const goToLine = (index: number): void => {
+    setLineIndex(index)
+    setSelectedId(undefined)
+  }
+
+  const save = async (): Promise<void> => {
+    if (saving) return
+    setSaving(true)
+    setMessage('Saving…')
+    const written = await flush()
+    if (!written.ok) {
+      setMessage(written.error)
+      setSaving(false)
+      return
+    }
+    try {
+      const reply = await window.pianoLearner.songs.saveReviewed(scanId, title, composer)
+      if (reply.ok) {
+        window.location.hash = '#/'
+        return
+      }
+      if (alive.current) setMessage(reply.error)
+    } catch (error) {
+      console.error('The song could not be saved:', error)
+      if (alive.current) setMessage('The song could not be saved.')
+    }
+    if (alive.current) setSaving(false)
+  }
+
+  const onKeys = (event: KeyboardEvent): void => {
+    if (isTyping(event.target)) return
+    const command = event.ctrlKey || event.metaKey
+    const key = event.key.toLowerCase()
+    if (command && key === 'z') {
+      event.preventDefault()
+      if (event.shiftKey) redo()
+      else undo()
+    } else if (command && key === 'y') {
+      event.preventDefault()
+      redo()
+    } else if (event.key === 'Delete' && selected) {
+      event.preventDefault()
+      remove()
+    }
+  }
+
+  const onListKey = (event: React.KeyboardEvent): void => {
+    const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown'
+    const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+    if (!forward && !back) return
+    event.preventDefault()
+    if (flat.length === 0) return
+    const at = flat.findIndex((n) => n.id === selectedId)
+    const to = at < 0 ? 0 : Math.min(flat.length - 1, Math.max(0, at + (forward ? 1 : -1)))
+    select(flat[to].id, true)
+  }
+
+  const badge = (index: number): number => problems.filter((p) => p.lineIndex === index).length
+  const firstTab = flat.some((n) => n.id === selectedId) ? selectedId : flat[0]?.id
+
+  return (
+    <main className={styles.screen}>
+      <div className={styles.header}>
+        <h1 className={styles.title} id="review-title">
+          Check the notes
+        </h1>
+        <div className={styles.actions}>
+          <a href={`#/scan/${scanId}/read`} className="button button-secondary">
+            Back to reading
+          </a>
+        </div>
+      </div>
+      <p className={styles.status} role="status">
+        {message}
+      </p>
+      <section className={styles.panel} aria-labelledby="review-title" ref={host}>
+        <div className={styles.toolbar}>
+          <nav className={styles.strip} aria-label="Lines">
+            {draft.lines.map((_, i) => {
+              const count = badge(i)
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  className={`button button-secondary ${styles.lineButton}`}
+                  aria-label={count > 0 ? `Line ${i + 1}, ${toCheck(count)}` : `Line ${i + 1}`}
+                  aria-current={i === lineIndex ? 'true' : undefined}
+                  onClick={() => goToLine(i)}
+                >
+                  <span aria-hidden="true">{i + 1}</span>
+                  {count > 0 ? (
+                    <span className={styles.badge} aria-hidden="true">
+                      {count}
+                    </span>
+                  ) : null}
+                </button>
+              )
+            })}
+          </nav>
+          <div className={styles.controls}>
+            <p className={styles.progress}>{toCheck(problems.length)}</p>
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-disabled={problems.length === 0}
+              onClick={() => jump(-1)}
+            >
+              Previous problem
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-disabled={problems.length === 0}
+              onClick={() => jump(1)}
+            >
+              Next problem
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-disabled={!canUndo(history)}
+              onClick={undo}
+            >
+              Undo
+            </button>
+            <button
+              type="button"
+              className="button button-secondary"
+              aria-disabled={!canRedo(history)}
+              onClick={redo}
+            >
+              Redo
+            </button>
+          </div>
+        </div>
+
+        <div className={styles.columns}>
+          <div className={styles.pictureColumn}>
+            <h2 className={styles.heading}>{span ? `Page ${span.page}, line ${span.line}` : 'Line'}</h2>
+            {picture ? (
+              <img
+                className={styles.picture}
+                src={picture}
+                alt={span ? `Line ${span.line} of page ${span.page}` : 'Line'}
+              />
+            ) : (
+              <p className={styles.note}>{picture === null ? NO_PICTURE : 'Opening the picture…'}</p>
+            )}
+          </div>
+
+          <div className={styles.notesColumn}>
+            <h2 className={styles.heading}>Notes in this line</h2>
+            {/* The arrow keys move the selection inside this list. */}
+            <div className={styles.bars} role="group" aria-label="Notes" onKeyDown={onListKey}>
+              {groups.map((group) => (
+                <section key={group.measure} className={styles.bar} aria-label={`Bar ${group.measure + 1}`}>
+                  <h3 className={styles.barTitle}>Bar {group.measure + 1}</h3>
+                  {(['right', 'left'] as const).map((hand) => {
+                    const notes = hand === 'right' ? group.right : group.left
+                    return (
+                      <div key={hand} className={styles.row} data-hand={hand}>
+                        <h4 className={styles.handTitle}>{hand === 'right' ? 'Right hand' : 'Left hand'}</h4>
+                        <div className={styles.chips}>
+                          {notes.length === 0 ? <span className={styles.none}>No notes</span> : null}
+                          {notes.map((note) => {
+                            const unsure = (note.confidence ?? 1) < 1
+                            return (
+                              <button
+                                key={note.id}
+                                type="button"
+                                data-chip=""
+                                data-note-id={note.id}
+                                data-hand={note.hand}
+                                data-unsure={unsure ? 'true' : undefined}
+                                className={styles.chip}
+                                aria-label={chipLabel(note)}
+                                aria-pressed={note.id === selectedId}
+                                tabIndex={note.id === firstTab ? 0 : -1}
+                                onClick={() => select(note.id)}
+                              >
+                                <span className={styles.chipName}>{noteName(note.pitch)}</span>
+                                <span className={styles.chipLength}>{lengthName(note.duration)}</span>
+                                {note.finger !== undefined ? (
+                                  <span className={styles.chipLength}>finger {note.finger}</span>
+                                ) : null}
+                                {unsure ? <span className={styles.unsure}>?</span> : null}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )
+                  })}
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    aria-label={`Add a note, bar ${group.measure + 1}`}
+                    onClick={() => add(group.measure)}
+                  >
+                    Add a note
+                  </button>
+                </section>
+              ))}
+            </div>
+
+            {selected ? (
+              <section className={styles.editor} aria-label="Edit the selected note">
+                <h2 className={styles.heading}>
+                  Selected note: {noteName(selected.pitch)}, {lengthName(selected.duration)}, {handWord(selected.hand)}
+                </h2>
+                <div className={styles.controls}>
+                  <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, 1))}>
+                    Semitone up
+                  </button>
+                  <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, -1))}>
+                    Semitone down
+                  </button>
+                  <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, 12))}>
+                    Octave up
+                  </button>
+                  <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, -12))}>
+                    Octave down
+                  </button>
+                  <label className={styles.nameField}>
+                    <span className={styles.fieldLabel}>Type a note name, then press Enter</span>
+                    <input
+                      key={`${selected.id}:${selected.pitch}`}
+                      className={styles.input}
+                      aria-label="Note name"
+                      defaultValue={noteName(selected.pitch)}
+                      spellCheck={false}
+                      autoComplete="off"
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') setName(event.currentTarget.value)
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className={styles.controls}>
+                  <button type="button" className="button button-secondary" onClick={() => change(stepDuration(draft, selected.id, -1))}>
+                    Shorter
+                  </button>
+                  <button type="button" className="button button-secondary" onClick={() => change(stepDuration(draft, selected.id, 1))}>
+                    Longer
+                  </button>
+                  {(['right', 'left'] as const).map((hand) => (
+                    <button
+                      key={hand}
+                      type="button"
+                      className={`button button-secondary ${styles.handButton}`}
+                      aria-pressed={selected.hand === hand}
+                      onClick={() => {
+                        if (selected.hand !== hand) change(setHand(draft, selected.id, hand))
+                      }}
+                    >
+                      {hand === 'right' ? 'Right hand' : 'Left hand'}
+                    </button>
+                  ))}
+                  <button type="button" className="button button-secondary" onClick={remove}>
+                    Delete note
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <p className={styles.note}>Pick a note to change it. You can also use the arrow keys.</p>
+            )}
+          </div>
+        </div>
+
+        <div className={styles.saveRow}>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>Title</span>
+            <input
+              className={styles.input}
+              aria-label="Title"
+              value={title}
+              maxLength={MAX_SONG_TEXT}
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </label>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>Composer</span>
+            <input
+              className={styles.input}
+              aria-label="Composer"
+              value={composer}
+              maxLength={MAX_SONG_TEXT}
+              onChange={(event) => setComposer(event.target.value)}
+            />
+          </label>
+          <button type="button" className="button" aria-disabled={saving} onClick={() => void save()}>
+            Save to my songs
+          </button>
+        </div>
+      </section>
+      {/* Ctrl+Z, Ctrl+Y and Delete anywhere on the screen, except inside a text field (which has its own). */}
+      <Keys onKey={onKeys} />
+    </main>
+  )
+}
