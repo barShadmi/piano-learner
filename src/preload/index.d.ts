@@ -16,6 +16,12 @@ import type {
 import type { LatencyClearReply, LatencyOpenReply, LatencyReply, LatencySaveReply } from '../shared/latency'
 import type { SettingsSetReply, SoundSettings } from '../shared/settings'
 import type { Draft } from '../shared/review'
+import type {
+  SimplifyProgress,
+  SimplifyStartReply,
+  SimplifyStatusReply,
+  SimplifyStopReply
+} from '../shared/simplifyRun'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
 import type {
   CleanPageReply,
@@ -113,6 +119,16 @@ declare global {
         result(scanId: string): Promise<ScannerResultReply>
         /** Progress events while reading. Returns a function that stops the listening. */
         onProgress(callback: (event: ScanProgress) => void): () => void
+      }
+      simplify: {
+        /** Starts making the simpler versions (the levels the song's family is missing). Answers at once. */
+        start(songId: string): Promise<SimplifyStartReply>
+        /** Stops the run. What was already made is kept. */
+        stop(): Promise<SimplifyStopReply>
+        /** Whether a run is going and which level it is on, or how the last run ended. */
+        status(): Promise<SimplifyStatusReply>
+        /** Progress events while Claude works. Returns a function that stops the listening. */
+        onProgress(callback: (event: SimplifyProgress) => void): () => void
       }
       midi: {
         status(): Promise<MidiStatusReply>

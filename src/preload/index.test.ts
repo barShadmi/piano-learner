@@ -51,8 +51,16 @@ interface ScannerBridge {
   onProgress(callback: (event: unknown) => void): () => void
 }
 
+interface SimplifyBridge {
+  start(songId: string): Promise<unknown>
+  stop(): Promise<unknown>
+  status(): Promise<unknown>
+  onProgress(callback: (event: unknown) => void): () => void
+}
+
 let scans: ScansBridge
 let scanner: ScannerBridge
+let simplify: SimplifyBridge
 let songs: SongsBridge
 
 beforeAll(async () => {
@@ -60,6 +68,7 @@ beforeAll(async () => {
   scans = (bridge.api as { scans: ScansBridge }).scans
   scanner = (bridge.api as { scanner: ScannerBridge }).scanner
   songs = (bridge.api as { songs: SongsBridge }).songs
+  simplify = (bridge.api as { simplify: SimplifyBridge }).simplify
 })
 
 beforeEach(() => {
@@ -136,5 +145,31 @@ describe('scanner bridge', () => {
 
     stop()
     expect(bridge.removeListener).toHaveBeenCalledWith('scanner:progress', listener)
+  })
+})
+
+describe('simplify bridge', () => {
+  const SONG_ID = '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
+
+  it('starts with the song id only, and asks for a stop and the status without any input', async () => {
+    await simplify.start(SONG_ID)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('simplify:start', { songId: SONG_ID })
+    await simplify.stop()
+    expect(bridge.invoke).toHaveBeenLastCalledWith('simplify:stop', undefined)
+    await simplify.status()
+    expect(bridge.invoke).toHaveBeenLastCalledWith('simplify:status', undefined)
+  })
+
+  it('gives each progress event to the callback without the electron event, and returns an unsubscribe', () => {
+    const seen: unknown[] = []
+    const stop = simplify.onProgress((event) => seen.push(event))
+    expect(bridge.on).toHaveBeenCalledTimes(1)
+    const [channel, listener] = bridge.on.mock.calls[0]
+    expect(channel).toBe('simplify:progress')
+    listener({ sender: 'electron internals' }, { type: 'end', reason: 'done' })
+    expect(seen).toEqual([{ type: 'end', reason: 'done' }])
+
+    stop()
+    expect(bridge.removeListener).toHaveBeenCalledWith('simplify:progress', listener)
   })
 })

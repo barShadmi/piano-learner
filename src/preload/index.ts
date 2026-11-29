@@ -4,6 +4,12 @@ import type { SoundSettings } from '../shared/settings'
 import type { Draft } from '../shared/review'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
 import type {
+  SimplifyProgress,
+  SimplifyStartReply,
+  SimplifyStatusReply,
+  SimplifyStopReply
+} from '../shared/simplifyRun'
+import type {
   CleanPageReply,
   CleanReply,
   LineImageReply,
@@ -131,7 +137,22 @@ const scanner = {
   }
 }
 
-// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, song, songs, scans and scanner.
+// Claude makes simpler versions of a song (in the main process). The screens give a song id and nothing else:
+// no path, no text, no model. Progress arrives as events; onProgress returns a function that stops listening.
+const simplify = {
+  start: (songId: string): Promise<SimplifyStartReply> => ipcRenderer.invoke('simplify:start', { songId }),
+  stop: (): Promise<SimplifyStopReply> => ipcRenderer.invoke('simplify:stop'),
+  status: (): Promise<SimplifyStatusReply> => ipcRenderer.invoke('simplify:status'),
+  onProgress: (callback: (event: SimplifyProgress) => void): (() => void) => {
+    const listener = (_event: unknown, progress: SimplifyProgress): void => callback(progress)
+    ipcRenderer.on('simplify:progress', listener)
+    return () => {
+      ipcRenderer.removeListener('simplify:progress', listener)
+    }
+  }
+}
+
+// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, song, songs, scans, scanner and simplify.
 const api = {
   version: '0.0.1',
   audio,
@@ -142,6 +163,7 @@ const api = {
   songs,
   scans,
   scanner,
+  simplify,
   ...(forcedTheme ? { forcedTheme } : {})
 }
 

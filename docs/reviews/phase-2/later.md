@@ -29,3 +29,9 @@
 - `songs:saveReviewed` keeps a `groupId` from the review draft; the screen could join a song to another family. Task 9 (made in the main process) should be the only place that sets `groupId`: clear it on save from the screen.
 - Two songs with the same title have identical accessible names; a broken family member file stays on disk as a hidden file after a family delete.
 - Wording: "Remove this song and its simpler versions?" is slightly off for a family with no full version.
+
+## From task 9 (simplified versions)
+- A scan and a simplify run use separate locks, so Bar can run two Claude processes at once (both count toward his plan).
+- Simplified left-hand bass is checked only by range and count, not against the original song.
+- Not-signed-in wording differs a little between the Read screen ("check again") and the Library ("try again").
+- Windows needs the standard claude.exe (not an npm .cmd shim) for scanning and simplifying; untested on a real Windows PC.

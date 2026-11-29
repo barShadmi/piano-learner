@@ -1,6 +1,13 @@
 /// <reference types="vite/client" />
 import { useCallback, useEffect, useRef, useState } from 'react'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
+import type { SimplifyLevel } from '../../../shared/simplify'
+import {
+  SIMPLIFY_LEVEL_NAMES,
+  SIMPLIFY_NOT_STARTED,
+  type SimplifyEndReason,
+  type SimplifyProgress
+} from '../../../shared/simplifyRun'
 import type { SongLevel } from '../../../shared/song'
 import type { SongSummary } from '../../../shared/songs'
 import { groupSongs, type LibraryRow } from '../library/groupSongs'
@@ -10,6 +17,53 @@ const LEVEL_LABEL: Record<SongLevel, string> = {
   melody: 'Melody',
   'melody-bass': 'Melody and bass',
   full: 'Full'
+}
+
+const MAKE_NOTE = 'Claude makes these from your song. It uses your Claude plan.'
+// The Read screen's wording for the plan limit. Not signed in says "then try again" here.
+const LIMIT_TEXT = 'Your Claude plan limit has been reached. Wait for it to reset, then try again.'
+const NOT_SIGNED_IN_TEXT =
+  'Claude Code is not signed in. Open Claude Code once and sign in with your Claude account, then try again.'
+
+// The run in progress: which family (by its full version's id), the level being made, "1 of 2".
+interface SimplifyRun {
+  songId: string
+  level?: SimplifyLevel
+  position: number
+  total: number
+  stopping: boolean
+}
+
+// What the last run said about one family, shown on its row until the next run.
+interface SimplifyEnded {
+  songId: string
+  message: string
+}
+
+// The text a finished run shows. Not signed in and the plan limit use the same plain wording as the Read screen.
+function endText(reason: SimplifyEndReason, message: string): string {
+  if (reason === 'limit') return LIMIT_TEXT
+  if (reason === 'not-signed-in') return NOT_SIGNED_IN_TEXT
+  return message
+}
+
+function runningText(run: SimplifyRun): string {
+  if (run.stopping) return 'Stopping…'
+  const base = 'Making the simpler versions…'
+  if (run.level === undefined) return base
+  const count = run.total > 0 ? ` (${run.position} of ${run.total})` : ''
+  return `${base} ${SIMPLIFY_LEVEL_NAMES[run.level]}${count}`
+}
+
+// The full version of a row, the song a run starts from.
+function fullIdOf(row: LibraryRow): string | undefined {
+  return row.levels.find((level) => level.level === 'full')?.id
+}
+
+// A row can get simpler versions when it has a full version and misses one of the two levels.
+function canMakeOf(row: LibraryRow): boolean {
+  const has = (level: SongLevel): boolean => row.levels.some((item) => item.level === level)
+  return fullIdOf(row) !== undefined && !(has('melody') && has('melody-bass'))
 }
 
 const KIND_LABEL: Record<SongSummary['kind'], string> = {
@@ -33,6 +87,8 @@ export default function Library() {
   // undefined until the first answer from the main process.
   const [songs, setSongs] = useState<SongSummary[] | undefined>(undefined)
   const [listProblem, setListProblem] = useState<string | undefined>(undefined)
+  // Counts the answers from the main process, so the screen knows when a refreshed list is on screen.
+  const [listVersion, setListVersion] = useState(0)
   const [importing, setImporting] = useState(false)
   // What the last import said: "Added …" or the reason it failed. Empty before any import.
   const [message, setMessage] = useState('')
@@ -43,6 +99,10 @@ export default function Library() {
   const statusRef = useRef<HTMLParagraphElement>(null)
   const removeButtons = useRef(new Map<string, HTMLButtonElement>())
   const focusAfterKeep = useRef<string | undefined>(undefined)
+  // Keyboard focus after a simpler-versions run ends: the row's status line, or the page heading when the row is gone.
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const statusLines = useRef(new Map<string, HTMLParagraphElement>())
+  const focusRunEnd = useRef<string | undefined>(undefined)
 
   useEffect(() => {
     const groupId = focusAfterKeep.current
@@ -54,7 +114,11 @@ export default function Library() {
   const removeSong = (row: LibraryRow): void => {
     setConfirming(undefined)
     // Any song of the family removes the whole family in the main process.
-    window.pianoLearner.songs.remove(row.levels[0].id).then(
+    const remove = (): Promise<boolean> => window.pianoLearner.songs.remove(row.levels[0].id)
+    // A family being made is stopped first, so nothing is saved into it while it goes.
+    const making = run !== undefined && row.levels.some((level) => level.id === run.songId)
+    const removing = making ? window.pianoLearner.simplify.stop().then(remove, remove) : remove()
+    removing.then(
       (removed) => {
         setMessage(removed ? `Removed “${row.title}”.` : `“${row.title}” could not be removed.`)
         statusRef.current?.focus()
@@ -72,6 +136,7 @@ export default function Library() {
       (list) => {
         setSongs(list)
         setListProblem(undefined)
+        setListVersion((version) => version + 1)
       },
       () => setListProblem('Your songs could not be read.')
     )
@@ -102,12 +167,90 @@ export default function Library() {
       .finally(() => setImporting(false))
   }
 
+  // Making simpler versions: at most one run at a time, in the main process. The screen only shows it.
+  const [run, setRun] = useState<SimplifyRun | undefined>(undefined)
+  const [ended, setEnded] = useState<SimplifyEnded | undefined>(undefined)
+
+  // Listens first, then asks what is going on, so a run that started just now is not missed.
+  // Leaving the Library stops the listening only: the run goes on in the main process.
+  // A saved level refreshes the list so its level button appears.
+  useEffect(() => {
+    const onProgress = (event: SimplifyProgress): void => {
+      if (event.type === 'level') {
+        setRun((old) => ({
+          songId: event.songId,
+          level: event.level,
+          position: event.position,
+          total: event.total,
+          stopping: old?.stopping ?? false
+        }))
+      } else if (event.type === 'result') {
+        if (event.status === 'saved') refresh()
+      } else {
+        setRun(undefined)
+        setEnded({ songId: event.songId, message: endText(event.reason, event.message) })
+        focusRunEnd.current = event.songId
+        refresh()
+      }
+    }
+    const stopListening = window.pianoLearner.simplify.onProgress(onProgress)
+    window.pianoLearner.simplify.status().then(
+      (reply) => {
+        if (reply.running) {
+          setRun((old) => old ?? { songId: reply.songId, level: reply.level, position: reply.position, total: reply.total, stopping: false })
+        } else if (reply.last) {
+          setEnded({ songId: reply.last.songId, message: endText(reply.last.reason, reply.last.message) })
+        }
+      },
+      (error: unknown) => console.error('The simpler versions could not be asked about:', error)
+    )
+    return stopListening
+  }, [refresh])
+
+  // Once the list is back after a run ended, focus goes to that row's status line (or the heading if the row is gone).
+  useEffect(() => {
+    const songId = focusRunEnd.current
+    if (songId === undefined || songs === undefined) return
+    focusRunEnd.current = undefined
+    const line = statusLines.current.get(songId)
+    if (line) line.focus()
+    else headingRef.current?.focus()
+  }, [listVersion])
+
+  const makeSimpler = (row: LibraryRow): void => {
+    const fullId = fullIdOf(row)
+    if (fullId === undefined || run !== undefined) return
+    setEnded(undefined)
+    setRun({ songId: fullId, position: 0, total: 0, stopping: false })
+    window.pianoLearner.simplify.start(fullId).then(
+      (reply) => {
+        if (reply.ok) {
+          setRun((old) => (old && old.songId === fullId ? { ...old, total: reply.levels.length } : old))
+        } else {
+          setRun(undefined)
+          setEnded({ songId: fullId, message: reply.error })
+        }
+      },
+      () => {
+        setRun(undefined)
+        setEnded({ songId: fullId, message: SIMPLIFY_NOT_STARTED })
+      }
+    )
+  }
+
+  const stopSimpler = (): void => {
+    setRun((old) => (old ? { ...old, stopping: true } : old))
+    window.pianoLearner.simplify.stop().catch((error: unknown) => {
+      console.error('Making the simpler versions could not be stopped:', error)
+    })
+  }
+
   const rows = groupSongs(songs ?? [])
 
   return (
     <main className={styles.screen}>
       <div className={styles.header}>
-        <h1 className={styles.title} id="songs-title">
+        <h1 className={styles.title} id="songs-title" tabIndex={-1} ref={headingRef}>
           Your songs
         </h1>
         <div className={styles.actions}>
@@ -224,6 +367,53 @@ export default function Library() {
                   </>
                 )}
               </span>
+              {(() => {
+                const fullId = fullIdOf(row)
+                const runHere = run !== undefined && fullId !== undefined && run.songId === fullId
+                const endedHere = ended !== undefined && fullId !== undefined && ended.songId === fullId
+                const canMake = canMakeOf(row)
+                // The block is kept while this row's run is going, so its status is not lost when the list refreshes.
+                if (!runHere && !endedHere && !canMake) return null
+                const busyElsewhere = run !== undefined && !runHere
+                const reasonId = `simplify-busy-${fullId}`
+                return (
+                  <div className={styles.simplify}>
+                    {runHere ? (
+                      <button type="button" className="button button-secondary" onClick={stopSimpler}>
+                        Stop
+                      </button>
+                    ) : canMake ? (
+                      <button
+                        type="button"
+                        className="button button-secondary"
+                        aria-disabled={busyElsewhere}
+                        aria-describedby={busyElsewhere ? reasonId : undefined}
+                        onClick={() => makeSimpler(row)}
+                      >
+                        Make simpler versions
+                      </button>
+                    ) : null}
+                    {canMake || runHere ? <span className={styles.rowMeta}>{MAKE_NOTE}</span> : null}
+                    {busyElsewhere && canMake ? (
+                      <span id={reasonId} className={styles.rowMeta}>
+                        Another song is being made.
+                      </span>
+                    ) : null}
+                    <p
+                      role="status"
+                      aria-live="polite"
+                      tabIndex={-1}
+                      className={styles.simplifyStatus}
+                      ref={(el) => {
+                        if (el && fullId) statusLines.current.set(fullId, el)
+                        else if (fullId) statusLines.current.delete(fullId)
+                      }}
+                    >
+                      {runHere ? runningText(run) : endedHere ? ended.message : ''}
+                    </p>
+                  </div>
+                )
+              })()}
             </li>
           ))}
         </ul>

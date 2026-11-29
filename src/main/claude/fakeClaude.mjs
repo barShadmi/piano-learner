@@ -19,6 +19,10 @@
 //   shortBarFirst: true  a prompt without "A first reading of this line had these problems" gets a reading whose first treble bar is half a
 //                    beat short; the second look (the prompt has that phrase) gets the correct one
 //   callLog: FILE    append "short" or "good" to this file for every answered scan call
+// A simplify prompt (it has a line "Level to write: melody" or "Level to write: melody-bass") is answered with a
+// valid hand-made answer for the Canon opening sample (8 bars in D major), so the app tests can make both levels.
+// It obeys the same mode, delayMs and callLog (it logs the level) words, and also:
+//   badAnswer: 'melody' | 'melody-bass'   that level is answered with no notes, so the app refuses it
 // Anything else answers a small empty reading as structured_output.
 import { spawn } from 'node:child_process'
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
@@ -91,13 +95,12 @@ function cannedReading(start) {
   }
 }
 
-function scan(text) {
-  const control = readControl()
-  const found = /startMeasure (\d+)/.exec(text)
-  const start = found ? Number(found[1]) : 1
+// Answers the way the control file says: hang, fail, bad text, an error envelope, or a good answer from
+// `good()`. `failNow` is true when this very call must fail (the scan's failMeasure).
+function respond(control, failNow, good) {
   const answer = () => {
     if (control.mode === 'hang') return setInterval(() => {}, 1000)
-    if (control.mode === 'fail' || control.failMeasure === start) {
+    if (control.mode === 'fail' || failNow) {
       process.stderr.write('fake claude failed on purpose')
       process.exit(1)
     }
@@ -114,17 +117,48 @@ function scan(text) {
       )
       process.exit(1)
     }
-    const reading = cannedReading(start)
-    const short = control.shortBarFirst === true && !text.includes('A first reading of this line had these problems')
-    if (short) reading.staves[0].measures[0].voices[0].items[3].duration = 0.5
-    if (typeof control.callLog === 'string') appendFileSync(control.callLog, (short ? 'short' : 'good') + '\n')
-    process.stdout.write(envelope({ result: JSON.stringify(reading), structured_output: reading }))
+    good()
   }
   if (typeof control.delayMs === 'number' && control.delayMs > 0) setTimeout(answer, control.delayMs)
   else answer()
 }
 
+function scan(text) {
+  const control = readControl()
+  const found = /startMeasure (\d+)/.exec(text)
+  const start = found ? Number(found[1]) : 1
+  respond(control, control.failMeasure === start, () => {
+    const reading = cannedReading(start)
+    const short = control.shortBarFirst === true && !text.includes('A first reading of this line had these problems')
+    if (short) reading.staves[0].measures[0].voices[0].items[3].duration = 0.5
+    if (typeof control.callLog === 'string') appendFileSync(control.callLog, (short ? 'short' : 'good') + '\n')
+    process.stdout.write(envelope({ result: JSON.stringify(reading), structured_output: reading }))
+  })
+}
+
+// The tune of bars 5 to 8 of the Canon opening, and a low bass note in each of its 8 bars.
+function cannedSimplified(level) {
+  const note = (pitch, hand, bar, start, duration) => ({ pitch, hand, bar, start, duration })
+  const tune = [
+    ['F#5', 5, 0], ['E5', 5, 2], ['D5', 6, 0], ['C#5', 6, 2],
+    ['B4', 7, 0], ['A4', 7, 2], ['B4', 8, 0], ['C#5', 8, 2]
+  ].map(([pitch, bar, start]) => note(pitch, 'right', bar, start, 2))
+  const bass = ['D3', 'A2', 'B2', 'F#2', 'G2', 'D3', 'G2', 'A2'].map((pitch, i) => note(pitch, 'left', i + 1, 0, 4))
+  return { level, notes: level === 'melody' ? tune : [...tune, ...bass] }
+}
+
+function simplify(level) {
+  const control = readControl()
+  respond(control, false, () => {
+    if (typeof control.callLog === 'string') appendFileSync(control.callLog, 'simplify ' + level + '\n')
+    const answer = control.badAnswer === level ? { level, notes: [] } : cannedSimplified(level)
+    process.stdout.write(envelope({ result: JSON.stringify(answer), structured_output: answer }))
+  })
+}
+
 function run(text) {
+  const level = /^Level to write: (melody-bass|melody)$/m.exec(text)
+  if (level) return simplify(level[1])
   if (text.includes('line.png')) return scan(text)
   const pidFile = process.env.FAKE_CLAUDE_PIDFILE
   if (text.includes('hang')) {

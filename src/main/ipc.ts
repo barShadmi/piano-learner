@@ -52,6 +52,15 @@ import {
 import type { AudioController } from './audioController'
 import type { ClaudeCheck } from './claude/check'
 import type { ScanRunner } from './claude/scanRunner'
+import type { SimplifyRunner } from './claude/simplifyRunner'
+import {
+  SIMPLIFY_NOT_STARTED,
+  checkSimplifyStart,
+  type SimplifyProgress,
+  type SimplifyStartReply,
+  type SimplifyStatusReply,
+  type SimplifyStopReply
+} from '../shared/simplifyRun'
 import { parseSongPlay, parseStartConfig, parseToneArgs, parseVolume } from './audioValidate'
 import type { ImportResult } from './import'
 import { deleteSong, getSong, listSongs, saveSong } from './songStore'
@@ -115,8 +124,11 @@ export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile }
     if (!saved.draft) return { ok: false, error: REVIEW_NOT_FOUND }
     const title = checked.title || DEFAULT_SCAN_TITLE
     // The composer Bar typed replaces the draft's; a blank one leaves it out (an undefined key is not saved).
+    // A draft never joins a family: only the main process sets groupId (and level, when it makes a simpler version).
     const song = {
       ...saved.draft.song,
+      groupId: undefined,
+      level: undefined,
       title,
       composer: checked.composer,
       source: { kind: 'sheet' as const, fileName: title }
@@ -289,6 +301,40 @@ export function registerScannerIpc({ runner, check }: ScannerIpcOptions): void {
       return { ok: false, error: SCAN_NOT_FOUND }
     }
   })
+}
+
+export interface SimplifyIpcOptions {
+  /** Makes the simpler versions of a song with Claude, one level at a time. */
+  runner: SimplifyRunner
+}
+
+// Simpler versions made by Claude. The renderer only gives a song id (checked as a UUID): the song is loaded
+// here, and no path, text, model or arguments ever come from the screen. Nothing rejects: a bad request or a
+// problem comes back as a plain reply. Progress goes to the window as 'simplify:progress' events.
+export function registerSimplifyIpc({ runner }: SimplifyIpcOptions): void {
+  ipcMain.handle('simplify:start', async (_event, input: unknown): Promise<SimplifyStartReply> => {
+    const checked = checkSimplifyStart(input)
+    if (!checked.ok) return checked
+    try {
+      return await runner.start(checked.songId)
+    } catch {
+      return { ok: false, error: SIMPLIFY_NOT_STARTED }
+    }
+  })
+  ipcMain.handle('simplify:stop', (): SimplifyStopReply => {
+    runner.stop()
+    return { ok: true }
+  })
+  ipcMain.handle('simplify:status', (): SimplifyStatusReply => runner.status())
+}
+
+// Gives each simplify progress event to the screen. Does nothing when there is no window.
+export function sendSimplifyProgress(getWindow: () => BrowserWindow | null): (event: SimplifyProgress) => void {
+  return (event) => {
+    const win = getWindow()
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return
+    win.webContents.send('simplify:progress', event)
+  }
 }
 
 // Gives each progress event to the screen. Does nothing when there is no window. Only this window is told.

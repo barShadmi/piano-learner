@@ -7,14 +7,17 @@ import { createAudioController } from './audioController'
 import { startAudio } from './startAudio'
 import { checkClaude } from './claude/check'
 import { createScanRunner, fakeClaudeTools, scanCommandArgs } from './claude/scanRunner'
+import { createSimplifyRunner } from './claude/simplifyRunner'
 import {
   registerAudioIpc,
   registerScannerIpc,
   registerScansIpc,
   registerSettingsIpc,
+  registerSimplifyIpc,
   registerSongsIpc,
   sendMidiEvents,
-  sendScanProgress
+  sendScanProgress,
+  sendSimplifyProgress
 } from './ipc'
 import { runImportInWorker } from './import/runInWorker'
 import { loadSettings } from './settingsStore'
@@ -64,10 +67,15 @@ let mainWindow: BrowserWindow | null = null
 // Reads the line pictures with Claude Code (built when the app is ready, stopped when it quits).
 let scanRunner: ReturnType<typeof createScanRunner> | undefined
 
-// Ends any reading that is going and removes its private picture folder.
+// Makes the simpler versions of a song with Claude Code (built when the app is ready, stopped when it quits).
+let simplifyRunner: ReturnType<typeof createSimplifyRunner> | undefined
+
+// Ends any reading or simplifying that is going and removes its private folder.
 function stopReading(): void {
   scanRunner?.stop()
   scanRunner?.cleanupNow()
+  simplifyRunner?.stop()
+  simplifyRunner?.cleanupNow()
 }
 // Stops the look at the sound output's health (set when the app is ready).
 let stopWatchingHealth: (() => void) | undefined
@@ -247,6 +255,14 @@ if (!app.requestSingleInstanceLock()) {
             ...(claudeTools ? { locate: claudeTools.locate, run: claudeTools.run } : {})
           })
       })
+      // Claude Code writes the simpler versions of a song (text only, no tools), into the same songs folder.
+      const simplifier = createSimplifyRunner({
+        folder: join(settingsFolder, 'songs'),
+        onProgress: sendSimplifyProgress(() => mainWindow),
+        ...(claudeTools ?? {})
+      })
+      simplifyRunner = simplifier
+      registerSimplifyIpc({ runner: simplifier })
       createWindow()
       // Load the piano sound, then open the sound output (after the window exists, so it never
       // delays the window). The output opens with the piano already there, so the first sound is

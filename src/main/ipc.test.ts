@@ -13,7 +13,21 @@ import {
 import { createAudioController, type Engine } from './audioController'
 import type { ClaudeCheck } from './claude/check'
 import type { ScanRunner } from './claude/scanRunner'
-import { registerAudioIpc, registerScannerIpc, registerScansIpc, registerSongsIpc, sendScanProgress } from './ipc'
+import type { SimplifyRunner } from './claude/simplifyRunner'
+import {
+  SIMPLIFY_ALREADY_RUNNING,
+  SIMPLIFY_NOT_STARTED,
+  type SimplifyProgress
+} from '../shared/simplifyRun'
+import {
+  registerAudioIpc,
+  registerScannerIpc,
+  registerScansIpc,
+  registerSimplifyIpc,
+  registerSongsIpc,
+  sendScanProgress,
+  sendSimplifyProgress
+} from './ipc'
 import { buildDraft, type Draft } from '../shared/review'
 import type { LineReading } from '../shared/scanResult'
 import { validateSong, type Song } from '../shared/song'
@@ -862,5 +876,113 @@ describe('review IPC', () => {
     const reply = await call('songs:saveReviewed', { scanId, title: 'T', path: elsewhere, folder: elsewhere })
     expect(reply.ok).toBe(true)
     expect(readdirSync(root).sort()).toEqual(['photo.png', 'scans', 'songs'])
+  })
+
+  it('never lets a draft put the song into a family: only the main process sets groupId and level', async () => {
+    const scanId = await makeScan()
+    const saved = draft()
+    const sneaky = {
+      ...saved,
+      song: { ...saved.song, groupId: '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6', level: 'melody' }
+    }
+    expect(await call('scans:saveReview', { scanId, draft: sneaky })).toEqual({ ok: true })
+    const reply = await call('songs:saveReviewed', { scanId, title: 'T' })
+    expect(reply).toMatchObject({ ok: true, song: { level: 'full' } })
+    const id = (reply.song as { id: string }).id
+    expect((reply.song as { groupId: string }).groupId).toBe(id)
+    const file = JSON.parse(readFileSync(join(songsFolder, `${id}.json`), 'utf8')) as Record<string, unknown>
+    expect('groupId' in file).toBe(false)
+    expect('level' in file).toBe(false)
+  })
+})
+
+describe('simplify IPC', () => {
+  const SONG = '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
+  type Reply = Record<string, unknown>
+  const call = async (channel: string, input?: unknown): Promise<Reply> => (await handlers.get(channel)!({}, input)) as Reply
+
+  let started: string[]
+  let stops: number
+  let startReply: unknown
+  let statusReply: unknown
+  let runner: SimplifyRunner
+
+  beforeEach(() => {
+    handlers.clear()
+    started = []
+    stops = 0
+    startReply = { ok: true, levels: ['melody', 'melody-bass'] }
+    statusReply = { running: false }
+    runner = {
+      start: async (songId) => {
+        started.push(songId)
+        if (startReply instanceof Error) throw startReply
+        return startReply as never
+      },
+      stop: () => {
+        stops++
+      },
+      status: () => statusReply as never,
+      running: () => false,
+      whenIdle: async () => undefined,
+      cleanupNow: () => undefined
+    }
+    registerSimplifyIpc({ runner })
+  })
+
+  it('starts a run with the song id only', async () => {
+    expect(await call('simplify:start', { songId: SONG })).toEqual({ ok: true, levels: ['melody', 'melody-bass'] })
+    expect(await call('simplify:start', { songId: SONG, path: '/etc', text: 'x', model: 'haiku', level: 'melody' })).toEqual({
+      ok: true,
+      levels: ['melody', 'melody-bass']
+    })
+    expect(started).toEqual([SONG, SONG])
+  })
+
+  it('refuses anything that is not a song id, without starting', async () => {
+    for (const bad of [undefined, 'x', { songId: '../x' }, { songId: 5 }, { songId: `${SONG}/..` }, []]) {
+      expect((await call('simplify:start', bad)).ok).toBe(false)
+    }
+    expect(started).toEqual([])
+  })
+
+  it('hands back the plain reply of a second start while a run goes on', async () => {
+    startReply = { ok: false, error: SIMPLIFY_ALREADY_RUNNING }
+    expect(await call('simplify:start', { songId: SONG })).toEqual({ ok: false, error: SIMPLIFY_ALREADY_RUNNING })
+  })
+
+  it('does not reject, and does not leak the error, when the runner throws', async () => {
+    startReply = new Error('SECRET path /home/bar')
+    expect(await call('simplify:start', { songId: SONG })).toEqual({ ok: false, error: SIMPLIFY_NOT_STARTED })
+  })
+
+  it('stops the run', async () => {
+    expect(await call('simplify:stop')).toEqual({ ok: true })
+    expect(stops).toBe(1)
+  })
+
+  it('tells the state of the run, and takes no input for it', async () => {
+    expect(await call('simplify:status')).toEqual({ running: false })
+    statusReply = { running: true, songId: SONG, level: 'melody', position: 1, total: 2 }
+    expect(await call('simplify:status', { songId: '../x' })).toEqual(statusReply)
+  })
+})
+
+describe('sendSimplifyProgress', () => {
+  const event: SimplifyProgress = { type: 'end', songId: 's', reason: 'done', message: 'Done.' }
+
+  it('sends the event to the window, on the simplify channel only', () => {
+    const sent: unknown[][] = []
+    const win = { isDestroyed: () => false, webContents: { isDestroyed: () => false, send: (...a: unknown[]) => sent.push(a) } }
+    sendSimplifyProgress(() => win as never)(event)
+    expect(sent).toEqual([['simplify:progress', event]])
+  })
+
+  it('does nothing when there is no window or it is closing', () => {
+    expect(() => sendSimplifyProgress(() => null)(event)).not.toThrow()
+    const sent: unknown[][] = []
+    const gone = { isDestroyed: () => true, webContents: { isDestroyed: () => false, send: (...a: unknown[]) => sent.push(a) } }
+    sendSimplifyProgress(() => gone as never)(event)
+    expect(sent).toEqual([])
   })
 })
