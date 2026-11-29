@@ -12,7 +12,7 @@ Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to buil
 - [x] Sheet view with a moving cursor (B)
 - [x] Song library: list, open, delete, levels (B)
 - [x] Simplified versions made by Claude: melody, melody plus bass, full (B+)
-- [ ] Test on Canon in D: accuracy and pages per day on Pro (L)
+- [x] Test on Canon in D: accuracy and pages per day on Pro (L)
 
 ## Gate
 - [ ] Review board passed (no Blocking item left)
