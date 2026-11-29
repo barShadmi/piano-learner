@@ -1039,7 +1039,7 @@ test('at the smallest window the falling notes area is at least 240 px tall', as
       })
     expect(await area()).toBe(idle)
     // The hint stays visible.
-    await expect(window.getByText('Listen plays the song with sound. Watch shows the notes only.')).toBeVisible()
+    await expect(window.getByText('Listen: with sound. Watch: notes only. Learn: waits for you.')).toBeVisible()
     console.log(`falling area with long title: idle ${idle}`)
   } finally {
     await app.close()

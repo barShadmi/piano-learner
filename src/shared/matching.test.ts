@@ -247,6 +247,23 @@ describe('bad input', () => {
   })
 })
 
+describe('markWrong', () => {
+  it('counts a wrong key without touching any note, even one of the same pitch that is close by', () => {
+    const m = createMatcher([n('a', 60, 1)])
+    m.markWrong(60, 0.9)
+    expect(m.summary()).toMatchObject({ hit: 0, wrong: 1, waiting: 1 })
+    expect(m.results()[0].status).toBe('waiting')
+    expect(m.wrongPresses()).toEqual([{ pitch: 60, atS: 0.9 }])
+  })
+
+  it('ignores a pitch or time that is not usable', () => {
+    const m = createMatcher([])
+    m.markWrong(5, 1)
+    m.markWrong(60, NaN)
+    expect(m.summary().wrong).toBe(0)
+  })
+})
+
 describe('speed', () => {
   it('a full pass over 5000 notes takes under 250 ms (loose, for slow machines)', () => {
     const notes: MatchNote[] = []

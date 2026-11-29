@@ -26,6 +26,8 @@ export interface UseMatchingOptions {
   subscribe: (callback: (events: readonly MidiEvent[]) => void) => () => void
   /** True only while Watch is playing. Otherwise key presses and the clock are ignored. */
   active: boolean
+  /** Whether key presses are matched here (default true). Learn turns it off and credits the notes itself. */
+  raw?: boolean
 }
 
 export interface Matching {
@@ -40,6 +42,15 @@ export interface Matching {
   restart: (fromS: number) => void
   /** The song is over: every note not played is missed. */
   finish: () => void
+  /**
+   * Learn: these keys were already held when the song reached their note, so the note counts as hit at its
+   * start time. A note that already has a result is left alone, and no wrong key is ever counted.
+   */
+  credit: (pitches: readonly number[], atS: number) => void
+  /** Learn: a key that is not the one the song waits for. Counted as a wrong key and marked on the key. */
+  wrong: (pitch: number, atS: number) => void
+  /** Learn: a key that belongs to the step. Marked on the key only; the note is credited when the step is done. */
+  rightKey: (pitch: number) => void
 }
 
 function sameSummary(a: MatchSummary, b: MatchSummary): boolean {
@@ -63,7 +74,7 @@ export function matchStatusText(summary: MatchSummary, finished: boolean): strin
   return `Hit ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
 }
 
-export function useMatching({ notes, clock, subscribe, active }: UseMatchingOptions): Matching {
+export function useMatching({ notes, clock, subscribe, active, raw = true }: UseMatchingOptions): Matching {
   const [marks] = useState(() => new NoteMarks())
   const [first] = useState(() => createMatcher(notes))
   const matcher = useRef<Matcher>(first)
@@ -73,9 +84,9 @@ export function useMatching({ notes, clock, subscribe, active }: UseMatchingOpti
   const seqCounter = useRef(0)
 
   // The newest values, read by the listener and the timers without restarting them.
-  const live = useRef({ active, clock, notes })
+  const live = useRef({ active, clock, notes, raw })
   useEffect(() => {
-    live.current = { active, clock, notes }
+    live.current = { active, clock, notes, raw }
   })
   const keyTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
 
@@ -128,7 +139,7 @@ export function useMatching({ notes, clock, subscribe, active }: UseMatchingOpti
   // Key presses. The listener does the matching for the batch in order, then one state update for the keys.
   useEffect(() => {
     return subscribe((events) => {
-      if (!live.current.active) return
+      if (!live.current.active || !live.current.raw) return
       const at = live.current.clock.nowSeconds()
       const pressed = new Map<number, KeyMark>()
       for (const ev of events) {
@@ -183,5 +194,45 @@ export function useMatching({ notes, clock, subscribe, active }: UseMatchingOpti
     publish()
   }, [noteMissed, publish])
 
-  return { summary, marks, keyMarks, keySeq, restart, finish }
+  const credit = useCallback(
+    (pitches: readonly number[], atS: number) => {
+      // Notes of a chord start up to 0.05 s after the step start.
+      const waiting = new Set(
+        matcher.current
+          .results()
+          .filter((r) => r.status === 'waiting')
+          .map((r) => r.id)
+      )
+      for (const pitch of pitches) {
+        // Both hands can have the same pitch in one step: credit every waiting note of it.
+        const inStep = live.current.notes.filter(
+          (n) => n.pitch === pitch && waiting.has(n.id) && n.startS >= atS - 1e-6 && n.startS <= atS + 0.05 + 1e-6
+        )
+        for (const note of inStep) {
+          const result = matcher.current.press(pitch, note.startS)
+          if (result.kind === 'hit') marks.set(result.id, 'hit')
+        }
+      }
+      publish()
+    },
+    [marks, publish]
+  )
+
+  const wrong = useCallback(
+    (pitch: number, atS: number) => {
+      matcher.current.markWrong(pitch, atS)
+      markKeys(new Map([[pitch, 'wrong' as KeyMark]]))
+      publish()
+    },
+    [markKeys, publish]
+  )
+
+  const rightKey = useCallback(
+    (pitch: number) => {
+      markKeys(new Map([[pitch, 'hit' as KeyMark]]))
+    },
+    [markKeys]
+  )
+
+  return { summary, marks, keyMarks, keySeq, restart, finish, credit, wrong, rightKey }
 }

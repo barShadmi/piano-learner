@@ -17,8 +17,14 @@ export interface Waiter {
    * undefined when the song may go on.
    */
   holdAt(nowS: number, down: ReadonlySet<number>): number | undefined
-  /** A key went down. Returns true when this press completed a step. */
-  press(pitch: number): boolean
+  /**
+   * A key went down at song time atS (default: the time of the last holdAt). It counts for the current step
+   * from 0.3 s before the step start on, so a tap a little early lets the song pass without stopping.
+   * Returns true when this press completed a step.
+   */
+  press(pitch: number, atS?: number): boolean
+  /** The pitch belongs to the current step (also after it was pressed). Such a key is never a wrong key. */
+  expects(pitch: number): boolean
   /** Pitches of the step still to press, or [] when the song is not holding. */
   waitingFor(): readonly number[]
   done(): boolean
@@ -30,6 +36,8 @@ export interface Waiter {
 const CHORD_WINDOW_S = 0.05
 // Absorbs floating point noise, so a note at exactly 0.05 s later still joins the chord.
 const EPS = 1e-9
+// A key pressed this early before its step still counts for it.
+const EARLY_S = 0.3
 
 // Same rules as the matcher: a pitch on the 88 keys and finite times.
 function validPitch(pitch: number): boolean {
@@ -69,6 +77,8 @@ export function createWaiter(input: readonly Step[]): Waiter {
   // True while holdAt last returned the current step.
   let holding = false
   let pressed = new Set<number>()
+  // The time of the last holdAt, used when press gets no time.
+  let lastNow = -Infinity
   // Pitches of the step completed just before the current one. Undefined after reset (no previous step).
   let previousPitches: ReadonlySet<number> | undefined
 
@@ -102,10 +112,12 @@ export function createWaiter(input: readonly Step[]): Waiter {
     holding = false
     pressed = new Set<number>()
     previousPitches = undefined
+    lastNow = -Infinity
   }
 
   function holdAt(nowS: number, down: ReadonlySet<number>): number | undefined {
     holding = false
+    lastNow = nowS
     while (cur < steps.length) {
       const step = steps[cur]
       if (!(nowS >= step.startS)) return undefined
@@ -127,8 +139,9 @@ export function createWaiter(input: readonly Step[]): Waiter {
     return undefined
   }
 
-  function press(pitch: number): boolean {
-    if (!holding || cur >= steps.length) return false
+  function press(pitch: number, atS: number = lastNow): boolean {
+    if (cur >= steps.length) return false
+    if (!(atS >= steps[cur].startS - EARLY_S - EPS)) return false
     if (!pitchSets[cur].has(pitch) || pressed.has(pitch)) return false
     pressed.add(pitch)
     if (allPressed()) {
@@ -136,6 +149,10 @@ export function createWaiter(input: readonly Step[]): Waiter {
       return true
     }
     return false
+  }
+
+  function expects(pitch: number): boolean {
+    return cur < steps.length && pitchSets[cur].has(pitch)
   }
 
   function waitingFor(): readonly number[] {
@@ -153,5 +170,5 @@ export function createWaiter(input: readonly Step[]): Waiter {
 
   reset(-Infinity)
 
-  return { reset, holdAt, press, waitingFor, done, progress }
+  return { reset, holdAt, press, expects, waitingFor, done, progress }
 }

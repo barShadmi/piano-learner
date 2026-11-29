@@ -286,3 +286,58 @@ describe('waiter progress and reset', () => {
     expect(elapsed).toBeLessThan(50)
   })
 })
+
+describe('waiter early presses and expects', () => {
+  it('counts a key pressed up to 0.3 s before the step and lets the song pass without a hold', () => {
+    const w = createWaiter(stepsFor([n('a', 60, 1), n('b', 62, 2)]))
+    w.reset(0)
+    expect(w.press(60, 0.75)).toBe(true)
+    expect(w.progress()).toEqual({ step: 1, total: 2 })
+    expect(w.holdAt(1, none)).toBeUndefined()
+    expect(w.holdAt(2, none)).toBe(2)
+  })
+
+  it('does not count a key pressed more than 0.3 s before the step', () => {
+    const w = createWaiter(stepsFor([n('a', 60, 1)]))
+    w.reset(0)
+    expect(w.press(60, 0.6)).toBe(false)
+    expect(w.holdAt(1, none)).toBe(1)
+    expect(w.waitingFor()).toEqual([60])
+  })
+
+  it('completes a chord from early taps in any order', () => {
+    const w = createWaiter(stepsFor([n('a', 60, 1), n('b', 64, 1)]))
+    w.reset(0)
+    expect(w.press(64, 0.8)).toBe(false)
+    expect(w.press(60, 0.9)).toBe(true)
+    expect(w.holdAt(1, none)).toBeUndefined()
+    expect(w.done()).toBe(true)
+  })
+
+  it('keeps early taps of a chord when the song arrives, and waits for the rest', () => {
+    const w = createWaiter(stepsFor([n('a', 60, 1), n('b', 64, 1)]))
+    w.reset(0)
+    w.press(60, 0.9)
+    expect(w.holdAt(1, none)).toBe(1)
+    expect(w.waitingFor()).toEqual([64])
+  })
+
+  it('expects the pitches of the current step, also after they were pressed', () => {
+    const w = createWaiter(stepsFor([n('a', 60, 1), n('b', 64, 1), n('c', 67, 2)]))
+    w.reset(0)
+    expect(w.expects(60)).toBe(true)
+    expect(w.expects(67)).toBe(false)
+    w.press(60, 1)
+    expect(w.expects(60)).toBe(true)
+    w.press(64, 1)
+    expect(w.expects(67)).toBe(true)
+    expect(w.expects(60)).toBe(false)
+  })
+
+  it('expects nothing when the song is done', () => {
+    const w = createWaiter(stepsFor([n('a', 60, 1)]))
+    w.reset(0)
+    w.press(60, 1)
+    expect(w.expects(60)).toBe(false)
+  })
+})

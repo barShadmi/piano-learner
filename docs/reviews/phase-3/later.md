@@ -10,3 +10,7 @@
 ## From task 2 (live note matching)
 - A short note's missed "✗" is never visible on the falling note: the note ends (leaves the screen at the keyboard line) at the moment it becomes missed, about 0.3 s after its start. Only long notes show the "✗". The status count ("Missed N") still includes every missed note.
 - Task 2: the hit ✓ is also not drawn on very short falling notes (about 30 px tall with a hand label); the key badge and ring still show the hit.
+
+## From task 3 (wait-for-key mode)
+- Measured on Play at 1024x640: the falling area is 241.6 px at 100% zoom and 193 px at 110% (the window then has 582 css px of height; the keyboard takes 30vh). The 240 px rule only holds at 100%. This is the same on main (195 px at 110%).
+- At a window of 1100x640 the falling-notes area is tighter than at 1024x640, and with one more zoom step (+1) the Play controls wrap and the area falls under 240 px. The 1100x640 case is the same on main. At +1 zoom the fourth/fifth button makes the row wrap: about 101 px with Learn against about 140 px on main, so Learn costs about 39 px there. The Play layout should get a smaller-window pass.
