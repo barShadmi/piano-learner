@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import Clean from './screens/Clean'
 import Latency from './screens/Latency'
+import Lesson from './screens/Lesson'
+import Lessons from './screens/Lessons'
 import Library from './screens/Library'
 import Lines from './screens/Lines'
 import NotFound from './screens/NotFound'
@@ -9,7 +11,7 @@ import Read from './screens/Read'
 import Review from './screens/Review'
 import Scan from './screens/Scan'
 import Sound from './screens/Sound'
-import { documentTitle, scanIdFor, screenFor, songIdFor } from './routes'
+import { documentTitle, lessonIdFor, scanIdFor, screenFor, songIdFor } from './routes'
 
 export default function App() {
   const [hash, setHash] = useState(window.location.hash)
@@ -46,5 +48,7 @@ export default function App() {
   if (screen === 'lines') return <Lines scanId={scanIdFor(hash) as string} />
   if (screen === 'read') return <Read scanId={scanIdFor(hash) as string} />
   if (screen === 'review') return <Review key={scanIdFor(hash)} scanId={scanIdFor(hash) as string} />
+  if (screen === 'lessons') return <Lessons />
+  if (screen === 'lesson') return <Lesson key={lessonIdFor(hash)} lessonId={lessonIdFor(hash) as string} />
   return <NotFound />
 }

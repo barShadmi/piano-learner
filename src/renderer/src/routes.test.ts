@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { documentTitle, scanIdFor, screenFor, songIdFor } from './routes'
+import { documentTitle, lessonIdFor, scanIdFor, screenFor, songIdFor } from './routes'
 
 describe('documentTitle', () => {
   it('names the screen and the app for each screen', () => {
@@ -12,6 +12,8 @@ describe('documentTitle', () => {
     expect(documentTitle('lines')).toBe('Find the lines · PianoLearner')
     expect(documentTitle('read')).toBe('Read the music · PianoLearner')
     expect(documentTitle('review')).toBe('Check the notes · PianoLearner')
+    expect(documentTitle('lessons')).toBe('Beginner lessons · PianoLearner')
+    expect(documentTitle('lesson')).toBe('Lesson · PianoLearner')
     expect(documentTitle('not-found')).toBe('Screen not found · PianoLearner')
   })
 })
@@ -142,5 +144,39 @@ describe('screenFor scan with an id', () => {
     expect(screenFor(`#/scan/${id}/clean/x`)).toBe('not-found')
     expect(screenFor('#/scan/clean')).toBe('not-found')
     expect(scanIdFor('#/scan/x')).toBeUndefined()
+  })
+})
+
+describe('screenFor lessons', () => {
+  it('shows the lesson list for #/lessons', () => {
+    expect(screenFor('#/lessons')).toBe('lessons')
+  })
+
+  it('does not match look-alikes', () => {
+    expect(screenFor('#/lessonsx')).toBe('not-found')
+    expect(screenFor('#/lessons/')).toBe('not-found')
+    expect(screenFor('#/lesson')).toBe('not-found')
+  })
+})
+
+describe('screenFor one lesson', () => {
+  it('shows the lesson screen for a known lesson id', () => {
+    expect(screenFor('#/lessons/middle-c')).toBe('lesson')
+    expect(screenFor('#/lessons/finger-numbers')).toBe('lesson')
+    expect(screenFor('#/lessons/five-finger-position')).toBe('lesson')
+    expect(screenFor('#/lessons/two-staffs')).toBe('lesson')
+  })
+
+  it('gives the lesson id from the route, and none otherwise', () => {
+    expect(lessonIdFor('#/lessons/middle-c')).toBe('middle-c')
+    expect(lessonIdFor('#/lessons')).toBeUndefined()
+    expect(lessonIdFor('#/play/x')).toBeUndefined()
+  })
+
+  it('shows not-found for an unknown lesson id, and does not take it', () => {
+    expect(screenFor('#/lessons/nope')).toBe('not-found')
+    expect(screenFor('#/lessons/../middle-c')).toBe('not-found')
+    expect(screenFor('#/lessons/middle-c/x')).toBe('not-found')
+    expect(lessonIdFor('#/lessons/nope')).toBeUndefined()
   })
 })
