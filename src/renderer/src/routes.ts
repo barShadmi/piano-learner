@@ -30,7 +30,7 @@ const SCREEN_NAMES: Record<Screen, string> = {
   play: 'Play',
   scan: 'Scan sheet music',
   clean: 'Clean up pages',
-  lines: 'Split into lines',
+  lines: 'Find the lines',
   read: 'Read the music',
   review: 'Check the notes',
   'not-found': 'Screen not found'

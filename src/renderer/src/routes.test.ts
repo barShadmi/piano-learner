@@ -9,7 +9,7 @@ describe('documentTitle', () => {
     expect(documentTitle('play')).toBe('Play · PianoLearner')
     expect(documentTitle('scan')).toBe('Scan sheet music · PianoLearner')
     expect(documentTitle('clean')).toBe('Clean up pages · PianoLearner')
-    expect(documentTitle('lines')).toBe('Split into lines · PianoLearner')
+    expect(documentTitle('lines')).toBe('Find the lines · PianoLearner')
     expect(documentTitle('read')).toBe('Read the music · PianoLearner')
     expect(documentTitle('review')).toBe('Check the notes · PianoLearner')
     expect(documentTitle('not-found')).toBe('Screen not found · PianoLearner')

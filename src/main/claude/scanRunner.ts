@@ -473,7 +473,7 @@ export function createScanRunner(deps: ScanRunnerDeps): ScanRunner {
       })
       return interpret(result)
     } catch {
-      return signal.aborted ? { kind: 'stopped' } : { kind: 'retry', error: 'Claude could not be run.' }
+      return signal.aborted ? { kind: 'stopped' } : { kind: 'retry', error: 'Claude Code could not be run.' }
     } finally {
       if (dir !== undefined) await removePrivateFolder(dir)
     }
@@ -481,7 +481,7 @@ export function createScanRunner(deps: ScanRunnerDeps): ScanRunner {
 
   function interpret(result: RunResult): Call {
     if (result.outcome === 'aborted') return { kind: 'stopped' }
-    if (result.outcome === 'timeout') return { kind: 'retry', error: 'Claude did not answer in time.' }
+    if (result.outcome === 'timeout') return { kind: 'retry', error: 'Claude Code did not answer in time.' }
     if (result.outcome === 'too-large') return { kind: 'retry', error: 'Claude gave an answer that was too big.' }
     if (result.outcome === 'spawn-error') {
       const why = result.errorText ? `: ${result.errorText}` : '.'

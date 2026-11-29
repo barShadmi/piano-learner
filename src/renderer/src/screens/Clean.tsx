@@ -267,14 +267,14 @@ export default function Clean({ scanId }: { scanId: string }) {
           Clean up pages
         </h1>
         <div className={styles.actions}>
+          <a href={`#/scan/${scanId}`} className="button button-secondary">
+            Back to pages
+          </a>
           {pages.length > 0 ? (
-            <a href={`#/scan/${scanId}/lines`} className="button button-secondary">
-              Find the lines
+            <a href={`#/scan/${scanId}/lines`} className="button">
+              Next: find the lines
             </a>
           ) : null}
-          <a href={`#/scan/${scanId}`} className="button">
-            Done
-          </a>
         </div>
       </div>
       <p className={styles.status} role="status">
@@ -293,7 +293,7 @@ export default function Clean({ scanId }: { scanId: string }) {
                   <div className={styles.pair}>
                     <figure className={styles.figure}>
                       <img
-                        className={styles.picture}
+                        className={page.use === 'original' ? `${styles.picture} ${styles.chosen}` : styles.picture}
                         src={page.originalUrl}
                         alt={`Original of page ${number}`}
                       />
@@ -302,7 +302,7 @@ export default function Clean({ scanId }: { scanId: string }) {
                     <figure className={styles.figure}>
                       {page.cleanUrl ? (
                         <img
-                          className={styles.picture}
+                          className={page.use === 'cleaned' ? `${styles.picture} ${styles.chosen}` : styles.picture}
                           src={page.cleanUrl}
                           alt={`Cleaned page ${number}`}
                         />

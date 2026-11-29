@@ -35,7 +35,7 @@ describe('checkClaude', () => {
       run: async () => result({ stdout: envelope({ result: 'ok' }) })
     })
     expect(r).toMatchObject({ status: 'ready', path: located.path })
-    expect(r.text).toBe('Claude is ready.')
+    expect(r.text).toBe('Claude Code is ready.')
   })
 
   it('says not-signed-in for a 401 answer', async () => {
@@ -115,7 +115,7 @@ describe('checkClaude', () => {
       }
     })
     expect(r.status).toBe('unknown')
-    expect(r.text).toBe('Claude Code was found but it needs the standard Windows install; see Help.')
+    expect(r.text).toBe("This copy of Claude Code can't be used for scanning. Install Claude Code from its official page (the Windows installer, not npm), then try again.")
     expect(started).toBe(false)
   })
 

@@ -10,7 +10,6 @@ import type { Gray, Rect } from '../scan/cleanup'
 import { toGray } from '../scan/cleanup'
 import { loadRgba } from '../scan/cleanPages'
 import {
-  EDGE_STEP,
   LINES_NOT_FOUND,
   addBox,
   boxesFit,
@@ -30,7 +29,7 @@ const MIME: Record<PageExtension, string> = {
   webp: 'image/webp'
 }
 
-export const NO_LINES = 'No staff lines found on this page.'
+export const NO_LINES = 'No music found on this page.'
 export const PAGE_CHANGED = 'The page changed, so the lines were found again.'
 const NOT_SURE = 'The app was not sure about these lines. Please check them, and move the edges where they are wrong.'
 
@@ -318,14 +317,14 @@ export default function Lines({ scanId }: { scanId: string }) {
     <main className={styles.screen}>
       <div className={styles.header}>
         <h1 className={styles.title} id="lines-title">
-          Split into lines
+          Find the lines
         </h1>
         <div className={styles.actions}>
-          <a href={`#/scan/${scanId}/read`} className="button button-secondary">
-            Read the music
+          <a href={`#/scan/${scanId}`} className="button button-secondary">
+            Back to pages
           </a>
-          <a href={`#/scan/${scanId}`} className="button">
-            Done
+          <a href={`#/scan/${scanId}/read`} className="button">
+            Next: read the music
           </a>
         </div>
       </div>
@@ -400,7 +399,7 @@ export default function Lines({ scanId }: { scanId: string }) {
                 Find the lines again
               </button>
             </div>
-            <p className={styles.size}>Each press moves an edge {EDGE_STEP} pixels.</p>
+            <p className={styles.size}>A line is one row of music, both hands together. Each press moves an edge.</p>
             {note ? <p className={styles.note}>{note}</p> : null}
             {loaded && lines.length === 0 && !busy ? <p className={styles.note}>{NO_LINES}</p> : null}
             <ol className={styles.list}>

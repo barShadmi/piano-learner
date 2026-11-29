@@ -12,7 +12,7 @@ const MAX_ERROR_TEXT = 200
 const KILL_GRACE_MS = 3000
 
 export const SHIM_REFUSAL =
-  'Claude Code was found but it needs the standard Windows install; see Help.'
+  "This copy of Claude Code can't be used for scanning. Install Claude Code from its official page (the Windows installer, not npm), then try again."
 
 export interface RunOptions {
   command: string

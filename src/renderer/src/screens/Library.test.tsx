@@ -134,6 +134,7 @@ describe('Your songs list', () => {
       `#/play/${FULL}`
     ])
     expect(family.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Versions of Canon')
+    expect(family.querySelector('[role="group"]')?.textContent).toContain('Play:')
   })
 
   it('shows only the levels a family has', async () => {
@@ -326,10 +327,12 @@ describe('Make simpler versions', () => {
     await send({ type: 'level', songId: FULL, level: 'melody', position: 1, total: 2 })
     expect(text()).toContain(RUNNING_MELODY)
     expect(button(MAKE)).toBeUndefined()
-    expect(button('Stop')).toBeDefined()
+    expect(button('Stop making')).toBeDefined()
+    // The "from your song" sentence is hidden while the run goes.
+    expect(text()).not.toContain(NOTE)
 
     await act(async () => {
-      button('Stop')?.click()
+      button('Stop making')?.click()
     })
     expect(simplifyStops).toBe(1)
   })
@@ -358,7 +361,7 @@ describe('Make simpler versions', () => {
     await send({ type: 'end', songId: FULL, reason: 'done', message: 'The simpler versions are ready.' })
 
     expect(text()).toContain('The simpler versions are ready.')
-    expect(button('Stop')).toBeUndefined()
+    expect(button('Stop making')).toBeUndefined()
   })
 
   it('shows the plain wording for a plan limit, the same as the Read screen', async () => {
@@ -395,7 +398,7 @@ describe('Make simpler versions', () => {
     await pressMake()
 
     expect(text()).toContain(SIMPLIFY_TOO_LONG)
-    expect(button('Stop')).toBeUndefined()
+    expect(button('Stop making')).toBeUndefined()
   })
 
   it('allows only one run: the other rows cannot start while a run is going', async () => {
@@ -421,7 +424,7 @@ describe('Make simpler versions', () => {
     await act(async () => {})
 
     expect(text()).toContain(RUNNING_MELODY)
-    expect(button('Stop')).toBeDefined()
+    expect(button('Stop making')).toBeDefined()
   })
 
   it('shows how the last run ended when the Library opens again', async () => {

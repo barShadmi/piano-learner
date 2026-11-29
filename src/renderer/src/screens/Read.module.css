@@ -56,6 +56,13 @@
   display: none;
 }
 
+.summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
 .note {
   font-size: var(--text-md);
   color: var(--text-muted);

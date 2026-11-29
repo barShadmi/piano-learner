@@ -588,7 +588,7 @@ describe('scanner IPC', () => {
     }
     expect(await call('scanner:check')).toEqual({
       status: 'unknown',
-      text: 'Claude could not be checked. Try again.'
+      text: 'Claude Code could not be checked. Try again.'
     })
   })
 

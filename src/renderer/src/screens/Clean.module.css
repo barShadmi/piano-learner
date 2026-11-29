@@ -83,12 +83,16 @@
   gap: var(--space-4);
 }
 
+/* The frame is the raised surface; the paper colour is only on the picture itself. */
 .figure {
   margin: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
+  padding: var(--space-2);
+  background: var(--surface-raised);
+  border-radius: var(--radius-2);
 }
 
 .picture,
@@ -101,6 +105,15 @@
   background: var(--key-white);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-2);
+}
+
+.waiting {
+  background: var(--surface-raised);
+}
+
+/* The picture in use is outlined in the text colour, so it is not colour alone. */
+.chosen {
+  border: 2px solid var(--text);
 }
 
 .waiting {
@@ -122,6 +135,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+}
+
+/* The button of the picture in use is pressed: a bolder label and an inner outline, not colour alone. */
+.controls [aria-pressed='true'] {
+  font-weight: 600;
+  box-shadow: inset 0 0 0 2px var(--text);
 }
 
 .tilt,

@@ -344,11 +344,14 @@ export default function Library() {
                     </button>
                     {row.levels.length > 1 ? (
                       <span role="group" aria-label={`Versions of ${row.title}`} className={styles.levels}>
-                        {row.levels.map(({ level, id }) => (
+                        <span className={styles.rowMeta}>Play:</span>
+                        {row.levels.map(({ level, id }, index) => (
                           <a
                             key={id}
                             href={`#/play/${id}`}
-                            className={`button ${styles.playButton}`}
+                            className={
+                              index === 0 ? `button ${styles.playButton}` : `button button-secondary ${styles.playButton}`
+                            }
                             aria-label={`Play ${row.title}, ${LEVEL_LABEL[level]}`}
                           >
                             {LEVEL_LABEL[level]}
@@ -380,7 +383,7 @@ export default function Library() {
                   <div className={styles.simplify}>
                     {runHere ? (
                       <button type="button" className="button button-secondary" onClick={stopSimpler}>
-                        Stop
+                        Stop making
                       </button>
                     ) : canMake ? (
                       <button
@@ -393,7 +396,7 @@ export default function Library() {
                         Make simpler versions
                       </button>
                     ) : null}
-                    {canMake || runHere ? <span className={styles.rowMeta}>{MAKE_NOTE}</span> : null}
+                    {canMake && !runHere ? <span className={styles.rowMeta}>{MAKE_NOTE}</span> : null}
                     {busyElsewhere && canMake ? (
                       <span id={reasonId} className={styles.rowMeta}>
                         Another song is being made.

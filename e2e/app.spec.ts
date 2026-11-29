@@ -1154,7 +1154,7 @@ test('Clean up pages straightens a tilted photo, and Use original and the tilt b
     expect(await levelOf('Cleaned page 1')).toBeLessThan(cleaned)
     expect(fs.readFileSync(path.join(scans, scanId, 'clean-001.png')).equals(bytesBefore)).toBe(false)
     await window.getByRole('button', { name: 'Tilt left, page 1' }).click()
-    await expect(window.getByText('Tilt: as found', { exact: true })).toBeVisible({ timeout: 60_000 })
+    await expect(window.getByText('Tilt: automatic', { exact: true })).toBeVisible({ timeout: 60_000 })
     await window.getByRole('button', { name: 'Tilt left, page 1' }).click()
     await expect(window.getByText('Tilt: 0.5° to the left', { exact: true })).toBeVisible({ timeout: 60_000 })
 
@@ -1169,7 +1169,7 @@ test('Clean up pages straightens a tilted photo, and Use original and the tilt b
     await expect(window.getByText('Using: the original photo')).toBeVisible()
 
     // Done goes back to the Scan screen of the same scan, with its page.
-    await window.getByRole('link', { name: 'Done' }).click()
+    await window.getByRole('link', { name: 'Back to pages' }).click()
     await expect(window.getByRole('heading', { name: 'Scan sheet music', level: 1 })).toBeVisible()
     await expect(window.getByText('Page 1', { exact: true })).toBeVisible()
     await expect(window.getByRole('link', { name: 'Clean up pages' })).toBeVisible()
@@ -1254,8 +1254,8 @@ test('Split into lines finds the lines, lets Bar fix them, and keeps them', asyn
     })
     await window.getByRole('link', { name: 'Find the lines' }).click()
 
-    await expect(window.getByRole('heading', { name: 'Split into lines', level: 1 })).toBeFocused()
-    expect(await window.title()).toBe('Split into lines · PianoLearner')
+    await expect(window.getByRole('heading', { name: 'Find the lines', level: 1 })).toBeFocused()
+    expect(await window.title()).toBe('Find the lines · PianoLearner')
     const status = window.getByRole('status')
     await expect(status.filter({ hasText: 'Page 1 has 2 lines.' })).toBeVisible({ timeout: 60_000 })
     const boxes = window.getByTestId('line-box')
@@ -1315,7 +1315,7 @@ test('Split into lines finds the lines, lets Bar fix them, and keeps them', asyn
 
     // Leaving and coming back shows the saved lines without finding them again.
     const saved = fs.readFileSync(first)
-    await window.getByRole('link', { name: 'Done' }).click()
+    await window.getByRole('link', { name: 'Back to pages' }).click()
     await expect(window.getByRole('heading', { name: 'Scan sheet music', level: 1 })).toBeVisible()
     await window.evaluate((id) => {
       document.location.hash = `#/scan/${id}/lines`
@@ -1380,12 +1380,12 @@ test('Read the music reads each line with the fake Claude, can stop, retry, and 
     await expect(lineStatus).toBeVisible({ timeout: 60_000 })
 
     // The lines screen links to the reading screen.
-    await window.getByRole('link', { name: 'Read the music' }).click()
+    await window.getByRole('link', { name: 'Next: read the music' }).click()
     await expect(window.getByRole('heading', { name: 'Read the music', level: 1 })).toBeFocused()
     expect(await window.title()).toBe('Read the music · PianoLearner')
     const status = window.getByRole('status')
-    await expect(status.filter({ hasText: 'Claude is ready.' })).toBeVisible({ timeout: 60_000 })
-    await expect(window.getByText('Reading uses your Claude plan. Each line is one request.')).toBeVisible()
+    await expect(status.filter({ hasText: 'Claude Code is ready.' })).toBeVisible({ timeout: 60_000 })
+    await expect(window.getByText('Reading uses your Claude plan. Each line takes about a minute. A 6-page song takes about 20 minutes. You can leave this screen open.')).toBeVisible()
     await expect(window.getByText('This scan has 2 lines.')).toBeVisible()
     const row = (n: number) => window.getByRole('listitem').filter({ hasText: `Page 1, line ${n}` })
     await expect(row(1)).toContainText('Waiting')
@@ -1464,8 +1464,8 @@ test('Read the music reads each line with the fake Claude, can stop, retry, and 
 
     // Leaving and coming back shows what was read, without reading again.
     await window.getByRole('link', { name: 'Back to the lines' }).click()
-    await expect(window.getByRole('heading', { name: 'Split into lines', level: 1 })).toBeVisible()
-    await window.getByRole('link', { name: 'Read the music' }).click()
+    await expect(window.getByRole('heading', { name: 'Find the lines', level: 1 })).toBeVisible()
+    await window.getByRole('link', { name: 'Next: read the music' }).click()
     await expect(row(1)).toContainText('Done')
     await expect(row(2)).toContainText('Done. Unsure notes: 1')
     expect(mine()).toEqual([])
@@ -1505,8 +1505,8 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     await expect(window.getByRole('status').filter({ hasText: 'Page 1 has 2 lines.' })).toBeVisible({
       timeout: 60_000
     })
-    await window.getByRole('link', { name: 'Read the music' }).click()
-    await expect(window.getByRole('status').filter({ hasText: 'Claude is ready.' })).toBeVisible({ timeout: 60_000 })
+    await window.getByRole('link', { name: 'Next: read the music' }).click()
+    await expect(window.getByRole('status').filter({ hasText: 'Claude Code is ready.' })).toBeVisible({ timeout: 60_000 })
     await expect(window.getByRole('link', { name: 'Next: check the notes' })).toHaveCount(0)
     await window.getByRole('button', { name: 'Start reading' }).click()
     await expect(window.getByRole('status').filter({ hasText: 'All the lines are read.' })).toBeVisible({
@@ -1766,9 +1766,9 @@ test('while Claude makes the simpler versions the row says so, and Stop ends it 
       if (shots) await window.screenshot({ path: path.join(shots, `simplify-running-${theme}.png`) })
     }
 
-    await row.getByRole('button', { name: 'Stop', exact: true }).click()
+    await row.getByRole('button', { name: 'Stop making', exact: true }).click()
     await expect(status).toHaveText('Stopped. What was already made is saved.', { timeout: 60_000 })
-    await expect(row.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
+    await expect(row.getByRole('button', { name: 'Stop making', exact: true })).toHaveCount(0)
     await expect(row.getByRole('button', { name: 'Make simpler versions' })).toBeVisible()
   } finally {
     await app.close()

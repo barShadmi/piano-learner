@@ -19,7 +19,7 @@ export function tiltFor(found: number, offset: number): number {
 
 /** Bar's nudges in words (the sign alone would be easy to miss). Positive turns to the right. */
 export function tiltWords(offset: number): string {
-  if (offset === 0) return 'Tilt: as found'
+  if (offset === 0) return 'Tilt: automatic'
   return `Tilt: ${Math.abs(offset)}° to the ${offset > 0 ? 'right' : 'left'}`
 }
 

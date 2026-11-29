@@ -17,7 +17,7 @@ import Read from './Read'
 
 const SCAN = '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
 const box = { x: 0, y: 0, width: 10, height: 10 }
-const READY: ScannerCheckReply = { status: 'ready', text: 'Claude is ready.', path: '/usr/bin/claude' }
+const READY: ScannerCheckReply = { status: 'ready', text: 'Claude Code is ready.', path: '/usr/bin/claude' }
 
 function reading(unsure: number): LineReading {
   return {
@@ -135,18 +135,25 @@ describe('Read screen', () => {
     ;(window as unknown as { pianoLearner: { scanner: { check: () => Promise<ScannerCheckReply> } } }).pianoLearner.scanner.check =
       () => new Promise((resolve) => (finish = resolve))
     await show()
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('Checking Claude…')
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Checking Claude Code…')
     await act(async () => finish(READY))
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('Claude is ready.')
-    expect(text()).toContain('/usr/bin/claude')
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Claude Code is ready.')
+    // When all is well the path is not shown at all.
+    expect(text()).not.toContain('/usr/bin/claude')
     expect(host.querySelector('h1')?.textContent).toBe('Read the music')
   })
 
   it('says the plan note and the number of lines', async () => {
     await show()
-    expect(text()).toContain('Reading uses your Claude plan. Each line is one request.')
+    expect(text()).toContain('Reading uses your Claude plan. Each line takes about a minute. A 6-page song takes about 20 minutes. You can leave this screen open.')
     expect(text()).toContain('This scan has 2 lines.')
     expect(items()).toEqual(['Page 1, line 1Waiting', 'Page 1, line 2Waiting'])
+  })
+
+  it('shows the path only in Details when Claude is not ready', async () => {
+    checkReply = { status: 'not-installed', text: 'Claude Code was not found. Install it, open it once and sign in.', path: '/usr/bin/claude' }
+    await show()
+    expect(host.querySelector('details')?.textContent).toContain('/usr/bin/claude')
   })
 
   it('says the plain problem and keeps Start reading off when Claude is not ready', async () => {
@@ -156,7 +163,7 @@ describe('Read screen', () => {
     expect(disabled('Start reading')).toBe(true)
     await click('Start reading')
     expect(starts).toEqual([])
-    expect(button('Check again')).toBeDefined()
+    expect(button('Try again')).toBeDefined()
   })
 
   it('starts reading, then shows the line being read, a progress bar, and each line in words', async () => {
@@ -216,9 +223,9 @@ describe('Read screen', () => {
   it('shows a failed line with its reason, and Try failed lines again starts with redo', async () => {
     await show()
     await click('Start reading')
-    await send({ type: 'result', scanId: SCAN, page: 1, line: 1, status: 'failed', unsure: 0, problems: 0, unusual: 0, swapped: false, error: 'Claude did not answer in time.' })
+    await send({ type: 'result', scanId: SCAN, page: 1, line: 1, status: 'failed', unsure: 0, problems: 0, unusual: 0, swapped: false, error: 'Claude Code did not answer in time.' })
     await send({ type: 'end', scanId: SCAN, reason: 'done', message: 'Finished. 1 line could not be read. You can try them again.' })
-    expect(items()[0]).toBe('Page 1, line 1Failed: Claude did not answer in time.')
+    expect(items()[0]).toBe('Page 1, line 1Failed: Claude Code did not answer in time.')
     expect(button('Try failed lines again')).toBeDefined()
     // One line read, one failed, none waiting for a first try: only the retry button, and a bar that is not full.
     await send({ type: 'result', scanId: SCAN, page: 1, line: 2, status: 'ok', unsure: 0, problems: 0, unusual: 0, swapped: false })

@@ -276,7 +276,7 @@ export function registerScannerIpc({ runner, check }: ScannerIpcOptions): void {
     try {
       return await check()
     } catch {
-      return { status: 'unknown', text: 'Claude could not be checked. Try again.' }
+      return { status: 'unknown', text: 'Claude Code could not be checked. Try again.' }
     }
   })
   ipcMain.handle('scanner:start', async (_event, input: unknown): Promise<ScannerStartReply> => {

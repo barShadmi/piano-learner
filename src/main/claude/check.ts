@@ -43,11 +43,11 @@ const CHECK_ARGS = [
 ]
 
 const TEXT: Record<Exclude<ClaudeStatus, 'unknown'>, string> = {
-  ready: 'Claude is ready.',
+  ready: 'Claude Code is ready.',
   'not-installed':
-    'Claude Code was not found. Install Claude Code from its official page, open it once and sign in, then check again.',
+    'Claude Code was not found. Install Claude Code from its official page, open it once and sign in, then try again.',
   'not-signed-in':
-    'Claude Code is not signed in. Open Claude Code once and sign in with your Claude account, then check again.',
+    'Claude Code is not signed in. Open Claude Code once and sign in with your Claude account, then try again.',
   limit: 'Your Claude plan limit has been reached. Wait for it to reset, then try again.'
 }
 
@@ -95,7 +95,7 @@ export async function checkClaude(options: CheckOptions = {}): Promise<ClaudeChe
     return { status: 'not-installed', text: TEXT['not-installed'], path }
   }
   if (result.outcome === 'timeout') {
-    return { status: 'unknown', text: 'Claude did not answer in time. Try again in a minute.', path }
+    return { status: 'unknown', text: 'Claude Code did not answer in time. Try again in a minute.', path }
   }
   if (result.outcome !== 'exited') {
     return { status: 'unknown', text: 'The check was stopped.', path }
