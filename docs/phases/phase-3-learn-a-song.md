@@ -6,7 +6,7 @@ Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to buil
 - [x] Beginner lessons: middle C, finger numbers, five-finger position, the two staffs (B) [ux-writing, interaction-design]
 - [x] Live note matching: what you play against the song (B+, hard) [test-driven-development]
 - [x] Wait-for-key mode (B)
-- [ ] Tempo 25% to 100%, with automatic step-up (B)
+- [x] Tempo 25% to 100%, with automatic step-up (B)
 - [ ] One-hand mode, other hand played or muted (B)
 - [ ] Loop a section (B)
 - [ ] Auto fingering in the Python helper, editable (B+, hard)

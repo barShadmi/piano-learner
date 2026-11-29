@@ -92,7 +92,7 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
         // The step was done by keys already down, or by a press: the song goes on.
         if (holding.current) {
           holding.current = false
-          c.play(1)
+          c.play()
         }
         publishWaiter()
         return
@@ -126,7 +126,7 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
           // Only a stopped song is started again. After an early tap the clock has not stopped.
           if (holding.current) {
             holding.current = false
-            live.current.clock.play(1)
+            live.current.clock.play()
           }
         }
       }

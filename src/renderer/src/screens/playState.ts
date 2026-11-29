@@ -1,5 +1,6 @@
 // The rules of the Play controls, as plain functions so they can be tested.
 import { noteName } from '../../../shared/review'
+import { stepUpAfterRun, type RunSummary } from '../../../shared/tempo'
 
 /** What the song is doing now. */
 export type Activity = 'idle' | 'starting' | 'listen' | 'watch' | 'learn' | 'paused' | 'finished'
@@ -8,9 +9,10 @@ export type EngineStart = { kind: 'wait'; waitMs: number } | { kind: 'now'; from
 
 // Where the engine song starts, given the clock position in seconds.
 // Before 0 (the lead-in) the engine waits for the rest of the lead-in.
-export function engineStart(clockS: number): EngineStart {
-  if (clockS < 0) return { kind: 'wait', waitMs: -clockS * 1000 }
-  return { kind: 'now', fromMs: clockS * 1000 }
+// `speed` is the tempo as a fraction: real time is song time divided by it, for the wait and for the engine position.
+export function engineStart(clockS: number, speed: number = 1): EngineStart {
+  if (clockS < 0) return { kind: 'wait', waitMs: (-clockS * 1000) / speed }
+  return { kind: 'now', fromMs: (clockS * 1000) / speed }
 }
 
 // When the lead-in timer fires, the clock is a few ms past 0 (timers are late).
@@ -78,4 +80,22 @@ export function waitingText(pitches: readonly number[]): string {
   const names = pitches.map((p) => noteName(p))
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   return `Waiting for you: ${list}.`
+}
+
+// The tempo for the next run after a run reached the end, or undefined to leave it. Only Watch and Learn step up,
+// and never when Bar changed the tempo himself during the run.
+export function nextTempoAfterRun(run: {
+  percent: number
+  auto: boolean
+  changedByHand: boolean
+  mode: Mode | undefined
+  summary: RunSummary
+}): number | undefined {
+  if (run.mode !== 'watch' && run.mode !== 'learn') return undefined
+  if (run.changedByHand) return undefined
+  return stepUpAfterRun(run.percent, run.summary, run.auto)
+}
+
+export function stepUpText(percent: number): string {
+  return `Nice run. Next time: ${percent}%.`
 }

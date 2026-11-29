@@ -289,3 +289,34 @@ describe('useWaitForKey', () => {
     expect(clock.nowSeconds()).toBe(1)
   })
 })
+
+describe('useWaitForKey keeps the tempo', () => {
+  it('goes on at the same speed after a step is done at half tempo', async () => {
+    clock.play(0.5)
+    await show()
+    await advance(2400)
+    expect(cur().holding).toBe(true)
+    await send(on(62), on(66))
+    expect(clock.isPlaying).toBe(true)
+    expect(clock.speed).toBe(0.5)
+  })
+
+  it('goes on at the same speed after keys that were already down', async () => {
+    clock.play(0.25)
+    await show(true, new Set([62, 66]))
+    await advance(1500)
+    expect(clock.speed).toBe(0.25)
+  })
+
+  it('a tempo set while the song holds at a step is used when the keys release it', async () => {
+    await show()
+    await advance(1200)
+    expect(cur().holding).toBe(true)
+    expect(clock.isPlaying).toBe(false)
+    await act(async () => clock.setSpeed(0.4))
+    expect(clock.isPlaying).toBe(false)
+    await send(on(62), on(66))
+    expect(clock.isPlaying).toBe(true)
+    expect(clock.speed).toBe(0.4)
+  })
+})

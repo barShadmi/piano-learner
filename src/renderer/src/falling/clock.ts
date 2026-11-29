@@ -45,6 +45,12 @@ export class SongClock {
     this.playing = true
   }
 
+  /** Change the speed without starting or stopping. A paused clock keeps it for the next play(). */
+  setSpeed(speed: number): void {
+    this.reanchor()
+    this.rate = speed
+  }
+
   /** Stop at the current position. */
   pause(): void {
     if (!this.playing) return
