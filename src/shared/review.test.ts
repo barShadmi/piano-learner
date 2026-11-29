@@ -7,6 +7,8 @@ import {
   createHistory,
   draftFromSong,
   deleteNote,
+  lengthName,
+  lengthWithBeats,
   noteName,
   notesOfLine,
   nudgePitch,
@@ -151,6 +153,51 @@ describe('noteName', () => {
     expect(noteName(61)).toBe('C#4')
     expect(noteName(21)).toBe('A0')
     expect(noteName(108)).toBe('C8')
+  })
+
+  it('names black keys with flats when asked, and leaves white keys alone', () => {
+    expect(noteName(61, true)).toBe('Db4')
+    expect(noteName(70, true)).toBe('Bb4')
+    expect(noteName(66, true)).toBe('Gb4')
+    expect(noteName(60, true)).toBe('C4')
+    expect(noteName(61, false)).toBe('C#4')
+  })
+})
+
+describe('lengthName', () => {
+  it('names the usual note values', () => {
+    expect(lengthName(1)).toBe('quarter')
+    expect(lengthName(4)).toBe('whole')
+    expect(lengthName(0.125)).toBe('thirty-second')
+  })
+
+  it('names triplets instead of showing a long decimal', () => {
+    expect(lengthName(1 / 3)).toBe('triplet eighth')
+    expect(lengthName(2 / 3)).toBe('triplet quarter')
+    expect(lengthName(1 / 6)).toBe('triplet sixteenth')
+    expect(lengthName(4 / 3)).toBe('triplet half')
+  })
+
+  it('rounds a length it has no name for', () => {
+    expect(lengthName(0.43333333)).toBe('0.43 beats')
+    expect(lengthName(5)).toBe('5 beats')
+  })
+})
+
+describe('lengthWithBeats', () => {
+  it('adds the number of beats', () => {
+    expect(lengthWithBeats(1)).toBe('quarter (1 beat)')
+    expect(lengthWithBeats(4)).toBe('whole (4 beats)')
+    expect(lengthWithBeats(1.5)).toBe('dotted quarter (1.5 beats)')
+    expect(lengthWithBeats(0.5)).toBe('eighth (0.5 beats)')
+  })
+
+  it('names a triplet with its beats rounded', () => {
+    expect(lengthWithBeats(1 / 3)).toBe('triplet eighth (0.33 beats)')
+  })
+
+  it('does not say the beats twice for an unnamed length', () => {
+    expect(lengthWithBeats(5)).toBe('5 beats')
   })
 })
 

@@ -38,14 +38,54 @@ export const DURATION_STEPS = [4, 3, 2, 1.5, 1, 0.75, 0.5, 0.375, 0.25, 0.125]
 const LOWEST = 21
 const HIGHEST = 108
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
 const MAX_DURATION = 64
 const DEFAULT_PITCH = 60
 const DEFAULT_DURATION = 1
 const round = (x: number): number => Math.round(x * 1e6) / 1e6
 
-/** Names a MIDI number with sharps, e.g. 61 is 'C#4'. */
-export function noteName(midi: number): string {
-  return `${NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`
+/** Names a MIDI number with sharps, e.g. 61 is 'C#4'; with `flats` it is 'Db4' (for keys with flats). */
+export function noteName(midi: number, flats = false): string {
+  return `${(flats ? FLAT_NAMES : NAMES)[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`
+}
+
+// Note values in beats (a quarter note is 1), with their names. Triplet values are a third of the plain one.
+const LENGTH_NAMES: Array<[number, string]> = [
+  [4, 'whole'],
+  [3, 'dotted half'],
+  [2, 'half'],
+  [1.5, 'dotted quarter'],
+  [1, 'quarter'],
+  [0.75, 'dotted eighth'],
+  [0.5, 'eighth'],
+  [0.375, 'dotted sixteenth'],
+  [0.25, 'sixteenth'],
+  [0.125, 'thirty-second'],
+  [4 / 3, 'triplet half'],
+  [2 / 3, 'triplet quarter'],
+  [1 / 3, 'triplet eighth'],
+  [1 / 6, 'triplet sixteenth']
+]
+
+/** The note value's name, or undefined when it has none (for example 0.43 beats). */
+export function namedLength(beats: number): string | undefined {
+  return LENGTH_NAMES.find(([value]) => Math.abs(value - beats) < 1e-4)?.[1]
+}
+
+const beatsWord = (beats: number): string => {
+  const shown = Number(beats.toFixed(2))
+  return `${shown} ${shown === 1 ? 'beat' : 'beats'}`
+}
+
+/** A length in words: 'quarter', 'triplet eighth', or a rounded '0.43 beats' when it has no name. */
+export function lengthName(beats: number): string {
+  return namedLength(beats) ?? beatsWord(beats)
+}
+
+/** Like lengthName, with the beats after the name: 'quarter (1 beat)'. */
+export function lengthWithBeats(beats: number): string {
+  const name = namedLength(beats)
+  return name === undefined ? beatsWord(beats) : `${name} (${beatsWord(beats)})`
 }
 
 // ---------- building ----------

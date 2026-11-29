@@ -21,14 +21,14 @@ const SONG = '11111111-1111-4111-8111-111111111111'
 
 // One bar of four quarter notes for the right hand and a whole note for the left. `unsure` says which
 // treble notes Claude was not sure about.
-function lineReading(start: number, names: string[], unsure: number[]): LineReading {
+function lineReading(start: number, names: string[], unsure: number[], keyFifths = 0): LineReading {
   const bar = (number: number, items: LineReading['staves'][number]['measures'][number]['voices'][number]['items']) => ({
     number,
     voices: [{ voice: 1, items }]
   })
   return {
     clef: { treble: 'treble', bass: 'bass' },
-    keyFifths: 0,
+    keyFifths,
     timeSignature: { beats: 4, beatUnit: 4 },
     startMeasure: start,
     measureCount: 1,
@@ -80,6 +80,7 @@ let reviewGate: Promise<void> | undefined
 let saveHandler: ((draft: Draft) => Promise<ReviewSaveReply>) | undefined
 // The fake piano and the fake engine song.
 let midiListeners: Array<(events: MidiEvent[]) => void>
+let midiSubscribes: number
 let midiReply: MidiStatusReply
 let songPlays: Array<{ events: SongEvent[]; fromMs: number }>
 let songStops: number
@@ -92,6 +93,7 @@ beforeEach(() => {
   reviewGate = undefined
   saveHandler = undefined
   midiListeners = []
+  midiSubscribes = 0
   midiReply = { ok: true, status: { connected: true, portName: 'Yamaha P-121', localControl: 'off' } } as MidiStatusReply
   songPlays = []
   songStops = 0
@@ -124,6 +126,7 @@ beforeEach(() => {
     midi: {
       status: () => Promise.resolve(midiReply),
       onEvents: (callback: (events: MidiEvent[]) => void) => {
+        midiSubscribes++
         midiListeners.push(callback)
         return () => {
           midiListeners = midiListeners.filter((l) => l !== callback)
@@ -192,8 +195,12 @@ function type(input: HTMLInputElement, value: string) {
   setter.call(input, value)
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
+// The input inside the label whose visible words are `label`.
 const field = (label: string): HTMLInputElement =>
-  host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
+  [...host.querySelectorAll('label')]
+    .find((l) => l.querySelector('span')?.textContent === label)!
+    .querySelector('input')!
+const NAME_FIELD = 'Type a note name, then press Enter'
 
 describe('Review screen', () => {
   it('builds a draft from what Claude read and lists the notes of line 1 bar by bar, right hand first', async () => {
@@ -215,16 +222,16 @@ describe('Review screen', () => {
     await show()
     expect(chip('D4')!.textContent).toContain('?')
     expect(chip('C4')!.textContent).not.toContain('?')
-    expect(text()).toContain('3 notes to check')
+    expect(text()).toContain('Notes to check: 3')
   })
 
   it('shows the picture of the current line, and the line strip with a badge for the notes to check', async () => {
     await show()
     expect(lineImages).toEqual([[SCAN, 0, 0]])
     expect(host.querySelector('img')?.getAttribute('alt')).toBe('Line 1 of page 1')
-    expect(button('Line 1, 1 note to check')?.getAttribute('aria-current')).toBe('true')
-    expect(button('Line 2, 2 notes to check')?.getAttribute('aria-current')).toBeNull()
-    await click('Line 2, 2 notes to check')
+    expect(button('Line 1 · 1 to check')?.getAttribute('aria-current')).toBe('true')
+    expect(button('Line 2 · 2 to check')?.getAttribute('aria-current')).toBeNull()
+    await click('Line 2 · 2 to check')
     expect(lineImages.at(-1)).toEqual([SCAN, 0, 1])
     expect(chips()[0]).toBe('G4, quarter note, right hand, not sure')
     expect(host.querySelector('img')?.getAttribute('alt')).toBe('Line 2 of page 1')
@@ -241,11 +248,11 @@ describe('Review screen', () => {
 
   it('selects a note on click and shows its editor; nothing is selected before', async () => {
     await show()
-    expect(button('Semitone up')).toBeUndefined()
+    expect(button('One key up')).toBeUndefined()
     await clickChip('D4')
     expect(chip('D4')!.getAttribute('aria-pressed')).toBe('true')
     expect(chip('C4')!.getAttribute('aria-pressed')).toBe('false')
-    for (const name of ['Semitone up', 'Semitone down', 'Octave up', 'Octave down', 'Shorter', 'Longer', 'Delete note']) {
+    for (const name of ['One key up', 'One key down', 'Octave up (8 white keys)', 'Octave down (8 white keys)', 'Shorter', 'Longer', 'Delete note']) {
       expect(button(name), name).toBeDefined()
     }
     expect(button('Right hand')!.getAttribute('aria-pressed')).toBe('true')
@@ -255,13 +262,13 @@ describe('Review screen', () => {
   it('changes the pitch, which clears the ?, and Undo and Redo bring it back and forth', async () => {
     await show()
     await clickChip('D4')
-    await click('Semitone up')
+    await click('One key up')
     expect(chips()[1]).toBe('D#4, quarter note, right hand')
-    expect(text()).toContain('2 notes to check')
+    expect(text()).toContain('Notes to check: 2')
     expect(disabled('Redo')).toBe(true)
     await click('Undo')
     expect(chips()[1]).toBe('D4, quarter note, right hand, not sure')
-    expect(text()).toContain('3 notes to check')
+    expect(text()).toContain('Notes to check: 3')
     expect(disabled('Undo')).toBe(true)
     await click('Redo')
     expect(chips()[1]).toBe('D#4, quarter note, right hand')
@@ -270,7 +277,7 @@ describe('Review screen', () => {
   it('has octave buttons, and Ctrl+Z and Ctrl+Y as undo and redo', async () => {
     await show()
     await clickChip('D4')
-    await click('Octave up')
+    await click('Octave up (8 white keys)')
     expect(chips()[1]).toBe('D5, quarter note, right hand')
     await press('z', { ctrlKey: true })
     expect(chips()[1]).toBe('D4, quarter note, right hand, not sure')
@@ -284,12 +291,12 @@ describe('Review screen', () => {
   it('sets the pitch from a typed name, and says so when the name is not a note', async () => {
     await show()
     await clickChip('D4')
-    const input = field('Note name')
+    const input = field(NAME_FIELD)
     await act(async () => type(input, 'Bb3'))
     await press('Enter', {}, input)
     expect(chips()[1]).toBe('A#3, quarter note, right hand')
-    await act(async () => type(field('Note name'), 'H9'))
-    await press('Enter', {}, field('Note name'))
+    await act(async () => type(field(NAME_FIELD), 'H9'))
+    await press('Enter', {}, field(NAME_FIELD))
     expect(status()).toContain('is not a note name')
     expect(chips()[1]).toBe('A#3, quarter note, right hand')
   })
@@ -345,19 +352,19 @@ describe('Review screen', () => {
     expect(chip('E4')).toBeDefined()
   })
 
-  it('Next problem and Previous problem jump between unsure notes across lines, and wrap around', async () => {
+  it('Next note to check and Previous note to check jump between unsure notes across lines, and wrap around', async () => {
     await show()
-    await click('Next problem')
+    await click('Next note to check')
     expect(chip('D4')!.getAttribute('aria-pressed')).toBe('true')
-    await click('Next problem')
+    await click('Next note to check')
     expect(host.querySelector('img')?.getAttribute('alt')).toBe('Line 2 of page 1')
     expect(chip('G4')!.getAttribute('aria-pressed')).toBe('true')
-    await click('Next problem')
+    await click('Next note to check')
     expect(chip('B4')!.getAttribute('aria-pressed')).toBe('true')
-    await click('Next problem')
+    await click('Next note to check')
     expect(host.querySelector('img')?.getAttribute('alt')).toBe('Line 1 of page 1')
     expect(chip('D4')!.getAttribute('aria-pressed')).toBe('true')
-    await click('Previous problem')
+    await click('Previous note to check')
     expect(host.querySelector('img')?.getAttribute('alt')).toBe('Line 2 of page 1')
     expect(chip('B4')!.getAttribute('aria-pressed')).toBe('true')
   })
@@ -372,18 +379,18 @@ describe('Review screen', () => {
       }
     }
     await show()
-    expect(text()).toContain('No notes to check')
-    expect(disabled('Next problem')).toBe(true)
-    expect(disabled('Previous problem')).toBe(true)
+    expect(text()).toContain('Notes to check: 0')
+    expect(disabled('Next note to check')).toBe(true)
+    expect(disabled('Previous note to check')).toBe(true)
   })
 
-  it('says 1 note to check in the singular', async () => {
+  it('counts down to one note to check', async () => {
     await show()
-    await click('Next problem')
-    await click('Semitone up')
-    await click('Next problem')
-    await click('Semitone up')
-    expect(text()).toContain('1 note to check')
+    await click('Next note to check')
+    await click('One key up')
+    await click('Next note to check')
+    await click('One key up')
+    expect(text()).toContain('Notes to check: 1')
   })
 
   it('adds a note after the selected one, and selects it', async () => {
@@ -419,11 +426,11 @@ describe('Review screen', () => {
     expect(saved).toHaveLength(1)
 
     await clickChip('D4')
-    await click('Semitone up')
+    await click('One key up')
     await act(async () => {
       vi.advanceTimersByTime(400)
     })
-    await click('Semitone up')
+    await click('One key up')
     await act(async () => {
       vi.advanceTimersByTime(499)
     })
@@ -443,7 +450,7 @@ describe('Review screen', () => {
       vi.advanceTimersByTime(500)
     })
     await clickChip('D4')
-    await click('Semitone up')
+    await click('One key up')
     expect(saved).toHaveLength(1)
     act(() => root.unmount())
     expect(saved).toHaveLength(2)
@@ -553,7 +560,7 @@ describe('Review screen', () => {
     })
     expect(gates).toHaveLength(1)
     await clickChip('D4')
-    await click('Semitone up')
+    await click('One key up')
     await act(async () => {
       vi.advanceTimersByTime(500)
     })
@@ -577,18 +584,192 @@ describe('Review screen', () => {
       vi.advanceTimersByTime(500)
     })
     await clickChip('D4')
-    await click('Semitone up')
+    await click('One key up')
     expect(saved).toHaveLength(1)
     await act(async () => {
       window.dispatchEvent(new Event('pagehide'))
     })
     expect(saved).toHaveLength(2)
     await clickChip('E4')
-    await click('Semitone up')
+    await click('One key up')
     await act(async () => {
       window.dispatchEvent(new Event('beforeunload'))
     })
     expect(saved).toHaveLength(3)
+  })
+
+  describe('Small fixes after the first review', () => {
+    const keyOn = (note: number): MidiEvent => ({ kind: 'on', note, velocity: 80, timeUs: 0 })
+
+    it('names black keys with flats when the song is in a flat key', async () => {
+      resultReply = {
+        ok: true,
+        running: false,
+        result: {
+          ...resultOf(),
+          lines: [{ page: 1, line: 1, status: 'ok', reading: lineReading(1, ['Bb4', 'D4'], [], -1), attempts: 1 }]
+        }
+      }
+      await show()
+      expect(chips()[0]).toBe('Bb4, quarter note, right hand')
+      await clickChip('D4')
+      await click('One key up')
+      expect(chips()[1]).toBe('Eb4, quarter note, right hand')
+      expect(field(NAME_FIELD).value).toBe('Eb4')
+    })
+
+    it('keeps sharps in a key without flats', async () => {
+      await show()
+      await clickChip('D4')
+      await click('One key up')
+      expect(chips()[1]).toBe('D#4, quarter note, right hand')
+    })
+
+    it('shows the length of the selected note with its beats', async () => {
+      await show()
+      await clickChip('C4')
+      expect(text()).toContain('Selected note: C4, quarter (1 beat), right hand')
+    })
+
+    it('labels the line tabs with words and explains the ? mark', async () => {
+      await show()
+      expect(button('Line 1 · 1 to check')).toBeDefined()
+      expect(button('Line 2 · 2 to check')).toBeDefined()
+      expect(text()).toContain('? = Claude Code was not sure about this note.')
+    })
+
+    it('groups the editor in rows Pitch, Length, Hand and Delete, with Delete alone', async () => {
+      await show()
+      await clickChip('C4')
+      const rows = [...host.querySelectorAll('[aria-label="Edit the selected note"] [role="group"]')].map((g) =>
+        g.getAttribute('aria-label')
+      )
+      expect(rows).toEqual(['Pitch', 'Length', 'Hand', 'Delete'])
+      const deleteRow = host.querySelector('[role="group"][aria-label="Delete"]')!
+      expect([...deleteRow.querySelectorAll('button')].map(nameOf)).toEqual(['Delete note'])
+      expect(button('Octave down (8 white keys)')).toBeDefined()
+      expect(button('One key down')).toBeDefined()
+    })
+
+    it('says Redid the change when Redo is used', async () => {
+      await show()
+      await clickChip('D4')
+      await click('One key up')
+      await click('Undo')
+      await click('Redo')
+      expect(status()).toBe('Redid the change.')
+    })
+
+    it('lets the note name field be named by its visible label only', async () => {
+      await show()
+      await clickChip('D4')
+      expect(field(NAME_FIELD).getAttribute('aria-label')).toBeNull()
+    })
+
+    it('says which note Next note to check selected, in the status line', async () => {
+      await show()
+      await click('Next note to check')
+      expect(status()).toBe('Line 1, bar 1: D4, quarter note, right hand, not sure.')
+      await click('Next note to check')
+      expect(status()).toBe('Line 2, bar 2: G4, quarter note, right hand, not sure.')
+      await click('Previous note to check')
+      expect(status()).toBe('Line 1, bar 1: D4, quarter note, right hand, not sure.')
+    })
+
+    it('moves focus to the next note after Delete, so keyboard users are not lost', async () => {
+      await show()
+      await clickChip('E4')
+      await click('Delete note')
+      expect(document.activeElement).toBe(chip('F4'))
+    })
+
+    it('moves focus to the previous note after deleting the last one in the line', async () => {
+      await show()
+      await clickChip('C3')
+      await press('Delete')
+      expect(document.activeElement).toBe(chip('F4'))
+    })
+
+    it('moves focus to Add a note after the last note of the line is deleted', async () => {
+      await show()
+      await clickChip('C4')
+      for (let i = 0; i < 5; i++) await press('Delete')
+      expect(chips()).toHaveLength(0)
+      expect(document.activeElement).toBe(button('Add a note, bar 1'))
+    })
+
+    it('subscribes to the piano once while waiting, however often the screen is drawn again', async () => {
+      await show()
+      await clickChip('D4')
+      await click('Play the right key')
+      expect(midiSubscribes).toBe(1)
+      await act(async () => {
+        for (const listener of [...midiListeners]) listener([keyOn(10)])
+      })
+      await act(async () => {
+        for (const listener of [...midiListeners]) listener([keyOn(10)])
+      })
+      expect(status()).toBeDefined()
+      expect(midiSubscribes).toBe(1)
+    })
+
+    it('listens to the keyboard once, however often the screen is drawn again', async () => {
+      const add = vi.spyOn(window, 'addEventListener')
+      await show()
+      await clickChip('D4')
+      await click('One key up')
+      await click('One key up')
+      expect(add.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(1)
+    })
+
+    it('disables Play the right key with a visible reason when there is no piano', async () => {
+      midiReply = { ok: true, status: { connected: false } } as MidiStatusReply
+      await show()
+      await clickChip('D4')
+      const play = button('Play the right key')!
+      expect(play.getAttribute('aria-disabled')).toBe('true')
+      const reason = host.querySelector('[data-piano-note]')!
+      expect(reason.textContent).toContain('Connect your piano to use this.')
+      expect(play.getAttribute('aria-describedby')).toBe(reason.id)
+      await click('Play the right key')
+      expect(host.querySelector('[data-waiting]')?.textContent).toBe('')
+      expect(midiListeners).toHaveLength(0)
+    })
+
+    it('leaves Play the right key enabled with a piano', async () => {
+      await show()
+      await clickChip('D4')
+      expect(button('Play the right key')!.getAttribute('aria-disabled')).not.toBe('true')
+    })
+
+    it('cancels waiting with Esc even inside the note name field', async () => {
+      await show()
+      await clickChip('D4')
+      await click('Play the right key')
+      expect(host.querySelector('[data-waiting]')?.textContent).toContain('Waiting for your key')
+      await press('Escape', {}, field(NAME_FIELD))
+      expect(host.querySelector('[data-waiting]')?.textContent).toBe('')
+      expect(status()).toBe('Cancelled. The note was not changed.')
+    })
+
+    it('shows an empty title box asking for a name when the title is still the default', async () => {
+      await show()
+      expect(field('Title').value).toBe('')
+      expect(field('Title').getAttribute('placeholder')).toBe('Name this song')
+    })
+
+    it('does not save again just because the default title shows as empty', async () => {
+      vi.useFakeTimers()
+      savedDraft = buildDraft(
+        READINGS.map((r) => ({ page: r.page, line: r.line, reading: r.reading })),
+        { id: crypto.randomUUID(), title: 'Scanned sheet', fileName: 'Scanned sheet' }
+      )
+      await show()
+      await act(async () => {
+        vi.advanceTimersByTime(2000)
+      })
+      expect(saved).toHaveLength(0)
+    })
   })
 
   describe('Play the right key', () => {
@@ -639,7 +820,7 @@ describe('Review screen', () => {
       await click('Play the right key')
       await emit([keyOn(70)])
       await click('Undo')
-      await click('Line 1, 1 note to check')
+      await click('Line 1 · 1 to check')
       expect(chips()[1]).toBe('D4, quarter note, right hand, not sure')
     })
 
@@ -733,7 +914,7 @@ describe('Review screen', () => {
 
     it('plays line 2 starting at its own start, not after line 1', async () => {
       await show()
-      await click('Line 2, 2 notes to check')
+      await click('Line 2 · 2 to check')
       await click('Listen to this line')
       expect(times(songPlays[0].events)).toEqual([0, 0, 600, 1200, 1800])
       expect(songPlays[0].events.filter((e) => e.on).map((e) => e.note)).toEqual([48, 67, 69, 71, 72])
@@ -742,7 +923,7 @@ describe('Review screen', () => {
     it('plays the whole song with the changes made so far', async () => {
       await show()
       await clickChip('D4')
-      await click('Semitone up')
+      await click('One key up')
       await click('Listen to the whole song')
       const ons = songPlays[0].events.filter((e) => e.on)
       expect(ons).toHaveLength(10)

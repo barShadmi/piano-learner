@@ -1454,7 +1454,7 @@ test('Read the music reads each line with the fake Claude, can stop, retry, and 
     setControl({})
     await window.getByRole('button', { name: 'Try failed lines again' }).click()
     await expect(status.filter({ hasText: 'All the lines are read.' })).toBeVisible({ timeout: 60_000 })
-    await expect(row(2)).toContainText('Done. Unsure notes: 1')
+    await expect(row(2)).toContainText('Done. Notes to check: 1')
     await expect(window.getByRole('button', { name: 'Try failed lines again' })).toHaveCount(0)
     await expect(window.getByRole('button', { name: 'Start reading' })).toHaveAttribute('aria-disabled', 'true')
     expect(saved().lines.map((l) => [l.line, l.status])).toEqual([
@@ -1467,7 +1467,7 @@ test('Read the music reads each line with the fake Claude, can stop, retry, and 
     await expect(window.getByRole('heading', { name: 'Find the lines', level: 1 })).toBeVisible()
     await window.getByRole('link', { name: 'Next: read the music' }).click()
     await expect(row(1)).toContainText('Done')
-    await expect(row(2)).toContainText('Done. Unsure notes: 1')
+    await expect(row(2)).toContainText('Done. Notes to check: 1')
     expect(mine()).toEqual([])
   } finally {
     await app.close()
@@ -1518,8 +1518,8 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     expect(await window.title()).toBe('Check the notes · PianoLearner')
     // Line 1 is shown with its picture; the fake read one unsure note, in line 2.
     await expect(window.getByRole('img', { name: 'Line 1 of page 1' })).toBeVisible()
-    await expect(window.getByText('1 note to check')).toBeVisible()
-    await expect(window.getByRole('button', { name: 'Line 2, 1 note to check' })).toBeVisible()
+    await expect(window.getByText('Notes to check: 1')).toBeVisible()
+    await expect(window.getByRole('button', { name: 'Line 2 · 1 to check' })).toBeVisible()
 
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
     const scans = path.join(userData, 'scans')
@@ -1528,36 +1528,20 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     // The draft is saved on its own, a moment after it opens.
     await expect.poll(() => fs.existsSync(draftFile)).toBe(true)
 
-    await window.getByRole('button', { name: 'Next problem' }).click()
+    await window.getByRole('button', { name: 'Next note to check' }).click()
     await expect(window.getByRole('img', { name: 'Line 2 of page 1' })).toBeVisible()
     const unsure = window.getByRole('button', { name: 'F4, quarter note, right hand, not sure' })
     await expect(unsure).toHaveAttribute('aria-pressed', 'true')
     await expect(unsure).toContainText('?')
 
-    // Play the right key: without a piano it says so, and the waiting state can be cancelled (Esc, or the button).
-    const shots = process.env['SCAN_SHOTS']
+    // Play the right key: without a piano the button is off and the reason is shown next to it.
     const playKey = window.getByRole('button', { name: 'Play the right key' })
     await expect(window.getByText('No piano is connected')).toBeVisible()
+    await expect(playKey).toHaveAttribute('aria-disabled', 'true')
     await expect(playKey).toHaveAttribute('aria-pressed', 'false')
-    await playKey.click()
-    await expect(playKey).toHaveAttribute('aria-pressed', 'true')
-    await expect(window.getByText('Waiting for your key', { exact: false })).toBeVisible()
-    for (const theme of ['light', 'dark'] as const) {
-      await window.evaluate((t) => {
-        document.documentElement.dataset.theme = t
-      }, theme)
-      if (shots) await window.screenshot({ path: path.join(shots, `review-waiting-${theme}.png`), fullPage: true })
-    }
-    await window.keyboard.press('Escape')
-    await expect(playKey).toHaveAttribute('aria-pressed', 'false')
-    await expect(window.getByText('Waiting for your key', { exact: false })).toHaveCount(0)
-    await playKey.click()
-    await expect(playKey).toHaveAttribute('aria-pressed', 'true')
-    await playKey.click()
-    await expect(playKey).toHaveAttribute('aria-pressed', 'false')
-    await expect(unsure).toHaveAttribute('aria-pressed', 'true')
 
     // Light and dark screenshots, and every button is at least 44 px tall.
+    const shots = process.env['SCAN_SHOTS']
     for (const theme of ['light', 'dark'] as const) {
       await window.evaluate((t) => {
         document.documentElement.dataset.theme = t
@@ -1569,16 +1553,16 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     }
 
     // Change the pitch: the note is sure now. Undo gives the question mark back.
-    await window.getByRole('button', { name: 'Semitone up' }).click()
+    await window.getByRole('button', { name: 'One key up' }).click()
     const changed = window.getByRole('button', { name: 'F#4, quarter note, right hand' })
     await expect(changed).toBeVisible()
-    await expect(window.getByText('No notes to check')).toBeVisible()
+    await expect(window.getByText('Notes to check: 0')).toBeVisible()
     await expect
       .poll(() => JSON.parse(fs.readFileSync(draftFile, 'utf8')).song.notes.some((n: { pitch: number }) => n.pitch === 66))
       .toBe(true)
     await window.getByRole('button', { name: 'Undo' }).click()
     await expect(unsure).toBeVisible()
-    await expect(window.getByText('1 note to check')).toBeVisible()
+    await expect(window.getByText('Notes to check: 1')).toBeVisible()
     await expect
       .poll(() => JSON.parse(fs.readFileSync(draftFile, 'utf8')).song.notes.some((n: { pitch: number }) => n.pitch === 66))
       .toBe(false)

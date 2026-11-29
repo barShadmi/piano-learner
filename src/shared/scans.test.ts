@@ -361,7 +361,7 @@ describe('words for the Read screen', () => {
     expect(lineStatusText({ kind: 'waiting' })).toBe('Waiting')
     expect(lineStatusText({ kind: 'reading' })).toBe('Reading')
     expect(lineStatusText({ kind: 'ok', unsure: 0 })).toBe('Done')
-    expect(lineStatusText({ kind: 'ok', unsure: 2 })).toBe('Done. Unsure notes: 2')
+    expect(lineStatusText({ kind: 'ok', unsure: 2 })).toBe('Done. Notes to check: 2')
     expect(lineStatusText({ kind: 'failed', error: 'It timed out.' })).toBe('Failed: It timed out.')
   })
 
@@ -370,7 +370,7 @@ describe('words for the Read screen', () => {
     expect(lineStatusText({ kind: 'ok', unsure: 0, problems: 1 })).toBe('Done. 1 bar may not add up')
     expect(lineStatusText({ kind: 'ok', unsure: 0, problems: 3 })).toBe('Done. 3 bars may not add up')
     expect(lineStatusText({ kind: 'ok', unsure: 2, problems: 1 })).toBe(
-      'Done. Unsure notes: 2. 1 bar may not add up'
+      'Done. Notes to check: 2. 1 bar may not add up'
     )
   })
 
@@ -379,7 +379,7 @@ describe('words for the Read screen', () => {
     expect(lineStatusText({ kind: 'ok', unsure: 0, problems: 0, unusual: 2 })).toBe('Done. 2 notes look unusual')
     expect(lineStatusText({ kind: 'ok', unsure: 0, swapped: true })).toBe('Done. The hands may be swapped')
     expect(lineStatusText({ kind: 'ok', unsure: 1, problems: 2, unusual: 1, swapped: true })).toBe(
-      'Done. Unsure notes: 1. 2 bars may not add up. 1 note looks unusual. The hands may be swapped'
+      'Done. Notes to check: 1. 2 bars may not add up. 1 note looks unusual. The hands may be swapped'
     )
   })
 })

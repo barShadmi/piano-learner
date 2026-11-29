@@ -447,7 +447,7 @@ export function lineStatusText(state: LineState): string {
   if (state.kind === 'reading') return 'Reading'
   if (state.kind === 'failed') return `Failed: ${state.error}`
   const parts = ['Done']
-  if (state.unsure > 0) parts.push(`Unsure notes: ${state.unsure}`)
+  if (state.unsure > 0) parts.push(`Notes to check: ${state.unsure}`)
   const problems = state.problems ?? 0
   if (problems > 0) parts.push(`${problems} ${problems === 1 ? 'bar' : 'bars'} may not add up`)
   const unusual = state.unusual ?? 0

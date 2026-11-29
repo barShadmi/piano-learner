@@ -7,6 +7,9 @@ import {
   canUndo,
   createHistory,
   deleteNote,
+  lengthName,
+  lengthWithBeats,
+  namedLength,
   noteName,
   notesOfLine,
   nudgePitch,
@@ -29,20 +32,6 @@ import styles from './Review.module.css'
 import { SOUND_OFF, soundIsRunning } from './playState'
 import { pianoHelp } from './soundText'
 
-// Lengths in beats (a quarter note is 1) in words.
-const LENGTH_NAMES: Record<number, string> = {
-  4: 'whole',
-  3: 'dotted half',
-  2: 'half',
-  1.5: 'dotted quarter',
-  1: 'quarter',
-  0.75: 'dotted eighth',
-  0.5: 'eighth',
-  0.375: 'dotted sixteenth',
-  0.25: 'sixteenth',
-  0.125: 'thirty-second'
-}
-
 const SAVE_AFTER_MS = 500
 const NOT_OPENED = 'The notes could not be opened.'
 const NO_PICTURE = 'The picture of this line could not be opened.'
@@ -56,14 +45,15 @@ export function pitchFromName(input: string): number | undefined {
   return (Number(match[3]) + 1) * 12 + NOTE_BASES[match[1].toUpperCase()] + sharp
 }
 
-const lengthName = (beats: number): string => LENGTH_NAMES[beats] ?? `${beats} beats`
-const lengthWords = (beats: number): string => (beats in LENGTH_NAMES ? `${lengthName(beats)} note` : lengthName(beats))
+const lengthWords = (beats: number): string =>
+  namedLength(beats) === undefined ? lengthName(beats) : `${lengthName(beats)} note`
 const handWord = (hand: Hand): string => (hand === 'right' ? 'right hand' : 'left hand')
-const toCheck = (count: number): string =>
-  count === 0 ? 'No notes to check' : `${count} ${count === 1 ? 'note' : 'notes'} to check`
 
-function chipLabel(note: Note): string {
-  const parts = [noteName(note.pitch), lengthWords(note.duration), handWord(note.hand)]
+// The title box stays empty (and asks for a name) while the title is still the placeholder the app gave.
+const shownTitle = (title: string): string => (title === DEFAULT_SCAN_TITLE ? '' : title)
+
+function chipLabel(note: Note, flats: boolean): string {
+  const parts = [noteName(note.pitch, flats), lengthWords(note.duration), handWord(note.hand)]
   if (note.finger !== undefined) parts.push(`finger ${note.finger}`)
   if ((note.confidence ?? 1) < 1) parts.push('not sure')
   return parts.join(', ')
@@ -90,17 +80,27 @@ const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)
 
 // Listens for keys on the whole window while it is shown.
+// It subscribes once and always calls the newest handler.
 function Keys({ onKey }: { onKey: (event: KeyboardEvent) => void }): null {
+  const latest = useRef(onKey)
   useEffect(() => {
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onKey])
+    latest.current = onKey
+  })
+  useEffect(() => {
+    const listener = (event: KeyboardEvent): void => latest.current(event)
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [])
   return null
 }
 
 // Listens to the piano's keys while it is shown. Only the screen's "Play the right key" state shows it.
 function PianoKeys({ onKeys }: { onKeys: (events: MidiEvent[]) => void }): null {
-  useEffect(() => window.pianoLearner.midi.onEvents(onKeys), [onKeys])
+  const latest = useRef(onKeys)
+  useEffect(() => {
+    latest.current = onKeys
+  })
+  useEffect(() => window.pianoLearner.midi.onEvents((events) => latest.current(events)), [])
   return null
 }
 
@@ -127,7 +127,8 @@ export default function Review({ scanId }: { scanId: string }) {
   const pending = useRef<Saved | null>(null)
   const inFlight = useRef(0)
   const queue = useRef<Promise<SaveReply>>(Promise.resolve({ ok: true }))
-  const focusId = useRef<string | undefined>(undefined)
+  // What to focus after the next draw: a CSS selector inside the panel.
+  const focusSelector = useRef<string | undefined>(undefined)
   const host = useRef<HTMLElement>(null)
 
   // "Play the right key": the note it waits for (it only counts while that note is selected), and the piano.
@@ -199,7 +200,7 @@ export default function Review({ scanId }: { scanId: string }) {
         if (saved.ok && saved.draft && saved.draft.lines.length > 0) {
           lastSaved.current = {
             present: saved.draft,
-            title: saved.draft.song.title,
+            title: shownTitle(saved.draft.song.title),
             composer: saved.draft.song.composer ?? ''
           }
           open(saved.draft)
@@ -236,7 +237,7 @@ export default function Review({ scanId }: { scanId: string }) {
     })()
     function open(draft: Draft): void {
       setHistory(createHistory(draft))
-      setTitle(draft.song.title)
+      setTitle(shownTitle(draft.song.title))
       setComposer(draft.song.composer ?? '')
       setPhase('ready')
     }
@@ -337,11 +338,11 @@ export default function Review({ scanId }: { scanId: string }) {
     })()
   }, [scanId, span, pictureKey])
 
-  // Moves keyboard focus to the note chosen with the arrow keys.
+  // Moves keyboard focus to the note chosen with the arrow keys, or to the neighbour of a deleted note.
   useEffect(() => {
-    if (focusId.current === undefined) return
-    host.current?.querySelector<HTMLElement>(`[data-note-id="${focusId.current}"]`)?.focus()
-    focusId.current = undefined
+    if (focusSelector.current === undefined) return
+    host.current?.querySelector<HTMLElement>(focusSelector.current)?.focus()
+    focusSelector.current = undefined
   })
 
   if (phase === 'loading') {
@@ -389,6 +390,7 @@ export default function Review({ scanId }: { scanId: string }) {
   }
 
   const draft = history.present
+  const flats = draft.song.keyFifths < 0
   const groups = notesOfLine(draft, lineIndex)
   const flat = groups.flatMap((g) => [...g.right, ...g.left])
   const selected = draft.song.notes.find((n) => n.id === selectedId)
@@ -409,7 +411,7 @@ export default function Review({ scanId }: { scanId: string }) {
   const select = (id: string, fromKeyboard = false): void => {
     setWaitingFor(undefined)
     setSelectedId(id)
-    if (fromKeyboard) focusId.current = id
+    if (fromKeyboard) focusSelector.current = `[data-note-id="${id}"]`
   }
 
   const undo = (): void => {
@@ -420,7 +422,7 @@ export default function Review({ scanId }: { scanId: string }) {
   const redo = (): void => {
     if (!canRedo(history)) return
     setHistory(redoDraft(history))
-    setMessage('Did the change again.')
+    setMessage('Redid the change.')
   }
 
   const remove = (): void => {
@@ -431,7 +433,12 @@ export default function Review({ scanId }: { scanId: string }) {
     if (next === draft) return
     setHistory(pushHistory(history, next))
     setSelectedId(neighbour?.id)
-    setMessage(`Deleted ${noteName(selected.pitch)}. Undo brings it back.`)
+    // The Delete button goes away with the note, so focus moves to the neighbour, or to "Add a note" of the bar.
+    const bar = groups.find((g) => [...g.right, ...g.left].some((n) => n.id === selected.id))
+    focusSelector.current = neighbour
+      ? `[data-note-id="${neighbour.id}"]`
+      : `[data-add-measure="${bar?.measure ?? groups[0]?.measure ?? 0}"]`
+    setMessage(`Deleted ${noteName(selected.pitch, flats)}. Undo brings it back.`)
   }
 
   const setName = (value: string): void => {
@@ -473,7 +480,10 @@ export default function Review({ scanId }: { scanId: string }) {
     }
     if (target.lineIndex >= 0) setLineIndex(target.lineIndex)
     select(target.note.id)
-    setMessage('')
+    // The status line says where the note is, since the picture and the list change under the user's eyes.
+    const line = target.lineIndex >= 0 ? target.lineIndex : lineIndex
+    const bar = draft.song.measures.reduce((found, m, i) => (m.start <= target.note.start ? i : found), 0)
+    setMessage(`Line ${line + 1}, bar ${bar + 1}: ${chipLabel(target.note, flats)}.`)
   }
 
   const goToLine = (index: number): void => {
@@ -483,6 +493,8 @@ export default function Review({ scanId }: { scanId: string }) {
   }
 
   const waiting = selected !== undefined && waitingFor === selected.id
+  // No piano: the button is off and the reason is shown next to it. Not decided until the first answer.
+  const noPiano = piano !== undefined && (!piano.ok || !piano.status.connected)
 
   // Starts or cancels "Play the right key" on the selected note. Starting stops any song that plays.
   const toggleWaiting = (): void => {
@@ -492,6 +504,7 @@ export default function Review({ scanId }: { scanId: string }) {
       setMessage('Cancelled. The note was not changed.')
       return
     }
+    if (noPiano) return
     stopSound()
     taken.current = false
     setWaitingFor(selected.id)
@@ -516,9 +529,9 @@ export default function Review({ scanId }: { scanId: string }) {
     if (target) {
       if (target.lineIndex >= 0) setLineIndex(target.lineIndex)
       setSelectedId(target.note.id)
-      setMessage(`Changed to ${noteName(key.note)}. Next note to check selected.`)
+      setMessage(`Changed to ${noteName(key.note, flats)}. Next note to check selected.`)
     } else {
-      setMessage(`Changed to ${noteName(key.note)}. No more notes to check.`)
+      setMessage(`Changed to ${noteName(key.note, flats)}. No more notes to check.`)
     }
   }
 
@@ -614,6 +627,12 @@ export default function Review({ scanId }: { scanId: string }) {
   }
 
   const onKeys = (event: KeyboardEvent): void => {
+    // Esc cancels waiting for a key even from inside a field, where it has no other job.
+    if (event.key === 'Escape' && waiting) {
+      event.preventDefault()
+      toggleWaiting()
+      return
+    }
     if (isTyping(event.target)) return
     const command = event.ctrlKey || event.metaKey
     const key = event.key.toLowerCase()
@@ -624,9 +643,6 @@ export default function Review({ scanId }: { scanId: string }) {
     } else if (command && key === 'y') {
       event.preventDefault()
       redo()
-    } else if (event.key === 'Escape' && waiting) {
-      event.preventDefault()
-      toggleWaiting()
     } else if (event.key === 'Delete' && selected) {
       event.preventDefault()
       remove()
@@ -672,15 +688,15 @@ export default function Review({ scanId }: { scanId: string }) {
                   key={i}
                   type="button"
                   className={`button button-secondary ${styles.lineButton}`}
-                  aria-label={count > 0 ? `Line ${i + 1}, ${toCheck(count)}` : `Line ${i + 1}`}
                   aria-current={i === lineIndex ? 'true' : undefined}
                   onClick={() => goToLine(i)}
                 >
-                  <span aria-hidden="true">{i + 1}</span>
+                  {`Line ${i + 1}`}
                   {count > 0 ? (
-                    <span className={styles.badge} aria-hidden="true">
-                      {count}
-                    </span>
+                    <>
+                      {' · '}
+                      <span className={styles.badge}>{`${count} to check`}</span>
+                    </>
                   ) : null}
                 </button>
               )
@@ -713,14 +729,14 @@ export default function Review({ scanId }: { scanId: string }) {
             </button>
           </div>
           <div className={styles.controls}>
-            <p className={styles.progress}>{toCheck(problems.length)}</p>
+            <p className={styles.progress}>Notes to check: {problems.length}</p>
             <button
               type="button"
               className="button button-secondary"
               aria-disabled={problems.length === 0}
               onClick={() => jump(-1)}
             >
-              Previous problem
+              Previous note to check
             </button>
             <button
               type="button"
@@ -728,7 +744,7 @@ export default function Review({ scanId }: { scanId: string }) {
               aria-disabled={problems.length === 0}
               onClick={() => jump(1)}
             >
-              Next problem
+              Next note to check
             </button>
             <button
               type="button"
@@ -764,7 +780,115 @@ export default function Review({ scanId }: { scanId: string }) {
           </div>
 
           <div className={styles.notesColumn}>
+            <div className={styles.editorSlot}>
+            {selected ? (
+              <section className={styles.editor} aria-label="Edit the selected note">
+                <h2 className={styles.heading}>
+                  Selected note: {noteName(selected.pitch, flats)}, {lengthWithBeats(selected.duration)}, {handWord(selected.hand)}
+                </h2>
+                <div className={styles.editRow} role="group" aria-label="Pitch">
+                  <span className={styles.rowLabel} aria-hidden="true">
+                    Pitch
+                  </span>
+                  <div className={styles.controls}>
+                    <button
+                      type="button"
+                      className={`button button-secondary ${styles.playKey}`}
+                      aria-pressed={waiting}
+                      aria-disabled={noPiano && !waiting}
+                      aria-describedby={noPiano ? 'review-piano-note' : undefined}
+                      onClick={toggleWaiting}
+                    >
+                      Play the right key
+                    </button>
+                    <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, 1))}>
+                      One key up
+                    </button>
+                    <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, -1))}>
+                      One key down
+                    </button>
+                    <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, 12))}>
+                      Octave up (8 white keys)
+                    </button>
+                    <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, -12))}>
+                      Octave down (8 white keys)
+                    </button>
+                    <label className={styles.nameField}>
+                      <span className={styles.fieldLabel}>Type a note name, then press Enter</span>
+                      <input
+                        key={`${selected.id}:${selected.pitch}`}
+                        className={styles.input}
+                        defaultValue={noteName(selected.pitch, flats)}
+                        spellCheck={false}
+                        autoComplete="off"
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') setName(event.currentTarget.value)
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+                {noPiano ? (
+                  <p className={styles.note} id="review-piano-note" data-piano-note="">
+                    No piano is connected. Connect your piano to use this. {pianoHelp(piano) ?? 'Check that the piano is on.'}
+                  </p>
+                ) : null}
+                <p
+                  className={waiting ? styles.waiting : styles.waitingOff}
+                  role="status"
+                  aria-live="polite"
+                  data-waiting=""
+                >
+                  {waiting ? <span aria-hidden="true">● </span> : null}
+                  {waiting ? WAITING_HELP : ''}
+                </p>
+                <div className={styles.editRow} role="group" aria-label="Length">
+                  <span className={styles.rowLabel} aria-hidden="true">
+                    Length
+                  </span>
+                  <div className={styles.controls}>
+                    <button type="button" className="button button-secondary" onClick={() => change(stepDuration(draft, selected.id, -1))}>
+                      Shorter
+                    </button>
+                    <button type="button" className="button button-secondary" onClick={() => change(stepDuration(draft, selected.id, 1))}>
+                      Longer
+                    </button>
+                  </div>
+                </div>
+                <div className={styles.editRow} role="group" aria-label="Hand">
+                  <span className={styles.rowLabel} aria-hidden="true">
+                    Hand
+                  </span>
+                  <div className={styles.controls}>
+                    {(['right', 'left'] as const).map((hand) => (
+                      <button
+                        key={hand}
+                        type="button"
+                        className={`button button-secondary ${styles.handButton}`}
+                        aria-pressed={selected.hand === hand}
+                        onClick={() => {
+                          if (selected.hand !== hand) change(setHand(draft, selected.id, hand))
+                        }}
+                      >
+                        {hand === 'right' ? 'Right hand' : 'Left hand'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className={styles.editRow} role="group" aria-label="Delete">
+                  <button type="button" className={`button button-secondary ${styles.deleteButton}`} onClick={remove}>
+                    Delete note
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <p className={styles.note}>Pick a note to change it. You can also use the arrow keys.</p>
+            )}
+            </div>
             <h2 className={styles.heading}>Notes in this line</h2>
+            <p className={styles.note}>
+              ? = Claude Code was not sure about this note. C4 is middle C. A quarter note is 1 beat.
+            </p>
             {/* The arrow keys move the selection inside this list. */}
             <div className={styles.bars} role="group" aria-label="Notes" onKeyDown={onListKey}>
               {groups.map((group) => (
@@ -788,12 +912,12 @@ export default function Review({ scanId }: { scanId: string }) {
                                 data-hand={note.hand}
                                 data-unsure={unsure ? 'true' : undefined}
                                 className={styles.chip}
-                                aria-label={chipLabel(note)}
+                                aria-label={chipLabel(note, flats)}
                                 aria-pressed={note.id === selectedId}
                                 tabIndex={note.id === firstTab ? 0 : -1}
                                 onClick={() => select(note.id)}
                               >
-                                <span className={styles.chipName}>{noteName(note.pitch)}</span>
+                                <span className={styles.chipName}>{noteName(note.pitch, flats)}</span>
                                 <span className={styles.chipLength}>{lengthName(note.duration)}</span>
                                 {note.finger !== undefined ? (
                                   <span className={styles.chipLength}>finger {note.finger}</span>
@@ -810,6 +934,7 @@ export default function Review({ scanId }: { scanId: string }) {
                     type="button"
                     className="button button-secondary"
                     aria-label={`Add a note, bar ${group.measure + 1}`}
+                    data-add-measure={group.measure}
                     onClick={() => add(group.measure)}
                   >
                     Add a note
@@ -818,91 +943,6 @@ export default function Review({ scanId }: { scanId: string }) {
               ))}
             </div>
 
-            {selected ? (
-              <section className={styles.editor} aria-label="Edit the selected note">
-                <h2 className={styles.heading}>
-                  Selected note: {noteName(selected.pitch)}, {lengthName(selected.duration)}, {handWord(selected.hand)}
-                </h2>
-                <div className={styles.controls}>
-                  <button
-                    type="button"
-                    className={`button button-secondary ${styles.playKey}`}
-                    aria-pressed={waiting}
-                    onClick={toggleWaiting}
-                  >
-                    Play the right key
-                  </button>
-                  {pianoHelp(piano) || (piano && !piano.ok) ? (
-                    <p className={styles.note} data-piano-note="">
-                      No piano is connected, so this cannot work yet. {pianoHelp(piano) ?? 'Check that the piano is on.'}
-                    </p>
-                  ) : null}
-                </div>
-                <p
-                  className={waiting ? styles.waiting : styles.waitingOff}
-                  role="status"
-                  aria-live="polite"
-                  data-waiting=""
-                >
-                  {waiting ? <span aria-hidden="true">● </span> : null}
-                  {waiting ? WAITING_HELP : ''}
-                </p>
-                <div className={styles.controls}>
-                  <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, 1))}>
-                    Semitone up
-                  </button>
-                  <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, -1))}>
-                    Semitone down
-                  </button>
-                  <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, 12))}>
-                    Octave up
-                  </button>
-                  <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, -12))}>
-                    Octave down
-                  </button>
-                  <label className={styles.nameField}>
-                    <span className={styles.fieldLabel}>Type a note name, then press Enter</span>
-                    <input
-                      key={`${selected.id}:${selected.pitch}`}
-                      className={styles.input}
-                      aria-label="Note name"
-                      defaultValue={noteName(selected.pitch)}
-                      spellCheck={false}
-                      autoComplete="off"
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') setName(event.currentTarget.value)
-                      }}
-                    />
-                  </label>
-                </div>
-                <div className={styles.controls}>
-                  <button type="button" className="button button-secondary" onClick={() => change(stepDuration(draft, selected.id, -1))}>
-                    Shorter
-                  </button>
-                  <button type="button" className="button button-secondary" onClick={() => change(stepDuration(draft, selected.id, 1))}>
-                    Longer
-                  </button>
-                  {(['right', 'left'] as const).map((hand) => (
-                    <button
-                      key={hand}
-                      type="button"
-                      className={`button button-secondary ${styles.handButton}`}
-                      aria-pressed={selected.hand === hand}
-                      onClick={() => {
-                        if (selected.hand !== hand) change(setHand(draft, selected.id, hand))
-                      }}
-                    >
-                      {hand === 'right' ? 'Right hand' : 'Left hand'}
-                    </button>
-                  ))}
-                  <button type="button" className="button button-secondary" onClick={remove}>
-                    Delete note
-                  </button>
-                </div>
-              </section>
-            ) : (
-              <p className={styles.note}>Pick a note to change it. You can also use the arrow keys.</p>
-            )}
           </div>
         </div>
 
@@ -912,6 +952,7 @@ export default function Review({ scanId }: { scanId: string }) {
             <input
               className={styles.input}
               aria-label="Title"
+              placeholder="Name this song"
               value={title}
               maxLength={MAX_SONG_TEXT}
               onChange={(event) => setTitle(event.target.value)}

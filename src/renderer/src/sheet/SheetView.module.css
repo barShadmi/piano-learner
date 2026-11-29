@@ -12,11 +12,17 @@
   color: var(--text);
 }
 
+/* The scroll area is a Tab stop, so it needs a clear focus ring (a more specific rule than the one above). */
+.wrap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .host {
   position: relative;
   box-sizing: border-box;
   width: 100%;
-  padding: var(--space-3) var(--space-4);
+  padding: 0 var(--space-4) var(--space-3);
 }
 
 /* The music is plain ink in the text colour, so light and dark both read well. OSMD writes black into the

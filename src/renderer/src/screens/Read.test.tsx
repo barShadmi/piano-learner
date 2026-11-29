@@ -183,16 +183,16 @@ describe('Read screen', () => {
     expect(bar.getAttribute('aria-valuenow')).toBe('0')
 
     await send({ type: 'result', scanId: SCAN, page: 1, line: 1, status: 'ok', unsure: 2, problems: 0, unusual: 0, swapped: false })
-    expect(items()[0]).toBe('Page 1, line 1Done. Unsure notes: 2')
+    expect(items()[0]).toBe('Page 1, line 1Done. Notes to check: 2')
     expect(bar.getAttribute('aria-valuenow')).toBe('1')
     await send({ type: 'line', scanId: SCAN, page: 1, line: 2, position: 2, total: 2 })
     expect(text()).toContain('Reading line 2 of 2')
     await send({ type: 'result', scanId: SCAN, page: 1, line: 2, status: 'ok', unsure: 0, problems: 0, unusual: 0, swapped: false })
     await send({ type: 'end', scanId: SCAN, reason: 'done', message: 'All the lines are read.' })
 
-    expect(items()).toEqual(['Page 1, line 1Done. Unsure notes: 2', 'Page 1, line 2Done'])
+    expect(items()).toEqual(['Page 1, line 1Done. Notes to check: 2', 'Page 1, line 2Done'])
     await send({ type: 'result', scanId: SCAN, page: 1, line: 2, status: 'ok', unsure: 1, problems: 2, unusual: 0, swapped: false })
-    expect(items()[1]).toBe('Page 1, line 2Done. Unsure notes: 1. 2 bars may not add up')
+    expect(items()[1]).toBe('Page 1, line 2Done. Notes to check: 1. 2 bars may not add up')
     await send({ type: 'result', scanId: SCAN, page: 1, line: 2, status: 'ok', unsure: 0, problems: 0, unusual: 0, swapped: false })
     expect(host.querySelector('[role="status"]')?.textContent).toBe('All the lines are read.')
     expect(button('Stop')).toBeUndefined()
@@ -266,7 +266,7 @@ describe('Read screen', () => {
       ])
     }
     await show()
-    expect(items()).toEqual(['Page 1, line 1Done. Unsure notes: 1', 'Page 1, line 2Done'])
+    expect(items()).toEqual(['Page 1, line 1Done. Notes to check: 1', 'Page 1, line 2Done'])
     expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('2')
     expect(disabled('Start reading')).toBe(true)
   })
