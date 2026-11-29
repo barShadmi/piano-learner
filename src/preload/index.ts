@@ -27,7 +27,9 @@ import type {
   ScannerCheckReply,
   ScannerResultReply,
   ScannerStartReply,
-  ScannerStopReply
+  ScannerStopReply,
+  ScanRemoveReply,
+  UnfinishedScan
 } from '../shared/scans'
 
 // The main process passes a forced theme as a command-line argument.
@@ -117,7 +119,10 @@ const scans = {
   // The review draft of a scan, saved on every change and read when the review screen opens.
   saveReview: (scanId: string, draft: Draft): Promise<ReviewSaveReply> =>
     ipcRenderer.invoke('scans:saveReview', { scanId, draft }),
-  review: (scanId: string): Promise<ReviewReadReply> => ipcRenderer.invoke('scans:review', { scanId })
+  review: (scanId: string): Promise<ReviewReadReply> => ipcRenderer.invoke('scans:review', { scanId }),
+  // The scans that were started and have no saved song, and removing one (the whole folder) by its id.
+  unfinished: (): Promise<UnfinishedScan[]> => ipcRenderer.invoke('scans:list'),
+  remove: (scanId: string): Promise<ScanRemoveReply> => ipcRenderer.invoke('scans:remove', { scanId })
 }
 
 // Claude reads the line pictures of a scan (in the main process). The screens give a scan id and nothing else:

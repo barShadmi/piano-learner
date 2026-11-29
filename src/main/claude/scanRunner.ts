@@ -317,6 +317,8 @@ export interface ScanRunner {
   /** What was read so far. Readings of pictures that have changed since are left out. */
   result(scanId: string): Promise<ScannerResultReply>
   running(): boolean
+  /** The scan being read now, or undefined when no run is going. */
+  activeScanId(): string | undefined
   /** Resolves when no run is going (used by tests). */
   whenIdle(): Promise<void>
   /** Removes the private folder of the call that is going, at once (used when the app quits). */
@@ -723,6 +725,7 @@ export function createScanRunner(deps: ScanRunnerDeps): ScanRunner {
     stop: () => active?.controller.abort(),
     result,
     running: () => active !== undefined,
+    activeScanId: () => active?.scanId,
     whenIdle: async () => {
       while (active) await active.done
     },

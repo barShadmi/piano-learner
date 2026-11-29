@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { MidiEvent, MidiStatusReply } from '../../../shared/audio'
 import {
   addNote,
+  barRange,
   buildDraft,
   canRedo,
   canUndo,
@@ -17,17 +18,21 @@ import {
   redoDraft,
   setHand,
   setPitch,
+  soundingAtBeat,
   stepDuration,
   undoDraft,
   unsureNotes,
   type Draft,
   type History,
-  type PlacedReading
+  type PlacedReading,
+  type Sounding
 } from '../../../shared/review'
 import { DEFAULT_SCAN_TITLE, MAX_SONG_TEXT } from '../../../shared/scans'
 import type { Hand, Note } from '../../../shared/song'
 import { songEventsPlan } from '../falling/songEvents'
-import { beatToSeconds, songNotesInSeconds } from '../falling/songTime'
+import { SongClock } from '../falling/clock'
+import { beatToSeconds, secondsToBeat, songNotesInSeconds } from '../falling/songTime'
+import LineStaff from './LineStaff'
 import styles from './Review.module.css'
 import { SOUND_OFF, soundIsRunning } from './playState'
 import { pianoHelp } from './soundText'
@@ -35,6 +40,13 @@ import { pianoHelp } from './soundText'
 const SAVE_AFTER_MS = 500
 const NOT_OPENED = 'The notes could not be opened.'
 const NO_PICTURE = 'The picture of this line could not be opened.'
+const prefersReducedMotion = (): boolean =>
+  typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// What the screen plays: this line, the whole song, or one bar.
+type Scope = 'line' | 'song' | { bar: number }
+const scopeKey = (scope: Scope): string => (typeof scope === 'string' ? scope : `bar:${scope.bar}`)
+
 const NOTE_BASES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
 
 // "C#4", "Bb3" or "d5" as a MIDI number, or undefined when it is not a note name.
@@ -136,7 +148,12 @@ export default function Review({ scanId }: { scanId: string }) {
   const [piano, setPiano] = useState<MidiStatusReply | undefined>(undefined)
   const taken = useRef(false)
   // Listening: what the engine plays now. `session` changes on every start and stop, so a late answer is ignored.
-  const [listening, setListening] = useState<'line' | 'song' | undefined>(undefined)
+  const [listening, setListening] = useState<string | undefined>(undefined)
+  // What sounds now, from the song clock. It only changes when a note starts or ends, never every frame.
+  const [now, setNow] = useState<Sounding | undefined>(undefined)
+  const clock = useRef(new SongClock())
+  const latestSong = useRef<Draft | undefined>(undefined)
+  const lastNowKey = useRef('')
   const session = useRef(0)
   const soundOn = useRef(false)
   const endTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -146,6 +163,7 @@ export default function Review({ scanId }: { scanId: string }) {
     session.current++
     clearTimeout(endTimer.current)
     endTimer.current = undefined
+    clock.current.pause()
     setListening(undefined)
     if (!soundOn.current) return
     soundOn.current = false
@@ -171,6 +189,33 @@ export default function Review({ scanId }: { scanId: string }) {
       }
     }
   }, [])
+
+  // While the engine plays, the song clock says which notes sound. It is only read here, one frame at a time.
+  useEffect(() => {
+    if (!listening) return
+    let raf = 0
+    const tick = (): void => {
+      const draftNow = latestSong.current
+      if (draftNow) {
+        const beat = secondsToBeat(draftNow.song.tempos, clock.current.nowSeconds())
+        const at = soundingAtBeat(draftNow.song, beat)
+        const key = `${at.ids.join(',')}|${at.bar}|${at.newestStart}`
+        if (key !== lastNowKey.current) {
+          lastNowKey.current = key
+          setNow(at)
+          // The list shows one line, so it moves to the line of the note that sounds.
+          if (at.newestStart !== undefined) {
+            const start = at.newestStart
+            const to = draftNow.lines.findIndex((l) => start >= l.startBeat && start < l.endBeat)
+            if (to >= 0) setLineIndex(to)
+          }
+        }
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [listening])
 
   // Is the piano connected? Checked now and every 2 seconds, as on the Play screen.
   useEffect(() => {
@@ -289,6 +334,9 @@ export default function Review({ scanId }: { scanId: string }) {
   // Every change is saved 500 ms after the last one. Going back to what is already saved saves nothing.
   const present = history?.present
   useEffect(() => {
+    latestSong.current = present
+  })
+  useEffect(() => {
     if (!present) return
     const last = lastSaved.current
     if (last && last.present === present && last.title === title && last.composer === composer) {
@@ -316,6 +364,19 @@ export default function Review({ scanId }: { scanId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   )
+
+  // The bar and the note that sound are kept in view, without smooth scrolling when the user wants less motion.
+  const soundingBar = listening ? now?.bar : undefined
+  const soundingKey = listening ? (now?.ids.join(',') ?? '') : ''
+  useEffect(() => {
+    if (soundingBar === undefined) return
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth'
+    const root = host.current
+    const bar = root?.querySelector<HTMLElement>('section[data-bar][data-sounding]')
+    const chipNow = root?.querySelector<HTMLElement>('button[data-chip][data-sounding]')
+    bar?.scrollIntoView?.({ block: 'nearest', behavior })
+    chipNow?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior })
+  }, [soundingBar, soundingKey])
 
   // The picture of the line shown.
   const span = present?.lines[lineIndex]
@@ -536,18 +597,21 @@ export default function Review({ scanId }: { scanId: string }) {
   }
 
   // Plays this line (from the start of the line) or the whole song through the engine, as the Play screen does.
-  const listenTo = (scope: 'line' | 'song'): void => {
+  const listenTo = (scope: Scope): void => {
     const mine = ++session.current
     clearTimeout(endTimer.current)
     endTimer.current = undefined
     setWaitingFor(undefined)
     const timed = songNotesInSeconds(draft.song)
     let notes = timed.notes
-    if (scope === 'line' && span) {
+    // The part to play: the line, or one bar. The song clock starts at the beginning of that part.
+    const part = scope === 'line' ? span : typeof scope === 'object' ? barRange(draft.song, scope.bar) : undefined
+    let offset = 0
+    if (part) {
       const inside = new Set(
-        draft.song.notes.filter((n) => n.start >= span.startBeat && n.start < span.endBeat).map((n) => n.id)
+        draft.song.notes.filter((n) => n.start >= part.startBeat && n.start < part.endBeat).map((n) => n.id)
       )
-      const offset = beatToSeconds(draft.song.tempos, span.startBeat)
+      offset = beatToSeconds(draft.song.tempos, part.startBeat)
       notes = notes.filter((n) => inside.has(n.id)).map((n) => ({ ...n, startS: n.startS - offset, endS: n.endS - offset }))
     }
     if (notes.length === 0) {
@@ -578,8 +642,14 @@ export default function Review({ scanId }: { scanId: string }) {
               failed(reply.error)
               return
             }
-            setListening(scope)
-            setMessage(scope === 'line' ? 'Playing this line.' : 'Playing the whole song.')
+            lastNowKey.current = ''
+            setNow(undefined)
+            clock.current.seek(offset)
+            clock.current.play()
+            setListening(scopeKey(scope))
+            setMessage(
+              scope === 'line' ? 'Playing this line.' : scope === 'song' ? 'Playing the whole song.' : `Playing bar ${scope.bar + 1}.`
+            )
             // The engine does not say when the song ends, so the screen works it out.
             endTimer.current = setTimeout(() => {
               if (mine !== session.current) return
@@ -660,6 +730,7 @@ export default function Review({ scanId }: { scanId: string }) {
     select(flat[to].id, true)
   }
 
+  const shown = listening ? now : undefined
   const badge = (index: number): number => problems.filter((p) => p.lineIndex === index).length
   const firstTab = flat.some((n) => n.id === selectedId) ? selectedId : flat[0]?.id
 
@@ -777,6 +848,8 @@ export default function Review({ scanId }: { scanId: string }) {
             ) : (
               <p className={styles.note}>{picture === null ? NO_PICTURE : 'Opening the picture…'}</p>
             )}
+            <h2 className={styles.heading}>The notes as music</h2>
+            <LineStaff draft={draft} lineIndex={lineIndex} selectedId={selectedId} soundingStart={shown?.newestStart} />
           </div>
 
           <div className={styles.notesColumn}>
@@ -892,8 +965,19 @@ export default function Review({ scanId }: { scanId: string }) {
             {/* The arrow keys move the selection inside this list. */}
             <div className={styles.bars} role="group" aria-label="Notes" onKeyDown={onListKey}>
               {groups.map((group) => (
-                <section key={group.measure} className={styles.bar} aria-label={`Bar ${group.measure + 1}`}>
-                  <h3 className={styles.barTitle}>Bar {group.measure + 1}</h3>
+                <section
+                  key={group.measure}
+                  className={styles.bar}
+                  aria-label={`Bar ${group.measure + 1}`}
+                  data-bar={group.measure}
+                  data-sounding={shown?.bar === group.measure ? 'true' : undefined}
+                >
+                  <h3 className={styles.barTitle}>
+                    <span className={styles.soundMark} aria-hidden="true" data-sounding-mark="">
+                      ▶
+                    </span>
+                    Bar {group.measure + 1}
+                  </h3>
                   {(['right', 'left'] as const).map((hand) => {
                     const notes = hand === 'right' ? group.right : group.left
                     return (
@@ -911,12 +995,16 @@ export default function Review({ scanId }: { scanId: string }) {
                                 data-note-id={note.id}
                                 data-hand={note.hand}
                                 data-unsure={unsure ? 'true' : undefined}
+                                data-sounding={shown?.ids.includes(note.id) ? 'true' : undefined}
                                 className={styles.chip}
                                 aria-label={chipLabel(note, flats)}
                                 aria-pressed={note.id === selectedId}
                                 tabIndex={note.id === firstTab ? 0 : -1}
                                 onClick={() => select(note.id)}
                               >
+                                <span className={styles.soundMark} aria-hidden="true" data-sounding-mark="">
+                                  ▶
+                                </span>
                                 <span className={styles.chipName}>{noteName(note.pitch, flats)}</span>
                                 <span className={styles.chipLength}>{lengthName(note.duration)}</span>
                                 {note.finger !== undefined ? (
@@ -930,15 +1018,26 @@ export default function Review({ scanId }: { scanId: string }) {
                       </div>
                     )
                   })}
-                  <button
-                    type="button"
-                    className="button button-secondary"
-                    aria-label={`Add a note, bar ${group.measure + 1}`}
-                    data-add-measure={group.measure}
-                    onClick={() => add(group.measure)}
-                  >
-                    Add a note
-                  </button>
+                  <div className={styles.controls}>
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      aria-label={`Listen to this bar, bar ${group.measure + 1}`}
+                      aria-pressed={listening === scopeKey({ bar: group.measure })}
+                      onClick={() => listenTo({ bar: group.measure })}
+                    >
+                      Listen to this bar
+                    </button>
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      aria-label={`Add a note, bar ${group.measure + 1}`}
+                      data-add-measure={group.measure}
+                      onClick={() => add(group.measure)}
+                    >
+                      Add a note
+                    </button>
+                  </div>
                 </section>
               ))}
             </div>

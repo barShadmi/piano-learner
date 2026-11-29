@@ -14,6 +14,69 @@ import type {
 } from '../../../shared/scans'
 import Review from './Review'
 
+// A fake OpenSheetMusicDisplay for the staff under the picture: it keeps the music it was given and where
+// each of its two cursors stands.
+const osmd = vi.hoisted(() => ({
+  xmls: [] as string[],
+  failLoad: false,
+  cursors: [] as Array<{ pos: number; shown: boolean; options: unknown }>,
+  disposed: 0,
+  instances: 0,
+  gate: undefined as Promise<void> | undefined,
+  drawings: 0
+}))
+
+vi.mock('opensheetmusicdisplay', () => {
+  class FakeCursor {
+    pos = 0
+    shown = false
+    cursorElement = undefined
+    constructor(public options: unknown) {
+      osmd.cursors.push(this as never)
+    }
+    show() {
+      this.shown = true
+    }
+    hide() {
+      this.shown = false
+    }
+    next() {
+      this.pos++
+    }
+    reset() {
+      this.pos = 0
+    }
+    Dispose() {
+      osmd.disposed++
+    }
+  }
+  class OpenSheetMusicDisplay {
+    cursors: FakeCursor[]
+    EngravingRules = {}
+    host: HTMLElement
+    constructor(host: HTMLElement, options: { cursorsOptions: unknown[] }) {
+      this.host = host
+      osmd.instances++
+      this.cursors = options.cursorsOptions.map((o) => new FakeCursor(o))
+    }
+    get cursor() {
+      return this.cursors[0]
+    }
+    async load(xml: string): Promise<void> {
+      osmd.xmls.push(xml)
+      await osmd.gate
+      if (osmd.failLoad) throw new Error('bad')
+    }
+    render() {
+      const svg = document.createElement('svg')
+      svg.setAttribute('data-drawing', String(++osmd.drawings))
+      this.host.append(svg)
+    }
+    clear() {}
+  }
+  return { OpenSheetMusicDisplay }
+})
+
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const SCAN = '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
@@ -88,6 +151,13 @@ let audioPhase: 'starting' | 'on' | 'off' | 'failed'
 let songReply: { ok: true } | { ok: false; error: string }
 
 beforeEach(() => {
+  osmd.xmls = []
+  osmd.failLoad = false
+  osmd.cursors = []
+  osmd.disposed = 0
+  osmd.instances = 0
+  osmd.gate = undefined
+  osmd.drawings = 0
   saved = []
   savedDraft = null
   reviewGate = undefined
@@ -944,6 +1014,225 @@ describe('Review screen', () => {
       expect(songStops).toBeGreaterThan(mid)
       root = createRoot(host)
     })
+
+    it('has a Listen to this bar button in every bar box that plays only that bar, from its start', async () => {
+      await show()
+      expect(button('Listen to this bar, bar 1')).toBeDefined()
+      await click('Line 2 · 2 to check')
+      await click('Listen to this bar, bar 2')
+      expect(songPlays).toHaveLength(1)
+      expect(songPlays[0].fromMs).toBe(0)
+      expect(songPlays[0].events.filter((e) => e.on).map((e) => e.note)).toEqual([48, 67, 69, 71, 72])
+      expect(status()).toBe('Playing bar 2.')
+      expect(button('Listen to this bar, bar 2')!.getAttribute('aria-pressed')).toBe('true')
+    })
+  })
+
+  describe('Play-along marks', () => {
+    const marked = (): string[] =>
+      [...host.querySelectorAll('button[data-chip][data-sounding]')].map((b) => b.getAttribute('data-note-id') ?? '')
+    const barBox = (n: number): Element => host.querySelector(`section[aria-label="Bar ${n}"]`)!
+    const advance = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms)
+      })
+
+    // Starts a listen with fake timers: the clock starts when the engine answers.
+    async function listen(name: string) {
+      vi.useFakeTimers()
+      await show()
+      await click(name)
+      await advance(0)
+    }
+
+    it('marks the chip that sounds and its bar box with a symbol as well as an outline, and moves on', async () => {
+      await listen('Listen to this line')
+      await advance(700)
+      const names = marked().map((id) => nameOf(host.querySelector(`[data-note-id="${id}"]`)!))
+      // Beat 1.17: D4 (second quarter) and the held whole note C3 sound. C4 has ended.
+      expect(names.sort()).toEqual(['C3, whole note, left hand', 'D4, quarter note, right hand, not sure'])
+      const d4 = chip('D4')!
+      expect(d4.querySelector('[data-sounding-mark]')?.textContent).toBe('▶')
+      expect(d4.querySelector('[data-sounding-mark]')?.getAttribute('aria-hidden')).toBe('true')
+      expect(chip('C4')!.hasAttribute('data-sounding')).toBe(false)
+      expect(barBox(1).hasAttribute('data-sounding')).toBe(true)
+      await advance(600)
+      expect(chip('E4')!.hasAttribute('data-sounding')).toBe(true)
+      expect(chip('D4')!.hasAttribute('data-sounding')).toBe(false)
+    })
+
+    it('does not announce the notes: the status line stays the same and the chip names do not change', async () => {
+      await listen('Listen to this line')
+      const before = status()
+      const label = nameOf(chip('D4')!)
+      await advance(700)
+      expect(status()).toBe(before)
+      expect(nameOf(chip('D4')!)).toBe(label)
+      expect(host.querySelectorAll('[aria-live] [data-sounding]')).toHaveLength(0)
+    })
+
+    it('is not the selected look: selecting stays separate from sounding', async () => {
+      await listen('Listen to this line')
+      await clickChip('C4')
+      await advance(700)
+      expect(chip('C4')!.getAttribute('aria-pressed')).toBe('true')
+      expect(chip('C4')!.hasAttribute('data-sounding')).toBe(false)
+      expect(chip('D4')!.getAttribute('aria-pressed')).toBe('false')
+      expect(chip('D4')!.hasAttribute('data-sounding')).toBe(true)
+    })
+
+    it('clears the marks when it stops, and when the song ends', async () => {
+      await listen('Listen to this line')
+      await advance(700)
+      await click('Stop')
+      expect(marked()).toEqual([])
+      expect(barBox(1).hasAttribute('data-sounding')).toBe(false)
+      await click('Listen to this line')
+      await advance(0)
+      await advance(700)
+      expect(marked().length).toBeGreaterThan(0)
+      await advance(4000)
+      expect(marked()).toEqual([])
+    })
+
+    it('follows the whole song to the next line', async () => {
+      await listen('Listen to the whole song')
+      await advance(2500)
+      expect(button('Line 2 · 2 to check')?.getAttribute('aria-current')).toBe('true')
+      expect(chip('G4')!.hasAttribute('data-sounding')).toBe(true)
+      expect(barBox(2).hasAttribute('data-sounding')).toBe(true)
+    })
+
+    it('scrolls the sounding bar into view, smoothly unless the user wants less motion', async () => {
+      const scroll = vi.fn()
+      Element.prototype.scrollIntoView = scroll
+      window.matchMedia = ((query: string) => ({ matches: false, media: query })) as typeof window.matchMedia
+      await listen('Listen to this line')
+      await advance(700)
+      expect(scroll).toHaveBeenCalled()
+      expect(scroll.mock.calls[0][0]).toMatchObject({ behavior: 'smooth' })
+      await click('Stop')
+      scroll.mockClear()
+      window.matchMedia = ((query: string) => ({ matches: true, media: query })) as typeof window.matchMedia
+      await click('Listen to this line')
+      await advance(0)
+      await advance(700)
+      expect(scroll.mock.calls[0][0]).toMatchObject({ behavior: 'auto' })
+    })
+  })
+
+  describe('Staff of the line', () => {
+    const staff = (): HTMLElement | null => host.querySelector('[data-line-staff]')
+    const settle = () =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(400)
+      })
+
+    it('draws only the notes of the current line, under the picture, with a name and a text pointer to the chips', async () => {
+      vi.useFakeTimers()
+      await show()
+      await settle()
+      expect(staff()?.getAttribute('role')).toBe('img')
+      expect(staff()?.getAttribute('aria-label')).toContain('Line 1')
+      expect(osmd.xmls).toHaveLength(1)
+      expect(osmd.xmls[0]).toContain('<step>C</step>')
+      expect(osmd.xmls[0]).not.toContain('<step>G</step>')
+      await click('Line 2 · 2 to check')
+      await settle()
+      expect(osmd.xmls.at(-1)).toContain('<step>G</step>')
+      expect(staff()?.getAttribute('aria-label')).toContain('Line 2')
+    })
+
+    it('draws again, after a short wait, when a note changes', async () => {
+      vi.useFakeTimers()
+      await show()
+      await settle()
+      const before = osmd.xmls.length
+      await clickChip('D4')
+      await click('One key up')
+      expect(osmd.xmls).toHaveLength(before)
+      await settle()
+      expect(osmd.xmls).toHaveLength(before + 1)
+      expect(osmd.xmls.at(-1)).toContain('<alter>1</alter>')
+    })
+
+    it('marks the selected note on the staff with a cursor on its step', async () => {
+      vi.useFakeTimers()
+      await show()
+      await settle()
+      const [selectedCursor] = osmd.cursors.slice(-2)
+      expect(selectedCursor.shown).toBe(false)
+      await clickChip('E4')
+      await settle()
+      const now = osmd.cursors.slice(-2)[0]
+      expect(now.shown).toBe(true)
+      expect(now.pos).toBe(2)
+    })
+
+    it('marks the sounding note on its own cursor while the line plays', async () => {
+      vi.useFakeTimers()
+      await show()
+      await settle()
+      await click('Listen to this line')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1300)
+      })
+      const sounding = osmd.cursors.slice(-2)[1]
+      expect(sounding.shown).toBe(true)
+      expect(sounding.pos).toBe(2)
+      await click('Stop')
+      expect(osmd.cursors.slice(-2)[1].shown).toBe(false)
+    })
+
+    it('says so, and keeps the rest of the screen, when the staff cannot be drawn', async () => {
+      vi.useFakeTimers()
+      osmd.failLoad = true
+      await show()
+      await settle()
+      expect(text()).toContain('The notes could not be drawn as a staff.')
+      expect(chips()).toHaveLength(5)
+    })
+
+    it('keeps the old drawing in place until the new one is ready, so nothing jumps', async () => {
+      vi.useFakeTimers()
+      await show()
+      await settle()
+      const drawings = (): string[] => [...host.querySelectorAll('[data-line-staff] svg')].map((e) => e.getAttribute('data-drawing')!)
+      expect(drawings()).toEqual(['1'])
+      let open!: () => void
+      osmd.gate = new Promise<void>((resolve) => (open = resolve))
+      await clickChip('D4')
+      await click('One key up')
+      await settle()
+      // The new music is being made; the old picture is still there, and no "Drawing" words push it down.
+      expect(drawings()).toEqual(['1'])
+      expect(text()).not.toContain('Drawing the notes')
+      open()
+      await settle()
+      expect(drawings()).toEqual(['2'])
+    })
+
+    it('says there is nothing to draw, instead of drawing forever, when the line has no bars', async () => {
+      vi.useFakeTimers()
+      const base = buildDraft(READINGS, { id: SONG, title: 'x', fileName: 'x' })
+      savedDraft = { ...base, lines: [{ ...base.lines[0], firstMeasure: 5, lastMeasure: 5 }, base.lines[1]] }
+      await show()
+      await settle()
+      expect(text()).toContain('No notes to draw on this line.')
+      expect(text()).not.toContain('Drawing the notes')
+    })
+
+    it('removes its cursors when it leaves', async () => {
+      vi.useFakeTimers()
+      await show()
+      await settle()
+      act(() => root.unmount())
+      expect(osmd.disposed).toBeGreaterThan(0)
+      root = createRoot(host)
+    })
+  })
+
+  describe('Listening, errors', () => {
 
     it('says why when the sound is off, and plays nothing', async () => {
       audioPhase = 'off'

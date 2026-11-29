@@ -103,6 +103,25 @@ export const MAX_SONG_TEXT = 200
 /** The title and file name of a reviewed song when Bar leaves the title empty. */
 export const DEFAULT_SCAN_TITLE = 'Scanned sheet'
 
+// ---------- unfinished scans: scans in the scans folder that have no saved song yet ----------
+
+export const SCAN_NOT_REMOVED = 'The scan could not be removed.'
+
+/** The furthest step a scan has reached: pages saved, lines found, music read, or the notes checked. */
+export type ScanStep = 'pages' | 'lines' | 'read' | 'check'
+
+/** One scan that was started and not saved as a song. `createdAt` is in ms; `title` is only known from a saved review. */
+export interface UnfinishedScan {
+  id: string
+  title?: string
+  createdAt: number
+  pageCount: number
+  step: ScanStep
+}
+
+/** The result of removing a whole scan. */
+export type ScanRemoveReply = { ok: true } | { ok: false; error: string }
+
 /** The result of saving the review draft of a scan. */
 export type ReviewSaveReply = { ok: true } | { ok: false; error: string }
 /** The saved draft of a scan, or null when none was saved (or the file was broken). */

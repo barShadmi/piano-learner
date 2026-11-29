@@ -41,7 +41,9 @@ import type {
   ScannerCheckReply,
   ScannerResultReply,
   ScannerStartReply,
-  ScannerStopReply
+  ScannerStopReply,
+  ScanRemoveReply,
+  UnfinishedScan
 } from '../shared/scans'
 
 export {}
@@ -107,6 +109,10 @@ declare global {
         saveReview(scanId: string, draft: Draft): Promise<ReviewSaveReply>
         /** The saved review draft, or draft: null when there is none. */
         review(scanId: string): Promise<ReviewReadReply>
+        /** The scans that were started and have no saved song yet, newest first. */
+        unfinished(): Promise<UnfinishedScan[]>
+        /** Deletes a whole unfinished scan (its pictures and draft). */
+        remove(scanId: string): Promise<ScanRemoveReply>
       }
       scanner: {
         /** Checks that Claude Code is installed and signed in. Also says where it was found. */

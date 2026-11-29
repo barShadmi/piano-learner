@@ -239,7 +239,11 @@ if (!app.requestSingleInstanceLock()) {
         importFile: (path) => runImportInWorker(path, { workerFile: join(__dirname, 'importWorker.js') })
       })
       // The scans of sheet music pictures, kept in a folder of their own.
-      registerScansIpc({ folder: join(settingsFolder, 'scans'), chooseFiles: chooseScanFiles })
+      registerScansIpc({
+        folder: join(settingsFolder, 'scans'),
+        chooseFiles: chooseScanFiles,
+        activeScanId: () => scanRunner?.activeScanId()
+      })
       // Claude Code reads each line picture (through Bar's own Claude account, never an API key).
       const runner = createScanRunner({
         folder: join(settingsFolder, 'scans'),

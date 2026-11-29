@@ -17,6 +17,9 @@ import {
 import {
   createScan,
   listPages,
+  listUnfinishedScans,
+  markScanFinished,
+  removeScan,
   clearLines,
   readClean,
   readCleanChoice,
@@ -869,5 +872,115 @@ describe('review draft', () => {
     const loop: Record<string, unknown> = {}
     loop.self = loop
     expect(await saveReviewDraft(folder, scanId, loop)).toEqual({ ok: false, error: REVIEW_NOT_SAVED })
+  })
+})
+
+describe('unfinished scans', () => {
+  const lineBox = { x: 0, y: 0, width: 10, height: 10 }
+
+  it('lists nothing when there is no scans folder yet', async () => {
+    expect(await listUnfinishedScans(folder)).toEqual([])
+  })
+
+  it('lists a scan with pages as the pages step, with its page count and a date', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1), page('png', 2)])
+    const [only, ...rest] = await listUnfinishedScans(folder)
+    expect(rest).toEqual([])
+    expect(only).toMatchObject({ id: scanId, pageCount: 2, step: 'pages' })
+    expect(only.title).toBeUndefined()
+    expect(only.createdAt).toBeGreaterThan(Date.now() - 60_000)
+  })
+
+  it('does not list a scan with no pages and nothing else', async () => {
+    await createScan(folder)
+    expect(await listUnfinishedScans(folder)).toEqual([])
+  })
+
+  it('names the furthest step: lines, then read, then check', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await saveLines(folder, scanId, 0, [{ ...lineBox, data: cleanPng(1) }])
+    expect((await listUnfinishedScans(folder))[0].step).toBe('lines')
+
+    writeFileSync(join(folder, scanId, 'scan-result.json'), '{}')
+    expect((await listUnfinishedScans(folder))[0].step).toBe('read')
+
+    await saveReviewDraft(folder, scanId, reviewDraft('Moon Song'))
+    const [checked] = await listUnfinishedScans(folder)
+    expect(checked.step).toBe('check')
+    // The title comes from the saved draft.
+    expect(checked.title).toBe('Moon Song')
+  })
+
+  it('does not call a scan with no lines found the lines step', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await saveLines(folder, scanId, 0, [])
+    expect((await listUnfinishedScans(folder))[0].step).toBe('pages')
+  })
+
+  it('gives no title for the placeholder titles', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await saveReviewDraft(folder, scanId, reviewDraft('Untitled'))
+    expect((await listUnfinishedScans(folder))[0].title).toBeUndefined()
+  })
+
+  it('leaves out a scan once it is marked finished, and keeps its folder', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await markScanFinished(folder, scanId)
+    expect(await listUnfinishedScans(folder)).toEqual([])
+    expect(await scanExists(folder, scanId)).toBe(true)
+  })
+
+  it('ignores anything in the folder that is not a scan folder named by a UUID', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    mkdirSync(join(folder, 'not-a-scan'))
+    writeFileSync(join(folder, '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'), 'a file, not a folder')
+    expect((await listUnfinishedScans(folder)).map((scan) => scan.id)).toEqual([scanId])
+  })
+
+  it('lists the newest scan first', async () => {
+    const older = await createScan(folder)
+    await savePages(folder, older, [page('png', 1)])
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const newer = await createScan(folder)
+    await savePages(folder, newer, [page('png', 1)])
+    expect((await listUnfinishedScans(folder)).map((scan) => scan.id)).toEqual([newer, older])
+  })
+
+  it('markScanFinished refuses a scan id that is not a UUID and makes nothing', async () => {
+    mkdirSync(folder, { recursive: true })
+    await markScanFinished(folder, '../x')
+    expect(readdirSync(root)).toEqual(['scans'])
+    expect(readdirSync(folder)).toEqual([])
+  })
+})
+
+describe('removeScan', () => {
+  it('deletes the whole scan folder with everything in it', async () => {
+    const scanId = await createScan(folder)
+    const other = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await saveReviewDraft(folder, scanId, reviewDraft())
+    expect(await removeScan(folder, scanId)).toEqual({ ok: true })
+    expect(await scanExists(folder, scanId)).toBe(false)
+    expect(await scanExists(folder, other)).toBe(true)
+  })
+
+  it('refuses an id that is not a UUID and deletes nothing outside the scans folder', async () => {
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(root, 'keep.txt'), 'x')
+    expect(await removeScan(folder, '..')).toEqual({ ok: false, error: SCAN_NOT_FOUND })
+    expect(await removeScan(folder, '../keep.txt')).toEqual({ ok: false, error: SCAN_NOT_FOUND })
+    expect(readdirSync(root).sort()).toEqual(['keep.txt', 'scans'])
+  })
+
+  it('refuses a scan that is not there', async () => {
+    mkdirSync(folder, { recursive: true })
+    expect(await removeScan(folder, '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6')).toEqual({ ok: false, error: SCAN_NOT_FOUND })
   })
 })

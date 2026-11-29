@@ -163,6 +163,7 @@
 }
 
 .bar {
+  scroll-margin: var(--space-9) 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -174,6 +175,8 @@
 }
 
 .barTitle {
+  display: flex;
+  gap: var(--space-2);
   margin: 0;
   font-size: var(--text-md);
 }
@@ -250,6 +253,31 @@
   border-right-color: var(--text);
   border-bottom-color: var(--text);
   font-weight: 700;
+}
+
+/* The "▶" of the note or bar that sounds. It is only drawn while it sounds, but its place is always kept. */
+.soundMark {
+  visibility: hidden;
+  font-size: var(--text-sm);
+}
+
+.chip[data-sounding='true'] .soundMark,
+.bar[data-sounding='true'] > .barTitle > .soundMark {
+  visibility: visible;
+}
+
+/* The note that sounds: a bold name, the "▶" and a double outline. It differs from the chosen note (a thicker
+   border) and from the keyboard focus ring (a single accent outline). */
+.chip[data-sounding='true'] {
+  font-weight: 700;
+  outline: 3px double var(--text);
+  outline-offset: 2px;
+}
+
+/* The bar that sounds: a thick border and the "▶" in its title. */
+.bar[data-sounding='true'] {
+  border: 3px solid var(--text);
+  padding: calc(var(--space-3) - 2px);
 }
 
 .chipName {

@@ -739,6 +739,90 @@ test('a family of versions is one row with a button per level, opens a level, an
   }
 })
 
+test('unfinished scans are listed, carried on, kept or removed, and a saved song takes its scan away', async () => {
+  test.setTimeout(60_000)
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-unfinished-'))
+  const PAGES_ONLY = '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d51'
+  const READ_ONE = '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d52'
+  const EMPTY = '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d53'
+  try {
+    // Two scans with pages (one has been read), and one folder with nothing in it, which is not listed.
+    const scans = path.join(userData, 'scans')
+    for (const id of [PAGES_ONLY, READ_ONE, EMPTY]) fs.mkdirSync(path.join(scans, id), { recursive: true })
+    fs.writeFileSync(path.join(scans, PAGES_ONLY, 'page-001.png'), TINY_PNG)
+    fs.writeFileSync(path.join(scans, READ_ONE, 'page-001.png'), TINY_PNG)
+    fs.writeFileSync(path.join(scans, READ_ONE, 'page-002.png'), TINY_PNG)
+    fs.writeFileSync(path.join(scans, READ_ONE, 'lines.json'), JSON.stringify({ pages: [[{ x: 0, y: 0, width: 1, height: 1 }]] }))
+    fs.writeFileSync(path.join(scans, READ_ONE, 'scan-result.json'), '{}')
+    seedSong(userData, { id: '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d60', title: 'Cradle Song', groupId: '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d60' })
+
+    const app = await launch(userData)
+    try {
+      const window = await app.firstWindow()
+      await window.waitForLoadState('domcontentloaded')
+      await window.setViewportSize({ width: 1280, height: 800 })
+
+      const section = window.getByRole('region', { name: 'Unfinished scans' })
+      await expect(section).toBeVisible()
+      const items = section.getByRole('listitem')
+      await expect(items).toHaveCount(2)
+      await expect(items.filter({ hasText: '2 pages' })).toContainText('Music read')
+      await expect(items.filter({ hasText: '1 page' }).filter({ hasNotText: '2 pages' })).toContainText('Pages added')
+      await expect(items.first()).toContainText('Scan from')
+
+      const shots = process.env['LIBRARY_SHOTS']
+      for (const theme of ['light', 'dark'] as const) {
+        await window.evaluate((t) => {
+          document.documentElement.dataset.theme = t
+        }, theme)
+        if (shots) await window.screenshot({ path: path.join(shots, `library-unfinished-${theme}.png`) })
+      }
+      for (const control of await section.getByRole('button').all()) {
+        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      }
+      for (const control of await section.getByRole('link').all()) {
+        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      }
+
+      // Carry on opens the screen of the step the scan reached. The scan that was read goes to Read the music.
+      const readItem = items.filter({ hasText: 'Music read' })
+      await readItem.getByRole('link', { name: /^Carry on with / }).click()
+      await expect.poll(() => window.evaluate(() => location.hash)).toBe(`#/scan/${READ_ONE}/read`)
+      await expect(window.getByRole('heading', { name: 'Read the music', level: 1 })).toBeVisible()
+      await window.evaluate(() => {
+        location.hash = '#/'
+      })
+      await expect(section).toBeVisible()
+
+      // Keep leaves the scan on disk.
+      const pagesItem = items.filter({ hasText: 'Pages added' })
+      await pagesItem.getByRole('button', { name: /^Remove scan / }).click()
+      await expect(window.getByText('Remove this scan? Its pages and everything read from it are deleted.')).toBeVisible()
+      await pagesItem.getByRole('button', { name: /^Keep scan / }).click()
+      await expect(items).toHaveCount(2)
+      expect(fs.existsSync(path.join(scans, PAGES_ONLY))).toBe(true)
+
+      // Yes deletes the folder.
+      await pagesItem.getByRole('button', { name: /^Remove scan / }).click()
+      await pagesItem.getByRole('button', { name: /^Yes, remove scan / }).click()
+      await expect(items).toHaveCount(1)
+      await expect(window.getByRole('status').filter({ hasText: 'Removed “Scan from' })).toBeVisible()
+      await expect.poll(() => fs.existsSync(path.join(scans, PAGES_ONLY))).toBe(false)
+      expect(fs.existsSync(path.join(scans, READ_ONE))).toBe(true)
+
+      // Removing the last one takes the section away.
+      await items.first().getByRole('button', { name: /^Remove scan / }).click()
+      await items.first().getByRole('button', { name: /^Yes, remove scan / }).click()
+      await expect(section).toHaveCount(0)
+      await expect.poll(() => fs.existsSync(path.join(scans, READ_ONE))).toBe(false)
+    } finally {
+      await app.close()
+    }
+  } finally {
+    fs.rmSync(userData, { recursive: true, force: true })
+  }
+})
+
 test('a song that is not in the library says so on Play, with a way back', async () => {
   const app = await launch()
   try {
@@ -1520,6 +1604,9 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     await expect(window.getByRole('img', { name: 'Line 1 of page 1' })).toBeVisible()
     await expect(window.getByText('Notes to check: 1')).toBeVisible()
     await expect(window.getByRole('button', { name: 'Line 2 · 1 to check' })).toBeVisible()
+    // The notes Claude Code read are drawn as a small staff under the picture, and every bar can be listened to.
+    await expect(window.locator('[data-line-staff="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
+    await expect(window.getByRole('button', { name: 'Listen to this bar, bar 1' })).toBeVisible()
 
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
     const scans = path.join(userData, 'scans')
@@ -1546,7 +1633,21 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
       await window.evaluate((t) => {
         document.documentElement.dataset.theme = t
       }, theme)
-      if (shots) await window.screenshot({ path: path.join(shots, `review-${theme}.png`), fullPage: true })
+      if (shots) {
+        // The staff is drawn again after a theme change; wait for it before taking the picture.
+        await window.waitForTimeout(700)
+        await expect(window.locator('[data-line-staff="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
+        await window.screenshot({ path: path.join(shots, `review-${theme}.png`), fullPage: true })
+        // What the marks look like while a note sounds (set by hand: the test machine has no sound engine).
+        await window.evaluate(() => {
+          document.querySelector('button[data-chip][data-note-id]:not([data-unsure])')?.setAttribute('data-sounding', 'true')
+          document.querySelector('section[data-bar]')?.setAttribute('data-sounding', 'true')
+        })
+        await window.screenshot({ path: path.join(shots, `review-sounding-${theme}.png`), fullPage: true })
+        await window.evaluate(() => {
+          document.querySelectorAll('[data-sounding]').forEach((el) => el.removeAttribute('data-sounding'))
+        })
+      }
     }
     for (const button of await window.getByRole('button').all()) {
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
@@ -1582,6 +1683,8 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     await expect(window.getByRole('heading', { name: 'Your songs', level: 1 })).toBeVisible({ timeout: 30_000 })
     await expect(window.getByText('Screen test song')).toBeVisible()
     await expect(window.getByRole('link', { name: 'Play Screen test song' })).toBeVisible()
+    // The song is saved, so its scan is no longer unfinished.
+    await expect(window.getByRole('heading', { name: 'Unfinished scans' })).toHaveCount(0)
   } finally {
     await app.close()
     fs.rmSync(fixtures, { recursive: true, force: true })
