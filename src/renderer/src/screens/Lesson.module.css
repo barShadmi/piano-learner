@@ -1,0 +1,119 @@
+.screen {
+  padding: var(--space-6);
+}
+
+@media (min-width: 1600px) {
+  .screen {
+    padding: var(--space-7);
+  }
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.title {
+  font-size: var(--text-2xl);
+  margin: 0;
+}
+
+.panel {
+  margin-top: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-4);
+  padding: var(--space-5);
+}
+
+.counter {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--text-muted);
+}
+
+.stepTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+.text {
+  margin: 0;
+  max-width: 64ch;
+  font-size: var(--text-lg);
+  color: var(--text);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--text-muted);
+}
+
+/* The finger list repeats the numbers in words, so the keyboard colours are never the only help. */
+.fingers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  font-size: var(--text-lg);
+}
+
+.play {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border-radius: var(--radius-3);
+}
+
+.playTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--space-5);
+  height: var(--space-5);
+  border: 2px solid var(--correct);
+  border-radius: var(--radius-full);
+  color: var(--correct);
+  font-size: var(--text-sm);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.litKeys {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--text-muted);
+}

@@ -196,6 +196,84 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
   }
 })
 
+test('Beginner lessons open from the library, Middle C goes through with Skip, and the list shows it done', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+
+    const shots = process.env['LESSON_SHOTS']
+    const shoot = async (name: string): Promise<void> => {
+      for (const theme of ['light', 'dark'] as const) {
+        await window.evaluate((t) => {
+          document.documentElement.dataset.theme = t
+        }, theme)
+        if (shots) await window.screenshot({ path: path.join(shots, `${name}-${theme}.png`) })
+      }
+    }
+
+    // A new user with no songs sees the lessons link in the empty message too.
+    const emptyMessage = window.locator('p', { hasText: 'New to the piano?' })
+    await expect(emptyMessage.getByRole('link', { name: 'Beginner lessons', exact: true })).toHaveAttribute(
+      'href',
+      '#/lessons'
+    )
+    await shoot('library-lessons')
+
+    // The library link is an outline button, after Scan sheet music and Sound.
+    const lessonsLink = window.getByRole('link', { name: 'Beginner lessons', exact: true }).first()
+    await expect(lessonsLink).toHaveClass(/button-secondary/)
+    await lessonsLink.click()
+    await expect(window.getByRole('heading', { name: 'Beginner lessons', level: 1 })).toBeVisible()
+    await expect(window.getByRole('heading', { name: 'Beginner lessons', level: 1 })).toBeFocused()
+    expect(await window.title()).toBe('Beginner lessons · PianoLearner')
+
+    // Nothing is done yet: Middle C says Start, and the first lesson gets the filled button.
+    const middleC = window.getByRole('listitem').filter({ has: window.getByRole('heading', { name: 'Middle C', exact: true }) })
+    await expect(middleC).not.toContainText('Done')
+    await expect(window.getByRole('link', { name: 'Start Middle C', exact: true })).toHaveClass(/^button$/)
+    await shoot('lessons')
+
+    await window.getByRole('link', { name: 'Start Middle C', exact: true }).click()
+    await expect(window.getByRole('heading', { name: 'Middle C', level: 1 })).toBeVisible()
+    await expect(window.getByText('Step 1 of 3', { exact: true })).toBeVisible()
+    await expect(window.getByRole('heading', { name: 'Find middle C', level: 2 })).toBeVisible()
+
+    // Step 1 has nothing to play, so Next is on.
+    await window.getByRole('button', { name: 'Next', exact: true }).click()
+    await expect(window.getByText('Step 2 of 3', { exact: true })).toBeVisible()
+    await expect(window.getByRole('heading', { name: 'Play middle C', level: 2 })).toBeFocused()
+
+    // Step 2 waits for the key on the piano. With no piano, Skip this step is the way on.
+    await expect(window.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
+    await expect(window.getByRole('status').filter({ hasText: '0 of 1 played' })).toBeVisible()
+    await shoot('lesson-play')
+    await window.getByRole('button', { name: 'Skip this step', exact: true }).click()
+
+    await expect(window.getByText('Step 3 of 3', { exact: true })).toBeVisible()
+    await window.getByRole('button', { name: 'Finish lesson', exact: true }).click()
+    await expect(window.getByRole('heading', { name: 'Lesson done' })).toBeVisible()
+    await expect(window.getByRole('link', { name: 'Next lesson', exact: true })).toHaveAttribute(
+      'href',
+      '#/lessons/finger-numbers'
+    )
+    await shoot('lesson-done')
+
+    // Every link and button on these screens is at least 44 px tall.
+    for (const control of [...(await window.getByRole('link').all()), ...(await window.getByRole('button').all())]) {
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+
+    await window.getByRole('link', { name: 'All lessons', exact: true }).click()
+    await expect(middleC).toContainText('Done')
+    await expect(window.getByRole('link', { name: 'Do again Middle C', exact: true })).toBeVisible()
+    // Finger numbers is now the first lesson not done, so it gets the filled button.
+    await expect(window.getByRole('link', { name: 'Start Finger numbers', exact: true })).toHaveClass(/^button$/)
+  } finally {
+    await app.close()
+  }
+})
+
 test('the falling notes run, pause, reset, and look right in light and dark', async () => {
   test.setTimeout(60_000)
   const app = await launch()

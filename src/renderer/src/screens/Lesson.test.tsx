@@ -1,0 +1,358 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MidiEvent, MidiStatusReply } from '../../../shared/audio'
+import { LESSONS } from '../../../shared/lessons'
+import { markDone, readDone } from '../lessons/progress'
+import Lesson from './Lesson'
+import Lessons from './Lessons'
+
+// A fake OpenSheetMusicDisplay: it keeps the music it was given and draws a tiny svg.
+const osmd = vi.hoisted(() => ({ xmls: [] as string[], failLoad: false }))
+
+vi.mock('opensheetmusicdisplay', () => {
+  class OpenSheetMusicDisplay {
+    EngravingRules: Record<string, unknown> = {}
+    constructor(public host: HTMLElement) {}
+    async load(xml: string): Promise<void> {
+      osmd.xmls.push(xml)
+      if (osmd.failLoad) throw new Error('bad')
+    }
+    render() {
+      this.host.append(document.createElement('svg'))
+    }
+    clear() {}
+  }
+  return { OpenSheetMusicDisplay }
+})
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let root: Root
+let host: HTMLElement
+let midiListeners: Array<(events: MidiEvent[]) => void>
+let midiSubscribes: number
+let midiReply: MidiStatusReply
+
+beforeEach(() => {
+  localStorage.clear()
+  osmd.xmls = []
+  osmd.failLoad = false
+  midiListeners = []
+  midiSubscribes = 0
+  midiReply = { ok: true, status: { connected: true, portName: 'Yamaha P-121' } } as MidiStatusReply
+  ;(window as unknown as { pianoLearner: unknown }).pianoLearner = {
+    midi: {
+      status: () => Promise.resolve(midiReply),
+      onEvents: (callback: (events: MidiEvent[]) => void) => {
+        midiSubscribes++
+        midiListeners.push(callback)
+        return () => {
+          midiListeners = midiListeners.filter((l) => l !== callback)
+        }
+      }
+    }
+  }
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+const flush = async (): Promise<void> => {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0))
+  })
+}
+
+async function show(node: React.ReactElement): Promise<void> {
+  await act(async () => {
+    root.render(node)
+  })
+  await flush()
+}
+
+const press = async (...notes: number[]): Promise<void> => {
+  for (const note of notes) {
+    await act(async () => {
+      const events: MidiEvent[] = [
+        { kind: 'on', note, velocity: 80, timeUs: 0 },
+        { kind: 'off', note, velocity: 0, timeUs: 1 }
+      ]
+      for (const listener of [...midiListeners]) listener(events)
+    })
+  }
+}
+
+const holdDown = async (note: number): Promise<void> => {
+  await act(async () => {
+    for (const listener of [...midiListeners]) listener([{ kind: 'on', note, velocity: 80, timeUs: 0 }])
+  })
+}
+
+const button = (name: string): HTMLElement => {
+  const found = [...host.querySelectorAll<HTMLElement>('button, a')].find((el) => el.textContent?.trim() === name)
+  if (!found) throw new Error(`No button called "${name}". Found: ${host.textContent}`)
+  return found
+}
+const hasButton = (name: string): boolean =>
+  [...host.querySelectorAll('button, a')].some((el) => el.textContent?.trim() === name)
+const click = async (name: string): Promise<void> => {
+  await act(async () => {
+    button(name).click()
+  })
+  await flush()
+}
+const status = (): string => host.querySelector('[role="status"]')?.textContent ?? ''
+const keyState = (note: number): string | null =>
+  host.querySelector(`[data-note="${note}"]`)?.getAttribute('data-state') ?? null
+const isBlocked = (el: HTMLElement): boolean =>
+  el.getAttribute('aria-disabled') === 'true' || (el as HTMLButtonElement).disabled
+
+describe('the lessons list', () => {
+  it('shows the four lessons, and the first one not done is the filled button', async () => {
+    markDone('middle-c')
+    await show(<Lessons />)
+    const rows = host.querySelectorAll('li')
+    expect(rows).toHaveLength(4)
+    expect(rows[0].textContent).toContain('Middle C')
+    expect(rows[0].textContent).toContain('Done')
+    expect(rows[1].textContent).not.toContain('Done')
+    const again = rows[0].querySelector('a') as HTMLElement
+    const start = rows[1].querySelector('a') as HTMLElement
+    expect(again.textContent).toBe('Do again')
+    expect(start.textContent).toBe('Start')
+    expect(start.className).not.toContain('button-secondary')
+    expect(again.className).toContain('button-secondary')
+    expect(start.getAttribute('href')).toBe('#/lessons/finger-numbers')
+    expect(host.querySelector('a[href="#/"]')).not.toBeNull()
+  })
+
+  it('has no Done label for a new user and fills the first Start', async () => {
+    await show(<Lessons />)
+    const links = [...host.querySelectorAll('li a')] as HTMLElement[]
+    expect(links.map((a) => a.textContent)).toEqual(['Start', 'Start', 'Start', 'Start'])
+    expect(links.filter((a) => !a.className.includes('button-secondary'))).toHaveLength(1)
+    expect(links[0].className).not.toContain('button-secondary')
+    expect(host.textContent).not.toContain('Done')
+  })
+})
+
+describe('a lesson', () => {
+  it('shows the step heading, the counter, the text and the lit key', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    expect(host.querySelector('h1')?.textContent).toBe('Middle C')
+    expect(host.textContent).toContain('Step 1 of 3')
+    expect(host.querySelector('h2')?.textContent).toBe('Find middle C')
+    expect(host.textContent).toContain('Middle C is the C in the middle of the piano.')
+    expect(keyState(60)).toBe('right')
+    expect(host.textContent).toContain('You will play it with the thumb of your right hand.')
+    expect(host.textContent).toContain('Lit keys: C4 (middle C)')
+    expect(host.querySelector('[role="img"][aria-label="Piano keyboard"]')).not.toBeNull()
+    // A step with nothing to play: Next is open and there is no status or Skip.
+    expect(isBlocked(button('Next'))).toBe(false)
+    expect(hasButton('Skip this step')).toBe(false)
+    expect(host.querySelector('[role="status"]')).toBeNull()
+    expect(isBlocked(button('Back'))).toBe(true)
+  })
+
+  it('subscribes to the piano once, over all steps, and stops when it is left', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    await click('Back')
+    expect(midiSubscribes).toBe(1)
+    expect(midiListeners).toHaveLength(1)
+    act(() => root.render(<div />))
+    expect(midiListeners).toHaveLength(0)
+  })
+
+  it('keeps Next closed until the key is played, then opens it', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    expect(host.querySelector('h2')?.textContent).toBe('Play middle C')
+    expect(host.textContent).toContain('Play it on your piano')
+    expect(status()).toContain('0 of 1 played')
+    expect(isBlocked(button('Next'))).toBe(true)
+    await press(62)
+    expect(isBlocked(button('Next'))).toBe(true)
+    await press(60)
+    expect(status()).toContain('1 of 1 played')
+    expect(isBlocked(button('Next'))).toBe(false)
+  })
+
+  it('shows the keys Bar holds on top of the lit key, and lets go on release', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    expect(keyState(60)).toBe('right')
+    await holdDown(60)
+    expect(keyState(60)).toBe('pressed')
+    await act(async () => {
+      for (const l of [...midiListeners]) l([{ kind: 'off', note: 60, velocity: 0, timeUs: 2 }])
+    })
+    expect(keyState(60)).toBe('right')
+  })
+
+  it('counts an in-order step, and a wrong key starts the notes again', async () => {
+    await show(<Lesson lessonId="finger-numbers" />)
+    await click('Next')
+    expect(host.querySelector('h2')?.textContent).toBe('Play C D E')
+    await press(60, 62)
+    expect(status()).toContain('2 of 3 played')
+    await press(67)
+    expect(status()).toContain('0 of 3 played')
+    expect(isBlocked(button('Next'))).toBe(true)
+    await press(60, 62, 64)
+    expect(status()).toContain('3 of 3 played')
+    expect(isBlocked(button('Next'))).toBe(false)
+  })
+
+  it('lists the fingers in words under the keyboard', async () => {
+    await show(<Lesson lessonId="finger-numbers" />)
+    await click('Next')
+    const text = host.textContent ?? ''
+    expect(text).toContain('Thumb (1) on C')
+    expect(text).toContain('Index finger (2) on D')
+    expect(text).toContain('Middle finger (3) on E')
+  })
+
+  it('forgets the presses of the last step when the step changes', async () => {
+    await show(<Lesson lessonId="two-staffs" />)
+    await click('Next')
+    await press(60)
+    expect(isBlocked(button('Next'))).toBe(false)
+    await click('Back')
+    await click('Next')
+    expect(status()).toContain('0 of 1 played')
+    expect(isBlocked(button('Next'))).toBe(true)
+  })
+
+  it('lets Bar skip a step to move on without playing', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    expect(isBlocked(button('Next'))).toBe(true)
+    await click('Skip this step')
+    expect(host.querySelector('h2')?.textContent).toBe('Well done')
+    expect(host.textContent).toContain('Step 3 of 3')
+  })
+
+  it('says to connect the piano, and still lets Bar skip', async () => {
+    midiReply = { ok: true, status: { connected: false } } as MidiStatusReply
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    expect(host.textContent).toContain('Connect your piano to try this. You can skip the step.')
+    expect(isBlocked(button('Skip this step'))).toBe(false)
+    await click('Skip this step')
+    expect(host.querySelector('h2')?.textContent).toBe('Well done')
+  })
+
+  it('does not say to connect the piano when it is connected', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    expect(host.textContent).not.toContain('Connect your piano')
+  })
+
+  it('moves focus to the step heading when the step changes', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    expect(document.activeElement).toBe(host.querySelector('h2'))
+    await click('Back')
+    expect(document.activeElement).toBe(host.querySelector('h2'))
+    expect(host.querySelector('h2')?.textContent).toBe('Find middle C')
+  })
+
+  it('saves the lesson as done on the last step and offers the next lesson', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    await press(60)
+    await click('Next')
+    expect(readDone().has('middle-c')).toBe(false)
+    await click('Finish lesson')
+    expect(readDone().has('middle-c')).toBe(true)
+    expect(host.textContent).toContain('Lesson done')
+    expect(button('Next lesson').getAttribute('href')).toBe('#/lessons/finger-numbers')
+    expect(button('All lessons').getAttribute('href')).toBe('#/lessons')
+    expect(document.activeElement).toBe(host.querySelector('h2'))
+  })
+
+  it('has no Next lesson after the last lesson', async () => {
+    const last = LESSONS[LESSONS.length - 1]
+    await show(<Lesson lessonId={last.id} />)
+    for (let i = 0; i < last.steps.length - 1; i++) {
+      const skip = hasButton('Skip this step')
+      await click(skip ? 'Skip this step' : 'Next')
+    }
+    await click('Finish lesson')
+    expect(readDone().has(last.id)).toBe(true)
+    expect(hasButton('Next lesson')).toBe(false)
+    expect(hasButton('All lessons')).toBe(true)
+  })
+
+  it('draws a staff for a step that has one, with the notes spelled in words', async () => {
+    await show(<Lesson lessonId="two-staffs" />)
+    const staff = host.querySelector('[data-mini-staff]') as HTMLElement
+    expect(staff).not.toBeNull()
+    await flush()
+    expect(osmd.xmls).toHaveLength(1)
+    expect(osmd.xmls[0]).toContain('<score-partwise')
+    expect(staff.getAttribute('data-mini-staff')).toBe('ready')
+    const label = staff.querySelector('[role="img"]')?.getAttribute('aria-label') ?? ''
+    expect(label).toContain('Right hand')
+    expect(label).toContain('C4, D4, E4')
+    expect(label).toContain('Left hand')
+    expect(label).toContain('C3, D3, E3')
+  })
+
+  it('says so in plain words when the staff cannot be drawn', async () => {
+    osmd.failLoad = true
+    await show(<Lesson lessonId="two-staffs" />)
+    await flush()
+    expect(host.querySelector('[data-mini-staff]')?.getAttribute('data-mini-staff')).toBe('failed')
+    expect(host.textContent).toContain('The notes could not be drawn as a staff.')
+  })
+
+  it('gives the staff a picture role and label only once it is drawn', async () => {
+    await act(async () => {
+      root.render(<Lesson lessonId="two-staffs" />)
+    })
+    // Still drawing: nothing to describe yet.
+    expect(host.querySelector('[data-mini-staff="drawing"] [role="img"][aria-label*="Staff"]')).toBeNull()
+    await flush()
+    expect(host.querySelector('[data-mini-staff="ready"] [role="img"]')).not.toBeNull()
+  })
+
+  it('has no picture role on a staff that failed, and only one live region', async () => {
+    osmd.failLoad = true
+    await show(<Lesson lessonId="two-staffs" />)
+    await flush()
+    await click('Next')
+    expect(host.querySelector('[data-mini-staff="failed"]')).not.toBeNull()
+    expect(host.querySelector('[data-mini-staff] [role="img"]')).toBeNull()
+    expect(host.querySelectorAll('[role="status"]')).toHaveLength(1)
+  })
+
+  it('draws no staff on a step without one', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    expect(host.querySelector('[data-mini-staff]')).toBeNull()
+  })
+
+  it('still works when saving is blocked', async () => {
+    const real = Storage.prototype.setItem
+    Storage.prototype.setItem = () => {
+      throw new Error('blocked')
+    }
+    try {
+      await show(<Lesson lessonId="middle-c" />)
+      await click('Next')
+      await click('Skip this step')
+      await click('Finish lesson')
+      expect(host.textContent).toContain('Lesson done')
+    } finally {
+      Storage.prototype.setItem = real
+    }
+  })
+})

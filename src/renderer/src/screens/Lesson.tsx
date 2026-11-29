@@ -1,10 +1,182 @@
+import { useEffect, useRef, useState } from 'react'
+import { lessonById, matchPlay, nextLessonId, type LessonStep } from '../../../shared/lessons'
+import Keyboard from '../keyboard/Keyboard'
+import { noteName } from '../keyboard/layout'
+import { mergeLit } from '../keyboard/lit'
+import MiniStaff from '../lessons/MiniStaff'
+import { markDone } from '../lessons/progress'
+import { useKeysPlayed } from '../lessons/useKeysPlayed'
+import styles from './Lesson.module.css'
+
+const FINGER_NAMES: Record<number, string> = {
+  1: 'Thumb',
+  2: 'Index finger',
+  3: 'Middle finger',
+  4: 'Ring finger',
+  5: 'Little finger'
+}
+
+// "Thumb (1) on C", one line per key, in key order.
+function fingerLines(show: NonNullable<LessonStep['show']>): string[] {
+  const fingers = show.fingers ?? {}
+  return Object.keys(fingers)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .map((note) => `${FINGER_NAMES[fingers[note]]} (${fingers[note]}) on ${noteName(note).replace(/-?\d+$/, '')}`)
+}
+
 export default function Lesson({ lessonId }: { lessonId: string }) {
+  const lesson = lessonById(lessonId)
+  const [stepIndex, setStepIndex] = useState(0)
+  const [finished, setFinished] = useState(false)
+  const { down, played, reset, piano } = useKeysPlayed()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const firstDraw = useRef(true)
+
+  // A new step (or the end) puts focus on its heading, so a screen reader reads it. Not on the first draw:
+  // the app already puts focus on the screen's h1 then.
+  useEffect(() => {
+    if (firstDraw.current) {
+      firstDraw.current = false
+      return
+    }
+    heading.current?.focus({ preventScroll: true })
+  }, [stepIndex, finished])
+
+  if (!lesson) {
+    return (
+      <main className={styles.screen}>
+        <h1 className={styles.title}>Lesson</h1>
+        <p className={styles.note}>This lesson could not be found.</p>
+        <a href="#/lessons" className="button">
+          All lessons
+        </a>
+      </main>
+    )
+  }
+
+  const step = lesson.steps[stepIndex]
+  const isLast = stepIndex === lesson.steps.length - 1
+  const match = step.play ? matchPlay(step.play, played as number[]) : undefined
+  const canGoOn = step.play === undefined || match?.done === true
+
+  const goTo = (index: number): void => {
+    reset()
+    setStepIndex(index)
+  }
+  const finish = (): void => {
+    markDone(lesson.id)
+    setFinished(true)
+  }
+  const goOn = (): void => (isLast ? finish() : goTo(stepIndex + 1))
+
+  const next = nextLessonId(lesson.id)
+
+  if (finished) {
+    return (
+      <main className={styles.screen} data-lesson={lesson.id}>
+        <h1 className={styles.title}>{lesson.title}</h1>
+        <div className={styles.panel}>
+          <h2 className={styles.stepTitle} tabIndex={-1} ref={heading}>
+            <span aria-hidden="true" className={styles.check}>
+              ✓
+            </span>
+            Lesson done
+          </h2>
+          <p className={styles.text}>You finished “{lesson.title}”.</p>
+          <div className={styles.actions}>
+            {next ? (
+              <a href={`#/lessons/${next}`} className="button">
+                Next lesson
+              </a>
+            ) : null}
+            <a href="#/lessons" className={next ? 'button button-secondary' : 'button'}>
+              All lessons
+            </a>
+          </div>
+        </div>
+      </main>
+    )
+  }
+
+  const hand = step.show?.hand ?? 'right'
+  const songLit = new Map<number, 'right' | 'left'>((step.show?.notes ?? []).map((note) => [note, hand]))
+  const lit = mergeLit(down, songLit)
+  const litNames = step.show?.notes.map((n) => (n === 60 ? 'C4 (middle C)' : noteName(n))).join(', ')
+  const fingers = step.show?.fingers ? fingerLines(step.show) : []
+
   return (
-    <main data-lesson={lessonId}>
-      <h1>Lesson</h1>
-      <a href="#/" className="button">
-        Back to your songs
-      </a>
+    <main className={styles.screen} data-lesson={lesson.id}>
+      <div className={styles.header}>
+        <h1 className={styles.title}>{lesson.title}</h1>
+        <a href="#/lessons" className="button button-secondary">
+          Back to lessons
+        </a>
+      </div>
+      <div className={styles.panel}>
+        <p className={styles.counter}>
+          Step {stepIndex + 1} of {lesson.steps.length}
+        </p>
+        <h2 className={styles.stepTitle} tabIndex={-1} ref={heading}>
+          {step.title}
+        </h2>
+        {step.text.map((line) => (
+          <p key={line} className={styles.text}>
+            {line}
+          </p>
+        ))}
+        {step.staff ? <MiniStaff key={step.id} notes={step.staff.notes} /> : null}
+        <Keyboard lit={lit} />
+        {litNames ? <p className={styles.litKeys}>Lit keys: {litNames}</p> : null}
+        {fingers.length > 0 ? (
+          <ul className={styles.fingers} aria-label={`Fingers, ${hand} hand`}>
+            {fingers.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        ) : null}
+        {step.play && match ? (
+          <div className={styles.play}>
+            <p className={styles.playTitle}>Play it on your piano</p>
+            <p className={styles.progress} role="status">
+              {match.done ? (
+                <span aria-hidden="true" className={styles.check}>
+                  ✓
+                </span>
+              ) : null}
+              {match.progress} of {match.total} played
+            </p>
+            {piano === 'missing' ? (
+              <p className={styles.note}>Connect your piano to try this. You can skip the step.</p>
+            ) : null}
+          </div>
+        ) : null}
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={stepIndex === 0}
+            aria-disabled={stepIndex === 0}
+            onClick={() => goTo(stepIndex - 1)}
+          >
+            Back
+          </button>
+          {step.play && !canGoOn ? (
+            <button type="button" className="button button-secondary" onClick={goOn}>
+              Skip this step
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="button"
+            disabled={!canGoOn}
+            aria-disabled={!canGoOn}
+            onClick={goOn}
+          >
+            {isLast ? 'Finish lesson' : 'Next'}
+          </button>
+        </div>
+      </div>
     </main>
   )
 }

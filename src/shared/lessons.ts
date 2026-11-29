@@ -35,9 +35,10 @@ export const LESSONS: readonly Lesson[] = [
         title: 'Find middle C',
         text: [
           'Middle C is the C in the middle of the piano.',
-          'Look for a group of two black keys. The white key just to the left of that group is C.'
+          'Look for a group of two black keys. The white key just to the left of that group is C.',
+          'You will play it with the thumb of your right hand.'
         ],
-        show: { notes: [60] }
+        show: { notes: [60], hand: 'right' }
       },
       {
         id: 'play',
