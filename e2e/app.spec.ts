@@ -646,6 +646,98 @@ test('a file that cannot be imported says why in the library', async () => {
   }
 })
 
+// Writes a song file straight into the songs folder of a profile, as an import would. Each song is the
+// sample with its own id, title, source and level (a family is songs with one groupId).
+const SAMPLE_SONG = JSON.parse(
+  fs.readFileSync(path.join(process.cwd(), 'src', 'shared', 'song', 'samples', 'canon-opening.json'), 'utf8')
+) as Record<string, unknown>
+function seedSong(userData: string, overrides: Record<string, unknown>): void {
+  const songs = path.join(userData, 'songs')
+  fs.mkdirSync(songs, { recursive: true })
+  const song = { ...SAMPLE_SONG, ...overrides }
+  fs.writeFileSync(path.join(songs, `${String(song['id'])}.json`), JSON.stringify(song))
+}
+
+test('a family of versions is one row with a button per level, opens a level, and removes as one', async () => {
+  test.setTimeout(60_000)
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-library-'))
+  const FULL = '7a1e0c2d-3b4f-4a5b-8c6d-9e0f1a2b3c40'
+  const BASS = '7a1e0c2d-3b4f-4a5b-8c6d-9e0f1a2b3c41'
+  const MELODY = '7a1e0c2d-3b4f-4a5b-8c6d-9e0f1a2b3c42'
+  const SCANNED = '7a1e0c2d-3b4f-4a5b-8c6d-9e0f1a2b3c43'
+  const IMPORTED = '7a1e0c2d-3b4f-4a5b-8c6d-9e0f1a2b3c44'
+  try {
+    // The family is imported from a MIDI file. The full version is the sample's notes (72 of them).
+    const MIDI = { kind: 'midi', fileName: 'cradle.mid' }
+    seedSong(userData, { id: FULL, title: 'Cradle Song', composer: 'Anna Lee', level: 'full', groupId: FULL, source: MIDI })
+    seedSong(userData, { id: BASS, title: 'Cradle Song', level: 'melody-bass', groupId: FULL, source: MIDI })
+    seedSong(userData, { id: MELODY, title: 'Cradle Song', level: 'melody', groupId: FULL, source: MIDI })
+    seedSong(userData, {
+      id: SCANNED,
+      title: 'Scanned Page',
+      source: { kind: 'sheet', fileName: 'page.pdf' },
+      groupId: SCANNED
+    })
+    seedSong(userData, {
+      id: IMPORTED,
+      title: 'Imported Tune',
+      source: { kind: 'midi', fileName: 'tune.mid' },
+      groupId: IMPORTED
+    })
+
+    const app = await launch(userData)
+    try {
+      const window = await app.firstWindow()
+      await window.waitForLoadState('domcontentloaded')
+      await window.setViewportSize({ width: 1280, height: 800 })
+
+      // The sample and three rows: the family is one row, not three.
+      await expect(window.getByRole('listitem')).toHaveCount(4)
+      const family = window.getByRole('listitem').filter({ hasText: 'Cradle Song' })
+      await expect(family).toHaveCount(1)
+      await expect(family).toContainText('Anna Lee')
+      await expect(family).toContainText('Imported')
+      await expect(family).toContainText('72 notes')
+      const versions = window.getByRole('group', { name: 'Versions of Cradle Song' })
+      await expect(versions.getByRole('link')).toHaveText(['Melody', 'Melody and bass', 'Full'])
+      await expect(window.getByRole('listitem').filter({ hasText: 'Scanned Page' })).toContainText('Scanned')
+      await expect(window.getByRole('listitem').filter({ hasText: 'Imported Tune' })).toContainText('Imported')
+
+      // Screenshots of the library with the sample, a scanned song, an imported song and a family of three.
+      const shots = process.env['LIBRARY_SHOTS']
+      for (const theme of ['light', 'dark'] as const) {
+        await window.evaluate((t) => {
+          document.documentElement.dataset.theme = t
+        }, theme)
+        if (shots) await window.screenshot({ path: path.join(shots, `library-families-${theme}.png`) })
+      }
+
+      // Melody opens that song on Play.
+      await window.getByRole('link', { name: 'Play Cradle Song, Melody', exact: true }).click()
+      await expect.poll(() => window.evaluate(() => location.hash)).toBe(`#/play/${MELODY}`)
+      await expect(window.getByRole('heading', { name: 'Cradle Song', level: 1 })).toBeVisible()
+      await window.getByRole('link', { name: 'Back to your songs' }).click()
+      await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
+
+      // Remove the family: one confirmation that says so, then the whole family is gone.
+      await window.getByRole('button', { name: 'Remove Cradle Song' }).click()
+      await expect(window.getByText('Remove this song and its simpler versions?')).toBeVisible()
+      await window.getByRole('button', { name: 'Yes, remove Cradle Song' }).click()
+      await expect(window.getByRole('status').filter({ hasText: 'Removed “Cradle Song”.' })).toBeVisible()
+      await expect(window.getByRole('listitem').filter({ hasText: 'Cradle Song' })).toHaveCount(0)
+      await expect(window.getByRole('listitem').filter({ hasText: 'Scanned Page' })).toBeVisible()
+      await expect(window.getByRole('listitem')).toHaveCount(3)
+      expect(fs.readdirSync(path.join(userData, 'songs')).sort()).toEqual(
+        [`${IMPORTED}.json`, `${SCANNED}.json`].sort()
+      )
+    } finally {
+      await app.close()
+    }
+  } finally {
+    fs.rmSync(userData, { recursive: true, force: true })
+  }
+})
+
 test('a song that is not in the library says so on Play, with a way back', async () => {
   const app = await launch()
   try {

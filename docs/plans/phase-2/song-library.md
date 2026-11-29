@@ -22,4 +22,5 @@ Files: `src/renderer/src/screens/Library.tsx` + css module + `Library.test.tsx` 
 Acceptance: npm test, lint, typecheck, electron-vite build, e2e (3 known engine failures only).
 
 ## Log
-(filled in by the lead)
+- Step 1 (data): builder (Haiku), 1 try (one fixture fixed by the lead). Verifier: PASS. Step 2 (screen): builder (Haiku), 2 tries (verifier PASS with fixes: focus after remove/keep, "only" label for lone simpler versions, unknown level guard).
+- Lead: npm test 1258 passed (builder run), lint, typecheck, electron-vite build clean; e2e 26 pass, 3 known engine failures. `npm run build` is checked by CI.
