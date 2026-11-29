@@ -184,9 +184,9 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     await expect(window.locator('[data-note]')).toHaveCount(88)
     await expect(window.getByText('No keys down.')).toBeVisible()
 
-    // Keyboard only: the Tempo control (Slower, Faster, the step-up box) comes before the way back in the
-    // header, so Back is the 4th Tab stop.
-    for (let i = 0; i < 4; i++) await window.keyboard.press('Tab')
+    // Keyboard only: the Tempo control (Slower, Faster, the step-up box) and the Hands button come before the
+    // way back in the header, so Back is the 5th Tab stop.
+    for (let i = 0; i < 5; i++) await window.keyboard.press('Tab')
     const back = window.getByRole('link', { name: 'Back to your songs' })
     await expect(back).toBeFocused()
     await expect(back).toHaveClass(/button-secondary/)

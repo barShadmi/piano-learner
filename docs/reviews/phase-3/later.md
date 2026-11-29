@@ -14,3 +14,9 @@
 ## From task 3 (wait-for-key mode)
 - Measured on Play at 1024x640: the falling area is 241.6 px at 100% zoom and 193 px at 110% (the window then has 582 css px of height; the keyboard takes 30vh). The 240 px rule only holds at 100%. This is the same on main (195 px at 110%).
 - At a window of 1100x640 the falling-notes area is tighter than at 1024x640, and with one more zoom step (+1) the Play controls wrap and the area falls under 240 px. The 1100x640 case is the same on main. At +1 zoom the fourth/fifth button makes the row wrap: about 101 px with Learn against about 140 px on main, so Learn costs about 39 px there. The Play layout should get a smaller-window pass.
+
+## From task 5 (one-hand mode)
+- In Watch and Learn the app does not play the other hand as a backing track: Learn stops and waits, and that needs engine pause support. "Other hand: Hear it / Mute it" works in Listen only.
+- The sheet view does not fade the other hand.
+- When both hands sound the same pitch at once, `SoundingTracker.byPitch` keeps only the first hand; if that is the faded hand, the key is not lit.
+- Faded notes are told apart by lower opacity, no label and the legend text; there is no shape cue (for example a dashed edge).
