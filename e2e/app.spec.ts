@@ -557,6 +557,68 @@ test('Watch checks the keys against the song: a check on a hit, a cross on a wro
   }
 })
 
+// Learn: the song stops at each note and waits. The sample's first note is a left-hand D3 (note 50) at song time 0,
+// and the next note is A3 (note 57), so the waiting line names D3 first, then A3.
+test('Learn waits for the keys: the song holds at a note, a wrong key does not release it, and the right key moves it on', async () => {
+  test.setTimeout(90_000)
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
+    const matchLine = window.getByRole('status').filter({ hasText: /Hit \d+|Finished/ })
+
+    // The Learn button is at least 44 px high and is off until pressed.
+    const learnButton = window.getByRole('button', { name: 'Learn (wait for you)', exact: true })
+    await expect(learnButton).toHaveAttribute('aria-pressed', 'false')
+    const learnBox = await learnButton.boundingBox()
+    expect(learnBox?.height ?? 0).toBeGreaterThanOrEqual(44)
+
+    await learnButton.click()
+    await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
+    // The song starts with its 2 s lead-in, then stops at the first note and names its key.
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible({ timeout: 10_000 })
+
+    // The song does not move on: the same text is still there after a second.
+    await window.waitForTimeout(1000)
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible()
+
+    const shots = process.env['LEARN_SHOTS']
+    await window.evaluate(() => {
+      document.documentElement.dataset.theme = 'light'
+    })
+    if (shots) await window.screenshot({ path: path.join(shots, 'learn-light.png') })
+
+    // A wrong key does not release the song: it is counted and the waiting line stays.
+    await pressKeys(app, [40])
+    await expect(window.getByRole('status').filter({ hasText: /^Hit 0 · Missed 0 · Wrong keys 1$/ })).toBeVisible({
+      timeout: 3000
+    })
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible()
+
+    await window.evaluate(() => {
+      document.documentElement.dataset.theme = 'dark'
+    })
+    if (shots) await window.screenshot({ path: path.join(shots, 'learn-dark.png') })
+
+    // The right key moves the song on: the hit is counted and the waiting line changes to the next note (A3).
+    await pressKeys(app, [50])
+    await expect(window.getByRole('status').filter({ hasText: /^Hit 1 · Missed 0 · Wrong keys 1$/ })).toBeVisible({
+      timeout: 3000
+    })
+    await expect(waitLine).toHaveText('Waiting for you: A3.', { timeout: 5000 })
+
+    // Restart song clears the counts and the waiting line.
+    await window.getByRole('button', { name: 'Restart song' }).click()
+    await expect(matchLine).toHaveCount(0)
+    await expect(waitLine).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
 // The sample starts 2 s before its first note, so Listen begins in the lead-in: the engine start waits 2 s.
 test('Watch during Listen silences it: a waiting start is cancelled and no sound message appears', async () => {
   test.setTimeout(60_000)
