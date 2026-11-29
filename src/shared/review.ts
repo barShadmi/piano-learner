@@ -38,14 +38,54 @@ export const DURATION_STEPS = [4, 3, 2, 1.5, 1, 0.75, 0.5, 0.375, 0.25, 0.125]
 const LOWEST = 21
 const HIGHEST = 108
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
 const MAX_DURATION = 64
 const DEFAULT_PITCH = 60
 const DEFAULT_DURATION = 1
 const round = (x: number): number => Math.round(x * 1e6) / 1e6
 
-/** Names a MIDI number with sharps, e.g. 61 is 'C#4'. */
-export function noteName(midi: number): string {
-  return `${NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`
+/** Names a MIDI number with sharps, e.g. 61 is 'C#4'; with `flats` it is 'Db4' (for keys with flats). */
+export function noteName(midi: number, flats = false): string {
+  return `${(flats ? FLAT_NAMES : NAMES)[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`
+}
+
+// Note values in beats (a quarter note is 1), with their names. Triplet values are a third of the plain one.
+const LENGTH_NAMES: Array<[number, string]> = [
+  [4, 'whole'],
+  [3, 'dotted half'],
+  [2, 'half'],
+  [1.5, 'dotted quarter'],
+  [1, 'quarter'],
+  [0.75, 'dotted eighth'],
+  [0.5, 'eighth'],
+  [0.375, 'dotted sixteenth'],
+  [0.25, 'sixteenth'],
+  [0.125, 'thirty-second'],
+  [4 / 3, 'triplet half'],
+  [2 / 3, 'triplet quarter'],
+  [1 / 3, 'triplet eighth'],
+  [1 / 6, 'triplet sixteenth']
+]
+
+/** The note value's name, or undefined when it has none (for example 0.43 beats). */
+export function namedLength(beats: number): string | undefined {
+  return LENGTH_NAMES.find(([value]) => Math.abs(value - beats) < 1e-4)?.[1]
+}
+
+const beatsWord = (beats: number): string => {
+  const shown = Number(beats.toFixed(2))
+  return `${shown} ${shown === 1 ? 'beat' : 'beats'}`
+}
+
+/** A length in words: 'quarter', 'triplet eighth', or a rounded '0.43 beats' when it has no name. */
+export function lengthName(beats: number): string {
+  return namedLength(beats) ?? beatsWord(beats)
+}
+
+/** Like lengthName, with the beats after the name: 'quarter (1 beat)'. */
+export function lengthWithBeats(beats: number): string {
+  const name = namedLength(beats)
+  return name === undefined ? beatsWord(beats) : `${name} (${beatsWord(beats)})`
 }
 
 // ---------- building ----------
@@ -162,6 +202,63 @@ function measureIndexAt(song: Song, beat: number): number {
 function measureEnd(song: Song, index: number): number {
   const m = song.measures[index]
   return m.start + (m.timeSignature.beats * 4) / m.timeSignature.beatUnit
+}
+
+/** First and last beat of a bar, or undefined when the song has no such bar. */
+export function barRange(song: Song, measure: number): { startBeat: number; endBeat: number } | undefined {
+  if (!song.measures[measure]) return undefined
+  return { startBeat: song.measures[measure].start, endBeat: round(measureEnd(song, measure)) }
+}
+
+/** The bar a beat is in, or undefined before the song or after its last bar. */
+export function barAtBeat(song: Song, beat: number): number | undefined {
+  if (song.measures.length === 0 || beat < song.measures[0].start) return undefined
+  const at = measureIndexAt(song, beat)
+  return beat < measureEnd(song, at) ? at : undefined
+}
+
+export interface Sounding {
+  /** The notes that sound at the beat. */
+  ids: string[]
+  /** The bar the beat is in. */
+  bar: number | undefined
+  /** The latest start among the sounding notes (where the staff mark goes), or undefined in a gap. */
+  newestStart: number | undefined
+}
+
+/** Which notes sound at a song beat: a note counts from its start up to, but not including, its end. */
+export function soundingAtBeat(song: Song, beat: number): Sounding {
+  const ids: string[] = []
+  let newestStart: number | undefined
+  for (const n of song.notes) {
+    if (n.start <= beat && beat < n.start + n.duration) {
+      ids.push(n.id)
+      newestStart = newestStart === undefined ? n.start : Math.max(newestStart, n.start)
+    }
+  }
+  return { ids, bar: barAtBeat(song, beat), newestStart }
+}
+
+/**
+ * A small song of one line, starting at beat 0, for drawing it as a staff. The note ids and the key are
+ * kept. Undefined when the line does not exist or has no bars.
+ */
+export function lineSong(draft: Draft, spanIndex: number): Song | undefined {
+  const span = draft.lines[spanIndex]
+  if (!span) return undefined
+  const measures = draft.song.measures.slice(span.firstMeasure, span.lastMeasure + 1)
+  if (measures.length === 0) return undefined
+  const from = measures[0].start
+  const to = measureEnd(draft.song, span.lastMeasure)
+  return {
+    ...draft.song,
+    measures: measures.map((m, i) => ({ ...m, index: i, start: round(m.start - from) })),
+    tempos: [{ start: 0, bpm: draft.song.tempos[0]?.bpm ?? 120 }],
+    notes: draft.song.notes
+      .filter((n) => n.start >= from && n.start < to)
+      // A note held past the end of the line is cut there, so the staff has no extra bar.
+      .map((n) => ({ ...n, start: round(n.start - from), duration: round(Math.min(n.duration, to - n.start)) }))
+  }
 }
 
 export type AddTarget = { afterId: string } | { measure: number; hand: Hand }

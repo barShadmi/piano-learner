@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   addNote,
+  barAtBeat,
+  barRange,
   buildDraft,
   canRedo,
   canUndo,
   createHistory,
   draftFromSong,
   deleteNote,
+  lengthName,
+  lengthWithBeats,
+  lineSong,
   noteName,
   notesOfLine,
   nudgePitch,
@@ -16,6 +21,7 @@ import {
   setDuration,
   setHand,
   setPitch,
+  soundingAtBeat,
   stepDuration,
   undoDraft,
   undoHistory,
@@ -24,6 +30,7 @@ import {
 } from './review'
 import type { LineReading, ReadItem, ReadMeasure } from './scanResult'
 import { validateSong } from './song'
+import { songToMusicXml } from './song/toMusicXml'
 
 const META = { id: 'scan-1', title: 'Test piece', fileName: 'scan.pdf' }
 
@@ -151,6 +158,51 @@ describe('noteName', () => {
     expect(noteName(61)).toBe('C#4')
     expect(noteName(21)).toBe('A0')
     expect(noteName(108)).toBe('C8')
+  })
+
+  it('names black keys with flats when asked, and leaves white keys alone', () => {
+    expect(noteName(61, true)).toBe('Db4')
+    expect(noteName(70, true)).toBe('Bb4')
+    expect(noteName(66, true)).toBe('Gb4')
+    expect(noteName(60, true)).toBe('C4')
+    expect(noteName(61, false)).toBe('C#4')
+  })
+})
+
+describe('lengthName', () => {
+  it('names the usual note values', () => {
+    expect(lengthName(1)).toBe('quarter')
+    expect(lengthName(4)).toBe('whole')
+    expect(lengthName(0.125)).toBe('thirty-second')
+  })
+
+  it('names triplets instead of showing a long decimal', () => {
+    expect(lengthName(1 / 3)).toBe('triplet eighth')
+    expect(lengthName(2 / 3)).toBe('triplet quarter')
+    expect(lengthName(1 / 6)).toBe('triplet sixteenth')
+    expect(lengthName(4 / 3)).toBe('triplet half')
+  })
+
+  it('rounds a length it has no name for', () => {
+    expect(lengthName(0.43333333)).toBe('0.43 beats')
+    expect(lengthName(5)).toBe('5 beats')
+  })
+})
+
+describe('lengthWithBeats', () => {
+  it('adds the number of beats', () => {
+    expect(lengthWithBeats(1)).toBe('quarter (1 beat)')
+    expect(lengthWithBeats(4)).toBe('whole (4 beats)')
+    expect(lengthWithBeats(1.5)).toBe('dotted quarter (1.5 beats)')
+    expect(lengthWithBeats(0.5)).toBe('eighth (0.5 beats)')
+  })
+
+  it('names a triplet with its beats rounded', () => {
+    expect(lengthWithBeats(1 / 3)).toBe('triplet eighth (0.33 beats)')
+  })
+
+  it('does not say the beats twice for an unnamed length', () => {
+    expect(lengthWithBeats(5)).toBe('5 beats')
   })
 })
 
@@ -487,5 +539,101 @@ describe('draftFromSong', () => {
     const odd = { ...d.song, notes: d.song.notes.map((n) => ({ ...n, id: `x${n.id}` })) }
     expect(draftFromSong(odd, d.lines).nextId).toBe(1)
     expect(draftFromSong({ ...d.song, notes: [] }, []).nextId).toBe(1)
+  })
+})
+
+describe('barRange and barAtBeat', () => {
+  it('gives the first and last beat of a bar', () => {
+    const d = sample()
+    expect(barRange(d.song, 0)).toEqual({ startBeat: 0, endBeat: 4 })
+    expect(barRange(d.song, 1)).toEqual({ startBeat: 4, endBeat: 8 })
+  })
+
+  it('gives nothing for a bar the song does not have', () => {
+    expect(barRange(sample().song, 2)).toBeUndefined()
+    expect(barRange(sample().song, -1)).toBeUndefined()
+  })
+
+  it('finds the bar a beat is in, and nothing before the start or after the end', () => {
+    const d = sample()
+    expect(barAtBeat(d.song, 0)).toBe(0)
+    expect(barAtBeat(d.song, 3.99)).toBe(0)
+    expect(barAtBeat(d.song, 4)).toBe(1)
+    expect(barAtBeat(d.song, 8)).toBeUndefined()
+    expect(barAtBeat(d.song, -1)).toBeUndefined()
+  })
+})
+
+describe('soundingAtBeat', () => {
+  it('lists the notes that sound at a beat, the left and the right hand together', () => {
+    const d = sample()
+    const at = soundingAtBeat(d.song, 2.5)
+    expect(at.ids.sort()).toEqual([idOf(d, 48), idOf(d, 64)].sort())
+    expect(at.bar).toBe(0)
+    expect(at.newestStart).toBe(2)
+  })
+
+  it('counts the start of a note but not its end', () => {
+    const d = sample()
+    expect(soundingAtBeat(d.song, 2).ids).toContain(idOf(d, 64))
+    expect(soundingAtBeat(d.song, 2).ids).not.toContain(idOf(d, 60))
+    expect(soundingAtBeat(d.song, 8).ids).toEqual([])
+  })
+
+  it('gives the newest start among the sounding notes, so the staff follows the note that just began', () => {
+    const d = sample()
+    expect(soundingAtBeat(d.song, 1).newestStart).toBe(0)
+    expect(soundingAtBeat(d.song, 2.5).newestStart).toBe(2)
+  })
+
+  it('says nothing sounds, but still names the bar, in a gap', () => {
+    const d = setDuration(sample(), idOf(sample(), 67), 1)
+    const gap = soundingAtBeat(d.song, 7)
+    expect(gap.ids).toEqual([])
+    expect(gap.newestStart).toBeUndefined()
+    expect(gap.bar).toBe(1)
+  })
+})
+
+describe('lineSong', () => {
+  it('makes a song of just the line, starting at beat 0', () => {
+    const d = sample()
+    const two: Draft = {
+      ...d,
+      lines: [
+        { ...d.lines[0], endBeat: 4, lastMeasure: 0 },
+        { ...d.lines[0], startBeat: 4, endBeat: 8, firstMeasure: 1, lastMeasure: 1 }
+      ]
+    }
+    const second = lineSong(two, 1)!
+    expect(second.measures.map((m) => m.start)).toEqual([0])
+    expect(second.notes.map((n) => [n.pitch, n.start])).toEqual([[67, 0]])
+    expect(second.tempos[0].start).toBe(0)
+    expect(validateSong(second).ok).toBe(true)
+  })
+
+  it('keeps the ids and the key, and leaves the draft alone', () => {
+    const d = sample()
+    const first = lineSong(d, 0)!
+    expect(first.notes.map((n) => n.id).sort()).toEqual(d.song.notes.map((n) => n.id).sort())
+    expect(first.keyFifths).toBe(d.song.keyFifths)
+    expect(d.song.measures[0].start).toBe(0)
+  })
+
+  it('cuts a note held past the end of the line at the end, so it adds no extra bar', () => {
+    const d = sample()
+    const held: Draft = {
+      ...d,
+      song: { ...d.song, notes: d.song.notes.map((n) => (n.pitch === 64 ? { ...n, duration: 6 } : n)) },
+      lines: [{ ...d.lines[0], endBeat: 4, lastMeasure: 0 }]
+    }
+    const first = lineSong(held, 0)!
+    const long = first.notes.find((n) => n.pitch === 64)!
+    expect(long.start + long.duration).toBe(4)
+    expect(songToMusicXml(first).xml.match(/<measure /g)).toHaveLength(1)
+  })
+
+  it('gives nothing for a line that does not exist', () => {
+    expect(lineSong(sample(), 3)).toBeUndefined()
   })
 })

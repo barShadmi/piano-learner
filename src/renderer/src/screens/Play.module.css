@@ -103,6 +103,19 @@
   margin: 0;
 }
 
+.dot {
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.songStrip button {
+  position: relative;
+  /* The same space on both sides keeps the word centred and leaves room for the dot (it sits in the left space). */
+  padding-inline: var(--space-6);
+}
+
 .glyph {
   margin-right: var(--space-2);
 }

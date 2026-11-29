@@ -41,3 +41,25 @@
 - The unsure marks caught only 2 of the 8 real mistakes. Ideas: ask Claude to mark slur/tie doubts, check the known four-bar bass pattern, or read each line twice and compare (costs double).
 - Reading takes about 47 s per line (3.5 minutes per page) on Opus; the whole 6-page Canon took 21 minutes. Pages per day on Pro could not be measured from the CLI; the app should show the limit message when it is reached.
 - Photos and poor scans were not tested.
+
+## From the phase 2 review board (rounds 1 and 2)
+Code
+- Review.tsx is over 1,000 lines: split into `useReviewDraft`, `useListen`, `usePianoStatus`, `NoteEditor`, `BarList`; one `ReviewHeader` (copied three times); move `pitchFromName` and `NOTE_BASES` to `shared/review.ts`.
+- IPC channels are typed by hand in `preload/index.ts`, `index.d.ts` and `ipc.ts` and use three naming styles: one `shared/ipcChannels.ts` map.
+- `ScannerCheckReply` (shared/scans.ts) copies `ClaudeCheck` (check.ts); `scanRunner` and `simplifyRunner` repeat `short()`, `LEFTOVER_AGE_MS`, `ATTEMPTS`, folder clean-up and texts (move to `claude/common.ts`, rename `ScanArgsInput`); `fakeClaudeTools` and `fakeClaude.mjs` live in the production folder (move to `claude/testing/`).
+Performance
+- SheetView redraws the whole score on every width/theme change, even while playing; `keepInView` reads `getBoundingClientRect` twice per note step; going backward replays the cursor from the start (use `previous()` or stored positions).
+- `pdfPages.ts` draws each page on the screen thread (1800 px canvas): yield between pages or use `OffscreenCanvas`.
+- `songStore.deleteSong` uses `readFileSync` on the main loop (`songStore.ts:113-116`); add the 100-song speed test from phase 1.
+- No start-up or memory table yet: record at Bar's gate (cold start, memory with the piano loaded, after the Canon sheet, with Review open).
+- LineStaff: the sounding cursor is reset and walked for every note change (split the two cursors, move by the difference); the next line is drawn straight away when whole-song listening changes line (reuse one OSMD instance); two `scrollIntoView` calls per note change.
+- `listUnfinishedScans` reads every scan folder one after the other, including the whole draft: `Promise.all` or a small `meta.json`.
+Security
+- One shared "Claude Code is busy" lock for scan and simplify (two Claude processes can run on Bar's plan at once); a `scans:remove` and `scanner:start` race (set the active scan id before the first await, re-check inside the remove queue).
+Teaching
+- Chips show no beat position and no rests (the staff now shows both); a selected or changed note is not played once through the engine; clicking a note on the staff to select it.
+Design and words
+- Pitch row of the note editor uses a different layout from Length and Hand; Play mode buttons use three different "selected" styles; the Falling notes/Sheet toggle sits alone on a row at 1920x1080; the sheet view still cuts the second line (see task 7).
+- A failed line on the Read screen shows the raw error; show plain words and put the technical text under "Details".
+- Scans finished before the "finished" marker existed (none exist in Bar's install) would list as unfinished.
+- The e2e "review-sounding" picture sets the marks by hand; the staff's sounding line has never been seen in a picture. Check it at the gate.

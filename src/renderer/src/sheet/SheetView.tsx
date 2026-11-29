@@ -73,9 +73,12 @@ export default function SheetView({ song, clock }: { song: Song; clock: SongCloc
           drawPartNames: false,
           followCursor: false,
           defaultColorMusic: ink,
-          cursorsOptions: [{ type: 0, color: readToken('--accent'), alpha: 0.5, follow: false }]
+          cursorsOptions: [{ type: 0, color: readToken('--accent'), alpha: 0.2, follow: false }]
         })
         osmd = instance
+        // OSMD leaves about 50 px empty above the first line; the screen has room for two lines without it.
+        instance.EngravingRules.PageTopMargin = 0
+        instance.EngravingRules.PageTopMarginNarrow = 0
         await instance.load(xml)
         if (cancelled) return
         instance.render()
@@ -134,7 +137,14 @@ export default function SheetView({ song, clock }: { song: Song; clock: SongCloc
   }, [song, clock, layoutKey])
 
   return (
-    <div className={styles.wrap} ref={wrapRef} data-sheet={status}>
+    <div
+      className={styles.wrap}
+      ref={wrapRef}
+      data-sheet={status}
+      tabIndex={0}
+      role="region"
+      aria-label="Sheet music"
+    >
       {status === 'drawing' ? (
         <p className={styles.message} role="status">
           Drawing the music...

@@ -72,7 +72,7 @@ const LIMIT_TEXT =
   'Your Claude plan limit has been reached. What was read is saved. Wait for it to reset, then press Start reading again.'
 const NOT_SIGNED_IN_TEXT =
   'Claude Code is not signed in. Open Claude Code once and sign in with your Claude account, then press Start reading again.'
-const PICTURE_MISSING = 'A line picture is missing. Split the pages into lines again.'
+const PICTURE_MISSING = 'A line picture is missing. Find the lines on the pages again.'
 const RESULT_NOT_SAVED = 'The reading could not be saved.'
 const STOPPED_TEXT = 'Reading was stopped. What was read is saved.'
 
@@ -317,6 +317,8 @@ export interface ScanRunner {
   /** What was read so far. Readings of pictures that have changed since are left out. */
   result(scanId: string): Promise<ScannerResultReply>
   running(): boolean
+  /** The scan being read now, or undefined when no run is going. */
+  activeScanId(): string | undefined
   /** Resolves when no run is going (used by tests). */
   whenIdle(): Promise<void>
   /** Removes the private folder of the call that is going, at once (used when the app quits). */
@@ -473,7 +475,7 @@ export function createScanRunner(deps: ScanRunnerDeps): ScanRunner {
       })
       return interpret(result)
     } catch {
-      return signal.aborted ? { kind: 'stopped' } : { kind: 'retry', error: 'Claude could not be run.' }
+      return signal.aborted ? { kind: 'stopped' } : { kind: 'retry', error: 'Claude Code could not be run.' }
     } finally {
       if (dir !== undefined) await removePrivateFolder(dir)
     }
@@ -481,8 +483,8 @@ export function createScanRunner(deps: ScanRunnerDeps): ScanRunner {
 
   function interpret(result: RunResult): Call {
     if (result.outcome === 'aborted') return { kind: 'stopped' }
-    if (result.outcome === 'timeout') return { kind: 'retry', error: 'Claude did not answer in time.' }
-    if (result.outcome === 'too-large') return { kind: 'retry', error: 'Claude gave an answer that was too big.' }
+    if (result.outcome === 'timeout') return { kind: 'retry', error: 'Claude Code did not answer in time.' }
+    if (result.outcome === 'too-large') return { kind: 'retry', error: 'Claude Code gave an answer that was too big.' }
     if (result.outcome === 'spawn-error') {
       const why = result.errorText ? `: ${result.errorText}` : '.'
       return { kind: 'fatal', reason: 'error', message: short(`Claude Code could not be started${why}`) }
@@ -498,7 +500,7 @@ export function createScanRunner(deps: ScanRunnerDeps): ScanRunner {
       envelope.structuredOutput !== undefined && envelope.structuredOutput !== null
         ? envelope.structuredOutput
         : jsonFromText(envelope.result)
-    if (value === undefined) return { kind: 'retry', error: 'Claude did not give the reading as JSON.' }
+    if (value === undefined) return { kind: 'retry', error: 'Claude Code did not give the reading as JSON.' }
     const checked = checkLineReading(value)
     if (checked.ok) return { kind: 'ok', reading: checked.reading }
     return {
@@ -565,7 +567,7 @@ export function createScanRunner(deps: ScanRunnerDeps): ScanRunner {
     }
     const hash = sha256(picture.data)
     let note: string | undefined
-    let error = 'Claude did not give a reading.'
+    let error = 'Claude Code did not give a reading.'
     for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
       const call = await callOnce(plan, picture.data, buildLinePrompt(context, note), signal)
       if (call.kind === 'stopped' || call.kind === 'fatal') return call
@@ -723,6 +725,7 @@ export function createScanRunner(deps: ScanRunnerDeps): ScanRunner {
     stop: () => active?.controller.abort(),
     result,
     running: () => active !== undefined,
+    activeScanId: () => active?.scanId,
     whenIdle: async () => {
       while (active) await active.done
     },

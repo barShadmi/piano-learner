@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { ScanRemoveReply, UnfinishedScan } from '../../../shared/scans'
 import type { SongSummary } from '../../../shared/songs'
 import {
   SIMPLIFY_TOO_LONG,
@@ -35,6 +36,10 @@ let simplifyStarts: string[]
 let simplifyStops: number
 let startReply: SimplifyStartReply
 let statusReply: SimplifyStatusReply
+let unfinished: UnfinishedScan[]
+let unfinishedFails: boolean
+let scanRemoveCalls: string[]
+let scanRemoveReply: ScanRemoveReply
 let progressListener: ((event: SimplifyProgress) => void) | undefined
 
 beforeEach(() => {
@@ -42,6 +47,10 @@ beforeEach(() => {
   listFails = false
   listCalls = 0
   removeCalls = []
+  unfinished = []
+  unfinishedFails = false
+  scanRemoveCalls = []
+  scanRemoveReply = { ok: true }
   window.location.hash = '#/'
   ;(window as unknown as { pianoLearner: unknown }).pianoLearner = {
     songs: {
@@ -57,6 +66,14 @@ beforeEach(() => {
         list = list.filter((song) => song.groupId !== family)
         return Promise.resolve(true)
       }
+    }
+  }
+  ;(window as unknown as { pianoLearner: { scans: unknown } }).pianoLearner.scans = {
+    unfinished: () => (unfinishedFails ? Promise.reject(new Error('down')) : Promise.resolve(unfinished)),
+    remove: (scanId: string) => {
+      scanRemoveCalls.push(scanId)
+      if (scanRemoveReply.ok) unfinished = unfinished.filter((scan) => scan.id !== scanId)
+      return Promise.resolve(scanRemoveReply)
     }
   }
   simplifyStarts = []
@@ -134,6 +151,7 @@ describe('Your songs list', () => {
       `#/play/${FULL}`
     ])
     expect(family.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Versions of Canon')
+    expect(family.querySelector('[role="group"]')?.textContent).toContain('Play:')
   })
 
   it('shows only the levels a family has', async () => {
@@ -269,7 +287,7 @@ describe('Your songs list', () => {
 describe('Make simpler versions', () => {
   const FULL_ONLY: SongSummary = { id: FULL, title: 'Canon', composer: 'Pachelbel', noteCount: 40, level: 'full', groupId: FULL, kind: 'midi' }
   const MAKE = 'Make simpler versions'
-  const NOTE = 'Claude makes these from your song. It uses your Claude plan.'
+  const NOTE = 'Claude Code makes these from your song. It uses your Claude plan.'
   const RUNNING_MELODY = 'Making the simpler versions… Melody (1 of 2)'
 
   // Sends a progress event from the main process and lets the screen update.
@@ -326,10 +344,12 @@ describe('Make simpler versions', () => {
     await send({ type: 'level', songId: FULL, level: 'melody', position: 1, total: 2 })
     expect(text()).toContain(RUNNING_MELODY)
     expect(button(MAKE)).toBeUndefined()
-    expect(button('Stop')).toBeDefined()
+    expect(button('Stop making')).toBeDefined()
+    // The "from your song" sentence is hidden while the run goes.
+    expect(text()).not.toContain(NOTE)
 
     await act(async () => {
-      button('Stop')?.click()
+      button('Stop making')?.click()
     })
     expect(simplifyStops).toBe(1)
   })
@@ -358,7 +378,7 @@ describe('Make simpler versions', () => {
     await send({ type: 'end', songId: FULL, reason: 'done', message: 'The simpler versions are ready.' })
 
     expect(text()).toContain('The simpler versions are ready.')
-    expect(button('Stop')).toBeUndefined()
+    expect(button('Stop making')).toBeUndefined()
   })
 
   it('shows the plain wording for a plan limit, the same as the Read screen', async () => {
@@ -395,7 +415,7 @@ describe('Make simpler versions', () => {
     await pressMake()
 
     expect(text()).toContain(SIMPLIFY_TOO_LONG)
-    expect(button('Stop')).toBeUndefined()
+    expect(button('Stop making')).toBeUndefined()
   })
 
   it('allows only one run: the other rows cannot start while a run is going', async () => {
@@ -421,7 +441,7 @@ describe('Make simpler versions', () => {
     await act(async () => {})
 
     expect(text()).toContain(RUNNING_MELODY)
-    expect(button('Stop')).toBeDefined()
+    expect(button('Stop making')).toBeDefined()
   })
 
   it('shows how the last run ended when the Library opens again', async () => {
@@ -531,5 +551,143 @@ describe('Make simpler versions: focus, removal and unmount', () => {
 
     await act(async () => own.unmount())
     expect(progressListener).toBeUndefined()
+  })
+})
+
+describe('Unfinished scans', () => {
+  const SCAN_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const SCAN_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const MARCH = new Date(2026, 2, 5, 12).getTime()
+  const named: UnfinishedScan = { id: SCAN_A, title: 'Moon Song', createdAt: MARCH, pageCount: 3, step: 'check' }
+  const unnamed: UnfinishedScan = { id: SCAN_B, createdAt: MARCH, pageCount: 1, step: 'lines' }
+
+  const section = (): HTMLElement | null =>
+    [...host.querySelectorAll<HTMLElement>('section')].find((el) => el.textContent?.includes('Unfinished scans')) ?? null
+
+  it('shows no section when there are no unfinished scans, or the list cannot be read', async () => {
+    await show()
+    await act(async () => {})
+    expect(text()).not.toContain('Unfinished scans')
+
+    unfinishedFails = true
+    await act(async () => root.render(<Library />))
+    await act(async () => {})
+    expect(text()).not.toContain('Unfinished scans')
+  })
+
+  it('lists each scan with its title or its date, its page count and how far it got', async () => {
+    unfinished = [named, unnamed]
+    await show()
+    await act(async () => {})
+
+    const heading = host.querySelector('h2')
+    expect(heading?.textContent).toBe('Unfinished scans')
+    const items = [...(section()?.querySelectorAll('li') ?? [])]
+    expect(items).toHaveLength(2)
+    expect(items[0].textContent).toContain('Moon Song')
+    expect(items[0].textContent).toContain('3 pages')
+    expect(items[0].textContent).toContain('Next: finish checking the notes')
+    expect(items[1].textContent).toContain('Scan from 5 March 2026, 12:00')
+    expect(items[1].textContent).toContain('1 page')
+    expect(items[1].textContent).not.toContain('1 pages')
+    expect(items[1].textContent).toContain('Next: read the music')
+  })
+
+  it('Carry on goes to the screen of the step reached', async () => {
+    const at = (id: string, step: UnfinishedScan['step']): UnfinishedScan => ({ id, createdAt: MARCH, pageCount: 2, step, title: step })
+    unfinished = [
+      at('11111111-0000-4000-8000-000000000001', 'pages'),
+      at('11111111-0000-4000-8000-000000000002', 'lines'),
+      at('11111111-0000-4000-8000-000000000003', 'read'),
+      at('11111111-0000-4000-8000-000000000004', 'check')
+    ]
+    await show()
+    await act(async () => {})
+
+    expect(link('Carry on with pages, 5 March 2026, 12:00, 2 pages, Next: find the lines')?.getAttribute('href')).toBe('#/scan/11111111-0000-4000-8000-000000000001/clean')
+    expect(link('Carry on with lines, 5 March 2026, 12:00, 2 pages, Next: read the music')?.getAttribute('href')).toBe('#/scan/11111111-0000-4000-8000-000000000002/lines')
+    expect(link('Carry on with read, 5 March 2026, 12:00, 2 pages, Next: check the notes')?.getAttribute('href')).toBe('#/scan/11111111-0000-4000-8000-000000000003/read')
+    expect(link('Carry on with check, 5 March 2026, 12:00, 2 pages, Next: finish checking the notes')?.getAttribute('href')).toBe('#/scan/11111111-0000-4000-8000-000000000004/review')
+    expect(link('Carry on with pages, 5 March 2026, 12:00, 2 pages, Next: find the lines')?.textContent).toBe('Carry on')
+    // "Carry on" is an outline button, not a filled one, so the Play buttons of songs stay the only filled ones.
+    expect(link('Carry on with pages, 5 March 2026, 12:00, 2 pages, Next: find the lines')?.className).toContain('button-secondary')
+  })
+
+  it('says apart two scans of the same day by their time, and says how far a half-read scan got', async () => {
+    const later = new Date(2026, 2, 5, 15, 30).getTime()
+    unfinished = [
+      { id: SCAN_B, createdAt: later, pageCount: 2, step: 'read', linesRead: 3, linesTotal: 20 },
+      { id: SCAN_A, createdAt: MARCH, pageCount: 2, step: 'read' }
+    ]
+    await show()
+    await act(async () => {})
+    const items = [...(section()?.querySelectorAll('li') ?? [])]
+    expect(items[0].textContent).toContain('Scan from 5 March 2026, 15:30')
+    expect(items[1].textContent).toContain('Scan from 5 March 2026, 12:00')
+    expect(items[0].textContent).toContain('Reading: 3 of 20 lines read')
+    expect(items[0].textContent).not.toContain('Next: check the notes')
+    expect(items[1].textContent).toContain('Next: check the notes')
+    expect(link('Carry on with Scan from 5 March 2026, 15:30, 2 pages, Reading: 3 of 20 lines read')).toBeDefined()
+  })
+
+  it('shows the date and time of a named scan too, so two with the same name can be told apart', async () => {
+    unfinished = [named]
+    await show()
+    await act(async () => {})
+    expect(section()?.textContent).toContain('5 March 2026, 12:00')
+  })
+
+  it('asks Yes or Keep before removing, and Keep removes nothing and puts the focus back on Remove', async () => {
+    unfinished = [named]
+    await show()
+    await act(async () => {})
+
+    await act(async () => button('Remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
+    expect(text()).toContain('Remove this scan? Its pages and everything read from it are deleted.')
+    expect(scanRemoveCalls).toEqual([])
+    await act(async () => button('Keep scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
+    expect(scanRemoveCalls).toEqual([])
+    expect(document.activeElement).toBe(button('Remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes'))
+  })
+
+  it('Yes removes the scan by its id, refreshes the list, and says so with the focus on the status', async () => {
+    unfinished = [named, unnamed]
+    await show()
+    await act(async () => {})
+
+    await act(async () => button('Remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
+    await act(async () => button('Yes, remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
+    await act(async () => {})
+
+    expect(scanRemoveCalls).toEqual([SCAN_A])
+    expect(rows().map((row) => row.textContent).join('|')).not.toContain('Moon Song')
+    expect(text()).toContain('Scan from 5 March 2026, 12:00')
+    const status = host.querySelector('p[role="status"]')
+    expect(status?.textContent).toContain('Removed “Moon Song”.')
+    expect(document.activeElement).toBe(status)
+  })
+
+  it('removing the last scan takes the whole section away', async () => {
+    unfinished = [named]
+    await show()
+    await act(async () => {})
+
+    await act(async () => button('Remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
+    await act(async () => button('Yes, remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
+    await act(async () => {})
+    expect(text()).not.toContain('Unfinished scans')
+  })
+
+  it('says so and keeps the scan when it could not be removed', async () => {
+    scanRemoveReply = { ok: false, error: 'The scan could not be removed.' }
+    unfinished = [named]
+    await show()
+    await act(async () => {})
+
+    await act(async () => button('Remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
+    await act(async () => button('Yes, remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
+    await act(async () => {})
+    expect(text()).toContain('The scan could not be removed.')
+    expect(text()).toContain('Moon Song')
   })
 })

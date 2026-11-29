@@ -4,12 +4,12 @@
 import * as pdfjs from 'pdfjs-dist'
 import type { PDFPageProxy, PageViewport } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import { MAX_SCAN_PAGES, PDF_TOO_MANY_PAGES } from '../../../shared/scans'
+import { MAX_SCAN_PAGES, PDF_NOT_OPENED, PDF_TOO_MANY_PAGES } from '../../../shared/scans'
 
 /** Every PDF page is drawn this many pixels wide (scaled to fit), so every page has the same width. */
 export const PDF_PAGE_WIDTH = 1800
 
-export const PDF_NOT_OPENED = 'This PDF could not be opened.'
+export { PDF_NOT_OPENED }
 
 export type PdfPagesResult = { ok: true; pages: Uint8Array[] } | { ok: false; error: string }
 
@@ -80,6 +80,8 @@ async function allPicturesDecoded(page: PDFPageProxy): Promise<boolean> {
   return true
 }
 
+const SAFE_PDF_OPTIONS = { isEvalSupported: false, enableXfa: false }
+
 // Turns a PDF into one PNG per page, in page order. A broken or password-protected PDF, or a page that
 // cannot be drawn, gives "This PDF could not be opened."; a PDF over 40 pages is refused before any page is drawn.
 export async function pdfToPngPages(data: Uint8Array, options: PdfPagesOptions = {}): Promise<PdfPagesResult> {
@@ -90,6 +92,9 @@ export async function pdfToPngPages(data: Uint8Array, options: PdfPagesOptions =
   // pdf.js takes over the bytes it is given, so it gets a copy.
   const task = pdfjs.getDocument({
     data: data.slice(),
+    // A PDF can carry scripts and forms; neither is wanted for reading music. (pdf.js 6 has no eval switch any
+    // more, so isEvalSupported is not in its types; it is still passed so an older pdf.js would obey it.)
+    ...SAFE_PDF_OPTIONS,
     ...(typeof Worker !== 'undefined'
       ? {
           wasmUrl: dataFolder('wasm'),

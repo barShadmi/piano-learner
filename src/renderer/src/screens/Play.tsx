@@ -63,7 +63,7 @@ export default function Play({ songId }: { songId?: string }) {
         >
           {loaded.kind === 'ready' ? loaded.song.title : 'Play'}
         </h1>
-        <a href="#/" className={`button ${styles.back}`}>
+        <a href="#/" className={`button button-secondary ${styles.back}`}>
           Back to your songs
         </a>
       </div>
@@ -82,14 +82,14 @@ export default function Play({ songId }: { songId?: string }) {
   )
 }
 
-// A dot before the word of the button that is on. It always takes its space, so the buttons never move.
-// The pressed state is also in aria-pressed.
+// A dot at the left edge of the button that is on. It sits in the padding, so the word stays centred and the
+// buttons never move. The pressed state is also in aria-pressed.
 function Dot({ on }: { on: boolean }) {
-  return (
-    <span aria-hidden="true" className={styles.glyph} style={on ? undefined : { visibility: 'hidden' }}>
+  return on ? (
+    <span aria-hidden="true" className={styles.dot}>
       ●
     </span>
-  )
+  ) : null
 }
 
 // One song on the Play screen: the piano status, the song controls, the falling notes and the keyboard.

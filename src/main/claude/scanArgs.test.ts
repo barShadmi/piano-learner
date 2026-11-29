@@ -18,6 +18,10 @@ describe('buildScanArgs', () => {
       '--permission-mode',
       'dontAsk',
       '--no-session-persistence',
+      '--strict-mcp-config',
+      '--disable-slash-commands',
+      '--setting-sources',
+      'project',
       '--model',
       'opus'
     ])

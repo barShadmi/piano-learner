@@ -353,6 +353,66 @@ describe("checkReading", () => {
     );
     expect(problems.map((p) => p.kind)).toEqual(["hand-range"]);
   });
+
+  it("flags a tie between two different pitches as a slur misread", () => {
+    const m = measure(1, [
+      note("C4", 0, 1, { tieToNext: true }),
+      note("D4", 1, 1),
+      note("E4", 2, 2),
+    ]);
+    const problems = checkReading(reading([staff("treble", [m])]));
+    expect(problems.map((p) => p.kind)).toEqual(["tie", "tie"]);
+    expect(problems.map((p) => p.itemIndex)).toEqual([0, 1]);
+    expect(problems.every((p) => p.reask === false)).toBe(true);
+    expect(problems[0].message).toMatch(/tie/i);
+  });
+
+  it("accepts a tie between the same pitch, and a chord that keeps one tied pitch", () => {
+    const same = measure(1, [
+      note("C4", 0, 2, { tieToNext: true }),
+      note("C4", 2, 2),
+    ]);
+    const chord: ReadItem = {
+      kind: "chord",
+      pitches: ["C4", "E4"],
+      start: 0,
+      duration: 2,
+      tieToNext: true,
+    };
+    const keeps: ReadItem = { kind: "chord", pitches: ["C4", "G4"], start: 2, duration: 2 };
+    expect(checkReading(reading([staff("treble", [same])]))).toEqual([]);
+    expect(checkReading(reading([staff("treble", [measure(1, [chord, keeps])])]))).toEqual([]);
+  });
+
+  it("treats the same sound spelled differently as the same pitch", () => {
+    for (const [a, b] of [["C#4", "Db4"], ["F#4", "F\u266f4"], ["E#4", "F4"]]) {
+      const m = measure(1, [
+        note(a, 0, 2, { tieToNext: true }),
+        note(b, 2, 2),
+      ]);
+      expect(checkReading(reading([staff("treble", [m])])), `${a} ${b}`).toEqual([]);
+    }
+  });
+
+  it("words a wrong tie as a tied note that looks wrong", () => {
+    const m = measure(1, [note("C4", 0, 2, { tieToNext: true }), note("D4", 2, 2)]);
+    const r = reading([staff("treble", [m])]);
+    const out = markUnsure(r, checkReading(r));
+    expect(out.staves[0].measures[0].voices[0].items[0].unsure).toBe("a tied note looks wrong");
+  });
+
+  it("marks both notes of a wrong tie as unsure and leaves the others", () => {
+    const m = measure(1, [
+      note("C4", 0, 1, { tieToNext: true }),
+      note("D4", 1, 1),
+      note("E4", 2, 2),
+    ]);
+    const r = reading([staff("treble", [m])]);
+    const items = markUnsure(r, checkReading(r)).staves[0].measures[0].voices[0].items;
+    expect(items[0].unsure).toBeTruthy();
+    expect(items[1].unsure).toBeTruthy();
+    expect(items[2].unsure).toBeUndefined();
+  });
 });
 
 describe("markUnsure", () => {

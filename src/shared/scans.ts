@@ -46,6 +46,9 @@ export const PAGE_KIND_NOT_SAVED = 'That kind of page cannot be saved.'
 export const FILE_TOO_BIG = 'That file is too big.'
 export const FILE_NOT_SCANNABLE = 'That kind of file cannot be scanned.'
 export const FILE_NOT_READ = 'That file could not be read.'
+export const PDF_NOT_OPENED = 'This PDF could not be opened.'
+// A photo that is damaged (it cannot be drawn) is refused instead of being saved as a page.
+export const PHOTO_NOT_READ = `${FILE_NOT_READ} Try another photo.`
 export const SCAN_NOT_STARTED = 'The scan could not be started.'
 export const CLEAN_NOT_SAVED = 'The cleaned page could not be saved.'
 export const LINES_NOT_SAVED = 'The lines could not be saved.'
@@ -99,6 +102,28 @@ export const MAX_REVIEW_LINES = 1000
 export const MAX_SONG_TEXT = 200
 /** The title and file name of a reviewed song when Bar leaves the title empty. */
 export const DEFAULT_SCAN_TITLE = 'Scanned sheet'
+
+// ---------- unfinished scans: scans in the scans folder that have no saved song yet ----------
+
+export const SCAN_NOT_REMOVED = 'The scan could not be removed.'
+
+/** The furthest step a scan has reached: pages saved, lines found, music read, or the notes checked. */
+export type ScanStep = 'pages' | 'lines' | 'read' | 'check'
+
+/** One scan that was started and not saved as a song. `createdAt` is in ms; `title` is only known from a saved review. */
+export interface UnfinishedScan {
+  id: string
+  title?: string
+  createdAt: number
+  pageCount: number
+  step: ScanStep
+  /** Only when a read stopped half way: how many lines are read, and how many there are. */
+  linesRead?: number
+  linesTotal?: number
+}
+
+/** The result of removing a whole scan. */
+export type ScanRemoveReply = { ok: true } | { ok: false; error: string }
 
 /** The result of saving the review draft of a scan. */
 export type ReviewSaveReply = { ok: true } | { ok: false; error: string }
@@ -304,7 +329,7 @@ export const MAX_SCAN_PROBLEMS = 20
 
 export const READING_ALREADY_RUNNING = 'Reading is already going on. Stop it first, or wait until it is done.'
 export const READING_NOTHING_TO_DO = 'There is nothing left to read.'
-export const READING_NO_LINES = 'There are no lines to read yet. Split the pages into lines first.'
+export const READING_NO_LINES = 'There are no lines to read yet. Find the lines on the pages first.'
 export const BAD_REQUEST = 'That request could not be understood.'
 export const READING_NOT_STARTED = 'Reading could not be started.'
 
@@ -320,12 +345,15 @@ export function countProblems(problems: ReadProblem[]): ProblemCounts {
   const bars = new Set<string>()
   let unusual = 0
   let swapped = false
+  // A wrong tie reports both of its notes; it counts once, as one unusual note.
+  const ties = new Set<string>()
   for (const p of problems) {
     if (p.kind === 'bar-sum' || p.kind === 'gap' || p.kind === 'overlap') bars.add(`${p.staff}:${p.measureIndex}`)
     else if (p.kind === 'hand-range') unusual++
+    else if (p.kind === 'tie') ties.add(`${p.staff}:${p.measureIndex}:${p.voice ?? 0}:${p.message}`)
     else swapped = true
   }
-  return { bars: bars.size, unusual, swapped }
+  return { bars: bars.size, unusual: unusual + ties.size, swapped }
 }
 
 /** One line's answer in scan-result.json. Page and line are numbered from 1, like the picture names. */
@@ -441,7 +469,7 @@ export function lineStatusText(state: LineState): string {
   if (state.kind === 'reading') return 'Reading'
   if (state.kind === 'failed') return `Failed: ${state.error}`
   const parts = ['Done']
-  if (state.unsure > 0) parts.push(`Unsure notes: ${state.unsure}`)
+  if (state.unsure > 0) parts.push(`Notes to check: ${state.unsure}`)
   const problems = state.problems ?? 0
   if (problems > 0) parts.push(`${problems} ${problems === 1 ? 'bar' : 'bars'} may not add up`)
   const unusual = state.unusual ?? 0

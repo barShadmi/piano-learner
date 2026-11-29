@@ -4,7 +4,18 @@ import { PDF_TOO_MANY_PAGES } from '../../../shared/scans'
 
 // The unit tests run in Node, where pdf.js asks for its "legacy" build (the normal build needs newer
 // browser features than Node 22 has). It is the same pdf.js code, only with those features added.
-vi.mock('pdfjs-dist', () => import('pdfjs-dist/legacy/build/pdf.mjs'))
+// The wrapper remembers what getDocument was asked, so a test can check the safety switches.
+const seen = vi.hoisted(() => ({ options: [] as Array<Record<string, unknown>> }))
+vi.mock('pdfjs-dist', async () => {
+  const real = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  return {
+    ...real,
+    getDocument: (options: Record<string, unknown>) => {
+      seen.options.push(options)
+      return real.getDocument(options as never)
+    }
+  }
+})
 
 // Builds a tiny, valid PDF by hand: one empty page per size, with a correct cross-reference table.
 function buildPdf(sizes: Array<[number, number]>): Uint8Array {
@@ -63,6 +74,14 @@ function recordingRenderer(): { render: PageRenderer; sizes: Array<[number, numb
 }
 
 describe('pdfToPngPages', () => {
+  it('opens the PDF with scripts and XFA forms switched off', async () => {
+    seen.options.length = 0
+    const { render } = recordingRenderer()
+    await pdfToPngPages(buildPdf([[100, 100]]), { render })
+    expect(seen.options).toHaveLength(1)
+    expect(seen.options[0]).toMatchObject({ isEvalSupported: false, enableXfa: false })
+  })
+
   it('gives one picture per page, in page order, each drawn 1800 px wide', async () => {
     const { render, sizes } = recordingRenderer()
     const result = await pdfToPngPages(buildPdf([[300, 400], [600, 300]]), { render })

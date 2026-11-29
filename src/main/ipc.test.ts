@@ -68,6 +68,8 @@ const fakeEngine: Engine = {
   })
 }
 
+const SCAN_OTHER = '9d8c7b6a-1111-4222-8333-444455556666'
+
 describe('audio:start', () => {
   beforeEach(() => {
     handlers.clear()
@@ -397,6 +399,52 @@ describe('cleaned page removal IPC', () => {
   type Reply = Record<string, unknown>
   const call = async (channel: string, input?: unknown): Promise<Reply> => (await handlers.get(channel)!({}, input)) as Reply
 
+  async function scanWithPage(): Promise<string> {
+    const photo = join(root, 'photo.png')
+    writeFileSync(photo, Buffer.from([0]))
+    chosen = [photo]
+    const { scanId } = (await call('scan:choose')) as { scanId: string }
+    await call('scan:save-pages', { scanId, pages: [{ ext: 'png', data: new Uint8Array([1]) }] })
+    return scanId
+  }
+
+  it('scans:list gives the unfinished scans with their step, and asks for no input', async () => {
+    const scanId = await scanWithPage()
+    const reply = (await handlers.get('scans:list')!({}, { path: '/etc' })) as unknown[]
+    expect(reply).toEqual([{ id: scanId, createdAt: expect.any(Number), pageCount: 1, step: 'pages' }])
+  })
+
+  it('scans:remove deletes the scan folder by its id', async () => {
+    const scanId = await scanWithPage()
+    expect(await call('scans:remove', { scanId })).toEqual({ ok: true })
+    expect(readdirSync(folder)).toEqual([])
+    expect((await handlers.get('scans:list')!({})) as unknown[]).toEqual([])
+  })
+
+  it('scans:remove refuses a scan that is still being read, and deletes nothing', async () => {
+    const scanId = await scanWithPage()
+    handlers.clear()
+    registerScansIpc({ folder, chooseFiles: async () => chosen, activeScanId: () => scanId })
+    expect(await call('scans:remove', { scanId })).toEqual({
+      ok: false,
+      error: 'This scan is still being read. Stop it first or wait.'
+    })
+    expect(readdirSync(folder)).toEqual([scanId])
+    // A different scan being read does not stop this one from going.
+    handlers.clear()
+    registerScansIpc({ folder, chooseFiles: async () => chosen, activeScanId: () => SCAN_OTHER })
+    expect(await call('scans:remove', { scanId })).toEqual({ ok: true })
+  })
+
+  it('scans:remove refuses anything that is not a scan id, and deletes nothing', async () => {
+    const scanId = await scanWithPage()
+    writeFileSync(join(root, 'keep.txt'), 'x')
+    const bad: unknown[] = [undefined, 'nonsense', {}, { scanId: '..' }, { scanId: '../keep.txt' }, { scanId: 5 }, { path: folder }]
+    for (const input of bad) expect((await call('scans:remove', input)).ok).toBe(false)
+    expect(readdirSync(folder)).toEqual([scanId])
+    expect(readdirSync(root).sort()).toEqual(['keep.txt', 'photo.png', 'scans'])
+  })
+
   it('removes the cleaned copy of a page, so the original is used again', async () => {
     const photo = join(root, 'photo.png')
     writeFileSync(photo, Buffer.from([0]))
@@ -571,6 +619,7 @@ describe('scanner IPC', () => {
         running: false
       }),
       running: () => false,
+      activeScanId: () => undefined,
       whenIdle: async () => undefined,
       cleanupNow: () => undefined
     }
@@ -588,7 +637,7 @@ describe('scanner IPC', () => {
     }
     expect(await call('scanner:check')).toEqual({
       status: 'unknown',
-      text: 'Claude could not be checked. Try again.'
+      text: 'Claude Code could not be checked. Try again.'
     })
   })
 
@@ -810,6 +859,26 @@ describe('review IPC', () => {
       source: { kind: 'sheet', fileName: 'My tune' },
       notes: saved.song.notes.map((n) => ({ ...n }))
     })
+  })
+
+  it('marks the scan finished when its song is saved, so it leaves the unfinished list', async () => {
+    const scanId = await makeScan()
+    await call('scan:save-pages', { scanId, pages: [{ ext: 'png', data: new Uint8Array([1]) }] })
+    await call('scans:saveReview', { scanId, draft: draft() })
+    expect(((await handlers.get('scans:list')!({})) as { id: string; step: string }[]).map((s) => [s.id, s.step])).toEqual([
+      [scanId, 'check']
+    ])
+    expect((await call('songs:saveReviewed', { scanId, title: 'T' })).ok).toBe(true)
+    expect((await handlers.get('scans:list')!({})) as unknown[]).toEqual([])
+    // The scan itself is kept: the review can still be opened.
+    expect(readdirSync(join(scansFolder, scanId))).toContain('review-draft.json')
+  })
+
+  it('does not mark the scan finished when the song could not be saved', async () => {
+    const scanId = await makeScan()
+    await call('scan:save-pages', { scanId, pages: [{ ext: 'png', data: new Uint8Array([1]) }] })
+    expect((await call('songs:saveReviewed', { scanId, title: 'T' })).ok).toBe(false)
+    expect(((await handlers.get('scans:list')!({})) as unknown[]).length).toBe(1)
   })
 
   it('keeps the unsure notes unsure in the saved song', async () => {

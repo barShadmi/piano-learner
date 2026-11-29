@@ -15,5 +15,5 @@ Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to buil
 - [x] Test on Canon in D: accuracy and pages per day on Pro (L)
 
 ## Gate
-- [ ] Review board passed (no Blocking item left)
+- [x] Review board passed (no Blocking item left)
 - [ ] Bar: Import the Canon in D PDF, fix any mistakes on the review screen, and hear it play back correctly

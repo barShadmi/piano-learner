@@ -20,7 +20,7 @@ describe('tiltFor', () => {
 
 describe('tiltWords', () => {
   it('says the tilt in plain words, not by a sign alone', () => {
-    expect(tiltWords(0)).toBe('Tilt: as found')
+    expect(tiltWords(0)).toBe('Tilt: automatic')
     expect(tiltWords(1)).toBe('Tilt: 1° to the right')
     expect(tiltWords(-0.5)).toBe('Tilt: 0.5° to the left')
   })

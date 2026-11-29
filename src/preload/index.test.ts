@@ -37,6 +37,8 @@ interface ScansBridge {
   lineImage(scanId: string, pageIndex: number, lineIndex: number): Promise<unknown>
   saveReview(scanId: string, draft: unknown): Promise<unknown>
   review(scanId: string): Promise<unknown>
+  unfinished(): Promise<unknown>
+  remove(scanId: string): Promise<unknown>
 }
 
 interface SongsBridge {
@@ -94,6 +96,15 @@ describe('scan lines bridge', () => {
   it('asks for one line picture by scan id, page index and line index', async () => {
     await scans.lineImage(SCAN_ID, 1, 3)
     expect(bridge.invoke).toHaveBeenCalledWith('scan:line-image', { scanId: SCAN_ID, pageIndex: 1, lineIndex: 3 })
+  })
+})
+
+describe('unfinished scans bridge', () => {
+  it('asks for the list with no input, and removes a scan by its id only', async () => {
+    await scans.unfinished()
+    expect(bridge.invoke).toHaveBeenLastCalledWith('scans:list', undefined)
+    await scans.remove(SCAN_ID)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('scans:remove', { scanId: SCAN_ID })
   })
 })
 

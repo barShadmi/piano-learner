@@ -378,11 +378,13 @@ describe('the result file', () => {
       current: { page: 1, line: 1, position: 1, total: 1 }
     })
     expect(await runner.result(other)).toMatchObject({ ok: true, running: false })
+    expect(runner.activeScanId()).toBe(scanId)
     release(answer(reading()))
     await runner.whenIdle()
     const after = await runner.result(scanId)
     expect(after).toMatchObject({ ok: true, running: false })
     expect(after.ok && after.current).toBeUndefined()
+    expect(runner.activeScanId()).toBeUndefined()
   })
 
   it('does not show a reading of a picture that has changed since', async () => {

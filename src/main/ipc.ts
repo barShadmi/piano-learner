@@ -47,7 +47,9 @@ import {
   type ScannerStopReply,
   type ScanPageReply,
   type CleanPageReply,
-  type ScanPagesReply
+  type ScanPagesReply,
+  type ScanRemoveReply,
+  type UnfinishedScan
 } from '../shared/scans'
 import type { AudioController } from './audioController'
 import type { ClaudeCheck } from './claude/check'
@@ -67,6 +69,8 @@ import { deleteSong, getSong, listSongs, saveSong } from './songStore'
 import {
   createScan,
   listPages,
+  listUnfinishedScans,
+  markScanFinished,
   readCleanChoice,
   readLineImage,
   readLines,
@@ -74,6 +78,7 @@ import {
   readReviewDraft,
   removeClean,
   removePage,
+  removeScan,
   saveClean,
   saveLines,
   savePages,
@@ -134,7 +139,10 @@ export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile }
       source: { kind: 'sheet' as const, fileName: title }
     }
     try {
-      return { ok: true, song: saveSong(folder, song) }
+      const saved = saveSong(folder, song)
+      // The scan has a song now, so it leaves the "Unfinished scans" list (its folder is kept).
+      await markScanFinished(scansFolder, checked.scanId)
+      return { ok: true, song: saved }
     } catch (error) {
       console.error('The reviewed song could not be saved:', error)
       return { ok: false, error: SONG_NOT_SAVED }
@@ -142,11 +150,15 @@ export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile }
   })
 }
 
+const SCAN_BEING_READ = 'This scan is still being read. Stop it first or wait.'
+
 export interface ScansIpcOptions {
   /** The scans folder in the user data folder. */
   folder: string
   /** Shows the file dialog. Resolves to the chosen paths, or undefined when Bar cancels. */
   chooseFiles: () => Promise<string[] | undefined>
+  /** The scan Claude Code is reading now, if any. Such a scan cannot be removed. */
+  activeScanId?: () => string | undefined
 }
 
 type ReadScanFile = { ok: true; file: ScanFile } | { ok: false; error: string }
@@ -168,7 +180,7 @@ async function readScanFile(path: string): Promise<ReadScanFile> {
 // The scan questions for "Scan sheet music". The renderer never gives a path: the file dialog is opened here.
 // `scan:choose` takes an optional scan id to add files to a scan that is already open; without one it makes
 // a new scan. Only a checked id is ever joined into a path.
-export function registerScansIpc({ folder, chooseFiles }: ScansIpcOptions): void {
+export function registerScansIpc({ folder, chooseFiles, activeScanId }: ScansIpcOptions): void {
   ipcMain.handle('scan:choose', async (_event, scanId: unknown): Promise<ScanChooseReply> => {
     if (scanId !== undefined && !(isScanId(scanId) && (await scanExists(folder, scanId)))) {
       return { ok: false, error: SCAN_NOT_FOUND }
@@ -192,6 +204,14 @@ export function registerScansIpc({ folder, chooseFiles }: ScansIpcOptions): void
       console.error('The scan could not be started:', error)
       return { ok: false, error: SCAN_NOT_STARTED }
     }
+  })
+  // The unfinished scans (no input: the folder is fixed here), and removing one by its id (checked as a UUID).
+  ipcMain.handle('scans:list', async (): Promise<UnfinishedScan[]> => listUnfinishedScans(folder))
+  ipcMain.handle('scans:remove', async (_event, input: unknown): Promise<ScanRemoveReply> => {
+    const checked = checkScanRef(input)
+    if (!checked.ok) return checked
+    if (activeScanId?.() === checked.scanId) return { ok: false, error: SCAN_BEING_READ }
+    return removeScan(folder, checked.scanId)
   })
   ipcMain.handle('scan:save-pages', async (_event, input: unknown): Promise<ScanPagesReply> => {
     const checked = checkSavePages(input)
@@ -276,7 +296,7 @@ export function registerScannerIpc({ runner, check }: ScannerIpcOptions): void {
     try {
       return await check()
     } catch {
-      return { status: 'unknown', text: 'Claude could not be checked. Try again.' }
+      return { status: 'unknown', text: 'Claude Code could not be checked. Try again.' }
     }
   })
   ipcMain.handle('scanner:start', async (_event, input: unknown): Promise<ScannerStartReply> => {

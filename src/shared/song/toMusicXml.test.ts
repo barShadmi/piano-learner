@@ -475,6 +475,26 @@ describe('songToMusicXml: signatures and tempo', () => {
     expect(bar2).toContain('<sound tempo="60"/>')
   })
 
+  it('numbers the bars from a given first bar number, so a line of a song keeps the real bar numbers', () => {
+    const { xml } = songToMusicXml(makeSong([note(60, 0, 1)]), { firstBarNumber: 5 })
+    expect(xml).toContain('<measure number="5"')
+    expect(xml).toContain('<measure number="6"')
+    expect(xml).not.toContain('<measure number="1"')
+  })
+
+  it('leaves the tempo marks out when asked, and still writes the bars', () => {
+    const song = makeSong([note(60, 0, 1)], {
+      tempos: [
+        { start: 0, bpm: 100 },
+        { start: 4, bpm: 60 }
+      ]
+    })
+    const { xml } = songToMusicXml(song, { hideTempo: true })
+    expect(xml).not.toContain('<metronome>')
+    expect(xml).not.toContain('<sound tempo')
+    expect(xml.match(/<measure /g)).toHaveLength(2)
+  })
+
   it('puts a tempo change inside a bar between the notes, splitting a note across it', () => {
     const song = makeSong([note(60, 0, 4)], {
       tempos: [

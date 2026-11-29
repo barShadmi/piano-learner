@@ -14,6 +14,7 @@ const fake = vi.hoisted(() => ({
   log: [] as string[],
   loadError: undefined as Error | undefined,
   options: undefined as unknown,
+  rules: undefined as unknown,
   cursorEl: undefined as unknown as HTMLElement
 }))
 
@@ -35,8 +36,10 @@ vi.mock('opensheetmusicdisplay', () => {
   }
   class OpenSheetMusicDisplay {
     cursor = new FakeCursor()
+    EngravingRules = { PageTopMargin: 5, PageTopMarginNarrow: 5 }
     constructor(_host: HTMLElement, options: unknown) {
       fake.options = options
+      fake.rules = this.EngravingRules
       fake.log.push('new')
     }
     load(xml: string): Promise<void> {
@@ -133,6 +136,25 @@ describe('SheetView', () => {
   it('turns off the title, the automatic resize and the cursor scrolling that OSMD does itself', async () => {
     await show()
     expect(fake.options).toMatchObject({ drawTitle: false, autoResize: false, followCursor: false, backend: 'svg' })
+  })
+
+  it('is a named region that the keyboard can reach, so a keyboard user can scroll the music', async () => {
+    await show()
+    const wrap = host.querySelector('[data-sheet]')!
+    expect(wrap.getAttribute('tabindex')).toBe('0')
+    expect(wrap.getAttribute('role')).toBe('region')
+    expect(wrap.getAttribute('aria-label')).toBe('Sheet music')
+  })
+
+  it('draws the cursor band pale, so the note under it can still be seen', async () => {
+    await show()
+    const options = fake.options as { cursorsOptions: Array<{ alpha: number }> }
+    expect(options.cursorsOptions[0].alpha).toBeLessThanOrEqual(0.2)
+  })
+
+  it('takes away the empty space OSMD leaves above the first line', async () => {
+    await show()
+    expect(fake.rules).toMatchObject({ PageTopMargin: 0, PageTopMarginNarrow: 0 })
   })
 
   it('moves the cursor one step at a time, in order, as the clock passes each onset', async () => {

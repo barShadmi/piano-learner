@@ -162,6 +162,8 @@ test('the Sound screen opens from the library, says sound state, and goes back',
       await expect(window.getByText('Reason:')).toBeVisible()
     }
 
+    // The way back is an outline link, so the filled buttons are the ones that do something.
+    await expect(window.getByRole('link', { name: 'Back to your songs' })).toHaveClass(/button-secondary/)
     await window.getByRole('link', { name: 'Back to your songs' }).click()
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
   } finally {
@@ -186,6 +188,7 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     await window.keyboard.press('Tab')
     const back = window.getByRole('link', { name: 'Back to your songs' })
     await expect(back).toBeFocused()
+    await expect(back).toHaveClass(/button-secondary/)
     await window.keyboard.press('Enter')
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
   } finally {
@@ -739,6 +742,94 @@ test('a family of versions is one row with a button per level, opens a level, an
   }
 })
 
+test('unfinished scans are listed, carried on, kept or removed, and a saved song takes its scan away', async () => {
+  test.setTimeout(60_000)
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-unfinished-'))
+  const PAGES_ONLY = '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d51'
+  const READ_ONE = '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d52'
+  const EMPTY = '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d53'
+  try {
+    // Two scans with pages (one has been read), and one folder with nothing in it, which is not listed.
+    const scans = path.join(userData, 'scans')
+    for (const id of [PAGES_ONLY, READ_ONE, EMPTY]) fs.mkdirSync(path.join(scans, id), { recursive: true })
+    fs.writeFileSync(path.join(scans, PAGES_ONLY, 'page-001.png'), TINY_PNG)
+    fs.writeFileSync(path.join(scans, READ_ONE, 'page-001.png'), TINY_PNG)
+    fs.writeFileSync(path.join(scans, READ_ONE, 'page-002.png'), TINY_PNG)
+    fs.writeFileSync(path.join(scans, READ_ONE, 'lines.json'), JSON.stringify({ pages: [[{ x: 0, y: 0, width: 1, height: 1 }]] }))
+    fs.writeFileSync(path.join(scans, READ_ONE, 'scan-result.json'), '{}')
+    seedSong(userData, { id: '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d60', title: 'Cradle Song', groupId: '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d60' })
+
+    const app = await launch(userData)
+    try {
+      const window = await app.firstWindow()
+      await window.waitForLoadState('domcontentloaded')
+      await window.setViewportSize({ width: 1280, height: 800 })
+
+      const section = window.getByRole('region', { name: 'Unfinished scans' })
+      await expect(section).toBeVisible()
+      const items = section.getByRole('listitem')
+      await expect(items).toHaveCount(2)
+      await expect(items.filter({ hasText: '2 pages' })).toContainText('Next: check the notes')
+      await expect(items.filter({ hasText: '1 page' }).filter({ hasNotText: '2 pages' })).toContainText('Next: find the lines')
+      await expect(items.first()).toContainText('Scan from')
+      // The name carries the time, and the "Carry on" link is an outline link whose name says the pages and the step.
+      await expect(items.first()).toContainText(/Scan from \d+ \w+ \d{4}, \d\d:\d\d/)
+      const carryOn = items.first().getByRole('link', { name: /^Carry on with .*, \d+ pages?, Next: / })
+      await expect(carryOn).toHaveClass(/button-secondary/)
+
+      const shots = process.env['LIBRARY_SHOTS']
+      for (const theme of ['light', 'dark'] as const) {
+        await window.evaluate((t) => {
+          document.documentElement.dataset.theme = t
+        }, theme)
+        if (shots) await window.screenshot({ path: path.join(shots, `library-unfinished-${theme}.png`) })
+      }
+      for (const control of await section.getByRole('button').all()) {
+        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      }
+      for (const control of await section.getByRole('link').all()) {
+        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      }
+
+      // Carry on opens the screen of the step the scan reached. The scan that was read goes to Read the music.
+      const readItem = items.filter({ hasText: 'Next: check the notes' })
+      await readItem.getByRole('link', { name: /^Carry on with / }).click()
+      await expect.poll(() => window.evaluate(() => location.hash)).toBe(`#/scan/${READ_ONE}/read`)
+      await expect(window.getByRole('heading', { name: 'Read the music', level: 1 })).toBeVisible()
+      await window.evaluate(() => {
+        location.hash = '#/'
+      })
+      await expect(section).toBeVisible()
+
+      // Keep leaves the scan on disk.
+      const pagesItem = items.filter({ hasText: 'Next: find the lines' })
+      await pagesItem.getByRole('button', { name: /^Remove scan / }).click()
+      await expect(window.getByText('Remove this scan? Its pages and everything read from it are deleted.')).toBeVisible()
+      await pagesItem.getByRole('button', { name: /^Keep scan / }).click()
+      await expect(items).toHaveCount(2)
+      expect(fs.existsSync(path.join(scans, PAGES_ONLY))).toBe(true)
+
+      // Yes deletes the folder.
+      await pagesItem.getByRole('button', { name: /^Remove scan / }).click()
+      await pagesItem.getByRole('button', { name: /^Yes, remove scan / }).click()
+      await expect(items).toHaveCount(1)
+      await expect(window.getByRole('status').filter({ hasText: 'Removed “Scan from' })).toBeVisible()
+      await expect.poll(() => fs.existsSync(path.join(scans, PAGES_ONLY))).toBe(false)
+      expect(fs.existsSync(path.join(scans, READ_ONE))).toBe(true)
+
+      // Removing the last one takes the section away.
+      await items.first().getByRole('button', { name: /^Remove scan / }).click()
+      await items.first().getByRole('button', { name: /^Yes, remove scan / }).click()
+      await expect(section).toHaveCount(0)
+      await expect.poll(() => fs.existsSync(path.join(scans, READ_ONE))).toBe(false)
+    } finally {
+      await app.close()
+    }
+  } finally {
+    fs.rmSync(userData, { recursive: true, force: true })
+  }
+})
+
 test('a song that is not in the library says so on Play, with a way back', async () => {
   const app = await launch()
   try {
@@ -1154,7 +1245,7 @@ test('Clean up pages straightens a tilted photo, and Use original and the tilt b
     expect(await levelOf('Cleaned page 1')).toBeLessThan(cleaned)
     expect(fs.readFileSync(path.join(scans, scanId, 'clean-001.png')).equals(bytesBefore)).toBe(false)
     await window.getByRole('button', { name: 'Tilt left, page 1' }).click()
-    await expect(window.getByText('Tilt: as found', { exact: true })).toBeVisible({ timeout: 60_000 })
+    await expect(window.getByText('Tilt: automatic', { exact: true })).toBeVisible({ timeout: 60_000 })
     await window.getByRole('button', { name: 'Tilt left, page 1' }).click()
     await expect(window.getByText('Tilt: 0.5° to the left', { exact: true })).toBeVisible({ timeout: 60_000 })
 
@@ -1169,7 +1260,7 @@ test('Clean up pages straightens a tilted photo, and Use original and the tilt b
     await expect(window.getByText('Using: the original photo')).toBeVisible()
 
     // Done goes back to the Scan screen of the same scan, with its page.
-    await window.getByRole('link', { name: 'Done' }).click()
+    await window.getByRole('link', { name: 'Back to pages' }).click()
     await expect(window.getByRole('heading', { name: 'Scan sheet music', level: 1 })).toBeVisible()
     await expect(window.getByText('Page 1', { exact: true })).toBeVisible()
     await expect(window.getByRole('link', { name: 'Clean up pages' })).toBeVisible()
@@ -1254,8 +1345,8 @@ test('Split into lines finds the lines, lets Bar fix them, and keeps them', asyn
     })
     await window.getByRole('link', { name: 'Find the lines' }).click()
 
-    await expect(window.getByRole('heading', { name: 'Split into lines', level: 1 })).toBeFocused()
-    expect(await window.title()).toBe('Split into lines · PianoLearner')
+    await expect(window.getByRole('heading', { name: 'Find the lines', level: 1 })).toBeFocused()
+    expect(await window.title()).toBe('Find the lines · PianoLearner')
     const status = window.getByRole('status')
     await expect(status.filter({ hasText: 'Page 1 has 2 lines.' })).toBeVisible({ timeout: 60_000 })
     const boxes = window.getByTestId('line-box')
@@ -1315,7 +1406,7 @@ test('Split into lines finds the lines, lets Bar fix them, and keeps them', asyn
 
     // Leaving and coming back shows the saved lines without finding them again.
     const saved = fs.readFileSync(first)
-    await window.getByRole('link', { name: 'Done' }).click()
+    await window.getByRole('link', { name: 'Back to pages' }).click()
     await expect(window.getByRole('heading', { name: 'Scan sheet music', level: 1 })).toBeVisible()
     await window.evaluate((id) => {
       document.location.hash = `#/scan/${id}/lines`
@@ -1380,12 +1471,12 @@ test('Read the music reads each line with the fake Claude, can stop, retry, and 
     await expect(lineStatus).toBeVisible({ timeout: 60_000 })
 
     // The lines screen links to the reading screen.
-    await window.getByRole('link', { name: 'Read the music' }).click()
+    await window.getByRole('link', { name: 'Next: read the music' }).click()
     await expect(window.getByRole('heading', { name: 'Read the music', level: 1 })).toBeFocused()
     expect(await window.title()).toBe('Read the music · PianoLearner')
     const status = window.getByRole('status')
-    await expect(status.filter({ hasText: 'Claude is ready.' })).toBeVisible({ timeout: 60_000 })
-    await expect(window.getByText('Reading uses your Claude plan. Each line is one request.')).toBeVisible()
+    await expect(status.filter({ hasText: 'Claude Code is ready.' })).toBeVisible({ timeout: 60_000 })
+    await expect(window.getByText('Reading uses your Claude plan. Each line takes about a minute. A 6-page song takes about 20 minutes. You can leave this screen open.')).toBeVisible()
     await expect(window.getByText('This scan has 2 lines.')).toBeVisible()
     const row = (n: number) => window.getByRole('listitem').filter({ hasText: `Page 1, line ${n}` })
     await expect(row(1)).toContainText('Waiting')
@@ -1454,9 +1545,10 @@ test('Read the music reads each line with the fake Claude, can stop, retry, and 
     setControl({})
     await window.getByRole('button', { name: 'Try failed lines again' }).click()
     await expect(status.filter({ hasText: 'All the lines are read.' })).toBeVisible({ timeout: 60_000 })
-    await expect(row(2)).toContainText('Done. Unsure notes: 1')
+    await expect(row(2)).toContainText('Done. Notes to check: 1')
     await expect(window.getByRole('button', { name: 'Try failed lines again' })).toHaveCount(0)
-    await expect(window.getByRole('button', { name: 'Start reading' })).toHaveAttribute('aria-disabled', 'true')
+    // Every line is read, so there is nothing left to start.
+    await expect(window.getByRole('button', { name: 'Start reading' })).toHaveCount(0)
     expect(saved().lines.map((l) => [l.line, l.status])).toEqual([
       [1, 'ok'],
       [2, 'ok']
@@ -1464,10 +1556,10 @@ test('Read the music reads each line with the fake Claude, can stop, retry, and 
 
     // Leaving and coming back shows what was read, without reading again.
     await window.getByRole('link', { name: 'Back to the lines' }).click()
-    await expect(window.getByRole('heading', { name: 'Split into lines', level: 1 })).toBeVisible()
-    await window.getByRole('link', { name: 'Read the music' }).click()
+    await expect(window.getByRole('heading', { name: 'Find the lines', level: 1 })).toBeVisible()
+    await window.getByRole('link', { name: 'Next: read the music' }).click()
     await expect(row(1)).toContainText('Done')
-    await expect(row(2)).toContainText('Done. Unsure notes: 1')
+    await expect(row(2)).toContainText('Done. Notes to check: 1')
     expect(mine()).toEqual([])
   } finally {
     await app.close()
@@ -1505,8 +1597,8 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     await expect(window.getByRole('status').filter({ hasText: 'Page 1 has 2 lines.' })).toBeVisible({
       timeout: 60_000
     })
-    await window.getByRole('link', { name: 'Read the music' }).click()
-    await expect(window.getByRole('status').filter({ hasText: 'Claude is ready.' })).toBeVisible({ timeout: 60_000 })
+    await window.getByRole('link', { name: 'Next: read the music' }).click()
+    await expect(window.getByRole('status').filter({ hasText: 'Claude Code is ready.' })).toBeVisible({ timeout: 60_000 })
     await expect(window.getByRole('link', { name: 'Next: check the notes' })).toHaveCount(0)
     await window.getByRole('button', { name: 'Start reading' }).click()
     await expect(window.getByRole('status').filter({ hasText: 'All the lines are read.' })).toBeVisible({
@@ -1518,8 +1610,13 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     expect(await window.title()).toBe('Check the notes · PianoLearner')
     // Line 1 is shown with its picture; the fake read one unsure note, in line 2.
     await expect(window.getByRole('img', { name: 'Line 1 of page 1' })).toBeVisible()
-    await expect(window.getByText('1 note to check')).toBeVisible()
-    await expect(window.getByRole('button', { name: 'Line 2, 1 note to check' })).toBeVisible()
+    await expect(window.getByText('Notes to check: 1')).toBeVisible()
+    await expect(window.getByRole('button', { name: 'Line 2 · 1 to check' })).toBeVisible()
+    // The notes Claude Code read are drawn as a small staff under the picture, and every bar can be listened to.
+    await expect(window.locator('[data-line-staff="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
+    await expect(window.getByRole('button', { name: 'Listen to this bar, bar 1' })).toBeVisible()
+    // Line 1 starts with bar 1: its number is written too (the staff engraver leaves the first bar of a piece bare).
+    await expect(window.locator('[data-line-staff="ready"] svg text').filter({ hasText: /^1$/ })).toHaveCount(1)
 
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
     const scans = path.join(userData, 'scans')
@@ -1528,57 +1625,77 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     // The draft is saved on its own, a moment after it opens.
     await expect.poll(() => fs.existsSync(draftFile)).toBe(true)
 
-    await window.getByRole('button', { name: 'Next problem' }).click()
+    await window.getByRole('button', { name: 'Next note to check' }).click()
     await expect(window.getByRole('img', { name: 'Line 2 of page 1' })).toBeVisible()
-    const unsure = window.getByRole('button', { name: 'F4, quarter note, right hand, not sure' })
+    const unsure = window.getByRole('button', { name: 'F4, quarter note, right hand, to check' })
     await expect(unsure).toHaveAttribute('aria-pressed', 'true')
     await expect(unsure).toContainText('?')
 
-    // Play the right key: without a piano it says so, and the waiting state can be cancelled (Esc, or the button).
-    const shots = process.env['SCAN_SHOTS']
-    const playKey = window.getByRole('button', { name: 'Play the right key' })
-    await expect(window.getByText('No piano is connected')).toBeVisible()
+    // Play the correct key: without a piano the button is off and the reason is shown next to it.
+    const playKey = window.getByRole('button', { name: 'Play the correct key' })
+    await expect(window.getByText('Connect your piano and turn it on to use this.')).toBeVisible()
+    await expect(playKey).toHaveAttribute('aria-disabled', 'true')
     await expect(playKey).toHaveAttribute('aria-pressed', 'false')
-    await playKey.click()
-    await expect(playKey).toHaveAttribute('aria-pressed', 'true')
-    await expect(window.getByText('Waiting for your key', { exact: false })).toBeVisible()
-    for (const theme of ['light', 'dark'] as const) {
-      await window.evaluate((t) => {
-        document.documentElement.dataset.theme = t
-      }, theme)
-      if (shots) await window.screenshot({ path: path.join(shots, `review-waiting-${theme}.png`), fullPage: true })
-    }
-    await window.keyboard.press('Escape')
-    await expect(playKey).toHaveAttribute('aria-pressed', 'false')
-    await expect(window.getByText('Waiting for your key', { exact: false })).toHaveCount(0)
-    await playKey.click()
-    await expect(playKey).toHaveAttribute('aria-pressed', 'true')
-    await playKey.click()
-    await expect(playKey).toHaveAttribute('aria-pressed', 'false')
-    await expect(unsure).toHaveAttribute('aria-pressed', 'true')
 
+    // The editor sticks to the top, and the page keeps room under it: a note reached with the arrow keys is never
+    // hidden behind it.
+    const editorBox = async (): Promise<{ y: number; height: number }> =>
+      (await window.locator('[data-editor-slot]').boundingBox())!
+    expect(await window.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop))).toBeGreaterThan(
+      (await editorBox()).height
+    )
+    const lineChips = window.locator('button[data-chip]')
+    await lineChips.first().click()
+    for (let step = 0; step < (await lineChips.count()); step++) {
+      const focused = window.locator('button[data-chip]:focus')
+      await expect(focused).toHaveCount(1)
+      const [chipBox, slot] = [(await focused.boundingBox())!, await editorBox()]
+      expect(chipBox.y).toBeGreaterThanOrEqual(slot.y + slot.height - 1)
+      await window.keyboard.press('ArrowRight')
+    }
+    await window.getByRole('button', { name: 'Next note to check' }).click()
+
+    // The page is scrolled by the arrow keys above; the pictures are taken from the top.
+    await window.evaluate(() => {
+      document.documentElement.scrollTop = 0
+    })
     // Light and dark screenshots, and every button is at least 44 px tall.
+    const shots = process.env['SCAN_SHOTS']
     for (const theme of ['light', 'dark'] as const) {
       await window.evaluate((t) => {
         document.documentElement.dataset.theme = t
       }, theme)
-      if (shots) await window.screenshot({ path: path.join(shots, `review-${theme}.png`), fullPage: true })
+      if (shots) {
+        // The staff is drawn again after a theme change; wait for it before taking the picture.
+        await window.waitForTimeout(700)
+        await expect(window.locator('[data-line-staff="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
+        await window.screenshot({ path: path.join(shots, `review-${theme}.png`), fullPage: true })
+        // What the marks look like while a note sounds (set by hand: the test machine has no sound engine).
+        await window.evaluate(() => {
+          document.querySelector('button[data-chip][data-note-id]:not([data-unsure])')?.setAttribute('data-sounding', 'true')
+          document.querySelector('section[data-bar]')?.setAttribute('data-sounding', 'true')
+        })
+        await window.screenshot({ path: path.join(shots, `review-sounding-${theme}.png`), fullPage: true })
+        await window.evaluate(() => {
+          document.querySelectorAll('[data-sounding]').forEach((el) => el.removeAttribute('data-sounding'))
+        })
+      }
     }
     for (const button of await window.getByRole('button').all()) {
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     }
 
     // Change the pitch: the note is sure now. Undo gives the question mark back.
-    await window.getByRole('button', { name: 'Semitone up' }).click()
+    await window.getByRole('button', { name: 'One key up' }).click()
     const changed = window.getByRole('button', { name: 'F#4, quarter note, right hand' })
     await expect(changed).toBeVisible()
-    await expect(window.getByText('No notes to check')).toBeVisible()
+    await expect(window.getByText('Notes to check: 0')).toBeVisible()
     await expect
       .poll(() => JSON.parse(fs.readFileSync(draftFile, 'utf8')).song.notes.some((n: { pitch: number }) => n.pitch === 66))
       .toBe(true)
     await window.getByRole('button', { name: 'Undo' }).click()
     await expect(unsure).toBeVisible()
-    await expect(window.getByText('1 note to check')).toBeVisible()
+    await expect(window.getByText('Notes to check: 1')).toBeVisible()
     await expect
       .poll(() => JSON.parse(fs.readFileSync(draftFile, 'utf8')).song.notes.some((n: { pitch: number }) => n.pitch === 66))
       .toBe(false)
@@ -1598,6 +1715,8 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     await expect(window.getByRole('heading', { name: 'Your songs', level: 1 })).toBeVisible({ timeout: 30_000 })
     await expect(window.getByText('Screen test song')).toBeVisible()
     await expect(window.getByRole('link', { name: 'Play Screen test song' })).toBeVisible()
+    // The song is saved, so its scan is no longer unfinished.
+    await expect(window.getByRole('heading', { name: 'Unfinished scans' })).toHaveCount(0)
   } finally {
     await app.close()
     fs.rmSync(fixtures, { recursive: true, force: true })
@@ -1716,7 +1835,7 @@ test('Make simpler versions on a library row makes Melody and Melody and bass, a
     await window.waitForLoadState('domcontentloaded')
     const row = window.getByRole('listitem').filter({ hasText: 'Canon test song' })
     await expect(row).toBeVisible()
-    await expect(row.getByText('Claude makes these from your song. It uses your Claude plan.')).toBeVisible()
+    await expect(row.getByText('Claude Code makes these from your song. It uses your Claude plan.')).toBeVisible()
     await row.getByRole('button', { name: 'Make simpler versions' }).click()
 
     const versions = row.getByRole('group', { name: 'Versions of Canon test song' })
@@ -1766,9 +1885,9 @@ test('while Claude makes the simpler versions the row says so, and Stop ends it 
       if (shots) await window.screenshot({ path: path.join(shots, `simplify-running-${theme}.png`) })
     }
 
-    await row.getByRole('button', { name: 'Stop', exact: true }).click()
+    await row.getByRole('button', { name: 'Stop making', exact: true }).click()
     await expect(status).toHaveText('Stopped. What was already made is saved.', { timeout: 60_000 })
-    await expect(row.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
+    await expect(row.getByRole('button', { name: 'Stop making', exact: true })).toHaveCount(0)
     await expect(row.getByRole('button', { name: 'Make simpler versions' })).toBeVisible()
   } finally {
     await app.close()

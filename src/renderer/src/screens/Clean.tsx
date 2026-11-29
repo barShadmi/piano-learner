@@ -267,14 +267,14 @@ export default function Clean({ scanId }: { scanId: string }) {
           Clean up pages
         </h1>
         <div className={styles.actions}>
+          <a href={`#/scan/${scanId}`} className="button button-secondary">
+            Back to pages
+          </a>
           {pages.length > 0 ? (
-            <a href={`#/scan/${scanId}/lines`} className="button button-secondary">
-              Find the lines
+            <a href={`#/scan/${scanId}/lines`} className="button">
+              Next: find the lines
             </a>
           ) : null}
-          <a href={`#/scan/${scanId}`} className="button">
-            Done
-          </a>
         </div>
       </div>
       <p className={styles.status} role="status">
@@ -291,7 +291,10 @@ export default function Clean({ scanId }: { scanId: string }) {
                 <li key={page.originalUrl} className={styles.page}>
                   <h2 className={styles.pageTitle}>Page {number}</h2>
                   <div className={styles.pair}>
-                    <figure className={styles.figure}>
+                    <figure
+                      className={page.use === 'original' ? `${styles.figure} ${styles.chosen}` : styles.figure}
+                      data-chosen={page.use === 'original' ? 'true' : undefined}
+                    >
                       <img
                         className={styles.picture}
                         src={page.originalUrl}
@@ -299,7 +302,10 @@ export default function Clean({ scanId }: { scanId: string }) {
                       />
                       <figcaption className={styles.caption}>Original</figcaption>
                     </figure>
-                    <figure className={styles.figure}>
+                    <figure
+                      className={page.use === 'cleaned' ? `${styles.figure} ${styles.chosen}` : styles.figure}
+                      data-chosen={page.use === 'cleaned' ? 'true' : undefined}
+                    >
                       {page.cleanUrl ? (
                         <img
                           className={styles.picture}

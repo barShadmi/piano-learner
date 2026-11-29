@@ -8,6 +8,7 @@ import {
   type SimplifyEndReason,
   type SimplifyProgress
 } from '../../../shared/simplifyRun'
+import type { ScanStep, UnfinishedScan } from '../../../shared/scans'
 import type { SongLevel } from '../../../shared/song'
 import type { SongSummary } from '../../../shared/songs'
 import { groupSongs, type LibraryRow } from '../library/groupSongs'
@@ -19,7 +20,7 @@ const LEVEL_LABEL: Record<SongLevel, string> = {
   full: 'Full'
 }
 
-const MAKE_NOTE = 'Claude makes these from your song. It uses your Claude plan.'
+const MAKE_NOTE = 'Claude Code makes these from your song. It uses your Claude plan.'
 // The Read screen's wording for the plan limit. Not signed in says "then try again" here.
 const LIMIT_TEXT = 'Your Claude plan limit has been reached. Wait for it to reset, then try again.'
 const NOT_SIGNED_IN_TEXT =
@@ -78,6 +79,39 @@ function topLevelOf(row: LibraryRow): SongLevel {
   return row.levels[row.levels.length - 1].level
 }
 
+// What is next for a scan, in the words of the button on the screen it carries on at, and the screen "Carry on" opens.
+// A scan that only has pages goes on to cleaning them.
+const STEP_LABEL: Record<ScanStep, string> = {
+  pages: 'Next: find the lines',
+  lines: 'Next: read the music',
+  read: 'Next: check the notes',
+  check: 'Next: finish checking the notes'
+}
+const STEP_ROUTE: Record<ScanStep, string> = { pages: 'clean', lines: 'lines', read: 'read', check: 'review' }
+
+// How far a scan got. A read that stopped half way says how many lines are read.
+function stepText(scan: UnfinishedScan): string {
+  if (scan.step === 'read' && scan.linesRead !== undefined && scan.linesTotal !== undefined) {
+    return `Reading: ${scan.linesRead} of ${scan.linesTotal} lines read`
+  }
+  return STEP_LABEL[scan.step]
+}
+
+// The day and the time of the scan, so two scans of one day are told apart.
+function scanWhen(scan: UnfinishedScan): string {
+  const when = new Date(scan.createdAt)
+  const date = when.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  const time = when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  return `${date}, ${time}`
+}
+
+// The name of an unfinished scan: its title, or "Scan from <date and time>".
+function scanName(scan: UnfinishedScan): string {
+  return scan.title ? scan.title : `Scan from ${scanWhen(scan)}`
+}
+
+const pagesText = (count: number): string => `${count} ${count === 1 ? 'page' : 'pages'}`
+
 function notesText(count: number): string {
   return `${count} ${count === 1 ? 'note' : 'notes'}`
 }
@@ -103,6 +137,45 @@ export default function Library() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const statusLines = useRef(new Map<string, HTMLParagraphElement>())
   const focusRunEnd = useRef<string | undefined>(undefined)
+
+  // The scans that were started and have no song yet. A list that cannot be read just shows no section.
+  const [scans, setScans] = useState<UnfinishedScan[]>([])
+  const [confirmingScan, setConfirmingScan] = useState<string | undefined>(undefined)
+  const scanRemoveButtons = useRef(new Map<string, HTMLButtonElement>())
+  const focusAfterScanKeep = useRef<string | undefined>(undefined)
+
+  const refreshScans = useCallback(() => {
+    window.pianoLearner.scans.unfinished().then(setScans, (error: unknown) => {
+      console.error('The unfinished scans could not be read:', error)
+    })
+  }, [])
+
+  useEffect(() => {
+    refreshScans()
+  }, [refreshScans])
+
+  useEffect(() => {
+    const scanId = focusAfterScanKeep.current
+    if (scanId === undefined || confirmingScan !== undefined) return
+    focusAfterScanKeep.current = undefined
+    scanRemoveButtons.current.get(scanId)?.focus()
+  })
+
+  const removeScan = (scan: UnfinishedScan): void => {
+    setConfirmingScan(undefined)
+    const name = scanName(scan)
+    window.pianoLearner.scans.remove(scan.id).then(
+      (reply) => {
+        setMessage(reply.ok ? `Removed “${name}”.` : reply.error)
+        statusRef.current?.focus()
+        refreshScans()
+      },
+      () => {
+        setMessage(`“${name}” could not be removed.`)
+        statusRef.current?.focus()
+      }
+    )
+  }
 
   useEffect(() => {
     const groupId = focusAfterKeep.current
@@ -215,7 +288,7 @@ export default function Library() {
     const line = statusLines.current.get(songId)
     if (line) line.focus()
     else headingRef.current?.focus()
-  }, [listVersion])
+  }, [listVersion, songs])
 
   const makeSimpler = (row: LibraryRow): void => {
     const fullId = fullIdOf(row)
@@ -268,6 +341,82 @@ export default function Library() {
       <p className={styles.status} role="status" tabIndex={-1} ref={statusRef}>
         {importing ? 'Importing…' : message}
       </p>
+      {scans.length > 0 ? (
+        <section className={styles.panel} aria-labelledby="unfinished-title">
+          <h2 className={styles.sectionTitle} id="unfinished-title">
+            Unfinished scans
+          </h2>
+          <ul className={styles.list}>
+            {scans.map((scan) => {
+              const name = scanName(scan)
+              // What a screen reader says for the buttons, so two scans with one name are told apart.
+              const label = `${name}${scan.title ? `, ${scanWhen(scan)}` : ''}, ${pagesText(scan.pageCount)}, ${stepText(scan)}`
+              return (
+                <li key={scan.id} className={styles.row}>
+                  <span className={styles.rowTitle}>
+                    {name}
+                    <span className={styles.rowMeta}>
+                      {' '}
+                      {scan.title ? `· ${scanWhen(scan)} ` : ''}· {pagesText(scan.pageCount)} · {stepText(scan)}
+                    </span>
+                  </span>
+                  <span className={styles.rowActions}>
+                    {confirmingScan === scan.id ? (
+                      <>
+                        <span className={styles.rowMeta}>
+                          Remove this scan? Its pages and everything read from it are deleted.
+                        </span>
+                        <button
+                          type="button"
+                          className="button"
+                          aria-label={`Yes, remove scan ${label}`}
+                          onClick={() => removeScan(scan)}
+                        >
+                          Yes, remove
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-secondary"
+                          autoFocus
+                          aria-label={`Keep scan ${label}`}
+                          onClick={() => {
+                            focusAfterScanKeep.current = scan.id
+                            setConfirmingScan(undefined)
+                          }}
+                        >
+                          Keep
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="button button-secondary"
+                          aria-label={`Remove scan ${label}`}
+                          ref={(el) => {
+                            if (el) scanRemoveButtons.current.set(scan.id, el)
+                            else scanRemoveButtons.current.delete(scan.id)
+                          }}
+                          onClick={() => setConfirmingScan(scan.id)}
+                        >
+                          Remove
+                        </button>
+                        <a
+                          href={`#/scan/${scan.id}/${STEP_ROUTE[scan.step]}`}
+                          className={`button button-secondary ${styles.playButton}`}
+                          aria-label={`Carry on with ${label}`}
+                        >
+                          Carry on
+                        </a>
+                      </>
+                    )}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ) : null}
       <section className={styles.panel} aria-labelledby="songs-title">
         <ul className={styles.list}>
           <li className={styles.row}>
@@ -344,11 +493,14 @@ export default function Library() {
                     </button>
                     {row.levels.length > 1 ? (
                       <span role="group" aria-label={`Versions of ${row.title}`} className={styles.levels}>
-                        {row.levels.map(({ level, id }) => (
+                        <span className={styles.rowMeta}>Play:</span>
+                        {row.levels.map(({ level, id }, index) => (
                           <a
                             key={id}
                             href={`#/play/${id}`}
-                            className={`button ${styles.playButton}`}
+                            className={
+                              index === 0 ? `button ${styles.playButton}` : `button button-secondary ${styles.playButton}`
+                            }
                             aria-label={`Play ${row.title}, ${LEVEL_LABEL[level]}`}
                           >
                             {LEVEL_LABEL[level]}
@@ -380,7 +532,7 @@ export default function Library() {
                   <div className={styles.simplify}>
                     {runHere ? (
                       <button type="button" className="button button-secondary" onClick={stopSimpler}>
-                        Stop
+                        Stop making
                       </button>
                     ) : canMake ? (
                       <button
@@ -393,7 +545,7 @@ export default function Library() {
                         Make simpler versions
                       </button>
                     ) : null}
-                    {canMake || runHere ? <span className={styles.rowMeta}>{MAKE_NOTE}</span> : null}
+                    {canMake && !runHere ? <span className={styles.rowMeta}>{MAKE_NOTE}</span> : null}
                     {busyElsewhere && canMake ? (
                       <span id={reasonId} className={styles.rowMeta}>
                         Another song is being made.

@@ -12,8 +12,9 @@ import {
 } from '../../../shared/scans'
 import styles from './Read.module.css'
 
-const PLAN_NOTE = 'Reading uses your Claude plan. Each line is one request.'
-const CHECK_FAILED: ScannerCheckReply = { status: 'unknown', text: 'Claude could not be checked. Try again.' }
+const PLAN_NOTE =
+  'Reading uses your Claude plan. Each line takes about a minute. A 6-page song takes about 20 minutes. You can leave this screen open.'
+const CHECK_FAILED: ScannerCheckReply = { status: 'unknown', text: 'Claude Code could not be checked. Try again.' }
 
 type Check = { phase: 'checking' } | { phase: 'done'; reply: ScannerCheckReply }
 
@@ -33,7 +34,7 @@ function statesFrom(result: ScanResultFile | null): Map<string, LineState> {
             unusual: entry.problemCounts?.unusual ?? 0,
             swapped: entry.problemCounts?.swapped ?? false
           }
-        : { kind: 'failed', error: entry.error ?? 'Claude did not give a reading.' }
+        : { kind: 'failed', error: entry.error ?? 'Claude Code did not give a reading.' }
     )
   }
   return states
@@ -59,7 +60,7 @@ export default function Read({ scanId }: { scanId: string }) {
     try {
       reply = await window.pianoLearner.scanner.check()
     } catch (error) {
-      console.error('Claude could not be checked:', error)
+      console.error('Claude Code could not be checked:', error)
     }
     if (alive.current) setCheck({ phase: 'done', reply })
   }
@@ -85,7 +86,7 @@ export default function Read({ scanId }: { scanId: string }) {
             keyOf(event.page, event.line),
             event.status === 'ok'
               ? { kind: 'ok', unsure: event.unsure, problems: event.problems, unusual: event.unusual, swapped: event.swapped }
-              : { kind: 'failed', error: event.error ?? 'Claude did not give a reading.' }
+              : { kind: 'failed', error: event.error ?? 'Claude Code did not give a reading.' }
           )
           return next
         })
@@ -171,8 +172,7 @@ export default function Read({ scanId }: { scanId: string }) {
   }
 
   const doneText = `${done} of ${total} lines read${failed > 0 ? `, ${failed} could not be read` : ''}`
-  const checkText = check.phase === 'checking' ? 'Checking Claude…' : check.reply.text
-  const shownPath = check.phase === 'done' ? check.reply.path : undefined
+  const checkText = check.phase === 'checking' ? 'Checking Claude Code…' : check.reply.text
 
   return (
     <main className={styles.screen}>
@@ -196,10 +196,15 @@ export default function Read({ scanId }: { scanId: string }) {
       </p>
       <section className={styles.panel} aria-labelledby="read-title">
         <div className={styles.claude}>
-          {shownPath ? <p className={styles.note}>Claude Code found at: {shownPath}</p> : null}
+          {check.phase === 'done' && !ready && check.reply.path ? (
+            <details>
+              <summary className={`${styles.note} ${styles.summary}`}>Details</summary>
+              <p className={styles.note}>Claude Code found at: {check.reply.path}</p>
+            </details>
+          ) : null}
           {check.phase === 'done' && !ready ? (
             <button type="button" className="button button-secondary" onClick={checkAgain}>
-              Check again
+              Try again
             </button>
           ) : null}
         </div>
@@ -214,7 +219,7 @@ export default function Read({ scanId }: { scanId: string }) {
               This scan has {total} {total === 1 ? 'line' : 'lines'}.
             </p>
             <div className={styles.controls}>
-              {failed > 0 && waiting === 0 ? null : (
+              {!running && waiting === 0 ? null : (
                 <button
                   type="button"
                   className="button"

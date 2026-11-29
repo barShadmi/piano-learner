@@ -16,8 +16,10 @@ import {
   PAGE_NOT_FOUND,
   PAGE_NOT_REMOVED,
   PAGES_NOT_SAVED,
+  DEFAULT_SCAN_TITLE,
   REVIEW_NOT_SAVED,
   SCAN_NOT_FOUND,
+  SCAN_NOT_REMOVED,
   TOO_MANY_LINES,
   TOO_MANY_PAGES,
   isCleanPng,
@@ -25,6 +27,7 @@ import {
   isLinePng,
   isPageExtension,
   isScanId,
+  parseScanResult,
   type CleanReply,
   type LineBox,
   type LineImageReply,
@@ -35,7 +38,10 @@ import {
   type ReviewReadReply,
   type ReviewSaveReply,
   type ScanPage,
-  type ScanPagesReply
+  type ScanPagesReply,
+  type ScanRemoveReply,
+  type ScanStep,
+  type UnfinishedScan
 } from '../shared/scans'
 import type { Draft, LineSpan } from '../shared/review'
 import { draftFromSong } from '../shared/review'
@@ -596,5 +602,111 @@ export function readReviewDraft(folder: string, scanId: string): Promise<ReviewR
     } catch {
       return { ok: true, draft: null }
     }
+  })
+}
+
+// ---------- unfinished scans ----------
+
+// An empty file in the scan folder says "a song was saved from this scan", so the scan leaves the unfinished list.
+const FINISHED_FILE = 'finished'
+const RESULT_FILE = 'scan-result.json'
+// A reading or a draft with one of these titles has no real title of its own.
+const PLACEHOLDER_TITLES = new Set(['Untitled', DEFAULT_SCAN_TITLE])
+
+async function fileExists(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isFile()
+  } catch {
+    return false
+  }
+}
+
+// How many lines scan-result.json holds a good reading for, or undefined when the file cannot be used.
+async function countLinesRead(dir: string): Promise<number | undefined> {
+  try {
+    const result = parseScanResult(JSON.parse(await readFile(join(dir, RESULT_FILE), 'utf8')))
+    return result?.lines.filter((line) => line.status === 'ok').length
+  } catch {
+    return undefined
+  }
+}
+
+// The step and title of one scan folder, or undefined when it is finished or holds nothing worth carrying on.
+async function describeScan(folder: string, scanId: string): Promise<UnfinishedScan | undefined> {
+  const dir = join(folder, scanId)
+  if (await fileExists(join(dir, FINISHED_FILE))) return undefined
+  const pageCount = (await listPages(folder, scanId)).length
+  if (pageCount === 0) return undefined
+  let step: ScanStep = 'pages'
+  let title: string | undefined
+  let partial: Pick<UnfinishedScan, 'linesRead' | 'linesTotal'> = {}
+  const linePages = await readLinePages(dir)
+  if (linePages.some((boxes) => boxes.length > 0)) step = 'lines'
+  if (await fileExists(join(dir, RESULT_FILE))) {
+    step = 'read'
+    // A read that stopped half way says how far it got.
+    const total = linePages.reduce((sum, boxes) => sum + boxes.length, 0)
+    const read = await countLinesRead(dir)
+    if (read !== undefined && read < total) partial = { linesRead: read, linesTotal: total }
+  }
+  const draft = await readReviewDraft(folder, scanId)
+  if (draft.ok && draft.draft) {
+    step = 'check'
+    const named = draft.draft.song.title.trim()
+    if (named && !PLACEHOLDER_TITLES.has(named)) title = named
+  }
+  let createdAt = Date.now()
+  try {
+    const info = await stat(dir)
+    createdAt = info.birthtimeMs > 0 ? info.birthtimeMs : info.mtimeMs
+  } catch {
+    // The folder went away while it was looked at: the date stays "now".
+  }
+  return { id: scanId, ...(title ? { title } : {}), createdAt, pageCount, step, ...(step === 'read' ? partial : {}) }
+}
+
+// The scans that were started and have no saved song, newest first. Only folders named by a UUID count, and a
+// folder with no pages is left out. A folder that cannot be read is left out, never an error.
+export async function listUnfinishedScans(folder: string): Promise<UnfinishedScan[]> {
+  let entries
+  try {
+    entries = await readdir(folder, { withFileTypes: true })
+  } catch {
+    return []
+  }
+  const found: UnfinishedScan[] = []
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !isScanId(entry.name)) continue
+    const scan = await describeScan(folder, entry.name).catch(() => undefined)
+    if (scan) found.push(scan)
+  }
+  return found.sort((a, b) => b.createdAt - a.createdAt)
+}
+
+// Marks a scan as finished (a song was saved from it). Does nothing for an id that is not a UUID or a scan that is not there.
+export function markScanFinished(folder: string, scanId: string): Promise<void> {
+  if (!isScanId(scanId)) return Promise.resolve()
+  return inOrder(scanId, async () => {
+    if (!(await scanExists(folder, scanId))) return
+    try {
+      await writeFileAtomic(join(folder, scanId, FINISHED_FILE), '')
+    } catch (error) {
+      console.error('The scan could not be marked as finished:', error)
+    }
+  })
+}
+
+// Deletes a whole scan folder. The id is checked as a UUID first, so no path outside the scans folder is ever made.
+export function removeScan(folder: string, scanId: string): Promise<ScanRemoveReply> {
+  if (!isScanId(scanId)) return Promise.resolve({ ok: false, error: SCAN_NOT_FOUND })
+  return inOrder<ScanRemoveReply>(scanId, async () => {
+    if (!(await scanExists(folder, scanId))) return { ok: false, error: SCAN_NOT_FOUND }
+    try {
+      await rm(join(folder, scanId), { recursive: true, force: true })
+    } catch (error) {
+      console.error('The scan could not be removed:', error)
+      return { ok: false, error: SCAN_NOT_REMOVED }
+    }
+    return { ok: true }
   })
 }
