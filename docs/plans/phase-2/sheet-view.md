@@ -35,4 +35,5 @@ Acceptance: npm test, lint, typecheck.
 Acceptance: npm test, lint, typecheck, electron-vite build, e2e (3 known engine failures at :118 :362 :407 are expected here: no sound engine).
 
 ## Log
-(filled in by the lead)
+- Step 1 (song to MusicXML): builder-plus, 2 tries (verifier PASS with fixes: triplets written as triplets, no stray 64ths). Step 2 (cursor steps): builder (Haiku), 2 tries (NaN/negative seconds fix). Step 3 (sheet view): builder-plus, 2 tries (verifier PASS with fixes: triplet brackets only on beat boundaries, legend wording on the sheet).
+- Lead: npm test 1225 passed, lint, typecheck, electron-vite build clean; e2e 25 pass, 3 known engine failures (need the sound engine). `npm run build` is checked by CI.

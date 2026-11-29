@@ -322,24 +322,72 @@ function voiceEntries(segments: Segment[], bar: Bar, cuts: number[], isFirstVoic
   return out
 }
 
-function entryXml(e: Entry, hand: Hand, voice: number, flats: boolean): string {
+type TupletMark = 'start' | 'stop'
+
+// Triplet notes are bracketed in complete groups: a group is a run of touching triplet notes and rests that
+// start on a line of its own length inside the bar and together fill exactly that length. The lengths are
+// 24 ticks (16th triplets), 48 (one beat: eighth triplets, or a quarter triplet with an eighth triplet) and
+// 96 (quarter triplets). The first entry starts the bracket and the last stops it. Anything else gets no mark,
+// so a bracket never lacks an end and never crosses a beat line.
+const TUPLET_SPANS = [24, 48, 96]
+
+function tupletMarks(list: (Entry | Shift)[], barStart: number): Map<Entry, TupletMark> {
+  const marks = new Map<Entry, TupletMark>()
+  const isTriplet = (e: Entry | Shift | undefined): e is Entry => e !== undefined && 'value' in e && e.value.triplet && !e.measureRest
+  let i = 0
+  while (i < list.length) {
+    const first = list[i]
+    if (!isTriplet(first)) {
+      i++
+      continue
+    }
+    let done = false
+    for (const span of TUPLET_SPANS) {
+      if ((first.start - barStart) % span !== 0) continue
+      let sum = 0
+      let k = i
+      let next = first.start
+      while (k < list.length && sum < span) {
+        const e = list[k]
+        if (!isTriplet(e) || e.start !== next) break
+        sum += e.value.ticks
+        next += e.value.ticks
+        k++
+      }
+      if (sum === span && k - i >= 2) {
+        marks.set(first, 'start')
+        marks.set(list[k - 1] as Entry, 'stop')
+        i = k
+        done = true
+        break
+      }
+    }
+    if (!done) i++
+  }
+  return marks
+}
+
+function entryXml(e: Entry, hand: Hand, voice: number, flats: boolean, mark?: TupletMark): string {
   const staff = STAFF[hand]
   const dots = '<dot/>'.repeat(e.value.dots)
   const triplet = e.value.triplet
     ? '<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>'
     : ''
   const common = `<duration>${e.value.ticks}</duration>`
+  const tuplet = mark ? `<tuplet type="${mark}"/>` : ''
   const shape = `<type>${e.value.type}</type>${dots}${triplet}`
   if (!e.chord) {
     if (e.measureRest) return `<note><rest measure="yes"/>${common}<voice>${voice}</voice><staff>${staff}</staff></note>`
-    return `<note><rest/>${common}<voice>${voice}</voice>${shape}<staff>${staff}</staff></note>`
+    const restNotations = tuplet ? `<notations>${tuplet}</notations>` : ''
+    return `<note><rest/>${common}<voice>${voice}</voice>${shape}<staff>${staff}</staff>${restNotations}</note>`
   }
   const ties = (e.tieStop ? '<tie type="stop"/>' : '') + (e.tieStart ? '<tie type="start"/>' : '')
   const tied = (e.tieStop ? '<tied type="stop"/>' : '') + (e.tieStart ? '<tied type="start"/>' : '')
   return e.chord.notes
     .map((n, i) => {
       const finger = n.finger !== undefined && !e.tieStop ? `<technical><fingering>${n.finger}</fingering></technical>` : ''
-      const notations = tied || finger ? `<notations>${tied}${finger}</notations>` : ''
+      const own = i === 0 ? tuplet : ''
+      const notations = tied || finger || own ? `<notations>${tied}${own}${finger}</notations>` : ''
       return (
         `<note>${i > 0 ? '<chord/>' : ''}${pitchXml(n.pitch, flats)}${common}${ties}` +
         `<voice>${voice}</voice>${shape}<staff>${staff}</staff>${notations}</note>`
@@ -446,6 +494,7 @@ export function songToMusicXml(song: Song): MusicXmlResult {
         const isTempoVoice = voice === FIRST_VOICE.right
         const list = voiceEntries(segments, bar, isTempoVoice ? cuts : [], k === 0)
         if (!list) continue
+        const marks = tupletMarks(list, bar.start)
         if (written > 0) body += `<backup><duration>${len}</duration></backup>`
         written++
         for (const e of list) {
@@ -456,7 +505,7 @@ export function songToMusicXml(song: Song): MusicXmlResult {
           if (isTempoVoice) {
             for (const t of tempos) if (t.tick === e.start) body += tempoXml(t.bpm)
           }
-          body += entryXml(e, hand, voice, flats)
+          body += entryXml(e, hand, voice, flats, marks.get(e))
           starts.add(e.start)
         }
       }

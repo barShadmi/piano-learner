@@ -203,6 +203,64 @@ describe('songToMusicXml: notes', () => {
     expect(xml.match(/<time-modification><actual-notes>3<\/actual-notes><normal-notes>2<\/normal-notes><\/time-modification>/g)).toHaveLength(3)
   })
 
+  it('marks a group of three triplet notes with a tuplet start and stop, so the sheet shows the bracket and the 3', () => {
+    const { xml } = run(makeSong([note(60, 0, 1 / 3), note(62, 1 / 3, 1 / 3), note(64, 2 / 3, 1 / 3), note(65, 1, 1)]))
+    expect(xml.match(/<tuplet type="start"\/>/g)).toHaveLength(1)
+    expect(xml.match(/<tuplet type="stop"\/>/g)).toHaveLength(1)
+    // Start is on the first of the three notes and stop on the third.
+    const notes = xml.split('<note>').slice(1)
+    expect(notes[0]).toContain('<tuplet type="start"/>')
+    expect(notes[1]).not.toContain('<tuplet')
+    expect(notes[2]).toContain('<tuplet type="stop"/>')
+    expect(notes[3]).not.toContain('<tuplet')
+  })
+
+  it('does not bracket triplets across a beat line: the group of three starts on the beat', () => {
+    // Triplet eighths at beats 2 2/3, 3, 3 1/3, 3 2/3. The first one belongs to the beat before (with the
+    // triplet rest that fills the start of it), so no bracket reaches over the beat line at 3.
+    const { xml } = run(makeSong([note(60, 8 / 3, 1 / 3), note(62, 3, 1 / 3), note(64, 10 / 3, 1 / 3), note(65, 11 / 3, 1 / 3)]))
+    const notes = xml.split('<note>').slice(1)
+    const at = (step: string): string => notes.find((n) => n.includes(`<step>${step}</step>`)) ?? ''
+    expect(xml.match(/<tuplet type="start"\/>/g)).toHaveLength(2)
+    expect(xml.match(/<tuplet type="stop"\/>/g)).toHaveLength(2)
+    // C stops the group of beat 2 to 3; D starts the group of beat 3 to 4 and F stops it.
+    expect(at('C')).toContain('<tuplet type="stop"/>')
+    expect(at('D')).toContain('<tuplet type="start"/>')
+    expect(at('E')).not.toContain('<tuplet')
+    expect(at('F')).toContain('<tuplet type="stop"/>')
+  })
+
+  it('leaves a triplet that is off the beat unmarked when nothing completes its group', () => {
+    // Triplet eighths at 1/3, 2/3, 1: they start off the beat line, so there is no complete group.
+    const { xml } = run(makeSong([note(60, 1 / 3, 1 / 3), note(62, 2 / 3, 1 / 3), note(64, 1, 1 / 3)]))
+    const notes = xml.split('<note>').slice(1)
+    const at = (step: string): string => notes.find((n) => n.includes(`<step>${step}</step>`)) ?? ''
+    expect(at('D')).not.toContain('<tuplet type="start"/>')
+    expect(xml.match(/<tuplet type="start"\//g)?.length ?? 0).toBe(xml.match(/<tuplet type="stop"\//g)?.length ?? 0)
+  })
+
+  it('brackets a quarter-triplet rest together with the triplet eighth that completes the beat group', () => {
+    const { xml } = run(makeSong([note(60, 2 / 3, 1 / 3)]))
+    expect(xml.match(/<tuplet type="start"\/>/g)).toHaveLength(1)
+    expect(xml.match(/<tuplet type="stop"\/>/g)).toHaveLength(1)
+    const notes = xml.split('<note>').slice(1)
+    expect(notes[0]).toContain('<rest/>')
+    expect(notes[0]).toContain('<tuplet type="start"/>')
+    expect(notes[1]).toContain('<step>C</step>')
+    expect(notes[1]).toContain('<tuplet type="stop"/>')
+  })
+
+  it('brackets three triplet quarters only when they start on a two-beat line', () => {
+    const aligned = run(makeSong([note(60, 0, 2 / 3), note(62, 2 / 3, 2 / 3), note(64, 4 / 3, 2 / 3)])).xml
+    expect(aligned.match(/<tuplet type="start"\/>/g)).toHaveLength(1)
+    const off = run(makeSong([note(60, 1, 2 / 3), note(62, 5 / 3, 2 / 3), note(64, 7 / 3, 2 / 3)])).xml
+    expect(off).not.toContain('<tuplet')
+  })
+
+  it('does not mark a lone triplet note, because a bracket needs a start and a stop', () => {
+    expect(run(makeSong([note(60, 0, 2 / 3)])).xml).not.toContain('<tuplet')
+  })
+
   it('writes triplet sixteenths (8 ticks) and triplet quarters (32 ticks)', () => {
     const sixteenth = notesOnly(run(makeSong([note(60, 0, 1 / 6)])).xml)
     expect(sixteenth.map((e) => [e.duration, e.type])).toEqual([[8, '16th']])

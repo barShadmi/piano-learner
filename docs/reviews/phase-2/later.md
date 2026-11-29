@@ -17,3 +17,10 @@
 - Piano listener is re-created on every redraw while waiting (harmless; a ref would be tidier).
 - Bar numbers on the review screen are song positions, not the numbers printed on the sheet (differs with a pickup bar).
 - A draft is kept when pages or lines change afterwards, so it may no longer match the pictures.
+
+## From task 7 (sheet view)
+- The sheet view does not light the keyboard keys for the notes of the song (falling notes do); consider lighting the next keys under the sheet.
+- Triplet eighths are bracketed but not beamed by OSMD.
+- The first system is cut by the scroll area and the keyboard (only about 1.5 systems fit); about 60 px of blank space sits above the tempo mark; the cursor band covers the note under it (lower its alpha).
+- A resize shows the old drawing at the old width for 250 ms.
+- The importer reads a right-hand-only exported file by splitting at middle C instead of trusting staves.
