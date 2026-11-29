@@ -10,7 +10,7 @@
     "build:native:asio": "npm --prefix native/audio-engine ci && npm --prefix native/audio-engine run build -- --features asio",
     "build": "npm run build:native && npm run typecheck && electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "start": "electron-vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

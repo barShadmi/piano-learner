@@ -9,7 +9,7 @@ import {
 } from "./scanResult";
 
 export interface ReadProblem {
-  kind: "bar-sum" | "gap" | "overlap" | "clef-swap" | "hand-range";
+  kind: "bar-sum" | "gap" | "overlap" | "clef-swap" | "hand-range" | "tie";
   /** The printed measure number. */
   measure: number;
   /** Position of the measure in its staff's measures list (the printed number can repeat). */
@@ -34,6 +34,7 @@ const SHORT_REASON: Record<ReadProblem["kind"], string> = {
   overlap: "notes overlap in the bar",
   "clef-swap": "the clef may be swapped",
   "hand-range": "unusual note for this hand",
+  tie: "a tied note looks wrong",
 };
 
 const isNum = (v: unknown): v is number =>
@@ -157,6 +158,23 @@ export function checkReading(
         }
         if (found) problems.push(found);
 
+        // A tie joins two notes of the same pitch. A tie into a different pitch is a slur read as a tie.
+        items.forEach(({ item, index }, at) => {
+          const next = items[at + 1];
+          if (!item.tieToNext || !next) return;
+          const mine = item.pitches ?? [];
+          const theirs = next.item.pitches ?? [];
+          if (mine.length === 0 || theirs.length === 0) return;
+          // The same sound counts as the same pitch however it is spelled (C#4 and Db4).
+          const sound = (p: string): string | number => pitchNameToMidi(p) ?? p;
+          const heard = theirs.map(sound);
+          if (mine.some((p) => heard.includes(sound(p)))) return;
+          const message = `${where}: the tie at beat ${beats(item.start + 1)} joins different notes (${mine.join(" ")} to ${theirs.join(" ")}). It may be a slur.`;
+          for (const itemIndex of [index, next.index]) {
+            problems.push({ ...base, kind: "tie", itemIndex, message, reask: false });
+          }
+        });
+
         if (clef === "treble" || clef === "bass") {
           for (const { item, index } of items) {
             const low = (item.pitches ?? [])
@@ -208,7 +226,9 @@ export function markUnsure(
         if (v.voice !== p.voice) continue;
         const items = v.items ?? [];
         const targets =
-          p.kind === "hand-range" ? [items[p.itemIndex ?? -1]] : items;
+          p.kind === "hand-range" || p.kind === "tie"
+            ? [items[p.itemIndex ?? -1]]
+            : items;
         for (const item of targets) {
           if (item && item.unsure === undefined)
             item.unsure = SHORT_REASON[p.kind];

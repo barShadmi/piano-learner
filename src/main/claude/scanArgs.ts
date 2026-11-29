@@ -8,6 +8,15 @@ export interface ScanArgsInput {
   model: string
 }
 
+// Keeps Bar's own Claude Code setup out of these calls: no MCP servers of his, no slash commands, and
+// only the project's settings (none here). Sign-in still works (checked with a real `claude -p` call).
+export const HARDENING_ARGS: readonly string[] = [
+  '--strict-mcp-config',
+  '--disable-slash-commands',
+  '--setting-sources',
+  'project'
+]
+
 // Throws when the model alias or the schema is not safe to put in an argument list.
 export function assertArgInputs(input: ScanArgsInput): void {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(input.model)) {
@@ -35,6 +44,7 @@ export function buildScanArgs(input: ScanArgsInput): string[] {
     '--permission-mode',
     'dontAsk',
     '--no-session-persistence',
+    ...HARDENING_ARGS,
     '--model',
     input.model
   ]

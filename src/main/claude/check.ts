@@ -1,4 +1,7 @@
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { HARDENING_ARGS } from './scanArgs'
 import { locateClaude, type LocateResult } from './locate'
 import {
   SHIM_REFUSAL,
@@ -39,7 +42,8 @@ const CHECK_ARGS = [
   '--permission-mode',
   'dontAsk',
   '--tools',
-  'Read'
+  '',
+  ...HARDENING_ARGS
 ]
 
 const TEXT: Record<Exclude<ClaudeStatus, 'unknown'>, string> = {
@@ -80,15 +84,22 @@ export async function checkClaude(options: CheckOptions = {}): Promise<ClaudeChe
   }
 
   const run = options.run ?? runClaude
-  const result = await run({
-    command: plan.command,
-    args: plan.args,
-    windowsVerbatimArguments: plan.windowsVerbatimArguments,
-    stdin: CHECK_PROMPT,
-    cwd: options.cwd ?? tmpdir(),
-    timeoutMs: options.timeoutMs ?? 60000,
-    env
-  })
+  // Claude has no tools here, but it still starts in a private empty folder, not the shared temp folder.
+  const privateFolder = options.cwd === undefined ? await mkdtemp(join(tmpdir(), 'pl-check-')) : undefined
+  let result: RunResult
+  try {
+    result = await run({
+      command: plan.command,
+      args: plan.args,
+      windowsVerbatimArguments: plan.windowsVerbatimArguments,
+      stdin: CHECK_PROMPT,
+      cwd: options.cwd ?? privateFolder ?? tmpdir(),
+      timeoutMs: options.timeoutMs ?? 60000,
+      env
+    })
+  } finally {
+    if (privateFolder !== undefined) await rm(privateFolder, { recursive: true, force: true }).catch(() => undefined)
+  }
 
   const path = located.path
   if (result.outcome === 'spawn-error') {

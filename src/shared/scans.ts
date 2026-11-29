@@ -46,6 +46,9 @@ export const PAGE_KIND_NOT_SAVED = 'That kind of page cannot be saved.'
 export const FILE_TOO_BIG = 'That file is too big.'
 export const FILE_NOT_SCANNABLE = 'That kind of file cannot be scanned.'
 export const FILE_NOT_READ = 'That file could not be read.'
+export const PDF_NOT_OPENED = 'This PDF could not be opened.'
+// A photo that is damaged (it cannot be drawn) is refused instead of being saved as a page.
+export const PHOTO_NOT_READ = `${FILE_NOT_READ} Try another photo.`
 export const SCAN_NOT_STARTED = 'The scan could not be started.'
 export const CLEAN_NOT_SAVED = 'The cleaned page could not be saved.'
 export const LINES_NOT_SAVED = 'The lines could not be saved.'
@@ -320,12 +323,15 @@ export function countProblems(problems: ReadProblem[]): ProblemCounts {
   const bars = new Set<string>()
   let unusual = 0
   let swapped = false
+  // A wrong tie reports both of its notes; it counts once, as one unusual note.
+  const ties = new Set<string>()
   for (const p of problems) {
     if (p.kind === 'bar-sum' || p.kind === 'gap' || p.kind === 'overlap') bars.add(`${p.staff}:${p.measureIndex}`)
     else if (p.kind === 'hand-range') unusual++
+    else if (p.kind === 'tie') ties.add(`${p.staff}:${p.measureIndex}:${p.voice ?? 0}:${p.message}`)
     else swapped = true
   }
-  return { bars: bars.size, unusual, swapped }
+  return { bars: bars.size, unusual: unusual + ties.size, swapped }
 }
 
 /** One line's answer in scan-result.json. Page and line are numbered from 1, like the picture names. */

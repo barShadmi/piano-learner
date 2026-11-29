@@ -1,3 +1,5 @@
+import { existsSync, readdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { checkClaude, classifyProblem } from './check'
@@ -101,6 +103,48 @@ describe('checkClaude', () => {
     expect(seen?.stdin).toBe('Reply with the word ok')
     expect(seen?.args.join(' ')).not.toMatch(/Reply with/)
     expect(seen?.args).toContain('-p')
+  })
+
+  it('gives Claude no tools at all, and none of Bar\'s own settings, servers or commands', async () => {
+    let seen: RunOptions | undefined
+    await checkClaude({
+      locate: () => located,
+      run: async (o) => {
+        seen = o
+        return result({ stdout: envelope({ result: 'ok' }) })
+      }
+    })
+    expect(seen?.args).toEqual([
+      '-p',
+      '--output-format',
+      'json',
+      '--no-session-persistence',
+      '--permission-mode',
+      'dontAsk',
+      '--tools',
+      '',
+      '--strict-mcp-config',
+      '--disable-slash-commands',
+      '--setting-sources',
+      'project'
+    ])
+  })
+
+  it('runs in a private empty folder (not the shared temp folder) and removes it afterwards', async () => {
+    let cwd = ''
+    let contents: string[] = ['unset']
+    await checkClaude({
+      locate: () => located,
+      run: async (o) => {
+        cwd = o.cwd
+        contents = readdirSync(o.cwd)
+        return result({ stdout: envelope({ result: 'ok' }) })
+      }
+    })
+    expect(cwd).not.toBe('')
+    expect(cwd).not.toBe(tmpdir())
+    expect(contents).toEqual([])
+    expect(existsSync(cwd)).toBe(false)
   })
 
   it('refuses an unsafe shim up front when the scan arguments would not be safe', async () => {

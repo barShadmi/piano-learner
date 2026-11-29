@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import {
   MAX_SCAN_PAGES,
   PAGES_NOT_SAVED,
+  PHOTO_NOT_READ,
   PAGE_NOT_REMOVED,
+  PDF_NOT_OPENED,
   SCAN_NOT_FOUND,
   SCAN_NOT_STARTED,
   TOO_MANY_PAGES,
@@ -10,7 +12,7 @@ import {
   type PageExtension,
   type ScanPage
 } from '../../../shared/scans'
-import { pdfToPngPages } from '../scan/pdfPages'
+import { canDecodeImage } from '../scan/canDecode'
 import styles from './Scan.module.css'
 
 // One page picture on the screen. `url` is a blob address made here and given back when the page goes.
@@ -107,24 +109,39 @@ export default function Scan({ scanId: startId }: { scanId?: string }) {
       // Files in the order they were chosen; a PDF's pages in page order.
       const added: ScanPage[] = []
       // A PDF that cannot be read is left out and says why; the other files chosen with it are kept.
-      let problem = ''
+      const problems = new Set<string>()
       for (const file of reply.files) {
         if (file.kind === 'pdf') {
-          const drawn = await pdfToPngPages(file.data, {
-            onProgress: (page, total) => setProgress(`Reading page ${page} of ${total}…`)
-          })
+          // pdf.js is big, so it is only loaded when a PDF is really chosen.
+          let drawn: Awaited<ReturnType<typeof import('../scan/pdfPages').pdfToPngPages>>
+          try {
+            const { pdfToPngPages } = await import('../scan/pdfPages')
+            drawn = await pdfToPngPages(file.data, {
+              onProgress: (page, total) => setProgress(`Reading page ${page} of ${total}…`)
+            })
+          } catch (error) {
+            // The PDF code could not be loaded: this file is left out, the others stay.
+            console.error('The PDF code could not be loaded:', error)
+            problems.add(PDF_NOT_OPENED)
+            continue
+          }
           if (!drawn.ok) {
-            problem = drawn.error
+            problems.add(drawn.error)
             continue
           }
           for (const data of drawn.pages) added.push({ ext: 'png', data })
         } else if (isPageExtension(file.ext)) {
+          if (!(await canDecodeImage(file.data, MIME[file.ext]))) {
+            problems.add(PHOTO_NOT_READ)
+            continue
+          }
           added.push({ ext: file.ext, data: file.data })
         }
       }
       setProgress('')
+      const problemText = [...problems].join(' ')
       if (added.length === 0) {
-        setMessage(problem)
+        setMessage(problemText)
         return
       }
       if (pages.length + added.length > MAX_SCAN_PAGES) {
@@ -138,7 +155,7 @@ export default function Scan({ scanId: startId }: { scanId?: string }) {
         return
       }
       setPages((current) => [...current, ...added.map((page) => thumbFor(nextKey.current++, page))])
-      setMessage(problem)
+      setMessage(problemText)
     } catch (error) {
       console.error('The scan failed:', error)
       setMessage(scanId === undefined ? SCAN_NOT_STARTED : PAGES_NOT_SAVED)

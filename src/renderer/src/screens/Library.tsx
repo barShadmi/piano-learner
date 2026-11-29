@@ -215,7 +215,7 @@ export default function Library() {
     const line = statusLines.current.get(songId)
     if (line) line.focus()
     else headingRef.current?.focus()
-  }, [listVersion])
+  }, [listVersion, songs])
 
   const makeSimpler = (row: LibraryRow): void => {
     const fullId = fullIdOf(row)

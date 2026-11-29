@@ -448,6 +448,20 @@ describe('parseScanResult', () => {
     ).toEqual({ bars: 3, unusual: 2, swapped: true })
   })
 
+  it('counts a wrong tie as one unusual note, never as swapped hands', () => {
+    const tie = (itemIndex: number): ReadProblem => ({
+      kind: 'tie',
+      measure: 1,
+      measureIndex: 0,
+      staff: 'treble',
+      voice: 1,
+      itemIndex,
+      message: 'Bar 1, right hand: the tie at beat 1 joins different notes (C4 to D4). It may be a slur.',
+      reask: false
+    })
+    expect(countProblems([tie(0), tie(1)])).toEqual({ bars: 0, unusual: 1, swapped: false })
+  })
+
   it('gives nothing for text that is not a result file', () => {
     for (const bad of [null, 'x', [], {}, { version: 2, model: 'a', startedAt: 'b', lines: [] }]) {
       expect(parseScanResult(bad)).toBeUndefined()
