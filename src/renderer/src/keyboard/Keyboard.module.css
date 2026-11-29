@@ -88,6 +88,71 @@
   background: var(--on-accent);
 }
 
+/* Feedback against the song. A badge at the top of the key with a check or a cross, so colour is not the only sign.
+   The badges live in one layer above every key (the black keys and the sinking of a pressed key cannot hide them).
+   A badge on a white key sits below the black keys; one on a black key sits at its top.
+   A right note also gets a ring round the key. The badge fades out over 1 s unless the user asks for less motion;
+   then it just stays until it is taken away (also 1 s). */
+.feedbackLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.onWhite {
+  top: calc(62% + var(--space-1));
+}
+
+.onBlack {
+  top: var(--space-1);
+}
+
+.feedback {
+  position: absolute;
+  transform: translateX(-50%);
+  min-width: var(--space-4);
+  height: var(--space-4);
+  box-sizing: border-box;
+  padding: 0 var(--space-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  color: var(--on-accent);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.key[data-feedback='hit'] {
+  box-shadow: inset 0 0 0 var(--space-1) var(--correct);
+}
+
+.feedback[data-mark='hit'] {
+  background: var(--correct);
+}
+
+.feedback[data-mark='wrong'] {
+  background: var(--wrong);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .feedback {
+    animation: feedback-fade 1s var(--ease) forwards;
+  }
+}
+
+@keyframes feedback-fade {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 .labels {
   position: relative;
   width: 100%;
@@ -139,6 +204,12 @@
   .key[data-state='right'] .bar,
   .key[data-state='left'] .bar {
     background: CanvasText;
+  }
+
+  .feedback {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
   }
 
   .letter,

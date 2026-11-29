@@ -146,6 +146,14 @@
   color: var(--text);
 }
 
+/* "Hit 12 · Missed 2 · Wrong keys 3": plain words, so the numbers carry the meaning. */
+.matchLine {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-md);
+  color: var(--text-muted);
+}
+
 /* The Open Sound link keeps its size next to a long message. */
 .soundLine > a {
   flex-shrink: 0;

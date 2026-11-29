@@ -9,6 +9,7 @@ import type { Hand } from '../../../shared/song/types'
 import type { SongClock } from './clock'
 import { parseHex, pickTextColour } from './colors'
 import { chooseLabel, type LabelSizes } from './label'
+import type { NoteMark, NoteMarks } from './noteMarks'
 import { SoundingTracker } from './sounding'
 import type { NoteTiming, TimedNotes } from './songTime'
 import { visibleFrom, visibleRange, visibleTo } from './visible'
@@ -31,6 +32,9 @@ const labelTextWidth = (text: string, size: number): number => {
 // The label font is installed once for the whole app run (the colour is a tint, so a theme change needs no new font).
 let fontInstalled = false
 const WHITE_KEYS = 52
+// The hit check and missed cross: line width and how faded a missed note is (no tokens for these).
+const MARK_LINE_PX = 2
+const MISSED_ALPHA = 0.55
 
 // Where each pitch sits, in white-key units. Built once; the draw loop only reads it.
 const PITCH_X = new Float64Array(128)
@@ -53,6 +57,7 @@ type Slot = {
   h: number
   version: number
   black: number
+  mark: NoteMark | undefined
 }
 
 type Theme = {
@@ -66,6 +71,8 @@ type Theme = {
   font: string
   // Label sizes and inset from the tokens (--text-md, --text-sm, --space-1), in px.
   labels: LabelSizes
+  /** Smallest check or cross worth drawing, from --space-2, in px. */
+  markMin: number
 }
 
 type Props = {
@@ -77,6 +84,8 @@ type Props = {
   endS: number
   /** Called once when the clock passes endS while playing. */
   onEnd: () => void
+  /** Hit and missed marks to draw on the notes (Watch matching). Read in the draw loop. */
+  marks?: NoteMarks
 }
 
 function cssValue(name: string): string {
@@ -95,6 +104,7 @@ function readTheme(): Theme | undefined {
   const textMd = parseFloat(cssValue('--text-md'))
   const textSm = parseFloat(cssValue('--text-sm'))
   const space1 = parseFloat(cssValue('--space-1'))
+  const space2 = parseFloat(cssValue('--space-2'))
   if (
     right === undefined ||
     left === undefined ||
@@ -105,6 +115,7 @@ function readTheme(): Theme | undefined {
     !Number.isFinite(textMd) ||
     !Number.isFinite(textSm) ||
     !Number.isFinite(space1) ||
+    !Number.isFinite(space2) ||
     font === ''
   ) {
     return undefined
@@ -118,6 +129,7 @@ function readTheme(): Theme | undefined {
     line,
     radius,
     font,
+    markMin: space2,
     labels: {
       md: textMd,
       sm: textSm,
@@ -137,13 +149,13 @@ function maxVisible(timed: TimedNotes): number {
   return most
 }
 
-export default function FallingNotes({ timed, clock, onSounding, endS, onEnd }: Props) {
+export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, marks }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(false)
   // The newest callbacks, read by the loop without restarting it.
-  const callbacks = useRef({ onSounding, onEnd, endS })
+  const callbacks = useRef({ onSounding, onEnd, endS, marks })
   useEffect(() => {
-    callbacks.current = { onSounding, onEnd, endS }
+    callbacks.current = { onSounding, onEnd, endS, marks }
   })
 
   useEffect(() => {
@@ -247,7 +259,8 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd }: 
             w: -1,
             h: -1,
             version: -1,
-            black: 0
+            black: 0,
+            mark: undefined
           })
         }
       }
@@ -259,6 +272,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd }: 
       // The picture is drawn only when something changed: the song time moved, or a size or theme changed.
       let dirty = true
       let lastNowS = Number.NaN
+      let lastMarksVersion = -1
 
       const drawLines = (): void => {
         const unit = width / WHITE_KEYS
@@ -310,11 +324,12 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd }: 
       })
 
       // Draw one note's rectangle (and its label) into its slot. Only when something about it changed.
-      const restyle = (s: Slot, n: NoteTiming, w: number, h: number): void => {
+      const restyle = (s: Slot, n: NoteTiming, w: number, h: number, mark: NoteMark | undefined): void => {
         const t = theme!
         s.w = w
         s.h = h
         s.version = themeVersion
+        s.mark = mark
         const colour = n.hand === 'right' ? t.right : t.left
         const r = Math.max(0, Math.min(t.radius, w / 2, h / 2))
         s.g.clear()
@@ -335,6 +350,23 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd }: 
           s.label.x = w / 2
           s.label.y = h - t.labels.inset
         }
+        if (mark !== undefined) {
+          // A check (hit) or a cross (missed) at the top of the note, below any label. Shape, not colour, tells them apart.
+          const reserve = choice.kind === 'label' ? choice.size + t.labels.inset : 0
+          const size = Math.min(t.labels.md, w - t.labels.inset, h - reserve - 2 * t.labels.inset)
+          if (size >= t.markMin) {
+            const x0 = (w - size) / 2
+            const y0 = t.labels.inset
+            if (mark === 'hit') {
+              s.g.moveTo(x0, y0 + size * 0.55).lineTo(x0 + size * 0.4, y0 + size).lineTo(x0 + size, y0)
+            } else {
+              s.g.moveTo(x0, y0).lineTo(x0 + size, y0 + size).moveTo(x0 + size, y0).lineTo(x0, y0 + size)
+            }
+            s.g.stroke({ width: MARK_LINE_PX, color: textColour, cap: 'round', join: 'round' })
+          }
+        }
+        // A missed note is muted. The cross, not the fade, is what says it.
+        s.box.alpha = mark === 'missed' ? MISSED_ALPHA : 1
       }
 
       let frames = 0
@@ -363,13 +395,14 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd }: 
           const s = slots[i % poolSize]
           const w = PITCH_W[n.pitch] * unit
           const h = (n.endS - n.startS) * pps
-          if (s.note !== n || s.w !== w || s.h !== h || s.version !== themeVersion) {
+          const mark = callbacks.current.marks?.get(n.id)
+          if (s.note !== n || s.w !== w || s.h !== h || s.version !== themeVersion || s.mark !== mark) {
             if (s.note !== n || s.black !== PITCH_BLACK[n.pitch]) {
               s.black = PITCH_BLACK[n.pitch]
               ;(s.black ? blackLayer : whiteLayer).addChild(s.box)
             }
             s.note = n
-            restyle(s, n, w, h)
+            restyle(s, n, w, h, mark)
           }
           s.box.x = PITCH_X[n.pitch] * unit
           s.box.y = height - (n.startS - nowS) * pps - h
@@ -388,6 +421,11 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd }: 
         raf = requestAnimationFrame(frame)
         const nowS = clock.nowSeconds()
 
+        const marksVersion = callbacks.current.marks?.version ?? 0
+        if (marksVersion !== lastMarksVersion) {
+          lastMarksVersion = marksVersion
+          dirty = true
+        }
         if (nowS !== lastNowS || dirty) {
           lastNowS = nowS
           dirty = false

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { MidiStatusReply } from '../../../shared/audio'
+import type { MidiEvent, MidiStatusReply } from '../../../shared/audio'
+import { matchNotesFor } from '../../../shared/matching'
 import { validateSong, type Hand, type Song } from '../../../shared/song'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import { SongClock } from '../falling/clock'
@@ -14,6 +15,7 @@ import SheetView from '../sheet/SheetView'
 import styles from './Play.module.css'
 import { engineStart, leadInEnd, playView, soundIsRunning, SOUND_OFF, type Activity, type Mode } from './playState'
 import { pianoLine } from './soundText'
+import { matchStatusText, useMatching } from './useMatching'
 
 // Nothing is down and the pedal is up. One object, so setting it again changes nothing.
 const NOTHING_DOWN: KeysState = { down: new Set(), pedal: false }
@@ -100,6 +102,7 @@ function PlaySong({ song }: { song: Song }) {
   const songEvents = plan.events
   const startS = timed.notes.length > 0 ? timed.notes[0].startS - LEAD_IN_S : 0
   const endS = useMemo(() => songLengthSeconds(song), [song])
+  const matchNotes = useMemo(() => matchNotesFor(song, timed), [song, timed])
 
   // undefined until the first answer from the main process.
   const [piano, setPiano] = useState<MidiStatusReply | undefined>(undefined)
@@ -123,6 +126,13 @@ function PlaySong({ song }: { song: Song }) {
   // Plain reason when the engine could not play the song. The notes keep falling.
   const [heard, setHeard] = useState<string | undefined>(undefined)
   const session = useRef(0)
+  // Watch only: compare the keys Bar plays with the song. It listens to the same key events; it makes no sound.
+  const subscribeMidi = useCallback(
+    (callback: (events: readonly MidiEvent[]) => void) => window.pianoLearner.midi.onEvents(callback),
+    []
+  )
+  const matching = useMatching({ notes: matchNotes, clock, subscribe: subscribeMidi, active: activity === 'watch' })
+  const { restart: restartMatching, finish: finishMatching } = matching
   const leadInTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   // Stops the engine song and any start that is still waiting. Silent when nothing plays.
@@ -158,6 +168,8 @@ function PlaySong({ song }: { song: Song }) {
       clock.seek(startS)
       fromS = startS
     }
+    // Listen does not match: wipe any marks Watch left.
+    restartMatching(fromS)
 
     // The clock is started whatever the engine says: the notes keep falling without sound.
     const answer = (reply: { ok: true } | { ok: false; error: string }): void => {
@@ -212,7 +224,7 @@ function PlaySong({ song }: { song: Song }) {
         answer({ ok: false, error: 'The song could not start.' })
       }
     )
-  }, [activity, clock, endS, startS, songEvents])
+  }, [activity, clock, endS, startS, songEvents, restartMatching])
 
   const watch = useCallback(() => {
     if (activity === 'watch' && heard === undefined) return
@@ -222,8 +234,10 @@ function PlaySong({ song }: { song: Song }) {
     setMode('watch')
     // After the end, Watch begins again from the lead-in.
     if (clock.nowSeconds() >= endS) clock.seek(startS)
+    // A new Watch starts the counting again. Resuming a paused Watch carries on.
+    if (!(activity === 'paused' && mode === 'watch')) restartMatching(clock.nowSeconds())
     clock.play(1)
-  }, [activity, heard, clock, startS, endS, stopListening])
+  }, [activity, heard, mode, clock, startS, endS, stopListening, restartMatching])
   const view = playView({ activity, reason: heard, mode })
   const pause = useCallback(() => {
     if (view.pauseDisabled) return
@@ -235,13 +249,16 @@ function PlaySong({ song }: { song: Song }) {
     clock.pause()
     stopListening()
     clock.seek(startS)
+    restartMatching(startS)
     setActivity('idle')
-  }, [clock, startS, stopListening])
+  }, [clock, startS, stopListening, restartMatching])
   const onEnd = useCallback(() => {
     clock.pause()
     stopListening()
+    // Watch: every note nobody played is now missed. The end-of-song line uses these numbers.
+    if (activity === 'watch') finishMatching()
     setActivity('finished')
-  }, [clock, stopListening])
+  }, [activity, clock, stopListening, finishMatching])
 
   // While Listen plays, check the engine's position every second and move the clock if it drifted.
   useEffect(() => {
@@ -300,6 +317,8 @@ function PlaySong({ song }: { song: Song }) {
     return () => clearInterval(timer)
   }, [shown, clock, endS, onEnd])
 
+  // The counts belong to Watch only.
+  const showMatch = mode === 'watch' && activity !== 'idle' && activity !== 'starting' && activity !== 'listen'
   const connected = piano?.ok === true && piano.status.connected
   const lit = useMemo(() => mergeLit(keys.down, songLit), [keys.down, songLit])
 
@@ -358,6 +377,9 @@ function PlaySong({ song }: { song: Song }) {
         <p className={styles.soundReason} role="status">
           {view.status}
         </p>
+        <p className={styles.matchLine} role="status">
+          {showMatch ? matchStatusText(matching.summary, activity === 'finished') : ''}
+        </p>
         {view.soundLink ? (
           <a href="#/sound" className="button button-secondary">
             Open Sound
@@ -398,9 +420,9 @@ function PlaySong({ song }: { song: Song }) {
           {shown === 'sheet' ? (
             <SheetView song={song} clock={clock} />
           ) : (
-            <FallingNotes timed={timed} clock={clock} onSounding={setSongLit} endS={endS} onEnd={onEnd} />
+            <FallingNotes timed={timed} clock={clock} onSounding={setSongLit} endS={endS} onEnd={onEnd} marks={matching.marks} />
           )}
-          <Keyboard lit={lit} />
+          <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} />
         </div>
         <p className={styles.keysDown}>{keysDownLine(keys)}</p>
       </div>

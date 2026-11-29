@@ -22,12 +22,17 @@ afterEach(() => {
   host.remove()
 })
 
-async function show(lit: Lit = new Map()) {
+async function show(
+  lit: Lit = new Map(),
+  feedback?: ReadonlyMap<number, 'hit' | 'wrong'>,
+  feedbackSeq?: ReadonlyMap<number, number>
+) {
   await act(async () => {
-    root.render(<Keyboard lit={lit} />)
+    root.render(<Keyboard lit={lit} feedback={feedback} feedbackSeq={feedbackSeq} />)
   })
 }
 
+const mark = (note: number) => host.querySelector<HTMLElement>(`[data-mark-note="${note}"]`)
 const key = (note: number) => host.querySelector<HTMLElement>(`[data-note="${note}"]`)
 
 describe('Keyboard', () => {
@@ -97,6 +102,42 @@ describe('Keyboard', () => {
     await show(new Map([[60, 'pressed']]))
     expect(key(60)?.querySelector('[data-bar]')).toBeNull()
     expect(key(64)?.querySelector('[data-bar]')).toBeNull()
+  })
+
+  it('shows a check on a key that was hit and a cross on a wrong key, as text and not colour alone', async () => {
+    await show(
+      new Map(),
+      new Map<number, 'hit' | 'wrong'>([
+        [60, 'hit'],
+        [61, 'wrong']
+      ])
+    )
+    expect(key(60)?.getAttribute('data-feedback')).toBe('hit')
+    expect(mark(60)?.textContent).toBe('✓')
+    expect(mark(60)?.getAttribute('data-mark')).toBe('hit')
+    expect(key(61)?.getAttribute('data-black')).toBe('true')
+    expect(mark(61)?.textContent).toBe('✗')
+    expect(mark(61)?.getAttribute('data-mark')).toBe('wrong')
+    expect(mark(62)).toBeNull()
+    // The badges sit in their own layer above every key, so a black key can never cover them.
+    expect(key(60)?.querySelector('[data-mark]')).toBeNull()
+    expect(host.querySelector('[data-feedback-layer] [data-mark-note="61"]')).not.toBeNull()
+  })
+
+  it('draws a new badge element for a new press of the same key, so its fade starts again', async () => {
+    const wrong = new Map<number, 'hit' | 'wrong'>([[61, 'wrong']])
+    await show(new Map(), wrong, new Map([[61, 1]]))
+    const first = mark(61)
+    await show(new Map(), wrong, new Map([[61, 1]]))
+    expect(mark(61)).toBe(first)
+    await show(new Map(), wrong, new Map([[61, 2]]))
+    expect(mark(61)).not.toBe(first)
+    expect(mark(61)).not.toBeNull()
+  })
+
+  it('shows no feedback marks when there is none', async () => {
+    await show()
+    expect(host.querySelector('[data-mark]')).toBeNull()
   })
 
   it('labels every C and marks middle C', async () => {
