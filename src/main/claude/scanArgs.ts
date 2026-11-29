@@ -8,7 +8,8 @@ export interface ScanArgsInput {
   model: string
 }
 
-export function buildScanArgs(input: ScanArgsInput): string[] {
+// Throws when the model alias or the schema is not safe to put in an argument list.
+export function assertArgInputs(input: ScanArgsInput): void {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(input.model)) {
     throw new Error('The model name has characters that are not allowed.')
   }
@@ -17,6 +18,10 @@ export function buildScanArgs(input: ScanArgsInput): string[] {
   } catch {
     throw new Error('The schema is not valid JSON.')
   }
+}
+
+export function buildScanArgs(input: ScanArgsInput): string[] {
+  assertArgInputs(input)
   return [
     '-p',
     '--output-format',

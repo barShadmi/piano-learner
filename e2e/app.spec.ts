@@ -83,6 +83,7 @@ test('the window is locked down: no Node, no new windows, only the safe bridge',
       'scanner',
       'scans',
       'settings',
+      'simplify',
       'song',
       'songs',
       'version'
@@ -1597,6 +1598,84 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     await expect(window.getByRole('heading', { name: 'Your songs', level: 1 })).toBeVisible({ timeout: 30_000 })
     await expect(window.getByText('Screen test song')).toBeVisible()
     await expect(window.getByRole('link', { name: 'Play Screen test song' })).toBeVisible()
+  } finally {
+    await app.close()
+    fs.rmSync(fixtures, { recursive: true, force: true })
+  }
+})
+
+// ---- Simpler versions made by Claude ----
+
+test('the main process makes the Melody and Melody and bass versions of a song with the fake Claude', async () => {
+  test.setTimeout(120_000)
+  const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
+  const control = path.join(fixtures, 'control.json')
+  const setControl = (value: Record<string, unknown>): void => fs.writeFileSync(control, JSON.stringify(value))
+  setControl({ badAnswer: 'melody' })
+  const app = await launch(undefined, {
+    PIANO_LEARNER_E2E: '1',
+    PIANO_LEARNER_E2E_CLAUDE: path.join(process.cwd(), 'src', 'main', 'claude', 'fakeClaude.mjs'),
+    FAKE_CLAUDE_CONTROL: control
+  })
+  type Bridge = {
+    pianoLearner: {
+      simplify: {
+        start(songId: string): Promise<unknown>
+        status(): Promise<{ running: boolean }>
+      }
+      songs: { list(): Promise<Array<{ level: string }>> }
+    }
+  }
+  try {
+    const win = await app.firstWindow()
+    await win.waitForLoadState('domcontentloaded')
+    // Seed the Canon sample as a full song in the library folder (the app reads songs by id on demand).
+    const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+    const songsDir = path.join(userData, 'songs')
+    fs.mkdirSync(songsDir, { recursive: true })
+    const id = '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
+    const sample = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), 'src', 'shared', 'song', 'samples', 'canon-opening.json'), 'utf8')
+    )
+    fs.writeFileSync(path.join(songsDir, `${id}.json`), JSON.stringify({ ...sample, id }))
+
+    // The renderer can only give a song id: a path is refused.
+    expect(await win.evaluate(() => (window as unknown as Bridge).pianoLearner.simplify.start('../../etc/passwd'))).toEqual({
+      ok: false,
+      error: 'This song could not be found.'
+    })
+
+    const levels = (): Promise<string[]> =>
+      win.evaluate(async () => (await (window as unknown as Bridge).pianoLearner.songs.list()).map((s) => s.level).sort())
+
+    // The fake refuses to give any notes for Melody, so Melody is skipped and Melody and bass is saved.
+    expect(await win.evaluate((songId) => (window as unknown as Bridge).pianoLearner.simplify.start(songId), id)).toEqual({
+      ok: true,
+      levels: ['melody', 'melody-bass']
+    })
+    await expect
+      .poll(async () => (await win.evaluate(() => (window as unknown as Bridge).pianoLearner.simplify.status())).running, { timeout: 60_000 })
+      .toBe(false)
+    expect(await levels()).toEqual(['full', 'melody-bass'])
+    expect(await win.evaluate(() => (window as unknown as Bridge).pianoLearner.simplify.status())).toMatchObject({
+      running: false,
+      last: { songId: id, reason: 'failed' }
+    })
+
+    // Asking again makes only the missing level.
+    setControl({})
+    expect(await win.evaluate((songId) => (window as unknown as Bridge).pianoLearner.simplify.start(songId), id)).toEqual({
+      ok: true,
+      levels: ['melody']
+    })
+    await expect
+      .poll(async () => (await win.evaluate(() => (window as unknown as Bridge).pianoLearner.simplify.status())).running, { timeout: 60_000 })
+      .toBe(false)
+    expect(await levels()).toEqual(['full', 'melody', 'melody-bass'])
+    expect(await win.evaluate((songId) => (window as unknown as Bridge).pianoLearner.simplify.start(songId), id)).toEqual({
+      ok: false,
+      error: 'This song already has both simpler versions.'
+    })
   } finally {
     await app.close()
     fs.rmSync(fixtures, { recursive: true, force: true })

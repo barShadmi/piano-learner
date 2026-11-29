@@ -337,7 +337,7 @@ type LineOutcome =
 const short = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, MAX_SCAN_ERROR)
 
 // The JSON in Claude's text answer: plain, in a code fence, or with words around it. Undefined when none.
-function jsonFromText(text: string): unknown {
+export function jsonFromText(text: string): unknown {
   const candidates = [text.trim()]
   const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text)
   if (fenced) candidates.push(fenced[1].trim())
