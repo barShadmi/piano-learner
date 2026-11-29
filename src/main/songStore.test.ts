@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { validateSong, type Song } from '../shared/song'
-import { getSong, listSongs, saveSong } from './songStore'
+import { deleteSong, getSong, listSongs, saveSong } from './songStore'
 
 let root: string
 let dir: string
@@ -54,7 +54,19 @@ describe('listSongs', () => {
 
   it('lists a saved song with its title, composer and note count', async () => {
     const saved = saveSong(dir, makeSong('Tune', 3))
-    expect(await listSongs(dir)).toEqual([{ id: saved.id, title: 'Tune', composer: 'A Composer', noteCount: 3 }])
+    expect(await listSongs(dir)).toEqual([
+      { id: saved.id, title: 'Tune', composer: 'A Composer', noteCount: 3, level: 'full', groupId: saved.id, kind: 'midi' }
+    ])
+  })
+
+  it('gives each song its level (full when none is set), its group (its own id when none is set) and its source kind', async () => {
+    const full = saveSong(dir, makeSong('Tune'))
+    const melody = saveSong(dir, { ...makeSong('Tune'), level: 'melody', groupId: full.id })
+    const plain = saveSong(dir, { ...makeSong('Plain'), source: { kind: 'midi', fileName: 'p.mid' } })
+    const byId = new Map((await listSongs(dir)).map((s) => [s.id, s]))
+    expect(byId.get(full.id)).toMatchObject({ level: 'full', groupId: full.id, kind: 'midi' })
+    expect(byId.get(melody.id)).toMatchObject({ level: 'melody', groupId: full.id, kind: 'midi' })
+    expect(byId.get(plain.id)).toMatchObject({ level: 'full', groupId: plain.id, kind: 'midi' })
   })
 
   it('sorts the songs by title', async () => {
@@ -149,14 +161,56 @@ describe('getSong', () => {
   })
 })
 
-import { deleteSong } from './songStore'
-
 describe('deleteSong', () => {
   it('removes a saved song and refuses anything that is not a song id', () => {
     const saved = saveSong(dir, makeSong('Gone'))
-    expect(deleteSong(dir, '../x')).toBe(false)
-    expect(deleteSong(dir, saved.id)).toBe(true)
-    expect(deleteSong(dir, saved.id)).toBe(false)
+    expect(deleteSong(dir, '../x')).toBe(0)
+    expect(deleteSong(dir, saved.id)).toBe(1)
+    expect(deleteSong(dir, saved.id)).toBe(0)
     expect(getSong(dir, saved.id)).toBeUndefined()
+  })
+
+  it('removes the whole family when one of its songs is removed, and counts them', async () => {
+    const full = saveSong(dir, makeSong('Tune'))
+    const melody = saveSong(dir, { ...makeSong('Tune'), level: 'melody', groupId: full.id })
+    const middle = saveSong(dir, { ...makeSong('Tune'), level: 'melody-bass', groupId: full.id })
+    const other = saveSong(dir, makeSong('Other'))
+    expect(deleteSong(dir, melody.id)).toBe(3)
+    expect(getSong(dir, full.id)).toBeUndefined()
+    expect(getSong(dir, middle.id)).toBeUndefined()
+    expect(getSong(dir, melody.id)).toBeUndefined()
+    expect((await listSongs(dir)).map((s) => s.id)).toEqual([other.id])
+  })
+
+  it('removes the full version and its simpler versions when the full version is removed', async () => {
+    const full = saveSong(dir, makeSong('Tune'))
+    saveSong(dir, { ...makeSong('Tune'), level: 'melody', groupId: full.id })
+    expect(deleteSong(dir, full.id)).toBe(2)
+    expect(await listSongs(dir)).toEqual([])
+  })
+
+  it('removes only the song itself when it has no group', async () => {
+    const alone = saveSong(dir, makeSong('Alone'))
+    const full = saveSong(dir, makeSong('Tune'))
+    saveSong(dir, { ...makeSong('Tune'), level: 'melody', groupId: full.id })
+    expect(deleteSong(dir, alone.id)).toBe(1)
+    const ids = (await listSongs(dir)).map((s) => s.id)
+    expect(ids).toHaveLength(2)
+    expect(ids).toContain(full.id)
+    expect(ids).not.toContain(alone.id)
+  })
+
+  it('removes a family whose full version is already gone', async () => {
+    const full = saveSong(dir, makeSong('Tune'))
+    const melody = saveSong(dir, { ...makeSong('Tune'), level: 'melody', groupId: full.id })
+    rmSync(join(dir, full.id + '.json'))
+    expect(deleteSong(dir, melody.id)).toBe(1)
+    expect(await listSongs(dir)).toEqual([])
+  })
+
+  it('removes nothing else when the id is not in the library', async () => {
+    saveSong(dir, makeSong('Kept'))
+    expect(deleteSong(dir, '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6')).toBe(0)
+    expect(await listSongs(dir)).toHaveLength(1)
   })
 })

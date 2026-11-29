@@ -512,7 +512,7 @@ function pick(from: object, keys: string[]): Plain {
 // A copy of the song with only the fields the song format has, so nothing unknown is ever saved.
 function onlyKnownFields(song: Song): Song {
   return {
-    ...pick(song, ['formatVersion', 'id', 'title', 'composer', 'keyFifths', 'level']),
+    ...pick(song, ['formatVersion', 'id', 'title', 'composer', 'keyFifths', 'level', 'groupId']),
     measures: song.measures.map((m) => ({
       ...pick(m, ['index', 'start']),
       timeSignature: pick(m.timeSignature, ['beats', 'beatUnit'])

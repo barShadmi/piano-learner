@@ -2,7 +2,7 @@
 // Only the main process uses this. Every file name is a random UUID made here, so nothing
 // from the screen or from the imported file picks a path.
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { validateSong, type Song } from '../shared/song'
@@ -92,12 +92,36 @@ export function saveSong(dir: string, song: Song): SongSummary {
   return summaryOf(checked.song)
 }
 
-// Removes one song from the library. Only a valid id (a UUID) is accepted, so no other file can
-// be reached. Returns true when a song file was there and is now gone.
-export function deleteSong(dir: string, id: string): boolean {
-  if (!isSongId(id)) return false
-  const target = join(dir, id + EXTENSION)
-  if (!existsSync(target)) return false
-  rmSync(target, { force: true })
-  return true
+// The ids of every file in the songs folder that is named like a song id. A missing folder means none.
+function songFileIds(dir: string): string[] {
+  try {
+    return readdirSync(dir)
+      .filter((name) => name.endsWith(EXTENSION))
+      .map((name) => name.slice(0, -EXTENSION.length))
+      .filter((name) => isSongId(name))
+  } catch {
+    return []
+  }
+}
+
+// Removes one song from the library, and every other song of its family (the songs with the same
+// group: the full version and its simpler versions). Only a valid id (a UUID) is accepted, so no other
+// file can be reached. Returns how many song files were removed (0 when there was nothing to remove).
+export function deleteSong(dir: string, id: string): number {
+  if (!isSongId(id)) return 0
+  const targets = new Set<string>()
+  if (existsSync(join(dir, id + EXTENSION))) targets.add(id)
+
+  // A file that is broken or not a valid song has no family, so only that file goes.
+  const song = readSongFileSync(dir, id)
+  if (song) {
+    const family = song.groupId ?? song.id
+    for (const other of songFileIds(dir)) {
+      const member = readSongFileSync(dir, other)
+      if (member && (member.groupId ?? member.id) === family) targets.add(other)
+    }
+  }
+
+  for (const target of targets) rmSync(join(dir, target + EXTENSION), { force: true })
+  return targets.size
 }

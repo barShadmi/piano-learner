@@ -92,7 +92,7 @@ export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile }
     const song = isSongId(id) ? getSong(folder, id) : undefined
     return song ? { ok: true, song } : { ok: false, error: 'This song could not be found.' }
   })
-  ipcMain.handle('songs:remove', (_event, id: unknown): boolean => isSongId(id) && deleteSong(folder, id))
+  ipcMain.handle('songs:remove', (_event, id: unknown): boolean => isSongId(id) && deleteSong(folder, id) > 0)
   ipcMain.handle('songs:import', async (): Promise<SongImportReply> => {
     const picked = await chooseFile()
     if (picked === undefined) return { ok: false, cancelled: true }

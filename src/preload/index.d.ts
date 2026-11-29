@@ -74,7 +74,7 @@ declare global {
         list(): Promise<SongSummary[]>
         get(id: string): Promise<SongGetReply>
         import(): Promise<SongImportReply>
-        /** Deletes a song from the library. True when it was removed. */
+        /** Deletes a song from the library, with its simpler versions (its family). True when at least one was removed. */
         remove(id: string): Promise<boolean>
         /** Saves the song of a scan's saved review draft to the library (new id, source sheet). Title may be blank. */
         saveReviewed(scanId: string, title: string, composer?: string): Promise<SaveReviewedReply>
