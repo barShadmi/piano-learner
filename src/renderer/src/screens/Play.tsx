@@ -63,7 +63,7 @@ export default function Play({ songId }: { songId?: string }) {
         >
           {loaded.kind === 'ready' ? loaded.song.title : 'Play'}
         </h1>
-        <a href="#/" className={`button ${styles.back}`}>
+        <a href="#/" className={`button button-secondary ${styles.back}`}>
           Back to your songs
         </a>
       </div>

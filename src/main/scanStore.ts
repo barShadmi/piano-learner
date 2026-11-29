@@ -27,6 +27,7 @@ import {
   isLinePng,
   isPageExtension,
   isScanId,
+  parseScanResult,
   type CleanReply,
   type LineBox,
   type LineImageReply,
@@ -620,6 +621,16 @@ async function fileExists(path: string): Promise<boolean> {
   }
 }
 
+// How many lines scan-result.json holds a good reading for, or undefined when the file cannot be used.
+async function countLinesRead(dir: string): Promise<number | undefined> {
+  try {
+    const result = parseScanResult(JSON.parse(await readFile(join(dir, RESULT_FILE), 'utf8')))
+    return result?.lines.filter((line) => line.status === 'ok').length
+  } catch {
+    return undefined
+  }
+}
+
 // The step and title of one scan folder, or undefined when it is finished or holds nothing worth carrying on.
 async function describeScan(folder: string, scanId: string): Promise<UnfinishedScan | undefined> {
   const dir = join(folder, scanId)
@@ -628,8 +639,16 @@ async function describeScan(folder: string, scanId: string): Promise<UnfinishedS
   if (pageCount === 0) return undefined
   let step: ScanStep = 'pages'
   let title: string | undefined
-  if ((await readLinePages(dir)).some((boxes) => boxes.length > 0)) step = 'lines'
-  if (await fileExists(join(dir, RESULT_FILE))) step = 'read'
+  let partial: Pick<UnfinishedScan, 'linesRead' | 'linesTotal'> = {}
+  const linePages = await readLinePages(dir)
+  if (linePages.some((boxes) => boxes.length > 0)) step = 'lines'
+  if (await fileExists(join(dir, RESULT_FILE))) {
+    step = 'read'
+    // A read that stopped half way says how far it got.
+    const total = linePages.reduce((sum, boxes) => sum + boxes.length, 0)
+    const read = await countLinesRead(dir)
+    if (read !== undefined && read < total) partial = { linesRead: read, linesTotal: total }
+  }
   const draft = await readReviewDraft(folder, scanId)
   if (draft.ok && draft.draft) {
     step = 'check'
@@ -643,7 +662,7 @@ async function describeScan(folder: string, scanId: string): Promise<UnfinishedS
   } catch {
     // The folder went away while it was looked at: the date stays "now".
   }
-  return { id: scanId, ...(title ? { title } : {}), createdAt, pageCount, step }
+  return { id: scanId, ...(title ? { title } : {}), createdAt, pageCount, step, ...(step === 'read' ? partial : {}) }
 }
 
 // The scans that were started and have no saved song, newest first. Only folders named by a UUID count, and a

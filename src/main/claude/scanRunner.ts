@@ -72,7 +72,7 @@ const LIMIT_TEXT =
   'Your Claude plan limit has been reached. What was read is saved. Wait for it to reset, then press Start reading again.'
 const NOT_SIGNED_IN_TEXT =
   'Claude Code is not signed in. Open Claude Code once and sign in with your Claude account, then press Start reading again.'
-const PICTURE_MISSING = 'A line picture is missing. Split the pages into lines again.'
+const PICTURE_MISSING = 'A line picture is missing. Find the lines on the pages again.'
 const RESULT_NOT_SAVED = 'The reading could not be saved.'
 const STOPPED_TEXT = 'Reading was stopped. What was read is saved.'
 
@@ -484,7 +484,7 @@ export function createScanRunner(deps: ScanRunnerDeps): ScanRunner {
   function interpret(result: RunResult): Call {
     if (result.outcome === 'aborted') return { kind: 'stopped' }
     if (result.outcome === 'timeout') return { kind: 'retry', error: 'Claude Code did not answer in time.' }
-    if (result.outcome === 'too-large') return { kind: 'retry', error: 'Claude gave an answer that was too big.' }
+    if (result.outcome === 'too-large') return { kind: 'retry', error: 'Claude Code gave an answer that was too big.' }
     if (result.outcome === 'spawn-error') {
       const why = result.errorText ? `: ${result.errorText}` : '.'
       return { kind: 'fatal', reason: 'error', message: short(`Claude Code could not be started${why}`) }
@@ -500,7 +500,7 @@ export function createScanRunner(deps: ScanRunnerDeps): ScanRunner {
       envelope.structuredOutput !== undefined && envelope.structuredOutput !== null
         ? envelope.structuredOutput
         : jsonFromText(envelope.result)
-    if (value === undefined) return { kind: 'retry', error: 'Claude did not give the reading as JSON.' }
+    if (value === undefined) return { kind: 'retry', error: 'Claude Code did not give the reading as JSON.' }
     const checked = checkLineReading(value)
     if (checked.ok) return { kind: 'ok', reading: checked.reading }
     return {
@@ -567,7 +567,7 @@ export function createScanRunner(deps: ScanRunnerDeps): ScanRunner {
     }
     const hash = sha256(picture.data)
     let note: string | undefined
-    let error = 'Claude did not give a reading.'
+    let error = 'Claude Code did not give a reading.'
     for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
       const call = await callOnce(plan, picture.data, buildLinePrompt(context, note), signal)
       if (call.kind === 'stopped' || call.kind === 'fatal') return call

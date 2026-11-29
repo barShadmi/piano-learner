@@ -117,6 +117,9 @@ export interface UnfinishedScan {
   createdAt: number
   pageCount: number
   step: ScanStep
+  /** Only when a read stopped half way: how many lines are read, and how many there are. */
+  linesRead?: number
+  linesTotal?: number
 }
 
 /** The result of removing a whole scan. */
@@ -326,7 +329,7 @@ export const MAX_SCAN_PROBLEMS = 20
 
 export const READING_ALREADY_RUNNING = 'Reading is already going on. Stop it first, or wait until it is done.'
 export const READING_NOTHING_TO_DO = 'There is nothing left to read.'
-export const READING_NO_LINES = 'There are no lines to read yet. Split the pages into lines first.'
+export const READING_NO_LINES = 'There are no lines to read yet. Find the lines on the pages first.'
 export const BAD_REQUEST = 'That request could not be understood.'
 export const READING_NOT_STARTED = 'Reading could not be started.'
 

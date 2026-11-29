@@ -291,18 +291,24 @@ export default function Clean({ scanId }: { scanId: string }) {
                 <li key={page.originalUrl} className={styles.page}>
                   <h2 className={styles.pageTitle}>Page {number}</h2>
                   <div className={styles.pair}>
-                    <figure className={styles.figure}>
+                    <figure
+                      className={page.use === 'original' ? `${styles.figure} ${styles.chosen}` : styles.figure}
+                      data-chosen={page.use === 'original' ? 'true' : undefined}
+                    >
                       <img
-                        className={page.use === 'original' ? `${styles.picture} ${styles.chosen}` : styles.picture}
+                        className={styles.picture}
                         src={page.originalUrl}
                         alt={`Original of page ${number}`}
                       />
                       <figcaption className={styles.caption}>Original</figcaption>
                     </figure>
-                    <figure className={styles.figure}>
+                    <figure
+                      className={page.use === 'cleaned' ? `${styles.figure} ${styles.chosen}` : styles.figure}
+                      data-chosen={page.use === 'cleaned' ? 'true' : undefined}
+                    >
                       {page.cleanUrl ? (
                         <img
-                          className={page.use === 'cleaned' ? `${styles.picture} ${styles.chosen}` : styles.picture}
+                          className={styles.picture}
                           src={page.cleanUrl}
                           alt={`Cleaned page ${number}`}
                         />

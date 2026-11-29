@@ -221,7 +221,7 @@ export function createSimplifyRunner(deps: SimplifyRunnerDeps): SimplifyRunner {
   function interpret(result: RunResult): Call {
     if (result.outcome === 'aborted') return { kind: 'stopped' }
     if (result.outcome === 'timeout') return { kind: 'retry', error: 'Claude Code did not answer in time.' }
-    if (result.outcome === 'too-large') return { kind: 'retry', error: 'Claude gave an answer that was too big.' }
+    if (result.outcome === 'too-large') return { kind: 'retry', error: 'Claude Code gave an answer that was too big.' }
     if (result.outcome === 'spawn-error') {
       const why = result.errorText ? `: ${result.errorText}` : '.'
       return { kind: 'fatal', reason: 'error', message: short(`Claude Code could not be started${why}`) }
@@ -237,7 +237,7 @@ export function createSimplifyRunner(deps: SimplifyRunnerDeps): SimplifyRunner {
       envelope.structuredOutput !== undefined && envelope.structuredOutput !== null
         ? envelope.structuredOutput
         : jsonFromText(envelope.result)
-    if (value === undefined) return { kind: 'retry', error: 'Claude did not give the answer as JSON.' }
+    if (value === undefined) return { kind: 'retry', error: 'Claude Code did not give the answer as JSON.' }
     return { kind: 'value', value }
   }
 
@@ -277,7 +277,7 @@ export function createSimplifyRunner(deps: SimplifyRunnerDeps): SimplifyRunner {
     signal: AbortSignal
   ): Promise<LevelOutcome> {
     let note: string | undefined
-    let error = 'Claude did not give a usable answer.'
+    let error = 'Claude Code did not give a usable answer.'
     for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
       const call = await callOnce(plan, buildSimplifyPrompt(full, level, note), signal)
       if (call.kind === 'stopped' || call.kind === 'fatal') return call

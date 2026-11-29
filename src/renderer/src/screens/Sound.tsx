@@ -158,7 +158,7 @@ export default function Sound() {
         <h1 className={styles.title} id="sound-title">
           Sound
         </h1>
-        <a href="#/" className="button">
+        <a href="#/" className="button button-secondary">
           Back to your songs
         </a>
       </div>

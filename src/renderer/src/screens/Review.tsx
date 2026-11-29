@@ -35,11 +35,12 @@ import { beatToSeconds, secondsToBeat, songNotesInSeconds } from '../falling/son
 import LineStaff from './LineStaff'
 import styles from './Review.module.css'
 import { SOUND_OFF, soundIsRunning } from './playState'
-import { pianoHelp } from './soundText'
 
 const SAVE_AFTER_MS = 500
 const NOT_OPENED = 'The notes could not be opened.'
 const NO_PICTURE = 'The picture of this line could not be opened.'
+// From this width the editor sticks to the top of the notes column (see Review.module.css).
+const STICKY_EDITOR_QUERY = '(min-width: 1000px)'
 const prefersReducedMotion = (): boolean =>
   typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -67,7 +68,7 @@ const shownTitle = (title: string): string => (title === DEFAULT_SCAN_TITLE ? ''
 function chipLabel(note: Note, flats: boolean): string {
   const parts = [noteName(note.pitch, flats), lengthWords(note.duration), handWord(note.hand)]
   if (note.finger !== undefined) parts.push(`finger ${note.finger}`)
-  if ((note.confidence ?? 1) < 1) parts.push('not sure')
+  if ((note.confidence ?? 1) < 1) parts.push('to check')
   return parts.join(', ')
 }
 
@@ -106,7 +107,7 @@ function Keys({ onKey }: { onKey: (event: KeyboardEvent) => void }): null {
   return null
 }
 
-// Listens to the piano's keys while it is shown. Only the screen's "Play the right key" state shows it.
+// Listens to the piano's keys while it is shown. Only the screen's "Play the correct key" state shows it.
 function PianoKeys({ onKeys }: { onKeys: (events: MidiEvent[]) => void }): null {
   const latest = useRef(onKeys)
   useEffect(() => {
@@ -116,7 +117,7 @@ function PianoKeys({ onKeys }: { onKeys: (events: MidiEvent[]) => void }): null 
   return null
 }
 
-const WAITING_HELP = 'Waiting for your key. Press the right key on your piano, or press Esc to cancel.'
+const WAITING_HELP = 'Waiting for your key. Press the correct key on your piano, or press Esc to cancel.'
 const COULD_NOT_START = 'The song could not start.'
 
 export default function Review({ scanId }: { scanId: string }) {
@@ -142,8 +143,9 @@ export default function Review({ scanId }: { scanId: string }) {
   // What to focus after the next draw: a CSS selector inside the panel.
   const focusSelector = useRef<string | undefined>(undefined)
   const host = useRef<HTMLElement>(null)
+  const editorSlot = useRef<HTMLDivElement>(null)
 
-  // "Play the right key": the note it waits for (it only counts while that note is selected), and the piano.
+  // "Play the correct key": the note it waits for (it only counts while that note is selected), and the piano.
   const [waitingFor, setWaitingFor] = useState<string | undefined>(undefined)
   const [piano, setPiano] = useState<MidiStatusReply | undefined>(undefined)
   const taken = useRef(false)
@@ -378,6 +380,30 @@ export default function Review({ scanId }: { scanId: string }) {
     chipNow?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior })
   }, [soundingBar, soundingKey])
 
+  // The editor sticks to the top, so the page keeps room that high above what it scrolls to: a note chosen with the
+  // arrow keys, or the one that sounds, is then never hidden under the editor. The CSS reads the number.
+  useEffect(() => {
+    if (phase !== 'ready') return
+    const slot = editorSlot.current
+    if (!slot) return
+    const root = document.documentElement
+    const update = (): void => {
+      const stuck = typeof window.matchMedia === 'function' && window.matchMedia(STICKY_EDITOR_QUERY).matches
+      root.style.setProperty('--review-editor-height', `${stuck ? Math.ceil(slot.getBoundingClientRect().height) : 0}px`)
+    }
+    root.dataset.reviewEditor = ''
+    update()
+    const watcher = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : undefined
+    watcher?.observe(slot)
+    window.addEventListener('resize', update)
+    return () => {
+      watcher?.disconnect()
+      window.removeEventListener('resize', update)
+      root.style.removeProperty('--review-editor-height')
+      delete root.dataset.reviewEditor
+    }
+  }, [phase])
+
   // The picture of the line shown.
   const span = present?.lines[lineIndex]
   const pictureKey = span ? `${span.page}:${span.line}` : undefined
@@ -557,7 +583,7 @@ export default function Review({ scanId }: { scanId: string }) {
   // No piano: the button is off and the reason is shown next to it. Not decided until the first answer.
   const noPiano = piano !== undefined && (!piano.ok || !piano.status.connected)
 
-  // Starts or cancels "Play the right key" on the selected note. Starting stops any song that plays.
+  // Starts or cancels "Play the correct key" on the selected note. Starting stops any song that plays.
   const toggleWaiting = (): void => {
     if (!selected) return
     if (waiting) {
@@ -838,7 +864,7 @@ export default function Review({ scanId }: { scanId: string }) {
 
         <div className={styles.columns}>
           <div className={styles.pictureColumn}>
-            <h2 className={styles.heading}>{span ? `Page ${span.page}, line ${span.line}` : 'Line'}</h2>
+            <h2 className={styles.heading}>{span ? `Your sheet: page ${span.page}, line ${span.line}` : 'Your sheet'}</h2>
             {picture ? (
               <img
                 className={styles.picture}
@@ -848,12 +874,12 @@ export default function Review({ scanId }: { scanId: string }) {
             ) : (
               <p className={styles.note}>{picture === null ? NO_PICTURE : 'Opening the picture…'}</p>
             )}
-            <h2 className={styles.heading}>The notes as music</h2>
+            <h2 className={styles.heading}>What Claude Code read</h2>
             <LineStaff draft={draft} lineIndex={lineIndex} selectedId={selectedId} soundingStart={shown?.newestStart} />
           </div>
 
           <div className={styles.notesColumn}>
-            <div className={styles.editorSlot}>
+            <div className={styles.editorSlot} ref={editorSlot} data-editor-slot="">
             {selected ? (
               <section className={styles.editor} aria-label="Edit the selected note">
                 <h2 className={styles.heading}>
@@ -872,7 +898,7 @@ export default function Review({ scanId }: { scanId: string }) {
                       aria-describedby={noPiano ? 'review-piano-note' : undefined}
                       onClick={toggleWaiting}
                     >
-                      Play the right key
+                      Play the correct key
                     </button>
                     <button type="button" className="button button-secondary" onClick={() => change(nudgePitch(draft, selected.id, 1))}>
                       One key up
@@ -903,7 +929,7 @@ export default function Review({ scanId }: { scanId: string }) {
                 </div>
                 {noPiano ? (
                   <p className={styles.note} id="review-piano-note" data-piano-note="">
-                    No piano is connected. Connect your piano to use this. {pianoHelp(piano) ?? 'Check that the piano is on.'}
+                    Connect your piano and turn it on to use this.
                   </p>
                 ) : null}
                 <p

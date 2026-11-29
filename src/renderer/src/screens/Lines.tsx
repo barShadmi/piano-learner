@@ -323,9 +323,11 @@ export default function Lines({ scanId }: { scanId: string }) {
           <a href={`#/scan/${scanId}`} className="button button-secondary">
             Back to pages
           </a>
-          <a href={`#/scan/${scanId}/read`} className="button">
-            Next: read the music
-          </a>
+          {pageCount > 0 ? (
+            <a href={`#/scan/${scanId}/read`} className="button">
+              Next: read the music
+            </a>
+          ) : null}
         </div>
       </div>
       <p className={styles.status} role="status">
@@ -333,7 +335,7 @@ export default function Lines({ scanId }: { scanId: string }) {
       </p>
       <section className={styles.panel} aria-labelledby="lines-title">
         {pageCount === 0 ? (
-          <p className={styles.empty}>There are no pages to split.</p>
+          <p className={styles.empty}>There are no pages to find lines on.</p>
         ) : (
           <div className={styles.page}>
             <div className={styles.pageBar}>

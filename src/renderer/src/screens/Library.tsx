@@ -20,7 +20,7 @@ const LEVEL_LABEL: Record<SongLevel, string> = {
   full: 'Full'
 }
 
-const MAKE_NOTE = 'Claude makes these from your song. It uses your Claude plan.'
+const MAKE_NOTE = 'Claude Code makes these from your song. It uses your Claude plan.'
 // The Read screen's wording for the plan limit. Not signed in says "then try again" here.
 const LIMIT_TEXT = 'Your Claude plan limit has been reached. Wait for it to reset, then try again.'
 const NOT_SIGNED_IN_TEXT =
@@ -79,21 +79,38 @@ function topLevelOf(row: LibraryRow): SongLevel {
   return row.levels[row.levels.length - 1].level
 }
 
-// How far a scan got, in plain words, and the screen "Carry on" opens. A scan that only has pages goes on to cleaning them.
+// What is next for a scan, in the words of the button on the screen it carries on at, and the screen "Carry on" opens.
+// A scan that only has pages goes on to cleaning them.
 const STEP_LABEL: Record<ScanStep, string> = {
-  pages: 'Pages added',
-  lines: 'Lines found',
-  read: 'Music read',
-  check: 'Notes being checked'
+  pages: 'Next: find the lines',
+  lines: 'Next: read the music',
+  read: 'Next: check the notes',
+  check: 'Next: finish checking the notes'
 }
 const STEP_ROUTE: Record<ScanStep, string> = { pages: 'clean', lines: 'lines', read: 'read', check: 'review' }
 
-// The name of an unfinished scan: its title, or "Scan from <date>".
-function scanName(scan: UnfinishedScan): string {
-  if (scan.title) return scan.title
-  const date = new Date(scan.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-  return `Scan from ${date}`
+// How far a scan got. A read that stopped half way says how many lines are read.
+function stepText(scan: UnfinishedScan): string {
+  if (scan.step === 'read' && scan.linesRead !== undefined && scan.linesTotal !== undefined) {
+    return `Reading: ${scan.linesRead} of ${scan.linesTotal} lines read`
+  }
+  return STEP_LABEL[scan.step]
 }
+
+// The day and the time of the scan, so two scans of one day are told apart.
+function scanWhen(scan: UnfinishedScan): string {
+  const when = new Date(scan.createdAt)
+  const date = when.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  const time = when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  return `${date}, ${time}`
+}
+
+// The name of an unfinished scan: its title, or "Scan from <date and time>".
+function scanName(scan: UnfinishedScan): string {
+  return scan.title ? scan.title : `Scan from ${scanWhen(scan)}`
+}
+
+const pagesText = (count: number): string => `${count} ${count === 1 ? 'page' : 'pages'}`
 
 function notesText(count: number): string {
   return `${count} ${count === 1 ? 'note' : 'notes'}`
@@ -332,13 +349,15 @@ export default function Library() {
           <ul className={styles.list}>
             {scans.map((scan) => {
               const name = scanName(scan)
+              // What a screen reader says for the buttons, so two scans with one name are told apart.
+              const label = `${name}${scan.title ? `, ${scanWhen(scan)}` : ''}, ${pagesText(scan.pageCount)}, ${stepText(scan)}`
               return (
                 <li key={scan.id} className={styles.row}>
                   <span className={styles.rowTitle}>
                     {name}
                     <span className={styles.rowMeta}>
                       {' '}
-                      · {scan.pageCount} {scan.pageCount === 1 ? 'page' : 'pages'} · {STEP_LABEL[scan.step]}
+                      {scan.title ? `· ${scanWhen(scan)} ` : ''}· {pagesText(scan.pageCount)} · {stepText(scan)}
                     </span>
                   </span>
                   <span className={styles.rowActions}>
@@ -350,7 +369,7 @@ export default function Library() {
                         <button
                           type="button"
                           className="button"
-                          aria-label={`Yes, remove scan ${name}`}
+                          aria-label={`Yes, remove scan ${label}`}
                           onClick={() => removeScan(scan)}
                         >
                           Yes, remove
@@ -359,7 +378,7 @@ export default function Library() {
                           type="button"
                           className="button button-secondary"
                           autoFocus
-                          aria-label={`Keep scan ${name}`}
+                          aria-label={`Keep scan ${label}`}
                           onClick={() => {
                             focusAfterScanKeep.current = scan.id
                             setConfirmingScan(undefined)
@@ -373,7 +392,7 @@ export default function Library() {
                         <button
                           type="button"
                           className="button button-secondary"
-                          aria-label={`Remove scan ${name}`}
+                          aria-label={`Remove scan ${label}`}
                           ref={(el) => {
                             if (el) scanRemoveButtons.current.set(scan.id, el)
                             else scanRemoveButtons.current.delete(scan.id)
@@ -384,8 +403,8 @@ export default function Library() {
                         </button>
                         <a
                           href={`#/scan/${scan.id}/${STEP_ROUTE[scan.step]}`}
-                          className={`button ${styles.playButton}`}
-                          aria-label={`Carry on with ${name}`}
+                          className={`button button-secondary ${styles.playButton}`}
+                          aria-label={`Carry on with ${label}`}
                         >
                           Carry on
                         </a>

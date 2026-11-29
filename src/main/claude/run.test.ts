@@ -231,7 +231,7 @@ describe('buildSpawnPlan', () => {
     const plan = buildSpawnPlan({ path: 'C:\\npm\\claude.cmd', kind: 'shim' }, ['a b'], 'win32', {})
     if (plan.ok) throw new Error('should refuse')
     expect(plan.reason).toBe(
-      "This copy of Claude Code can't be used for scanning. Install Claude Code from its official page (the Windows installer, not npm), then try again."
+      "This copy of Claude Code can't be used for scanning. Install Claude Code with the Windows installer from its official page, then try again."
     )
   })
 })

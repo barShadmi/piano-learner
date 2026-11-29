@@ -34,7 +34,7 @@ function statesFrom(result: ScanResultFile | null): Map<string, LineState> {
             unusual: entry.problemCounts?.unusual ?? 0,
             swapped: entry.problemCounts?.swapped ?? false
           }
-        : { kind: 'failed', error: entry.error ?? 'Claude did not give a reading.' }
+        : { kind: 'failed', error: entry.error ?? 'Claude Code did not give a reading.' }
     )
   }
   return states
@@ -86,7 +86,7 @@ export default function Read({ scanId }: { scanId: string }) {
             keyOf(event.page, event.line),
             event.status === 'ok'
               ? { kind: 'ok', unsure: event.unsure, problems: event.problems, unusual: event.unusual, swapped: event.swapped }
-              : { kind: 'failed', error: event.error ?? 'Claude did not give a reading.' }
+              : { kind: 'failed', error: event.error ?? 'Claude Code did not give a reading.' }
           )
           return next
         })
@@ -219,7 +219,7 @@ export default function Read({ scanId }: { scanId: string }) {
               This scan has {total} {total === 1 ? 'line' : 'lines'}.
             </p>
             <div className={styles.controls}>
-              {failed > 0 && waiting === 0 ? null : (
+              {!running && waiting === 0 ? null : (
                 <button
                   type="button"
                   className="button"

@@ -256,7 +256,7 @@ describe('Read screen', () => {
     expect(button('Stop')).toBeUndefined()
   })
 
-  it('shows what an earlier run read, and offers no Start reading when every line is done', async () => {
+  it('shows what an earlier run read, and hides Start reading when no line is waiting', async () => {
     resultReply = {
       ok: true,
       running: false,
@@ -268,7 +268,8 @@ describe('Read screen', () => {
     await show()
     expect(items()).toEqual(['Page 1, line 1Done. Notes to check: 1', 'Page 1, line 2Done'])
     expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('2')
-    expect(disabled('Start reading')).toBe(true)
+    expect(button('Start reading')).toBeUndefined()
+    expect(nextLink()).toBeDefined()
   })
 
   it('shows a run that is still going when the screen is opened again', async () => {
@@ -306,7 +307,7 @@ describe('Read screen', () => {
   it('says to split the pages first when there are no lines', async () => {
     pages = { ok: true, pages: [[]] }
     await show()
-    expect(text()).toContain('There are no lines to read yet. Split the pages into lines first.')
+    expect(text()).toContain('There are no lines to read yet. Find the lines on the pages first.')
     expect(button('Start reading')).toBeUndefined()
   })
 

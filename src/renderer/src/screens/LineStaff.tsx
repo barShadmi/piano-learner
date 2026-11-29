@@ -34,6 +34,29 @@ function place(cursor: Cursor | undefined, step: number | undefined): void {
   }
 }
 
+// OSMD never writes a number on the very first bar of a piece, so bar 1 gets its own label, in the same place
+// and size as the others (just above the first bar, at its left edge).
+function writeFirstBarNumber(instance: OpenSheetMusicDisplay, stage: HTMLElement): void {
+  try {
+    const first = instance.GraphicSheet?.MeasureList?.[0]?.[0]
+    const svg = stage.querySelector('svg')
+    if (!first || !svg) return
+    const unit = 10 // one OSMD unit is 10 pixels at zoom 1
+    const at = first.PositionAndShape.AbsolutePosition
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+    label.setAttribute('font-family', 'Times New Roman')
+    label.setAttribute('font-size', '15px')
+    label.setAttribute('fill', readToken('--text'))
+    label.setAttribute('x', String(at.x * unit - 3.5))
+    label.setAttribute('y', String(at.y * unit - 3))
+    label.setAttribute('data-bar-number', '1')
+    label.textContent = '1'
+    svg.append(label)
+  } catch {
+    // Without the label the staff is still right.
+  }
+}
+
 interface Props {
   draft: Draft
   lineIndex: number
@@ -51,21 +74,30 @@ export default function LineStaff({ draft, lineIndex, selectedId, soundingStart 
   const song = useMemo(() => lineSong(draft, lineIndex), [draft, lineIndex])
   const span = draft.lines[lineIndex]
   // What is drawn now: the song, after the short wait. A new line is drawn at once.
-  const [drawn, setDrawn] = useState<{ song: typeof song; line: number }>({ song, line: lineIndex })
+  const firstBar = (span?.firstMeasure ?? 0) + 1
+  const [drawn, setDrawn] = useState<{ song: typeof song; line: number; firstBar: number }>({
+    song,
+    line: lineIndex,
+    firstBar
+  })
   const onsets = useRef<number[]>([])
   const cursors = useRef<Cursor[]>([])
-  // Counts finished drawings, so the marks are put on again after each.
-  const [version, setVersion] = useState(0)
+  // The drawing that is on the screen: how many were finished (so the marks are put on again after each) and which
+  // line it shows. Marks are only put on it when it shows the line that is asked for.
+  const [onScreen, setOnScreen] = useState<{ version: number; line: number }>({ version: 0, line: -1 })
 
   useEffect(() => {
     const timer = setTimeout(
-      () => setDrawn((old) => (old.song === song && old.line === lineIndex ? old : { song, line: lineIndex })),
+      () =>
+        setDrawn((old) =>
+          old.song === song && old.line === lineIndex && old.firstBar === firstBar ? old : { song, line: lineIndex, firstBar }
+        ),
       drawn.line === lineIndex ? REDRAW_DELAY_MS : 0
     )
     return () => clearTimeout(timer)
     // `drawn.line` only decides how long to wait.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [song, lineIndex])
+  }, [song, lineIndex, firstBar])
 
   // Watch the width (debounced) and the theme, so the music is drawn again.
   useEffect(() => {
@@ -116,6 +148,8 @@ export default function LineStaff({ draft, lineIndex, selectedId, soundingStart 
   useEffect(() => {
     const host = hostRef.current
     const lineSongNow = drawn.song
+    const shownLine = drawn.line
+    const firstBar = drawn.firstBar
     if (!host) return
     if (!lineSongNow) {
       // A line with nothing to draw shows no old picture.
@@ -131,7 +165,11 @@ export default function LineStaff({ draft, lineIndex, selectedId, soundingStart 
       try {
         const { OpenSheetMusicDisplay: Osmd } = await import('opensheetmusicdisplay')
         if (cancelled) return
-        const { xml, onsets: found } = songToMusicXml(lineSongNow)
+        // The bars keep their numbers in the whole song, as in the "Bar N" boxes, and no tempo mark is drawn.
+        const { xml, onsets: found } = songToMusicXml(lineSongNow, {
+          firstBarNumber: firstBar,
+          hideTempo: true
+        })
         const stage = document.createElement('div')
         stage.style.cssText = 'position:absolute;top:0;left:0;width:100%;visibility:hidden'
         host.append(stage)
@@ -152,9 +190,14 @@ export default function LineStaff({ draft, lineIndex, selectedId, soundingStart 
         pending = { osmd: instance, stage }
         instance.EngravingRules.PageTopMargin = 0
         instance.EngravingRules.PageTopMarginNarrow = 0
+        // A number on every bar (OSMD writes one on every second bar by default), as in the "Bar N" boxes.
+        instance.EngravingRules.MeasureNumberLabelOffset = 1
+        // A pickup bar gets its number too.
+        instance.EngravingRules.RenderMeasureNumbersForImplicitMeasures = true
         await instance.load(xml)
         if (cancelled) return
         instance.render()
+        if (firstBar === 1) writeFirstBarNumber(instance, stage)
         // Ready: the old drawing goes and the new one takes its place.
         removeDrawing()
         stage.style.cssText = ''
@@ -163,9 +206,13 @@ export default function LineStaff({ draft, lineIndex, selectedId, soundingStart 
         onsets.current = found
         cursors.current = [...instance.cursors]
         setStatus('ready')
-        setVersion((v) => v + 1)
+        setOnScreen((old) => ({ version: old.version + 1, line: shownLine }))
       } catch {
-        if (!cancelled) setStatus('failed')
+        if (!cancelled) {
+          // The old drawing is not the notes of now, so it goes.
+          removeDrawing()
+          setStatus('failed')
+        }
       }
     }
     void run()
@@ -203,7 +250,7 @@ export default function LineStaff({ draft, lineIndex, selectedId, soundingStart 
   // Where the two marks go: beats inside this line, or undefined when the note is in another line.
   const selected = span && selectedId ? draft.song.notes.find((n) => n.id === selectedId) : undefined
   const inLine = (start: number): boolean => span !== undefined && start >= span.startBeat && start < span.endBeat
-  const ready = drawn.line === lineIndex
+  const ready = onScreen.line === lineIndex
   const selectedBeat = ready && selected && inLine(selected.start) ? selected.start - span.startBeat : undefined
   const soundingBeat =
     ready && soundingStart !== undefined && inLine(soundingStart) ? soundingStart - span.startBeat : undefined
@@ -215,7 +262,7 @@ export default function LineStaff({ draft, lineIndex, selectedId, soundingStart 
       beat === undefined ? undefined : stepAtBeat(onsets.current, beat + 1e-6)
     place(cursors.current[0], step(selectedBeat))
     place(cursors.current[1], step(soundingBeat))
-  }, [status, version, selectedBeat, soundingBeat])
+  }, [status, onScreen, selectedBeat, soundingBeat])
 
   return (
     <div className={styles.staff} ref={wrapRef}>

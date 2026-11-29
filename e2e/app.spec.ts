@@ -162,6 +162,8 @@ test('the Sound screen opens from the library, says sound state, and goes back',
       await expect(window.getByText('Reason:')).toBeVisible()
     }
 
+    // The way back is an outline link, so the filled buttons are the ones that do something.
+    await expect(window.getByRole('link', { name: 'Back to your songs' })).toHaveClass(/button-secondary/)
     await window.getByRole('link', { name: 'Back to your songs' }).click()
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
   } finally {
@@ -186,6 +188,7 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     await window.keyboard.press('Tab')
     const back = window.getByRole('link', { name: 'Back to your songs' })
     await expect(back).toBeFocused()
+    await expect(back).toHaveClass(/button-secondary/)
     await window.keyboard.press('Enter')
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
   } finally {
@@ -766,9 +769,13 @@ test('unfinished scans are listed, carried on, kept or removed, and a saved song
       await expect(section).toBeVisible()
       const items = section.getByRole('listitem')
       await expect(items).toHaveCount(2)
-      await expect(items.filter({ hasText: '2 pages' })).toContainText('Music read')
-      await expect(items.filter({ hasText: '1 page' }).filter({ hasNotText: '2 pages' })).toContainText('Pages added')
+      await expect(items.filter({ hasText: '2 pages' })).toContainText('Next: check the notes')
+      await expect(items.filter({ hasText: '1 page' }).filter({ hasNotText: '2 pages' })).toContainText('Next: find the lines')
       await expect(items.first()).toContainText('Scan from')
+      // The name carries the time, and the "Carry on" link is an outline link whose name says the pages and the step.
+      await expect(items.first()).toContainText(/Scan from \d+ \w+ \d{4}, \d\d:\d\d/)
+      const carryOn = items.first().getByRole('link', { name: /^Carry on with .*, \d+ pages?, Next: / })
+      await expect(carryOn).toHaveClass(/button-secondary/)
 
       const shots = process.env['LIBRARY_SHOTS']
       for (const theme of ['light', 'dark'] as const) {
@@ -785,7 +792,7 @@ test('unfinished scans are listed, carried on, kept or removed, and a saved song
       }
 
       // Carry on opens the screen of the step the scan reached. The scan that was read goes to Read the music.
-      const readItem = items.filter({ hasText: 'Music read' })
+      const readItem = items.filter({ hasText: 'Next: check the notes' })
       await readItem.getByRole('link', { name: /^Carry on with / }).click()
       await expect.poll(() => window.evaluate(() => location.hash)).toBe(`#/scan/${READ_ONE}/read`)
       await expect(window.getByRole('heading', { name: 'Read the music', level: 1 })).toBeVisible()
@@ -795,7 +802,7 @@ test('unfinished scans are listed, carried on, kept or removed, and a saved song
       await expect(section).toBeVisible()
 
       // Keep leaves the scan on disk.
-      const pagesItem = items.filter({ hasText: 'Pages added' })
+      const pagesItem = items.filter({ hasText: 'Next: find the lines' })
       await pagesItem.getByRole('button', { name: /^Remove scan / }).click()
       await expect(window.getByText('Remove this scan? Its pages and everything read from it are deleted.')).toBeVisible()
       await pagesItem.getByRole('button', { name: /^Keep scan / }).click()
@@ -1540,7 +1547,8 @@ test('Read the music reads each line with the fake Claude, can stop, retry, and 
     await expect(status.filter({ hasText: 'All the lines are read.' })).toBeVisible({ timeout: 60_000 })
     await expect(row(2)).toContainText('Done. Notes to check: 1')
     await expect(window.getByRole('button', { name: 'Try failed lines again' })).toHaveCount(0)
-    await expect(window.getByRole('button', { name: 'Start reading' })).toHaveAttribute('aria-disabled', 'true')
+    // Every line is read, so there is nothing left to start.
+    await expect(window.getByRole('button', { name: 'Start reading' })).toHaveCount(0)
     expect(saved().lines.map((l) => [l.line, l.status])).toEqual([
       [1, 'ok'],
       [2, 'ok']
@@ -1607,6 +1615,8 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     // The notes Claude Code read are drawn as a small staff under the picture, and every bar can be listened to.
     await expect(window.locator('[data-line-staff="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
     await expect(window.getByRole('button', { name: 'Listen to this bar, bar 1' })).toBeVisible()
+    // Line 1 starts with bar 1: its number is written too (the staff engraver leaves the first bar of a piece bare).
+    await expect(window.locator('[data-line-staff="ready"] svg text').filter({ hasText: /^1$/ })).toHaveCount(1)
 
     const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
     const scans = path.join(userData, 'scans')
@@ -1617,16 +1627,38 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
 
     await window.getByRole('button', { name: 'Next note to check' }).click()
     await expect(window.getByRole('img', { name: 'Line 2 of page 1' })).toBeVisible()
-    const unsure = window.getByRole('button', { name: 'F4, quarter note, right hand, not sure' })
+    const unsure = window.getByRole('button', { name: 'F4, quarter note, right hand, to check' })
     await expect(unsure).toHaveAttribute('aria-pressed', 'true')
     await expect(unsure).toContainText('?')
 
-    // Play the right key: without a piano the button is off and the reason is shown next to it.
-    const playKey = window.getByRole('button', { name: 'Play the right key' })
-    await expect(window.getByText('No piano is connected')).toBeVisible()
+    // Play the correct key: without a piano the button is off and the reason is shown next to it.
+    const playKey = window.getByRole('button', { name: 'Play the correct key' })
+    await expect(window.getByText('Connect your piano and turn it on to use this.')).toBeVisible()
     await expect(playKey).toHaveAttribute('aria-disabled', 'true')
     await expect(playKey).toHaveAttribute('aria-pressed', 'false')
 
+    // The editor sticks to the top, and the page keeps room under it: a note reached with the arrow keys is never
+    // hidden behind it.
+    const editorBox = async (): Promise<{ y: number; height: number }> =>
+      (await window.locator('[data-editor-slot]').boundingBox())!
+    expect(await window.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop))).toBeGreaterThan(
+      (await editorBox()).height
+    )
+    const lineChips = window.locator('button[data-chip]')
+    await lineChips.first().click()
+    for (let step = 0; step < (await lineChips.count()); step++) {
+      const focused = window.locator('button[data-chip]:focus')
+      await expect(focused).toHaveCount(1)
+      const [chipBox, slot] = [(await focused.boundingBox())!, await editorBox()]
+      expect(chipBox.y).toBeGreaterThanOrEqual(slot.y + slot.height - 1)
+      await window.keyboard.press('ArrowRight')
+    }
+    await window.getByRole('button', { name: 'Next note to check' }).click()
+
+    // The page is scrolled by the arrow keys above; the pictures are taken from the top.
+    await window.evaluate(() => {
+      document.documentElement.scrollTop = 0
+    })
     // Light and dark screenshots, and every button is at least 44 px tall.
     const shots = process.env['SCAN_SHOTS']
     for (const theme of ['light', 'dark'] as const) {
@@ -1803,7 +1835,7 @@ test('Make simpler versions on a library row makes Melody and Melody and bass, a
     await window.waitForLoadState('domcontentloaded')
     const row = window.getByRole('listitem').filter({ hasText: 'Canon test song' })
     await expect(row).toBeVisible()
-    await expect(row.getByText('Claude makes these from your song. It uses your Claude plan.')).toBeVisible()
+    await expect(row.getByText('Claude Code makes these from your song. It uses your Claude plan.')).toBeVisible()
     await row.getByRole('button', { name: 'Make simpler versions' }).click()
 
     const versions = row.getByRole('group', { name: 'Versions of Canon test song' })

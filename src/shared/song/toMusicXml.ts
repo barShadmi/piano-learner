@@ -411,7 +411,15 @@ function tempoXml(bpm: number): string {
 
 // ---------- the whole song ----------
 
-export function songToMusicXml(song: Song): MusicXmlResult {
+export interface MusicXmlOptions {
+  /** The number of the first bar (default 1), so a part of a song keeps the bar numbers of the whole. */
+  firstBarNumber?: number
+  /** Leave the tempo marks out. */
+  hideTempo?: boolean
+}
+
+export function songToMusicXml(song: Song, options: MusicXmlOptions = {}): MusicXmlResult {
+  const firstBar = Number.isInteger(options.firstBarNumber) ? (options.firstBarNumber as number) : 1
   // Notes to ticks. Start and length are rounded to 1/48 beat; a length is never 0.
   const perHand: Record<Hand, Tick[]> = { right: [], left: [] }
   let maxEnd = 0
@@ -438,7 +446,7 @@ export function songToMusicXml(song: Song): MusicXmlResult {
 
   // Tempo changes: one per tick (the last one wins), grouped by bar.
   const tempoAt = new Map<number, number>()
-  for (const t of song.tempos) {
+  for (const t of options.hideTempo ? [] : song.tempos) {
     if (!Number.isFinite(t.start) || !Number.isFinite(t.bpm) || t.bpm <= 0) continue
     tempoAt.set(Math.max(0, Math.round(t.start * DIVISIONS)), Math.round(t.bpm * 100) / 100)
   }
@@ -512,7 +520,7 @@ export function songToMusicXml(song: Song): MusicXmlResult {
     }
 
     const implicit = len !== nominalTicks(bar.ts) ? ' implicit="yes"' : ''
-    parts.push(`<measure number="${i + 1}"${implicit}>${attributes}${body}</measure>`)
+    parts.push(`<measure number="${firstBar + i}"${implicit}>${attributes}${body}</measure>`)
   })
 
   const composer = song.composer ? `<identification><creator type="composer">${esc(song.composer)}</creator></identification>` : ''

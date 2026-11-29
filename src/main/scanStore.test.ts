@@ -913,6 +913,43 @@ describe('unfinished scans', () => {
     expect(checked.title).toBe('Moon Song')
   })
 
+  it('says how many lines are read when a read stopped half way, and nothing when all are read', async () => {
+    const scanId = await createScan(folder)
+    await savePages(folder, scanId, [page('png', 1)])
+    await saveLines(folder, scanId, 0, [
+      { ...lineBox, data: cleanPng(1) },
+      { ...lineBox, y: 20, data: cleanPng(2) },
+      { ...lineBox, y: 40, data: cleanPng(3) }
+    ])
+    const reading = {
+      clef: { treble: 'treble', bass: 'bass' },
+      keyFifths: 0,
+      startMeasure: 1,
+      measureCount: 1,
+      staves: [
+        {
+          staff: 'treble',
+          measures: [{ number: 1, voices: [{ voice: 1, items: [{ kind: 'note', pitches: ['C4'], start: 0, duration: 4 }] }] }]
+        }
+      ]
+    }
+    const result = (count: number): string =>
+      JSON.stringify({
+        version: 1,
+        model: 'opus',
+        startedAt: '2026-11-29T10:00:00.000Z',
+        lines: Array.from({ length: count }, (_, i) => ({ page: 1, line: i + 1, status: 'ok', reading, attempts: 1 }))
+      })
+    writeFileSync(join(folder, scanId, 'scan-result.json'), result(1))
+    const [partial] = await listUnfinishedScans(folder)
+    expect(partial).toMatchObject({ step: 'read', linesRead: 1, linesTotal: 3 })
+    writeFileSync(join(folder, scanId, 'scan-result.json'), result(3))
+    const [whole] = await listUnfinishedScans(folder)
+    expect(whole.step).toBe('read')
+    expect(whole.linesRead).toBeUndefined()
+    expect(whole.linesTotal).toBeUndefined()
+  })
+
   it('does not call a scan with no lines found the lines step', async () => {
     const scanId = await createScan(folder)
     await savePages(folder, scanId, [page('png', 1)])

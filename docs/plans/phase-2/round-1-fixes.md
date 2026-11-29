@@ -33,3 +33,13 @@ Source of truth for the wording and the file places: docs/reviews/phase-2/round-
 
 ## S7 Library: unfinished scans (student.md 4)
 - The Library shows an "Unfinished scans" section (only when there are any) listing scans in userData/scans that have no saved song yet: title or "Scan from <date>", page count, furthest step reached (pages, lines, read, check), with "Carry on" (goes to that step's route: clean/lines/read/review) and "Remove" (confirm Yes/Keep like the song remove; deletes the scan folder). Main process adds `scans:list` and `scans:remove` (ids checked with isScanId, never paths; async fs). Saving a reviewed song marks that scan finished so it leaves the list. Tests first.
+
+## S8 Round 2 quick Polish (no Blocking left; these are real small bugs and cheap words)
+Source: docs/reviews/phase-2/round-2/*.md. Take exactly these:
+- code 1, 2 (LineStaff: remove old drawing on failed draw; place marks only when the drawing on screen is the current line; tests).
+- accessibility 1 (sticky editor must not hide focused/playing chips: scroll-padding-top equal to the editor's measured height via ResizeObserver custom property, drop the fixed scroll-margin on .bar; e2e at 1280x800 that a chip reached by arrow key is below the editor), 3 (focus ring on the playing chip).
+- design 1 (no bold shift on the sounding chip), 6 and student 8 (Back to your songs is an outline button on Play and Sound), design 9 (chosen picture frame on Clean gets the 2px --text border), design 5/student 4/words 7/accessibility 2 (unfinished scan names include the time; accessible names include page count and step; "Carry on" outline; step labels as "Next: ..." per words.md 7 and "Reading: N of M lines read" per student.md 5 when the read is partial).
+- teacher 2, 3, student 1, 3 (line staff: show the real bar numbers matching "Bar N" groups on every bar; hide the tempo mark).
+- words 1, 2, 3, 4, 5, 6, 9, 10 exactly as worded in round-2/words.md. (words 8 later.)
+- student 6 (hide "Start reading" when no lines are waiting).
+Update tests and e2e. Everything else goes to later.md (the lead writes that).

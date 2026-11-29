@@ -12,7 +12,7 @@ const MAX_ERROR_TEXT = 200
 const KILL_GRACE_MS = 3000
 
 export const SHIM_REFUSAL =
-  "This copy of Claude Code can't be used for scanning. Install Claude Code from its official page (the Windows installer, not npm), then try again."
+  "This copy of Claude Code can't be used for scanning. Install Claude Code with the Windows installer from its official page, then try again."
 
 export interface RunOptions {
   command: string
@@ -135,7 +135,7 @@ export type Envelope =
 export function parseEnvelope(stdout: string): Envelope {
   const unreadable: Envelope = {
     ok: false,
-    text: 'Claude did not return an answer the app could read.',
+    text: 'Claude Code did not return an answer the app could read.',
     apiStatus: null
   }
   let data: unknown
@@ -151,7 +151,7 @@ export function parseEnvelope(stdout: string): Envelope {
   const apiStatus = typeof d.api_error_status === 'number' ? d.api_error_status : null
   const succeeded = !d.is_error && (d.subtype === undefined || d.subtype === 'success')
   if (!succeeded) {
-    const text = result || (typeof d.subtype === 'string' ? d.subtype : 'Claude reported an error.')
+    const text = result || (typeof d.subtype === 'string' ? d.subtype : 'Claude Code reported an error.')
     return { ok: false, text: text.slice(0, MAX_ERROR_TEXT), apiStatus }
   }
   return {
@@ -199,7 +199,7 @@ export function runClaude(options: RunOptions): Promise<RunResult> {
         windowsVerbatimArguments: options.windowsVerbatimArguments === true
       })
     } catch (e) {
-      resolve(empty('spawn-error', e instanceof Error ? e.message : 'Could not start Claude.'))
+      resolve(empty('spawn-error', e instanceof Error ? e.message : 'Could not start Claude Code.'))
       return
     }
 

@@ -159,7 +159,7 @@ describe('checkClaude', () => {
       }
     })
     expect(r.status).toBe('unknown')
-    expect(r.text).toBe("This copy of Claude Code can't be used for scanning. Install Claude Code from its official page (the Windows installer, not npm), then try again.")
+    expect(r.text).toBe("This copy of Claude Code can't be used for scanning. Install Claude Code with the Windows installer from its official page, then try again.")
     expect(started).toBe(false)
   })
 
