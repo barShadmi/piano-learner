@@ -32,4 +32,5 @@ Acceptance: npm test, lint, typecheck, electron-vite build, e2e.
 Acceptance: npm test, lint, typecheck, electron-vite build, e2e (3 known engine failures only).
 
 ## Log
-(filled in by the lead)
+- Step 1 (pure part): builder-plus, 2 tries (verifier PASS with fixes: clamp at song end, style). Step 2 (runner, IPC): builder-plus, 2 tries (verifier PASS with fix: do not save levels of a removed song). Step 3 (library button): builder (Haiku), 2 tries (verifier PASS with fixes: focus, stop on remove, wording).
+- Lead: npm test 1362 passed, lint, typecheck, electron-vite build clean; e2e 29 pass and 3 known engine failures (need the sound engine); a real `claude -p --tools ""` probe worked. `npm run build` is checked by CI.

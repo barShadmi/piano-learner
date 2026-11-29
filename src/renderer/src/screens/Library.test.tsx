@@ -3,6 +3,12 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { SongSummary } from '../../../shared/songs'
+import {
+  SIMPLIFY_TOO_LONG,
+  type SimplifyProgress,
+  type SimplifyStartReply,
+  type SimplifyStatusReply
+} from '../../../shared/simplifyRun'
 import Library from './Library'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -25,6 +31,11 @@ let list: SongSummary[]
 let listFails: boolean
 let listCalls: number
 let removeCalls: string[]
+let simplifyStarts: string[]
+let simplifyStops: number
+let startReply: SimplifyStartReply
+let statusReply: SimplifyStatusReply
+let progressListener: ((event: SimplifyProgress) => void) | undefined
 
 beforeEach(() => {
   list = []
@@ -45,6 +56,28 @@ beforeEach(() => {
         const family = list.find((song) => song.id === id)?.groupId
         list = list.filter((song) => song.groupId !== family)
         return Promise.resolve(true)
+      }
+    }
+  }
+  simplifyStarts = []
+  simplifyStops = 0
+  startReply = { ok: true, levels: ['melody', 'melody-bass'] }
+  statusReply = { running: false }
+  progressListener = undefined
+  ;(window as unknown as { pianoLearner: { simplify: unknown } }).pianoLearner.simplify = {
+    start: (songId: string) => {
+      simplifyStarts.push(songId)
+      return Promise.resolve(startReply)
+    },
+    stop: () => {
+      simplifyStops++
+      return Promise.resolve({ ok: true })
+    },
+    status: () => Promise.resolve(statusReply),
+    onProgress: (callback: (event: SimplifyProgress) => void) => {
+      progressListener = callback
+      return () => {
+        progressListener = undefined
       }
     }
   }
@@ -161,7 +194,7 @@ describe('Your songs list', () => {
 
     await act(async () => button('Remove Page one')?.click())
     expect(text()).toContain('Remove this song?')
-    expect(text()).not.toContain('simpler versions')
+    expect(text()).not.toContain('and its simpler versions')
   })
 
   it('Keep leaves the song in the list and removes nothing', async () => {
@@ -230,5 +263,273 @@ describe('Your songs list', () => {
     await act(async () => {})
 
     expect(text()).toContain('You have no songs of your own yet.')
+  })
+})
+
+describe('Make simpler versions', () => {
+  const FULL_ONLY: SongSummary = { id: FULL, title: 'Canon', composer: 'Pachelbel', noteCount: 40, level: 'full', groupId: FULL, kind: 'midi' }
+  const MAKE = 'Make simpler versions'
+  const NOTE = 'Claude makes these from your song. It uses your Claude plan.'
+  const RUNNING_MELODY = 'Making the simpler versions… Melody (1 of 2)'
+
+  // Sends a progress event from the main process and lets the screen update.
+  const send = async (event: SimplifyProgress): Promise<void> => {
+    await act(async () => {
+      progressListener?.(event)
+    })
+  }
+
+  const pressMake = async (): Promise<void> => {
+    await act(async () => {
+      button(MAKE)?.click()
+    })
+    await act(async () => {})
+  }
+
+  it('offers the button on a full song that misses a level, not on the sample', async () => {
+    list = [FULL_ONLY]
+    await show()
+    await act(async () => {})
+
+    expect(button(MAKE)).toBeDefined()
+    expect(rows()[0].textContent).not.toContain(MAKE)
+  })
+
+  it('offers no button when the family has both simpler levels, or has no full version', async () => {
+    list = CANON_FAMILY
+    await show()
+    await act(async () => {})
+    expect(button(MAKE)).toBeUndefined()
+
+    list = [{ id: MELODY, title: 'Tune', noteCount: 12, level: 'melody', groupId: MELODY, kind: 'midi' }]
+    await act(async () => root.render(<Library />))
+    await act(async () => {})
+    expect(button(MAKE)).toBeUndefined()
+  })
+
+  it('shows the note about Claude and the plan under the button', async () => {
+    list = [FULL_ONLY]
+    await show()
+    await act(async () => {})
+
+    expect(text()).toContain(NOTE)
+  })
+
+  it('starts the run on the full song and shows the level being made with a Stop button', async () => {
+    list = [FULL_ONLY]
+    await show()
+    await act(async () => {})
+
+    await pressMake()
+    expect(simplifyStarts).toEqual([FULL])
+
+    await send({ type: 'level', songId: FULL, level: 'melody', position: 1, total: 2 })
+    expect(text()).toContain(RUNNING_MELODY)
+    expect(button(MAKE)).toBeUndefined()
+    expect(button('Stop')).toBeDefined()
+
+    await act(async () => {
+      button('Stop')?.click()
+    })
+    expect(simplifyStops).toBe(1)
+  })
+
+  it('refreshes the list when a level is saved, so its level button appears', async () => {
+    list = [FULL_ONLY]
+    await show()
+    await act(async () => {})
+    const before = listCalls
+
+    await pressMake()
+    list = [FULL_ONLY, { id: MELODY, title: 'Canon', noteCount: 12, level: 'melody', groupId: FULL, kind: 'midi' }]
+    await send({ type: 'result', songId: FULL, level: 'melody', status: 'saved' })
+    await act(async () => {})
+
+    expect(listCalls).toBeGreaterThan(before)
+    expect(link('Play Canon, Melody')?.getAttribute('href')).toBe(`#/play/${MELODY}`)
+  })
+
+  it('shows the end message and no Stop button when the run is done', async () => {
+    list = [FULL_ONLY]
+    await show()
+    await act(async () => {})
+
+    await pressMake()
+    await send({ type: 'end', songId: FULL, reason: 'done', message: 'The simpler versions are ready.' })
+
+    expect(text()).toContain('The simpler versions are ready.')
+    expect(button('Stop')).toBeUndefined()
+  })
+
+  it('shows the plain wording for a plan limit, the same as the Read screen', async () => {
+    list = [FULL_ONLY]
+    await show()
+    await act(async () => {})
+
+    await pressMake()
+    await send({ type: 'end', songId: FULL, reason: 'limit', message: 'Something else' })
+
+    expect(text()).toContain('Your Claude plan limit has been reached. Wait for it to reset, then try again.')
+    expect(text()).not.toContain('Something else')
+  })
+
+  it('shows the plain wording for not signed in, the same as the Read screen', async () => {
+    list = [FULL_ONLY]
+    await show()
+    await act(async () => {})
+
+    await pressMake()
+    await send({ type: 'end', songId: FULL, reason: 'not-signed-in', message: 'Something else' })
+
+    expect(text()).toContain(
+      'Claude Code is not signed in. Open Claude Code once and sign in with your Claude account, then try again.'
+    )
+  })
+
+  it('says why a refused start did not run', async () => {
+    startReply = { ok: false, error: SIMPLIFY_TOO_LONG }
+    list = [FULL_ONLY]
+    await show()
+    await act(async () => {})
+
+    await pressMake()
+
+    expect(text()).toContain(SIMPLIFY_TOO_LONG)
+    expect(button('Stop')).toBeUndefined()
+  })
+
+  it('allows only one run: the other rows cannot start while a run is going', async () => {
+    list = [FULL_ONLY, { id: SCANNED, title: 'Page one', noteCount: 9, level: 'full', groupId: SCANNED, kind: 'sheet' }]
+    await show()
+    await act(async () => {})
+
+    await pressMake()
+    const other = [...host.querySelectorAll('button')].filter((b) => b.textContent === MAKE)
+    expect(other).toHaveLength(1)
+    expect(other[0].getAttribute('aria-disabled')).toBe('true')
+    await act(async () => {
+      other[0].click()
+    })
+
+    expect(simplifyStarts).toEqual([FULL])
+  })
+
+  it('shows a run that was going when the Library opened', async () => {
+    statusReply = { running: true, songId: FULL, level: 'melody', position: 1, total: 2 }
+    list = [FULL_ONLY]
+    await show()
+    await act(async () => {})
+
+    expect(text()).toContain(RUNNING_MELODY)
+    expect(button('Stop')).toBeDefined()
+  })
+
+  it('shows how the last run ended when the Library opens again', async () => {
+    statusReply = { running: false, last: { songId: FULL, reason: 'limit', message: 'Something else' } }
+    list = [FULL_ONLY]
+    await show()
+    await act(async () => {})
+
+    expect(text()).toContain('Your Claude plan limit has been reached. Wait for it to reset, then try again.')
+  })
+})
+
+describe('Make simpler versions: focus, removal and unmount', () => {
+  const FULL_ONLY: SongSummary = { id: FULL, title: 'Canon', noteCount: 40, level: 'full', groupId: FULL, kind: 'midi' }
+  const PAGE: SongSummary = { id: SCANNED, title: 'Page one', noteCount: 9, level: 'full', groupId: SCANNED, kind: 'sheet' }
+  const MAKE = 'Make simpler versions'
+
+  const send = async (event: SimplifyProgress): Promise<void> => {
+    await act(async () => {
+      progressListener?.(event)
+    })
+  }
+  const pressMake = async (): Promise<void> => {
+    await act(async () => {
+      button(MAKE)?.click()
+    })
+    await act(async () => {})
+  }
+  const statusOf = (row: HTMLElement): HTMLElement => row.querySelector<HTMLElement>('p[aria-live="polite"]') as HTMLElement
+
+  it('moves focus to the status line of the row when the run ends', async () => {
+    list = [FULL_ONLY]
+    await show()
+    await act(async () => {})
+
+    await pressMake()
+    await send({ type: 'end', songId: FULL, reason: 'done', message: 'The simpler versions are ready.' })
+    await act(async () => {})
+
+    const status = statusOf(rows()[1])
+    expect(status.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(status)
+  })
+
+  it('moves focus to the page heading when the row is gone after the run', async () => {
+    list = [FULL_ONLY]
+    await show()
+    await act(async () => {})
+
+    await pressMake()
+    list = []
+    await send({ type: 'end', songId: FULL, reason: 'done', message: 'The simpler versions are ready.' })
+    await act(async () => {})
+
+    expect(document.activeElement).toBe(host.querySelector('h1'))
+  })
+
+  it('gives the other rows a reason for their disabled button, through aria-describedby', async () => {
+    list = [FULL_ONLY, PAGE]
+    await show()
+    await act(async () => {})
+
+    await pressMake()
+    const other = [...host.querySelectorAll('button')].filter((b) => b.textContent === MAKE)
+    expect(other).toHaveLength(1)
+    const ids = (other[0].getAttribute('aria-describedby') ?? '').split(' ')
+    const reason = ids.map((id) => host.ownerDocument.getElementById(id)?.textContent ?? '').join(' ')
+    expect(reason).toContain('Another song is being made.')
+  })
+
+  it('removing the song being made stops the run first, then removes the song', async () => {
+    list = [FULL_ONLY, PAGE]
+    await show()
+    await act(async () => {})
+
+    await pressMake()
+    await act(async () => button('Remove Canon')?.click())
+    await act(async () => button('Yes, remove Canon')?.click())
+    await act(async () => {})
+
+    expect(simplifyStops).toBe(1)
+    expect(removeCalls).toEqual([FULL])
+  })
+
+  it('removing another song does not stop the run', async () => {
+    list = [FULL_ONLY, PAGE]
+    await show()
+    await act(async () => {})
+
+    await pressMake()
+    await act(async () => button('Remove Page one')?.click())
+    await act(async () => button('Yes, remove Page one')?.click())
+    await act(async () => {})
+
+    expect(simplifyStops).toBe(0)
+    expect(removeCalls).toEqual([SCANNED])
+  })
+
+  it('removes the progress listener when the Library unmounts', async () => {
+    list = [FULL_ONLY]
+    const own = createRoot(document.createElement('div'))
+    await act(async () => {
+      own.render(<Library />)
+    })
+    await act(async () => {})
+    expect(progressListener).toBeDefined()
+
+    await act(async () => own.unmount())
+    expect(progressListener).toBeUndefined()
   })
 })

@@ -50,6 +50,7 @@
 
 .row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: var(--space-4);
@@ -104,4 +105,20 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* The simpler-versions block takes a line of its own under the row's title and buttons. */
+.simplify {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.simplifyStatus {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
