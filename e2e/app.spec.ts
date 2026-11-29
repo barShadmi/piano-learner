@@ -620,6 +620,178 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
   }
 })
 
+// Tempo: Slower and Faster change the speed. At 50% the 2 s lead-in takes about 4 s, so Learn's first stop comes later.
+test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Faster works while it waits, the tempo and the step-up box are remembered', async () => {
+  test.setTimeout(120_000)
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+
+    const tempoValue = window.getByRole('group', { name: 'Tempo' }).getByRole('status')
+    const slowerButton = window.getByRole('button', { name: 'Slower', exact: true })
+    const fasterButton = window.getByRole('button', { name: 'Faster', exact: true })
+    const stepUp = window.getByRole('checkbox', { name: 'Step up when it goes well', exact: true })
+    const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
+    const learnButton = window.getByRole('button', { name: 'Learn (wait for you)', exact: true })
+
+    // A new song starts at 100%, Faster is off at the top, and the step-up box is on by default.
+    await expect(tempoValue).toHaveText('Tempo 100%')
+    await expect(fasterButton).toHaveAttribute('aria-disabled', 'true')
+    await expect(stepUp).toBeChecked()
+
+    // The buttons are at least 44 px high.
+    for (const button of [slowerButton, fasterButton]) {
+      const box = await button.boundingBox()
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+    }
+
+    // Slower takes 100% to 90%, and Faster takes it back to 100%.
+    await slowerButton.click()
+    await expect(tempoValue).toHaveText('Tempo 90%')
+    await fasterButton.click()
+    await expect(tempoValue).toHaveText('Tempo 100%')
+    await expect(fasterButton).toHaveAttribute('aria-disabled', 'true')
+
+    // Slower again, one step at a time, down to 50%.
+    for (const label of ['Tempo 90%', 'Tempo 80%', 'Tempo 70%', 'Tempo 60%', 'Tempo 50%']) {
+      await slowerButton.click()
+      await expect(tempoValue).toHaveText(label)
+    }
+
+    // At 50% the first stop comes after the 4 s lead-in: nothing after 3 s, and the line is there within 10 s.
+    // A 3 s lead-in or less would mean two thirds speed or faster, so this proves the speed is slower than about two thirds.
+    await learnButton.click()
+    await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
+    await window.waitForTimeout(3000)
+    await expect(waitLine).toHaveCount(0)
+    await expect(waitLine).toHaveText('Waiting for you: D3.', { timeout: 10_000 })
+
+    // Faster while Learn waits: the label goes to 60% and the song is still held at D3.
+    await fasterButton.click()
+    await expect(tempoValue).toHaveText('Tempo 60%')
+    await expect(waitLine).toHaveText('Waiting for you: D3.')
+
+    const shots = process.env['TEMPO_SHOTS']
+    for (const theme of ['light', 'dark'] as const) {
+      await window.evaluate((t) => {
+        document.documentElement.dataset.theme = t
+      }, theme)
+      if (shots) await window.screenshot({ path: path.join(shots, `tempo-${theme}.png`) })
+    }
+
+    // Faster keeps working while held: 60% to 100% in four more presses, and the song is still held at D3.
+    for (const label of ['Tempo 70%', 'Tempo 80%', 'Tempo 90%', 'Tempo 100%']) {
+      await fasterButton.click()
+      await expect(tempoValue).toHaveText(label)
+    }
+    await expect(waitLine).toHaveText('Waiting for you: D3.')
+
+    // Release D3 and time the gap to the next stop (A3). The page stamps the moment the A3 line appears.
+    // A 100% gap is about 310 ms and a 50% gap about 610 ms, so anything under 520 ms means the new speed took effect.
+    await window.evaluate(() => {
+      const w = window as unknown as { nextStopAt?: number }
+      w.nextStopAt = undefined
+      new MutationObserver(() => {
+        const line = Array.from(document.querySelectorAll('[role="status"]')).find(
+          (el) => el.textContent === 'Waiting for you: A3.'
+        )
+        if (line && w.nextStopAt === undefined) w.nextStopAt = Date.now()
+      }).observe(document.body, { subtree: true, childList: true, characterData: true })
+    })
+    const releasedAt = Date.now()
+    await pressKeys(app, [50])
+    await expect(waitLine).toHaveText('Waiting for you: A3.', { timeout: 5000 })
+    const stopAt = await window.evaluate(() => (window as unknown as { nextStopAt?: number }).nextStopAt)
+    expect(stopAt).toBeDefined()
+    expect((stopAt ?? Infinity) - releasedAt).toBeLessThan(520)
+
+    // Leaving Play and opening the song again remembers 100% and the box (still on).
+    await window.getByRole('link', { name: 'Back to your songs' }).click()
+    await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await expect(tempoValue).toHaveText('Tempo 100%')
+    await expect(stepUp).toBeChecked()
+
+    // Switched off, the step-up box stays off after leaving and coming back.
+    await stepUp.uncheck()
+    await expect(stepUp).not.toBeChecked()
+    await window.getByRole('link', { name: 'Back to your songs' }).click()
+    await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await expect(stepUp).not.toBeChecked()
+    await expect(tempoValue).toHaveText('Tempo 100%')
+  } finally {
+    await app.close()
+  }
+})
+
+// Reads "Waiting for you: D3 and F♯3." into MIDI numbers, using the app's numbering (C4 is 60).
+function pitchesOf(line: string): number[] {
+  const BASE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
+  const body = line.replace(/^Waiting for you: /, '').replace(/\.$/, '')
+  return body.split(/, | and /).map((name) => {
+    const m = /^([A-G])([♯#b♭]?)(-?\d+)$/.exec(name)
+    if (!m) throw new Error(`Cannot read the note name "${name}"`)
+    const acc = m[2] === '♯' || m[2] === '#' ? 1 : m[2] === '' ? 0 : -1
+    return (Number(m[3]) + 1) * 12 + (BASE[m[1] ?? ''] ?? 0) + acc
+  })
+}
+
+// Step-up: a good Learn run at 60% (at least 90% hit, at most a tenth wrong) moves the next run up one step.
+test('Tempo: a good Learn run steps up the tempo', async () => {
+  test.setTimeout(300_000)
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+
+    const tempoValue = window.getByRole('group', { name: 'Tempo' }).getByRole('status')
+    const slowerButton = window.getByRole('button', { name: 'Slower', exact: true })
+    const learnButton = window.getByRole('button', { name: 'Learn (wait for you)', exact: true })
+    const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
+    const finishedLine = window.getByRole('status').filter({ hasText: /^Finished: hit 72 of 72 notes\.$/ })
+    const stepLine = window.getByRole('status').filter({ hasText: /^Nice run\. Next time: 70%\.$/ })
+
+    // Slower four times: 100% to 60%.
+    for (const label of ['Tempo 90%', 'Tempo 80%', 'Tempo 70%', 'Tempo 60%']) {
+      await slowerButton.click()
+      await expect(tempoValue).toHaveText(label)
+    }
+
+    await learnButton.click()
+    await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
+
+    // Each time a stop names its keys, press them. Wait for the line to change (or the run to end) before the next stop.
+    const waiting = async (): Promise<string | undefined> =>
+      (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
+    for (let stop = 0; stop < 200 && (await finishedLine.count()) === 0; stop++) {
+      await expect
+        .poll(async () => (await finishedLine.count()) > 0 || (await waiting()) !== undefined, { timeout: 60_000 })
+        .toBe(true)
+      const text = await waiting()
+      if (text === undefined) break
+      await pressKeys(app, pitchesOf(text))
+      await expect
+        .poll(async () => (await finishedLine.count()) > 0 || (await waiting()) !== text, { timeout: 10_000 })
+        .toBe(true)
+    }
+
+    // The run went well, so the next run is one step faster and the line says so.
+    await expect(finishedLine).toBeVisible({ timeout: 30_000 })
+    await expect(stepLine).toBeVisible({ timeout: 10_000 })
+    await expect(tempoValue).toHaveText('Tempo 70%')
+  } finally {
+    await app.close()
+  }
+})
+
 // The sample starts 2 s before its first note, so Listen begins in the lead-in: the engine start waits 2 s.
 test('Watch during Listen silences it: a waiting start is cancelled and no sound message appears', async () => {
   test.setTimeout(60_000)
