@@ -1,20 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { MidiEvent, MidiStatusReply } from '../../../shared/audio'
 import { matchNotesFor } from '../../../shared/matching'
 import { stepsFor } from '../../../shared/waitForKey'
+import { faster, loadTempo, saveTempo, slower, speedOf, TEMPO_STEPS, type TempoStorage } from '../../../shared/tempo'
 import { validateSong, type Hand, type Song } from '../../../shared/song'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import { SongClock } from '../falling/clock'
 import FallingNotes from '../falling/FallingNotes'
 import { correction } from '../falling/follow'
-import { songEventsPlan } from '../falling/songEvents'
+import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
 import { songLengthSeconds, songNotesInSeconds } from '../falling/songTime'
 import { mergeLit } from '../keyboard/lit'
 import { applyEvents, keysDownLine, type KeysState } from '../keyboard/keysDown'
 import Keyboard from '../keyboard/Keyboard'
 import SheetView from '../sheet/SheetView'
 import styles from './Play.module.css'
-import { engineStart, leadInEnd, playView, soundIsRunning, SOUND_OFF, waitingText, type Activity, type Mode } from './playState'
+import { engineStart, leadInEnd, nextTempoAfterRun, playView, soundIsRunning, SOUND_OFF, stepUpText, waitingText, type Activity, type Mode } from './playState'
 import { pianoLine } from './soundText'
 import { matchStatusText, useMatching } from './useMatching'
 import { useWaitForKey } from './useWaitForKey'
@@ -29,6 +30,15 @@ const NO_SONG_LIT: ReadonlyMap<number, Hand> = new Map()
 // The bundled sample song, checked once. Used when there is no song id in the route.
 const sampleCheck = validateSong(sampleJson)
 const SAMPLE: Song | undefined = sampleCheck.ok ? sampleCheck.song : undefined
+
+// The browser's storage, or a stand-in that remembers nothing when it cannot be reached.
+function tempoStorage(): TempoStorage {
+  try {
+    return window.localStorage
+  } catch {
+    return { getItem: () => null, setItem: () => undefined }
+  }
+}
 
 type Loaded =
   | { kind: 'loading' }
@@ -59,18 +69,7 @@ export default function Play({ songId }: { songId?: string }) {
 
   return (
     <main className={styles.screen}>
-      <div className={styles.header}>
-        <h1
-          className={styles.title}
-          id="play-title"
-          title={loaded.kind === 'ready' ? loaded.song.title : undefined}
-        >
-          {loaded.kind === 'ready' ? loaded.song.title : 'Play'}
-        </h1>
-        <a href="#/" className={`button button-secondary ${styles.back}`}>
-          Back to your songs
-        </a>
-      </div>
+      {loaded.kind === 'ready' ? null : <Header title="Play" />}
       {loaded.kind === 'loading' ? (
         <p className={styles.statusLine} role="status">
           Loading the song…
@@ -83,6 +82,22 @@ export default function Play({ songId }: { songId?: string }) {
       ) : null}
       {loaded.kind === 'ready' ? <PlaySong key={loaded.song.id} song={loaded.song} /> : null}
     </main>
+  )
+}
+
+// The title, the song's own controls (the tempo, once the song is loaded) and the way back.
+// The tempo sits here because this row is already 44 px high: it costs the falling notes nothing.
+function Header({ title, loaded = false, children }: { title: string; loaded?: boolean; children?: ReactNode }) {
+  return (
+    <div className={styles.header}>
+      <h1 className={styles.title} id="play-title" title={loaded ? title : undefined}>
+        {title}
+      </h1>
+      {children}
+      <a href="#/" className={`button button-secondary ${styles.back}`}>
+        Back to your songs
+      </a>
+    </div>
   )
 }
 
@@ -100,7 +115,16 @@ function Dot({ on }: { on: boolean }) {
 // It is keyed by song id, so each song starts with its own clock.
 function PlaySong({ song }: { song: Song }) {
   const timed = useMemo(() => songNotesInSeconds(song), [song])
-  const plan = useMemo(() => songEventsPlan(timed), [timed])
+  // The tempo (percent of the written speed) and the step-up box, remembered per song.
+  const [tempo, setTempo] = useState(() => loadTempo(tempoStorage(), song.id))
+  const speed = speedOf(tempo.percent)
+  // The newest speed, for timers and answers that arrive after a tempo change but before the next render.
+  const speedRef = useRef(speed)
+  // True when Bar changed the tempo during this run: the run then never steps the tempo up.
+  const changedByHand = useRef(false)
+  // "Nice run. Next time: 70%." after a step-up, until the next run or tempo change.
+  const [stepNote, setStepNote] = useState<string | undefined>(undefined)
+  const plan = useMemo(() => songEventsPlan(timed, DEFAULT_VELOCITY, speed), [timed, speed])
   const songEvents = plan.events
   const startS = timed.notes.length > 0 ? timed.notes[0].startS - LEAD_IN_S : 0
   const endS = useMemo(() => songLengthSeconds(song), [song])
@@ -173,9 +197,8 @@ function PlaySong({ song }: { song: Song }) {
     return () => stopListening()
   }, [stopListening])
 
-  const listen = useCallback(() => {
-    // Already listening: nothing to do.
-    if (activity === 'listen') return
+  // Starts the engine song at the clock position, at tempo `spd` (a fraction). Also used to restart it after a tempo change.
+  const startListening = useCallback((spd: number, events: typeof songEvents) => {
     const mine = ++session.current
     clearTimeout(leadInTimer.current)
     leadInTimer.current = undefined
@@ -203,18 +226,18 @@ function PlaySong({ song }: { song: Song }) {
         setMode('watch')
         setHeard(reply.error)
       }
-      clock.play(1)
+      clock.play(spd)
     }
     const send = (fromMs: number): void => {
-      window.pianoLearner.song.play(songEvents, fromMs).then(answer, () =>
+      window.pianoLearner.song.play(events, fromMs).then(answer, () =>
         answer({ ok: false, error: 'The song could not start.' })
       )
     }
     const begin = (): void => {
-      const start = engineStart(fromS)
+      const start = engineStart(fromS, spd)
       if (start.kind === 'wait') {
         // In the lead-in the clock starts now, and the engine starts when the clock reaches 0.
-        clock.play(1)
+        clock.play(spd)
         leadInTimer.current = setTimeout(() => {
           leadInTimer.current = undefined
           if (mine !== session.current) return
@@ -235,7 +258,7 @@ function PlaySong({ song }: { song: Song }) {
           setActivity('watch')
           setMode('watch')
           setHeard(SOUND_OFF)
-          clock.play(1)
+          clock.play(spd)
           return
         }
         setActivity('listen')
@@ -246,7 +269,15 @@ function PlaySong({ song }: { song: Song }) {
         answer({ ok: false, error: 'The song could not start.' })
       }
     )
-  }, [activity, clock, endS, startS, songEvents, restartMatching, restartWaiter])
+  }, [clock, endS, startS, restartMatching, restartWaiter])
+
+  const listen = useCallback(() => {
+    // Already listening: nothing to do.
+    if (activity === 'listen') return
+    changedByHand.current = false
+    setStepNote(undefined)
+    startListening(speed, songEvents)
+  }, [activity, speed, songEvents, startListening])
 
   const watch = useCallback(() => {
     if (activity === 'watch' && heard === undefined) return
@@ -257,10 +288,14 @@ function PlaySong({ song }: { song: Song }) {
     // After the end, Watch begins again from the lead-in.
     if (clock.nowSeconds() >= endS) clock.seek(startS)
     // A new Watch starts the counting again. Resuming a paused Watch carries on.
-    if (!(activity === 'paused' && mode === 'watch')) restartMatching(clock.nowSeconds())
+    if (!(activity === 'paused' && mode === 'watch')) {
+      restartMatching(clock.nowSeconds())
+      changedByHand.current = false
+      setStepNote(undefined)
+    }
     restartWaiter(clock.nowSeconds())
-    clock.play(1)
-  }, [activity, heard, mode, clock, startS, endS, stopListening, restartMatching, restartWaiter])
+    clock.play(speed)
+  }, [activity, heard, mode, clock, speed, startS, endS, stopListening, restartMatching, restartWaiter])
   const learn = useCallback(() => {
     if (activity === 'learn') return
     // Like Watch: no engine song. The song moves, and stops at each note until its keys are pressed.
@@ -275,10 +310,13 @@ function PlaySong({ song }: { song: Song }) {
       // matcher's time on by the difference makes both start from the same note: none shows Missed.
       restartMatching(clock.nowSeconds() + 0.25)
       restartWaiter(clock.nowSeconds())
+      changedByHand.current = false
+      setStepNote(undefined)
     }
     // Resuming at a step that is still waiting: the clock stays stopped until the step is done.
-    if (!(resuming && waitForKey.holding)) clock.play(1)
-  }, [activity, mode, clock, startS, endS, stopListening, restartMatching, restartWaiter, waitForKey.holding])
+    if (resuming && waitForKey.holding) clock.setSpeed(speed)
+    else clock.play(speed)
+  }, [activity, mode, clock, speed, startS, endS, stopListening, restartMatching, restartWaiter, waitForKey.holding])
   const view = playView({ activity, reason: heard, mode })
   const pause = useCallback(() => {
     if (view.pauseDisabled) return
@@ -292,6 +330,8 @@ function PlaySong({ song }: { song: Song }) {
     clock.seek(startS)
     restartMatching(startS)
     restartWaiter(startS)
+    changedByHand.current = false
+    setStepNote(undefined)
     setActivity('idle')
   }, [clock, startS, stopListening, restartMatching, restartWaiter])
   const onEnd = useCallback(() => {
@@ -303,6 +343,59 @@ function PlaySong({ song }: { song: Song }) {
     setActivity('finished')
   }, [activity, clock, startS, stopListening, finishMatching, restartWaiter])
 
+  // Remember the tempo and the box for this song, and use them from now on.
+  const keepTempo = useCallback(
+    (next: { percent: number; auto: boolean }) => {
+      speedRef.current = speedOf(next.percent)
+      setTempo(next)
+      saveTempo(tempoStorage(), song.id, next)
+    },
+    [song.id]
+  )
+
+  // Bar picks a tempo. A song that moves changes speed at once; Listen starts the engine song again from here.
+  const changeTempo = useCallback(
+    (percent: number) => {
+      if (percent === tempo.percent) return
+      const spd = speedOf(percent)
+      changedByHand.current = true
+      setStepNote(undefined)
+      keepTempo({ percent, auto: tempo.auto })
+      if (activity === 'listen' || activity === 'starting') {
+        // Hold the clock where it is until the engine answers, then both go on at the new speed.
+        clock.pause()
+        stopListening()
+        startListening(spd, songEventsPlan(timed, DEFAULT_VELOCITY, spd).events)
+      } else {
+        // Also when paused (a Learn step that waits for a key): the next play() uses the new speed.
+        clock.setSpeed(spd)
+      }
+    },
+    [tempo, activity, clock, timed, keepTempo, stopListening, startListening]
+  )
+
+  // A Watch or Learn run reached the end: when it went well, the next run is one step faster.
+  const stepChecked = useRef(false)
+  const { summary: runSummary } = matching
+  useEffect(() => {
+    if (activity !== 'finished') {
+      stepChecked.current = false
+      return
+    }
+    if (stepChecked.current) return
+    stepChecked.current = true
+    const next = nextTempoAfterRun({
+      percent: tempo.percent,
+      auto: tempo.auto,
+      changedByHand: changedByHand.current,
+      mode,
+      summary: runSummary
+    })
+    if (next === undefined) return
+    keepTempo({ percent: next, auto: tempo.auto })
+    setStepNote(stepUpText(next))
+  }, [activity, mode, tempo, runSummary, keepTempo])
+
   // While Listen plays, check the engine's position every second and move the clock if it drifted.
   useEffect(() => {
     if (!listening) return
@@ -312,7 +405,7 @@ function PlaySong({ song }: { song: Song }) {
       window.pianoLearner.song.position().then(
         (reply) => {
           if (!reply.ok || mine !== session.current || !clock.isPlaying) return
-          const next = correction(clockAtAsk, reply.positionMs)
+          const next = correction(clockAtAsk, reply.positionMs, undefined, speedRef.current)
           if (next !== undefined) clock.seek(next)
         },
         () => undefined
@@ -369,6 +462,39 @@ function PlaySong({ song }: { song: Song }) {
 
   return (
     <>
+      <Header title={song.title} loaded>
+        <div role="group" aria-label="Tempo" className={styles.tempo}>
+          <button
+            type="button"
+            className={`button button-secondary ${styles.tempoStep}`}
+            aria-label="Slower"
+            aria-disabled={tempo.percent <= TEMPO_STEPS[0]}
+            onClick={() => changeTempo(slower(tempo.percent))}
+          >
+            −
+          </button>
+          <span className={styles.tempoValue} role="status">
+            Tempo {tempo.percent}%
+          </span>
+          <button
+            type="button"
+            className={`button button-secondary ${styles.tempoStep}`}
+            aria-label="Faster"
+            aria-disabled={tempo.percent >= TEMPO_STEPS[TEMPO_STEPS.length - 1]}
+            onClick={() => changeTempo(faster(tempo.percent))}
+          >
+            +
+          </button>
+          <label className={styles.stepUp}>
+            <input
+              type="checkbox"
+              checked={tempo.auto}
+              onChange={(e) => keepTempo({ percent: tempo.percent, auto: e.target.checked })}
+            />
+            Step up when it goes well
+          </label>
+        </div>
+      </Header>
       <div className={styles.infoLine}>
         <p className={styles.compact}>
           <span role="status">{connected ? 'Piano connected.' : pianoLine(piano)}</span>
@@ -379,6 +505,12 @@ function PlaySong({ song }: { song: Song }) {
             {keys.pedal ? '●' : '○'}
           </span>
           {keys.pedal ? 'Pedal: down' : 'Pedal: up'}
+          {stepNote !== undefined ? (
+            <span className={styles.sep} aria-hidden="true">
+              ·
+            </span>
+          ) : null}
+          <span role="status">{stepNote ?? ''}</span>
         </p>
         <p className={styles.hint} id="play-hint">
           Listen: with sound. Watch: notes only. Learn: waits for you.

@@ -95,4 +95,27 @@ describe('SongClock', () => {
     clock.seek(3)
     expect(clock.nowSeconds()).toBe(3)
   })
+
+  it('setSpeed while paused stores the speed, and play() then uses it from the same position', () => {
+    const { clock, state } = fakeClock()
+    clock.seek(3)
+    clock.setSpeed(0.5)
+    expect(clock.isPlaying).toBe(false)
+    expect(clock.speed).toBe(0.5)
+    expect(clock.nowSeconds()).toBe(3)
+    clock.play()
+    state.t += 2000
+    expect(clock.nowSeconds()).toBeCloseTo(4, 10)
+  })
+
+  it('setSpeed while playing keeps the position and changes the pace', () => {
+    const { clock, state } = fakeClock()
+    clock.play()
+    state.t += 1000
+    clock.setSpeed(0.25)
+    expect(clock.isPlaying).toBe(true)
+    expect(clock.nowSeconds()).toBeCloseTo(1, 10)
+    state.t += 4000
+    expect(clock.nowSeconds()).toBeCloseTo(2, 10)
+  })
 })

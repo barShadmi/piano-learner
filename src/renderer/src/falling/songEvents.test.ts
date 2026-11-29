@@ -116,4 +116,26 @@ describe("songEventsPlan events", () => {
     expect(songEventsPlan(timed(many)).cut).toBe(true)
     expect(songEventsPlan(timed([note({ startS: 0, endS: 1 })])).cut).toBe(false)
   })
+
+  it('stretches every time by 1 / speed, so 50% takes twice as long', () => {
+    const events = songEventsPlan(timed([note({ pitch: 60, startS: 1, endS: 1.5 })]), 80, 0.5).events
+    expect(events.map((e) => e.timeMs)).toEqual([2000, 3000])
+  })
+
+  it('stretches four times at 25%, and a speed of 1 changes nothing', () => {
+    const notes = timed([note({ pitch: 60, startS: 0.5, endS: 1 }), note({ pitch: 62, startS: 2, endS: 2.25 })])
+    expect(songEventsPlan(notes, 80, 0.25).events.map((e) => e.timeMs)).toEqual([2000, 4000, 8000, 9000])
+    expect(songEventsPlan(notes, 80, 1)).toEqual(songEventsPlan(notes))
+  })
+
+  it('says the song was cut when slowing it down pushes notes past the one-day limit', () => {
+    const notes = timed([note({ pitch: 60, startS: 0, endS: 1 }), note({ pitch: 62, startS: 40000, endS: 40001 })])
+    // 40001 s fits at full speed; at 25% it is 160004 s, which is more than a day.
+    const fast = songEventsPlan(notes)
+    expect(fast.cut).toBe(false)
+    expect(fast.events.length).toBe(4)
+    const slow = songEventsPlan(notes, 80, 0.25)
+    expect(slow.cut).toBe(true)
+    expect(slow.events.length).toBe(2)
+  })
 })

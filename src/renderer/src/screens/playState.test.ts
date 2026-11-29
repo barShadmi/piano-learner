@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { engineStart, leadInEnd, playView, soundIsRunning, SOUND_OFF, waitingText } from './playState'
+import { engineStart, leadInEnd, nextTempoAfterRun, stepUpText, playView, soundIsRunning, SOUND_OFF, waitingText } from './playState'
 
 describe('engineStart', () => {
   it('waits for the rest of the lead-in when the clock is before 0', () => {
@@ -9,6 +9,49 @@ describe('engineStart', () => {
   it('starts at once from the clock position when it is 0 or later', () => {
     expect(engineStart(0)).toEqual({ kind: 'now', fromMs: 0 })
     expect(engineStart(12.5)).toEqual({ kind: 'now', fromMs: 12500 })
+  })
+})
+
+describe('engineStart at a slower tempo', () => {
+  it('divides the lead-in wait by the speed', () => {
+    expect(engineStart(-2, 0.5)).toEqual({ kind: 'wait', waitMs: 4000 })
+    expect(engineStart(-0.5, 0.25)).toEqual({ kind: 'wait', waitMs: 2000 })
+  })
+  it('starts the engine song at the song position divided by the speed', () => {
+    expect(engineStart(12.5, 0.5)).toEqual({ kind: 'now', fromMs: 25000 })
+    expect(engineStart(1, 0.25)).toEqual({ kind: 'now', fromMs: 4000 })
+  })
+  it('is the same as before at full speed', () => {
+    expect(engineStart(-2, 1)).toEqual(engineStart(-2))
+  })
+})
+
+describe('nextTempoAfterRun', () => {
+  const good = { total: 20, hit: 19, wrong: 1 }
+  const base = { percent: 60, auto: true, changedByHand: false, mode: 'learn' as const, summary: good }
+  it('steps up after a good Watch or Learn run', () => {
+    expect(nextTempoAfterRun(base)).toBe(70)
+    expect(nextTempoAfterRun({ ...base, mode: 'watch' })).toBe(70)
+  })
+  it('never steps up in Listen', () => {
+    expect(nextTempoAfterRun({ ...base, mode: 'listen' })).toBeUndefined()
+  })
+  it('never steps up when Bar changed the tempo during the run', () => {
+    expect(nextTempoAfterRun({ ...base, changedByHand: true })).toBeUndefined()
+  })
+  it('never steps up when the box is off, at 100, or after a poor run', () => {
+    expect(nextTempoAfterRun({ ...base, auto: false })).toBeUndefined()
+    expect(nextTempoAfterRun({ ...base, percent: 100 })).toBeUndefined()
+    expect(nextTempoAfterRun({ ...base, summary: { total: 20, hit: 10, wrong: 0 } })).toBeUndefined()
+  })
+  it('does nothing when no mode has run', () => {
+    expect(nextTempoAfterRun({ ...base, mode: undefined })).toBeUndefined()
+  })
+})
+
+describe('stepUpText', () => {
+  it('names the next tempo', () => {
+    expect(stepUpText(70)).toBe('Nice run. Next time: 70%.')
   })
 })
 

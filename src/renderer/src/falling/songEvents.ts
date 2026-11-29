@@ -26,15 +26,21 @@ interface Piece {
 
 // The notes that will be played, in start order. A key struck again before its earlier note ends
 // cuts that earlier note short at the new strike, so the engine never holds one key twice.
-function piecesFor(timed: TimedNotes, velocityDefault: number): Piece[] {
+// `speed` stretches the times: at 0.5 every time is doubled, so the engine takes twice as long.
+// `late` is true when a note was left out because it ends after the engine's time limit.
+function piecesFor(timed: TimedNotes, velocityDefault: number, speed: number): { pieces: Piece[]; late: boolean } {
   const pieces: Piece[] = []
+  let late = false
   for (const n of timed.notes) {
     if (n.startS < 0) continue
     if (n.pitch < LOWEST_KEY || n.pitch > HIGHEST_KEY) continue
-    const offMs = Math.round(n.endS * 1000)
-    if (offMs > MAX_SONG_TIME_MS) continue
+    const offMs = Math.round((n.endS * 1000) / speed)
+    if (offMs > MAX_SONG_TIME_MS) {
+      late = true
+      continue
+    }
     const velocity = Math.min(127, Math.max(1, Math.round(n.velocity ?? velocityDefault)))
-    pieces.push({ onMs: Math.round(n.startS * 1000), offMs, pitch: n.pitch, velocity })
+    pieces.push({ onMs: Math.round((n.startS * 1000) / speed), offMs, pitch: n.pitch, velocity })
   }
   pieces.sort((a, b) => a.onMs - b.onMs)
 
@@ -47,7 +53,7 @@ function piecesFor(timed: TimedNotes, velocityDefault: number): Piece[] {
     lastByPitch.set(p.pitch, p)
   }
   // A note cut to nothing by the next strike of its key is left out.
-  return pieces.filter((p) => p.offMs > p.onMs)
+  return { pieces: pieces.filter((p) => p.offMs > p.onMs), late }
 }
 
 /**
@@ -55,13 +61,20 @@ function piecesFor(timed: TimedNotes, velocityDefault: number): Piece[] {
  * Time 0 is the start of the song. A note that starts before 0 (the lead-in) is left out.
  * A note on and its note off always come together, so the list never leaves a note held.
  * At the same moment a note off comes before a note on.
+ * `speed` is the tempo as a fraction (0.5 = half speed): event times are divided by it. `cut` is also true
+ * when slowing the song down pushed its last notes past the engine's time limit.
  */
-export function songEventsPlan(timed: TimedNotes, velocityDefault: number = DEFAULT_VELOCITY): SongEventPlan {
-  let pieces = piecesFor(timed, velocityDefault)
+export function songEventsPlan(
+  timed: TimedNotes,
+  velocityDefault: number = DEFAULT_VELOCITY,
+  speed: number = 1
+): SongEventPlan {
+  const made = piecesFor(timed, velocityDefault, speed > 0 ? speed : 1)
+  let pieces = made.pieces
   // Each note is two events. Only whole notes are kept, so the engine's limit is never passed.
   const most = Math.floor(MAX_SONG_EVENTS / 2)
-  const cut = pieces.length > most
-  if (cut) pieces = pieces.slice(0, most)
+  const cut = made.late || pieces.length > most
+  if (pieces.length > most) pieces = pieces.slice(0, most)
 
   const events: SongEvent[] = []
   for (const p of pieces) {
