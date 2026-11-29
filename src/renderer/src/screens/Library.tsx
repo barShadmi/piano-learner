@@ -336,6 +336,9 @@ export default function Library() {
           <a href="#/sound" className="button button-secondary">
             Sound
           </a>
+          <a href="#/lessons" className="button button-secondary">
+            Beginner lessons
+          </a>
         </div>
       </div>
       <p className={styles.status} role="status" tabIndex={-1} ref={statusRef}>
@@ -576,6 +579,9 @@ export default function Library() {
             <p className={styles.empty}>
               You have no songs of your own yet. Press Import file to add a MIDI or MusicXML file, or
               Scan sheet music to add a PDF or photos. Videos come later.
+            </p>
+            <p className={styles.empty}>
+              New to the piano? Start with the lessons. <a href="#/lessons" className="button">Beginner lessons</a>
             </p>
           </>
         ) : null}

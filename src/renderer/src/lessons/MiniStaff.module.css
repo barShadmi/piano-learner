@@ -1,0 +1,25 @@
+/* A small printed staff, read only. Ink in the text colour on the page surface, so light and dark both read well. */
+.staff {
+  box-sizing: border-box;
+  width: 100%;
+  overflow: hidden;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2);
+}
+
+.staff svg [fill]:not([fill='none']):not([fill='transparent']) {
+  fill: var(--text);
+}
+
+.staff svg [stroke]:not([stroke='none']):not([stroke='transparent']) {
+  stroke: var(--text);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--text-muted);
+}
