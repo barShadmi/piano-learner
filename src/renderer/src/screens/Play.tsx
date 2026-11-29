@@ -10,6 +10,7 @@ import { songLengthSeconds, songNotesInSeconds } from '../falling/songTime'
 import { mergeLit } from '../keyboard/lit'
 import { applyEvents, keysDownLine, type KeysState } from '../keyboard/keysDown'
 import Keyboard from '../keyboard/Keyboard'
+import SheetView from '../sheet/SheetView'
 import styles from './Play.module.css'
 import { engineStart, leadInEnd, playView, soundIsRunning, SOUND_OFF, type Activity, type Mode } from './playState'
 import { pianoLine } from './soundText'
@@ -104,6 +105,8 @@ function PlaySong({ song }: { song: Song }) {
   const [piano, setPiano] = useState<MidiStatusReply | undefined>(undefined)
   const [keys, setKeys] = useState<KeysState>(NOTHING_DOWN)
   const [songLit, setSongLit] = useState<ReadonlyMap<number, Hand>>(NO_SONG_LIT)
+  // What fills the area above the keyboard. Falling notes are the default. Kept for this visit to the screen only.
+  const [shown, setShown] = useState<'falling' | 'sheet'>('falling')
   const [clock] = useState(() => {
     const c = new SongClock()
     c.seek(startS)
@@ -282,6 +285,21 @@ function PlaySong({ song }: { song: Song }) {
     })
   }, [])
 
+  // Switching to the sheet: the falling notes are gone, so the keys they lit go dark.
+  const chooseView = useCallback((value: 'falling' | 'sheet') => {
+    if (value === 'sheet') setSongLit(NO_SONG_LIT)
+    setShown(value)
+  }, [])
+
+  // The falling notes notice the end of the song. The sheet does not, so while it is shown this does.
+  useEffect(() => {
+    if (shown !== 'sheet') return
+    const timer = setInterval(() => {
+      if (clock.isPlaying && clock.nowSeconds() >= endS) onEnd()
+    }, 100)
+    return () => clearInterval(timer)
+  }, [shown, clock, endS, onEnd])
+
   const connected = piano?.ok === true && piano.status.connected
   const lit = useMemo(() => mergeLit(keys.down, songLit), [keys.down, songLit])
 
@@ -345,6 +363,26 @@ function PlaySong({ song }: { song: Song }) {
             Open Sound
           </a>
         ) : null}
+        <div role="radiogroup" aria-label="Show" className={styles.viewSwitch}>
+          {(
+            [
+              ['falling', 'Falling notes'],
+              ['sheet', 'Sheet']
+            ] as const
+          ).map(([value, label]) => (
+            <label key={value} className={styles.viewOption}>
+              <input
+                type="radio"
+                name="play-view"
+                value={value}
+                checked={shown === value}
+                onChange={() => chooseView(value)}
+                className={styles.viewInput}
+              />
+              <span className={styles.viewLabel}>{label}</span>
+            </label>
+          ))}
+        </div>
       </div>
       {plan.cut ? (
         <p className={styles.compact}>Listen plays only the first part of this long song.</p>
@@ -352,8 +390,16 @@ function PlaySong({ song }: { song: Song }) {
 
       <div className={styles.bottom}>
         <div className={styles.stage}>
-          <p className={styles.legend}>Blue = right hand (R, or a stripe on the right edge) · Orange = left hand (L, or a stripe on the left edge)</p>
-          <FallingNotes timed={timed} clock={clock} onSounding={setSongLit} endS={endS} onEnd={onEnd} />
+          <p className={styles.legend}>
+            {shown === 'sheet'
+              ? 'Top staff = right hand · Bottom staff = left hand'
+              : 'Blue = right hand (R, or a stripe on the right edge) · Orange = left hand (L, or a stripe on the left edge)'}
+          </p>
+          {shown === 'sheet' ? (
+            <SheetView song={song} clock={clock} />
+          ) : (
+            <FallingNotes timed={timed} clock={clock} onSounding={setSongLit} endS={endS} onEnd={onEnd} />
+          )}
           <Keyboard lit={lit} />
         </div>
         <p className={styles.keysDown}>{keysDownLine(keys)}</p>

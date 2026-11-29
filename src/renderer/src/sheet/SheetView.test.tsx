@@ -1,0 +1,241 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { songToMusicXml } from '../../../shared/song/toMusicXml'
+import type { Song } from '../../../shared/song/types'
+import { SongClock } from '../falling/clock'
+import SheetView from './SheetView'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+// A fake OpenSheetMusicDisplay: it records what the view asks of it, in order.
+const fake = vi.hoisted(() => ({
+  log: [] as string[],
+  loadError: undefined as Error | undefined,
+  options: undefined as unknown,
+  cursorEl: undefined as unknown as HTMLElement
+}))
+
+vi.mock('opensheetmusicdisplay', () => {
+  class FakeCursor {
+    cursorElement = fake.cursorEl
+    show() {
+      fake.log.push('show')
+    }
+    next() {
+      fake.log.push('next')
+    }
+    reset() {
+      fake.log.push('reset')
+    }
+    Dispose() {
+      fake.log.push('dispose-cursor')
+    }
+  }
+  class OpenSheetMusicDisplay {
+    cursor = new FakeCursor()
+    constructor(_host: HTMLElement, options: unknown) {
+      fake.options = options
+      fake.log.push('new')
+    }
+    load(xml: string): Promise<void> {
+      fake.log.push(`load:${xml.startsWith('<?xml') ? 'xml' : 'other'}`)
+      return fake.loadError ? Promise.reject(fake.loadError) : Promise.resolve()
+    }
+    render() {
+      fake.log.push('render')
+    }
+    clear() {
+      fake.log.push('clear')
+    }
+  }
+  return { OpenSheetMusicDisplay }
+})
+
+const song: Song = {
+  formatVersion: 1,
+  id: 's',
+  title: 'Test',
+  keyFifths: 0,
+  measures: [{ index: 0, start: 0, timeSignature: { beats: 4, beatUnit: 4 } }],
+  tempos: [{ start: 0, bpm: 60 }],
+  notes: [0, 1, 2, 3].map((start) => ({
+    id: `n${start}`,
+    pitch: 60 + start,
+    start,
+    duration: 1,
+    hand: 'right' as const
+  })),
+  source: { kind: 'midi', fileName: 'x.mid' }
+} as Song
+
+let root: Root
+let host: HTMLElement
+let frames: Array<() => void>
+let now = 0
+let clock: SongClock
+
+// One animation frame: runs the callbacks that were waiting.
+async function frame() {
+  const due = frames
+  frames = []
+  await act(async () => {
+    due.forEach((f) => f())
+  })
+}
+
+async function show(s: Song = song) {
+  await act(async () => {
+    root.render(<SheetView song={s} clock={clock} />)
+  })
+  // Let the dynamic import and the load promise finish.
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0))
+  })
+}
+
+beforeEach(() => {
+  fake.log = []
+  fake.loadError = undefined
+  fake.cursorEl = document.createElement('img')
+  frames = []
+  now = 0
+  clock = new SongClock({ now: () => now })
+  vi.stubGlobal('requestAnimationFrame', (f: () => void) => frames.push(f))
+  vi.stubGlobal('cancelAnimationFrame', () => {
+    frames = []
+  })
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.unstubAllGlobals()
+})
+
+const box = (top: number, bottom: number): DOMRect => ({ top, bottom, height: bottom - top }) as DOMRect
+
+describe('SheetView', () => {
+  it('says the music is being drawn, then loads the MusicXML, draws it and shows the cursor', async () => {
+    act(() => root.render(<SheetView song={song} clock={clock} />))
+    expect(host.textContent).toContain('Drawing the music...')
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(fake.log).toEqual(['new', 'load:xml', 'render', 'show'])
+    expect(host.textContent).not.toContain('Drawing the music...')
+  })
+
+  it('turns off the title, the automatic resize and the cursor scrolling that OSMD does itself', async () => {
+    await show()
+    expect(fake.options).toMatchObject({ drawTitle: false, autoResize: false, followCursor: false, backend: 'svg' })
+  })
+
+  it('moves the cursor one step at a time, in order, as the clock passes each onset', async () => {
+    expect(songToMusicXml(song).onsets).toEqual([0, 1, 2, 3])
+    await show()
+    fake.log = []
+    now = 0
+    clock.seek(0)
+    await frame()
+    expect(fake.log).toEqual([])
+    // 60 bpm: 2 s is beat 2, the third onset.
+    clock.seek(2)
+    await frame()
+    expect(fake.log).toEqual(['next', 'next'])
+    clock.seek(3.5)
+    await frame()
+    expect(fake.log).toEqual(['next', 'next', 'next'])
+  })
+
+  it('never goes past the last onset', async () => {
+    await show()
+    fake.log = []
+    clock.seek(500)
+    await frame()
+    expect(fake.log).toEqual(['next', 'next', 'next'])
+  })
+
+  it('goes back to the start and steps forward again after a seek backward', async () => {
+    await show()
+    clock.seek(3)
+    await frame()
+    fake.log = []
+    clock.seek(1)
+    await frame()
+    expect(fake.log).toEqual(['reset', 'next'])
+  })
+
+  it('stays on the first step in the lead-in before the song starts', async () => {
+    await show()
+    fake.log = []
+    clock.seek(-2)
+    await frame()
+    expect(fake.log).toEqual([])
+  })
+
+  it('stops the loop and clears the drawing when it is closed', async () => {
+    await show()
+    fake.log = []
+    act(() => root.unmount())
+    // The cursor picture is removed from the page, then the drawing is cleared.
+    expect(fake.log).toEqual(['dispose-cursor', 'clear'])
+    expect(frames).toEqual([])
+    // Make a new root so afterEach can unmount it.
+    root = createRoot(host)
+  })
+
+  it('says the music could not be drawn when the load fails, and never leaves a blank box', async () => {
+    fake.loadError = new Error('bad xml')
+    await show()
+    expect(host.textContent).toContain('The music could not be drawn.')
+    expect(host.textContent).not.toContain('Drawing the music...')
+    expect(fake.log).not.toContain('show')
+  })
+
+  it('draws again when the song changes', async () => {
+    await show()
+    fake.log = []
+    await show({ ...song, id: 'other', title: 'Other' })
+    expect(fake.log.filter((l) => l === 'render')).toHaveLength(1)
+    expect(fake.log.slice(0, 2)).toEqual(['dispose-cursor', 'clear'])
+  })
+
+  it('scrolls so the cursor stays in view, smoothly unless the person asked for less motion', async () => {
+    const scrollTo = vi.fn()
+    const wrapBox = () => host.querySelector('[data-sheet]') as HTMLElement
+    for (const [reduced, behavior] of [
+      [false, 'smooth'],
+      [true, 'auto']
+    ] as const) {
+      scrollTo.mockClear()
+      vi.stubGlobal('matchMedia', () => ({ matches: reduced }))
+      await show({ ...song, id: `scroll-${behavior}` })
+      const wrap = wrapBox()
+      wrap.scrollTo = scrollTo
+      wrap.getBoundingClientRect = () => box(100, 500)
+      // The cursor is below the bottom edge of the sheet area.
+      fake.cursorEl.getBoundingClientRect = () => box(600, 700)
+      clock.seek(1)
+      await frame()
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior }))
+    }
+  })
+
+  it('does not scroll while the cursor is inside the sheet area', async () => {
+    const scrollTo = vi.fn()
+    await show()
+    const wrap = host.querySelector('[data-sheet]') as HTMLElement
+    wrap.scrollTo = scrollTo
+    wrap.getBoundingClientRect = () => box(100, 500)
+    fake.cursorEl.getBoundingClientRect = () => box(250, 300)
+    clock.seek(1)
+    await frame()
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+})

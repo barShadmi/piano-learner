@@ -1,0 +1,37 @@
+/* The sheet area: the printed music on the page background. It scrolls up and down; the cursor is kept in view. */
+.wrap {
+  position: relative;
+  flex: 1;
+  min-height: var(--space-9);
+  overflow-y: auto;
+  overflow-x: hidden;
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+  border-radius: var(--radius-2) var(--radius-2) 0 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.host {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+}
+
+/* The music is plain ink in the text colour, so light and dark both read well. OSMD writes black into the
+   drawing; these rules replace it. Shapes that have no fill or no stroke keep having none. */
+.host svg [fill]:not([fill='none']):not([fill='transparent']) {
+  fill: var(--text);
+}
+
+.host svg [stroke]:not([stroke='none']):not([stroke='transparent']) {
+  stroke: var(--text);
+}
+
+.message {
+  margin: 0;
+  padding: var(--space-5);
+  font-size: var(--text-lg);
+  color: var(--text);
+}

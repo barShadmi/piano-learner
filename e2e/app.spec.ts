@@ -273,6 +273,104 @@ test('the falling notes run, pause, reset, and look right in light and dark', as
   }
 })
 
+test('the sheet view draws the song with a cursor that moves, and the switch goes back to falling notes', async () => {
+  test.setTimeout(60_000)
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    // The page must not complain (a Content-Security-Policy block shows up here).
+    const complaints: string[] = []
+    window.on('console', (m) => {
+      if (m.type() === 'error' || m.type() === 'warning') complaints.push(m.text())
+    })
+    window.on('pageerror', (e) => complaints.push(e.message))
+
+    await window.setViewportSize({ width: 1280, height: 800 })
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+
+    // The switch is a radio group: Falling notes is on, and both choices are at least 44 px.
+    const group = window.getByRole('radiogroup', { name: 'Show' })
+    await expect(group.getByRole('radio', { name: 'Falling notes' })).toBeChecked()
+    for (const label of await group.locator('label').all()) {
+      expect((await label.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    }
+
+    await group.getByRole('radio', { name: 'Sheet' }).click()
+    await expect(window.locator('[data-frames]')).toHaveCount(0)
+    await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
+    // Note heads are drawn, and the loading message is gone.
+    expect(await window.locator('[data-sheet] svg path').count()).toBeGreaterThan(50)
+    await expect(window.getByText('Drawing the music...')).toHaveCount(0)
+    await expect(window.getByText('The music could not be drawn.')).toHaveCount(0)
+    // The hand legend names the staves, not the colours, while the sheet is shown.
+    await expect(window.getByText('Top staff = right hand · Bottom staff = left hand')).toBeVisible()
+    await expect(window.getByText('Blue = right hand', { exact: false })).toHaveCount(0)
+    // The keyboard stays under the sheet.
+    await expect(window.locator('[role="img"]')).toHaveCount(1)
+
+    const cursor = window.locator('img[id^="cursorImg"]')
+    await expect(cursor).toHaveCount(1)
+    const place = async (): Promise<string> =>
+      cursor.evaluate((el) => `${(el as HTMLElement).style.left}|${(el as HTMLElement).style.top}`)
+    const first = await place()
+
+    // The ink follows the theme and the cursor is visible in both.
+    const shots = process.env['SHEET_SHOTS']
+    const ink = (): Promise<string> =>
+      window.evaluate(() => {
+        const path = document.querySelector('[data-sheet] svg path[fill]:not([fill="none"])')
+        return path ? getComputedStyle(path).fill : 'none found'
+      })
+    await window.evaluate(() => {
+      document.documentElement.dataset.theme = 'light'
+    })
+    await expect.poll(ink).toBe('rgb(28, 27, 25)')
+    await window.evaluate(() => {
+      document.documentElement.dataset.theme = 'dark'
+    })
+    await expect.poll(ink).toBe('rgb(240, 239, 235)')
+    // The theme change draws the sheet again: wait for it to be ready.
+    await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
+    await expect(cursor).toHaveCount(1)
+
+    await window.getByRole('button', { name: 'Watch (no sound)' }).click()
+    await expect.poll(place, { timeout: 15_000 }).not.toBe(first)
+    const moved = await place()
+    await window.getByRole('button', { name: 'Pause' }).click()
+
+    // Restart song puts the cursor back on its first position.
+    await window.getByRole('button', { name: 'Restart song' }).click()
+    await expect.poll(place).toBe(first)
+
+    if (shots) {
+      for (const theme of ['light', 'dark'] as const) {
+        await window.evaluate((t) => {
+          document.documentElement.dataset.theme = t
+        }, theme)
+        await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
+        await window.getByRole('button', { name: 'Restart song' }).click()
+        await window.getByRole('button', { name: 'Watch (no sound)' }).click()
+        await window.waitForTimeout(6000)
+        await window.getByRole('button', { name: 'Pause' }).click()
+        await window.screenshot({ path: path.join(shots, `sheet-${theme}.png`) })
+      }
+    }
+    expect(moved).not.toBe(first)
+
+    // Back to the falling notes.
+    await group.getByRole('radio', { name: 'Falling notes' }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await expect(window.locator('[data-sheet]')).toHaveCount(0)
+    await expect(window.getByText('Blue = right hand', { exact: false })).toBeVisible()
+    // The only message allowed is Pixi saying this PC has no WebGPU (it then uses WebGL).
+    expect(complaints.filter((c) => !c.includes('No available adapters'))).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('Listen asks for the song to be heard; with no sound it says why and the falling notes still run', async () => {
   test.setTimeout(60_000)
   const app = await launch()
