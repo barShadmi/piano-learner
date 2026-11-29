@@ -24,3 +24,8 @@
 - The first system is cut by the scroll area and the keyboard (only about 1.5 systems fit); about 60 px of blank space sits above the tempo mark; the cursor band covers the note under it (lower its alpha).
 - A resize shows the old drawing at the old width for 250 ms.
 - The importer reads a right-hand-only exported file by splitting at middle C instead of trusting staves.
+
+## From task 8 (song library)
+- `songs:saveReviewed` keeps a `groupId` from the review draft; the screen could join a song to another family. Task 9 (made in the main process) should be the only place that sets `groupId`: clear it on save from the screen.
+- Two songs with the same title have identical accessible names; a broken family member file stays on disk as a hidden file after a family delete.
+- Wording: "Remove this song and its simpler versions?" is slightly off for a family with no full version.

@@ -1,3 +1,4 @@
+import { isSongId } from '../songs'
 import type { Song } from './types'
 
 export type ValidationResult = { ok: true; song: Song } | { ok: false; errors: string[] }
@@ -49,6 +50,9 @@ export function validateSong(value: unknown): ValidationResult {
   }
   if (value.level !== undefined && (typeof value.level !== 'string' || !LEVELS.includes(value.level))) {
     fail('level', 'must be melody, melody-bass or full')
+  }
+  if (value.groupId !== undefined && !isSongId(value.groupId)) {
+    fail('groupId', 'must be a lower-case UUID, like a song id')
   }
 
   const keyFifths = value.keyFifths

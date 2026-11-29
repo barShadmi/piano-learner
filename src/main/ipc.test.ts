@@ -16,7 +16,8 @@ import type { ScanRunner } from './claude/scanRunner'
 import { registerAudioIpc, registerScannerIpc, registerScansIpc, registerSongsIpc, sendScanProgress } from './ipc'
 import { buildDraft, type Draft } from '../shared/review'
 import type { LineReading } from '../shared/scanResult'
-import { validateSong } from '../shared/song'
+import { validateSong, type Song } from '../shared/song'
+import { saveSong } from './songStore'
 
 // Records the handlers that ipc.ts registers, so a test can call them the way the renderer does.
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
@@ -638,6 +639,58 @@ describe('sendScanProgress', () => {
   })
 })
 
+describe('songs:remove IPC', () => {
+  let root: string
+  let songsFolder: string
+
+  beforeEach(() => {
+    handlers.clear()
+    root = mkdtempSync(join(tmpdir(), 'remove-ipc-'))
+    songsFolder = join(root, 'songs')
+    registerSongsIpc({
+      folder: songsFolder,
+      scansFolder: join(root, 'scans'),
+      chooseFile: async () => undefined,
+      importFile: async () => ({ ok: false, error: 'no' })
+    })
+  })
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const call = async (channel: string, input?: unknown): Promise<unknown> => handlers.get(channel)!({}, input)
+
+  it('removes the whole family when one of its songs is removed, and says true', async () => {
+    const full = saveSong(songsFolder, sampleSong('Tune'))
+    const melody = saveSong(songsFolder, { ...sampleSong('Tune'), level: 'melody', groupId: full.id })
+    saveSong(songsFolder, sampleSong('Other'))
+    expect(await call('songs:remove', melody.id)).toBe(true)
+    expect((await call('songs:list')) as { title: string }[]).toMatchObject([{ title: 'Other' }])
+  })
+
+  it('says false for a song that is not there, and for a bad id', async () => {
+    saveSong(songsFolder, sampleSong('Kept'))
+    expect(await call('songs:remove', '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6')).toBe(false)
+    expect(await call('songs:remove', '../x')).toBe(false)
+    expect(await call('songs:remove', undefined)).toBe(false)
+    expect((await call('songs:list')) as unknown[]).toHaveLength(1)
+  })
+})
+
+function sampleSong(title: string): Song {
+  return {
+    formatVersion: 1,
+    id: 'importer-id',
+    title,
+    keyFifths: 0,
+    measures: [{ index: 0, start: 0, timeSignature: { beats: 4, beatUnit: 4 } }],
+    tempos: [{ start: 0, bpm: 100 }],
+    notes: [{ id: 'n0', pitch: 60, start: 0, duration: 1, hand: 'right' }],
+    source: { kind: 'midi', fileName: 'tune.mid' }
+  }
+}
+
 describe('review IPC', () => {
   let root: string
   let scansFolder: string
@@ -726,7 +779,10 @@ describe('review IPC', () => {
     await call('scans:saveReview', { scanId, draft: saved })
 
     const reply = await call('songs:saveReviewed', { scanId, title: '  My tune ', composer: ' Me ' })
-    expect(reply).toEqual({ ok: true, song: { id: expect.any(String), title: 'My tune', composer: 'Me', noteCount: 2 } })
+    expect(reply).toEqual({
+      ok: true,
+      song: { id: expect.any(String), title: 'My tune', composer: 'Me', noteCount: 2, level: 'full', groupId: expect.any(String), kind: 'sheet' }
+    })
 
     const id = (reply.song as { id: string }).id
     expect(id).not.toBe(saved.song.id)
@@ -755,7 +811,10 @@ describe('review IPC', () => {
     const scanId = await makeScan()
     await call('scans:saveReview', { scanId, draft: draft() })
     const reply = await call('songs:saveReviewed', { scanId, title: '   ', composer: '  ' })
-    expect(reply).toEqual({ ok: true, song: { id: expect.any(String), title: 'Scanned sheet', noteCount: 2 } })
+    expect(reply).toEqual({
+      ok: true,
+      song: { id: expect.any(String), title: 'Scanned sheet', noteCount: 2, level: 'full', groupId: expect.any(String), kind: 'sheet' }
+    })
     const id = (reply.song as { id: string }).id
     const file = JSON.parse(readFileSync(join(songsFolder, `${id}.json`), 'utf8')) as Record<string, unknown>
     expect(file.source).toEqual({ kind: 'sheet', fileName: 'Scanned sheet' })

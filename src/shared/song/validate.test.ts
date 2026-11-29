@@ -276,6 +276,26 @@ describe('validateSong step 2 checks', () => {
     expect(hasErrorAt(errorsOf(song), 'level')).toBe(true)
   })
 
+  it('accepts a groupId that is a lower-case UUID, like a song id', () => {
+    const song = freshSong()
+    song.groupId = '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
+    expect(errorsOf(song)).toEqual([])
+  })
+
+  it('rejects a groupId that is not a lower-case UUID', () => {
+    for (const groupId of ['', 'piece-1', '6F1C2A3E-1B2C-4D5E-8F90-A1B2C3D4E5F6', '../x', 7]) {
+      const song = freshSong()
+      song.groupId = groupId
+      expect(hasErrorAt(errorsOf(song), 'groupId')).toBe(true)
+    }
+  })
+
+  it('accepts a song with no groupId', () => {
+    const song = freshSong()
+    delete song.groupId
+    expect(errorsOf(song)).toEqual([])
+  })
+
   it('rejects an empty composer', () => {
     const song = freshSong()
     song.composer = ''

@@ -844,6 +844,18 @@ describe('review draft', () => {
     expect(await readReviewDraft(folder, scanId)).toEqual({ ok: true, draft: good })
   })
 
+  it('keeps the level and the group of the song', async () => {
+    const scanId = await createScan(folder)
+    const group = '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
+    const base = reviewDraft()
+    const grouped = { ...base, song: { ...base.song, level: 'melody' as const, groupId: group } }
+    expect(await saveReviewDraft(folder, scanId, grouped)).toEqual({ ok: true })
+    const text = readFileSync(join(folder, scanId, 'review-draft.json'), 'utf8')
+    expect(text).toContain('"level":"melody"')
+    expect(text).toContain(`"groupId":"${group}"`)
+    expect(await readReviewDraft(folder, scanId)).toEqual({ ok: true, draft: grouped })
+  })
+
   it('ignores a draft file that is a symbolic link', async () => {
     const scanId = await createScan(folder)
     const target = join(root, 'real.json')

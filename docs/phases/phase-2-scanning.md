@@ -10,7 +10,7 @@ Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to buil
 - [x] Bar-sum and hand checks, re-ask on failure, unsure notes marked (B+, hard)
 - [x] Review screen: image beside notes, fix by clicking or by playing the P-121 (B+) [interaction-design]
 - [x] Sheet view with a moving cursor (B)
-- [ ] Song library: list, open, delete, levels (B)
+- [x] Song library: list, open, delete, levels (B)
 - [ ] Simplified versions made by Claude: melody, melody plus bass, full (B+)
 - [ ] Test on Canon in D: accuracy and pages per day on Pro (L)
 

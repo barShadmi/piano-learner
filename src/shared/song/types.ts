@@ -48,6 +48,9 @@ export type SongSource =
   | { kind: 'musicxml'; fileName: string }
   | { kind: 'video'; url?: string; fileName?: string }
 
+/** How much of the music a song has: the tune only, the tune with the bass, or everything. */
+export type SongLevel = 'melody' | 'melody-bass' | 'full'
+
 export interface Song {
   formatVersion: 1
   id: string
@@ -59,5 +62,8 @@ export interface Song {
   tempos: TempoChange[]
   notes: Note[]
   source: SongSource
-  level?: 'melody' | 'melody-bass' | 'full'
+  /** Missing means 'full'. */
+  level?: SongLevel
+  /** The id of the full version of this song. Missing means the song is its own family. */
+  groupId?: string
 }
