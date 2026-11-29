@@ -35,3 +35,9 @@
 - Simplified left-hand bass is checked only by range and count, not against the original song.
 - Not-signed-in wording differs a little between the Read screen ("check again") and the Library ("try again").
 - Windows needs the standard claude.exe (not an npm .cmd shim) for scanning and simplifying; untested on a real Windows PC.
+
+## From task 10 (Canon in D test, see canon-test.md)
+- A slur between two notes was read as a tie (bar 36), which dropped a note; one bass bar (97) lost its first note. About 98% of notes were right on the clean digital PDF.
+- The unsure marks caught only 2 of the 8 real mistakes. Ideas: ask Claude to mark slur/tie doubts, check the known four-bar bass pattern, or read each line twice and compare (costs double).
+- Reading takes about 47 s per line (3.5 minutes per page) on Opus; the whole 6-page Canon took 21 minutes. Pages per day on Pro could not be measured from the CLI; the app should show the limit message when it is reached.
+- Photos and poor scans were not tested.
