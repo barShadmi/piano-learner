@@ -1,0 +1,187 @@
+// Live matching on the Play screen: key presses from the piano against the song, in Watch mode.
+// It only listens to key events and reads the clock. It makes no sound and never touches the engine.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { MidiEvent } from '../../../shared/audio'
+import {
+  createMatcher,
+  DEFAULT_WINDOW_S,
+  type MatchNote,
+  type Matcher,
+  type MatchSummary
+} from '../../../shared/matching'
+import { NoteMarks } from '../falling/noteMarks'
+
+export type KeyMark = 'hit' | 'wrong'
+
+/** How long a mark stays on a key. */
+// The same second as the badge fade in Keyboard.module.css, so a mark never pops out in the middle of the fade.
+const KEY_MARK_MS = 1000
+/** Missed notes are looked for every 100 ms; the counts are published twice a second at most. */
+const TICK_MS = 100
+const PUBLISH_MS = 500
+
+export interface UseMatchingOptions {
+  notes: readonly MatchNote[]
+  clock: { nowSeconds(): number }
+  subscribe: (callback: (events: readonly MidiEvent[]) => void) => () => void
+  /** True only while Watch is playing. Otherwise key presses and the clock are ignored. */
+  active: boolean
+}
+
+export interface Matching {
+  summary: MatchSummary
+  /** Marks on the song notes, for the falling notes. Changes without a React render. */
+  marks: NoteMarks
+  /** Marks on the piano keys for a moment after a press. */
+  keyMarks: ReadonlyMap<number, KeyMark>
+  /** A number that is new for every press of a key, so a badge that is shown again restarts its fade. */
+  keySeq: ReadonlyMap<number, number>
+  /** Start again: forget everything. Notes that start well before `fromS` are left out. */
+  restart: (fromS: number) => void
+  /** The song is over: every note not played is missed. */
+  finish: () => void
+}
+
+function sameSummary(a: MatchSummary, b: MatchSummary): boolean {
+  return (
+    a.total === b.total &&
+    a.hit === b.hit &&
+    a.onTime === b.onTime &&
+    a.early === b.early &&
+    a.late === b.late &&
+    a.missed === b.missed &&
+    a.wrong === b.wrong &&
+    a.waiting === b.waiting
+  )
+}
+
+/** "Hit 12 · Missed 2 · Wrong keys 3", or the end-of-song line. */
+export function matchStatusText(summary: MatchSummary, finished: boolean): string {
+  if (finished) {
+    return `Finished: hit ${summary.hit} of ${summary.total} ${summary.total === 1 ? 'note' : 'notes'}.`
+  }
+  return `Hit ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
+}
+
+export function useMatching({ notes, clock, subscribe, active }: UseMatchingOptions): Matching {
+  const [marks] = useState(() => new NoteMarks())
+  const [first] = useState(() => createMatcher(notes))
+  const matcher = useRef<Matcher>(first)
+  const [summary, setSummary] = useState<MatchSummary>(() => first.summary())
+  const [keyMarks, setKeyMarks] = useState<ReadonlyMap<number, KeyMark>>(() => new Map())
+  const [keySeq, setKeySeq] = useState<ReadonlyMap<number, number>>(() => new Map())
+  const seqCounter = useRef(0)
+
+  // The newest values, read by the listener and the timers without restarting them.
+  const live = useRef({ active, clock, notes })
+  useEffect(() => {
+    live.current = { active, clock, notes }
+  })
+  const keyTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
+
+  const publish = useCallback(() => {
+    const next = matcher.current.summary()
+    setSummary((prev) => (sameSummary(prev, next) ? prev : next))
+  }, [])
+
+  const markKeys = useCallback((pressed: Map<number, KeyMark>) => {
+    setKeyMarks((prev) => {
+      const next = new Map(prev)
+      for (const [pitch, mark] of pressed) next.set(pitch, mark)
+      return next
+    })
+    setKeySeq((prev) => {
+      const next = new Map(prev)
+      for (const pitch of pressed.keys()) next.set(pitch, ++seqCounter.current)
+      return next
+    })
+    for (const pitch of pressed.keys()) {
+      clearTimeout(keyTimers.current.get(pitch))
+      keyTimers.current.set(
+        pitch,
+        setTimeout(() => {
+          keyTimers.current.delete(pitch)
+          setKeyMarks((prev) => {
+            if (!prev.has(pitch)) return prev
+            const next = new Map(prev)
+            next.delete(pitch)
+            return next
+          })
+          setKeySeq((prev) => {
+            if (!prev.has(pitch)) return prev
+            const next = new Map(prev)
+            next.delete(pitch)
+            return next
+          })
+        }, KEY_MARK_MS)
+      )
+    }
+  }, [])
+
+  const noteMissed = useCallback(
+    (ids: string[]) => {
+      for (const id of ids) marks.set(id, 'missed')
+    },
+    [marks]
+  )
+
+  // Key presses. The listener does the matching for the batch in order, then one state update for the keys.
+  useEffect(() => {
+    return subscribe((events) => {
+      if (!live.current.active) return
+      const at = live.current.clock.nowSeconds()
+      const pressed = new Map<number, KeyMark>()
+      for (const ev of events) {
+        if (ev.kind !== 'on' || ev.velocity <= 0) continue
+        const result = matcher.current.press(ev.note, at)
+        if (result.kind === 'hit') {
+          marks.set(result.id, 'hit')
+          pressed.set(ev.note, 'hit')
+        } else {
+          pressed.set(ev.note, 'wrong')
+        }
+      }
+      if (pressed.size > 0) markKeys(pressed)
+    })
+  }, [subscribe, marks, markKeys])
+
+  // While Watch plays: look for missed notes, and publish the counts.
+  useEffect(() => {
+    if (!active) return
+    const ticker = setInterval(() => noteMissed(matcher.current.tick(live.current.clock.nowSeconds())), TICK_MS)
+    const publisher = setInterval(publish, PUBLISH_MS)
+    return () => {
+      clearInterval(ticker)
+      clearInterval(publisher)
+    }
+  }, [active, noteMissed, publish])
+
+  // Leaving the screen: no timer is left behind.
+  useEffect(() => {
+    const timers = keyTimers.current
+    return () => {
+      for (const t of timers.values()) clearTimeout(t)
+      timers.clear()
+    }
+  }, [])
+
+  const restart = useCallback(
+    (fromS: number) => {
+      matcher.current = createMatcher(live.current.notes.filter((n) => n.startS >= fromS - DEFAULT_WINDOW_S))
+      marks.clear()
+      for (const t of keyTimers.current.values()) clearTimeout(t)
+      keyTimers.current.clear()
+      setKeyMarks((prev) => (prev.size === 0 ? prev : new Map()))
+      setKeySeq((prev) => (prev.size === 0 ? prev : new Map()))
+      publish()
+    },
+    [marks, publish]
+  )
+
+  const finish = useCallback(() => {
+    noteMissed(matcher.current.tick(1e9))
+    publish()
+  }, [noteMissed, publish])
+
+  return { summary, marks, keyMarks, keySeq, restart, finish }
+}

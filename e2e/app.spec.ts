@@ -493,6 +493,70 @@ test('Listen asks for the song to be heard; with no sound it says why and the fa
   }
 })
 
+// Sends piano key presses to the window the way the main process does for a real piano. No sound is made.
+async function pressKeys(app: Awaited<ReturnType<typeof electron.launch>>, notes: number[]): Promise<void> {
+  await app.evaluate(
+    ({ BrowserWindow }, keys) => {
+      const events = keys.map((note) => ({ kind: 'on', note, velocity: 80, timeUs: 0 }))
+      BrowserWindow.getAllWindows()[0].webContents.send('midi:event', events)
+    },
+    notes
+  )
+}
+
+test('Watch checks the keys against the song: a check on a hit, a cross on a wrong key, a status line, and nothing before Watch', async () => {
+  test.setTimeout(90_000)
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    const matchLine = window.getByRole('status').filter({ hasText: /Hit \d+|Finished/ })
+
+    // Nothing is playing yet: keys are not checked and no mark or counts are shown.
+    await pressKeys(app, [50, 40])
+    await window.waitForTimeout(300)
+    await expect(window.locator('[data-mark]')).toHaveCount(0)
+    await expect(matchLine).toHaveCount(0)
+
+    // The buttons are at least 44 px high.
+    for (const name of ['Watch (no sound)', 'Pause', 'Restart song']) {
+      const box = await window.getByRole('button', { name }).boundingBox()
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+    }
+
+    const shots = process.env['MATCH_SHOTS']
+    for (const theme of ['light', 'dark'] as const) {
+      await window.evaluate((t) => {
+        document.documentElement.dataset.theme = t
+      }, theme)
+      await window.getByRole('button', { name: 'Restart song' }).click()
+      await window.getByRole('button', { name: 'Watch (no sound)' }).click()
+      const t0 = Date.now()
+      // The song starts 2 s before its first note (a left-hand D3, note 50, at song time 0).
+      await window.waitForTimeout(Math.max(0, 2000 - (Date.now() - t0)))
+      await pressKeys(app, [50, 40])
+      // The container's piano poll lets held keys go every 2 s, so look at once.
+      await expect(window.locator('[data-mark-note="50"][data-mark="hit"]')).toHaveText('✓')
+      await expect(window.locator('[data-mark-note="40"][data-mark="wrong"]')).toHaveText('✗')
+      if (shots) await window.screenshot({ path: path.join(shots, `match-${theme}.png`) })
+      await expect(window.getByRole('status').filter({ hasText: /^Hit 1 · Missed \d+ · Wrong keys 1$/ })).toBeVisible({
+        timeout: 3000
+      })
+      // The marks go after about a second.
+      await expect(window.locator('[data-mark]')).toHaveCount(0, { timeout: 3000 })
+      await window.getByRole('button', { name: 'Pause' }).click()
+    }
+
+    // Restart song forgets the counts.
+    await window.getByRole('button', { name: 'Restart song' }).click()
+    await expect(matchLine).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
 // The sample starts 2 s before its first note, so Listen begins in the lead-in: the engine start waits 2 s.
 test('Watch during Listen silences it: a waiting start is cancelled and no sound message appears', async () => {
   test.setTimeout(60_000)
