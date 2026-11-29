@@ -53,6 +53,8 @@ export interface Matcher {
   press(pitch: number, atS: number): PressResult
   /** The clock is at nowS. Returns the ids of notes that just became missed. */
   tick(nowS: number): string[]
+  /** Learn: a key that is not the one the song waits for. Counted as wrong; no note is looked at. */
+  markWrong(pitch: number, atS: number): void
   results(): readonly NoteResult[]
   wrongPresses(): readonly WrongPress[]
   summary(): MatchSummary
@@ -151,6 +153,11 @@ export function createMatcher(notes: readonly MatchNote[], opts: MatcherOptions 
     return { kind: 'hit', id: best.id, timing, deltaS }
   }
 
+  function markWrong(pitch: number, atS: number): void {
+    if (!validPitch(pitch) || !Number.isFinite(atS)) return
+    wrong.push({ pitch, atS })
+  }
+
   function tick(nowS: number): string[] {
     const newlyMissed: string[] = []
     if (!Number.isFinite(nowS)) return newlyMissed
@@ -199,7 +206,7 @@ export function createMatcher(notes: readonly MatchNote[], opts: MatcherOptions 
     counts = { onTime: 0, early: 0, late: 0, missed: 0 }
   }
 
-  return { press, tick, results, wrongPresses: () => wrong.map((w) => ({ ...w })), summary, reset }
+  return { press, tick, markWrong, results, wrongPresses: () => wrong.map((w) => ({ ...w })), summary, reset }
 }
 
 /** Builds the matcher's notes from a song and its notes in seconds (same order as `timed`). */

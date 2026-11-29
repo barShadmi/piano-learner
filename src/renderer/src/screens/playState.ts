@@ -1,7 +1,8 @@
 // The rules of the Play controls, as plain functions so they can be tested.
+import { noteName } from '../../../shared/review'
 
 /** What the song is doing now. */
-export type Activity = 'idle' | 'starting' | 'listen' | 'watch' | 'paused' | 'finished'
+export type Activity = 'idle' | 'starting' | 'listen' | 'watch' | 'learn' | 'paused' | 'finished'
 
 export type EngineStart = { kind: 'wait'; waitMs: number } | { kind: 'now'; fromMs: number }
 
@@ -26,16 +27,18 @@ export function soundIsRunning(state: { phase: 'starting' | 'on' | 'off' | 'fail
   return state.phase === 'on'
 }
 
-export type Mode = 'listen' | 'watch'
+export type Mode = 'listen' | 'watch' | 'learn'
 
 export interface PlayView {
   status: string
   listenPressed: boolean
   watchPressed: boolean
+  learnPressed: boolean
   pauseDisabled: boolean
   /** The classes of the two mode buttons: the mode that runs (or is paused) is the primary one. */
   listenClass: string
   watchClass: string
+  learnClass: string
   /** True when the status is the engine's reason, so the Sound link is shown. */
   soundLink: boolean
 }
@@ -43,24 +46,36 @@ export interface PlayView {
 // `mode` is the mode that ran last; it only matters while paused.
 export function playView(state: { activity: Activity; reason?: string; mode?: Mode }): PlayView {
   const { activity, reason, mode } = state
-  const playing = activity === 'listen' || activity === 'watch'
+  const playing = activity === 'listen' || activity === 'watch' || activity === 'learn'
   let status = ''
   if (reason !== undefined) status = reason
   else if (activity === 'starting') status = 'Starting the sound…'
   else if (activity === 'listen') status = 'Playing with sound.'
   else if (activity === 'watch') status = 'Playing without sound.'
+  else if (activity === 'learn') status = 'Playing: it waits for you.'
   else if (activity === 'paused') status = 'Paused.'
   else if (activity === 'finished') status = 'Song finished. Press Listen to hear it again.'
   const listenPressed = activity === 'listen' || activity === 'starting' || (activity === 'paused' && mode === 'listen')
   const watchPressed = activity === 'watch' || (activity === 'paused' && mode === 'watch')
-  const anyPressed = listenPressed || watchPressed
+  const learnPressed = activity === 'learn' || (activity === 'paused' && mode === 'learn')
+  const anyPressed = listenPressed || watchPressed || learnPressed
   return {
     status,
     listenPressed,
     watchPressed,
+    learnPressed,
     listenClass: listenPressed || !anyPressed ? 'button' : 'button button-secondary',
     watchClass: watchPressed ? 'button' : 'button button-secondary',
+    learnClass: learnPressed ? 'button' : 'button button-secondary',
     pauseDisabled: !playing,
     soundLink: reason !== undefined
   }
+}
+
+// "Waiting for you: D3 and F#3." Empty when there is nothing to wait for.
+export function waitingText(pitches: readonly number[]): string {
+  if (pitches.length === 0) return ''
+  const names = pitches.map((p) => noteName(p))
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  return `Waiting for you: ${list}.`
 }

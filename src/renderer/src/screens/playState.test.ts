@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { engineStart, leadInEnd, playView, soundIsRunning, SOUND_OFF } from './playState'
+import { engineStart, leadInEnd, playView, soundIsRunning, SOUND_OFF, waitingText } from './playState'
 
 describe('engineStart', () => {
   it('waits for the rest of the lead-in when the clock is before 0', () => {
@@ -115,5 +115,47 @@ describe('playView button looks', () => {
     const v = playView({ activity: 'idle', mode: 'watch' })
     expect(v.watchPressed).toBe(false)
     expect(v.listenClass).toBe('button')
+  })
+})
+
+describe('playView in Learn', () => {
+  it('shows Learn pressed and primary, says it waits for you, and enables Pause', () => {
+    const v = playView({ activity: 'learn' })
+    expect(v.status).toBe('Playing: it waits for you.')
+    expect(v.learnPressed).toBe(true)
+    expect(v.learnClass).toBe('button')
+    expect(v.listenPressed).toBe(false)
+    expect(v.watchPressed).toBe(false)
+    expect(v.listenClass).toBe('button button-secondary')
+    expect(v.watchClass).toBe('button button-secondary')
+    expect(v.pauseDisabled).toBe(false)
+  })
+  it('keeps Learn pressed while paused, and Pause disabled', () => {
+    const v = playView({ activity: 'paused', mode: 'learn' })
+    expect(v.learnPressed).toBe(true)
+    expect(v.learnClass).toBe('button')
+    expect(v.pauseDisabled).toBe(true)
+  })
+  it('Learn is secondary and not pressed in the other modes and before any press', () => {
+    expect(playView({ activity: 'idle' }).learnClass).toBe('button button-secondary')
+    expect(playView({ activity: 'idle' }).learnPressed).toBe(false)
+    expect(playView({ activity: 'watch' }).learnPressed).toBe(false)
+    expect(playView({ activity: 'listen' }).learnClass).toBe('button button-secondary')
+    expect(playView({ activity: 'paused', mode: 'watch' }).learnPressed).toBe(false)
+  })
+})
+
+describe('waitingText', () => {
+  it('names one key', () => {
+    expect(waitingText([50])).toBe('Waiting for you: D3.')
+  })
+  it('names two keys with "and"', () => {
+    expect(waitingText([50, 54])).toBe('Waiting for you: D3 and F#3.')
+  })
+  it('names three keys with commas and "and"', () => {
+    expect(waitingText([48, 52, 55])).toBe('Waiting for you: C3, E3 and G3.')
+  })
+  it('is empty when nothing is waited for', () => {
+    expect(waitingText([])).toBe('')
   })
 })

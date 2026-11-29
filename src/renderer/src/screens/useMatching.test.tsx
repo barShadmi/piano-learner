@@ -24,7 +24,7 @@ const cur = (): Matching => holder.value!
 const on = (note: number, velocity = 80): MidiEvent => ({ kind: 'on', note, velocity, timeUs: 0 })
 const off = (note: number): MidiEvent => ({ kind: 'off', note, velocity: 0, timeUs: 0 })
 
-function Harness({ active, notes }: { active: boolean; notes: readonly MatchNote[] }) {
+function Harness({ active, notes, raw }: { active: boolean; notes: readonly MatchNote[]; raw?: boolean }) {
   const matching = useMatching({
     notes,
     clock: { nowSeconds: () => nowS },
@@ -34,7 +34,8 @@ function Harness({ active, notes }: { active: boolean; notes: readonly MatchNote
         listeners.splice(listeners.indexOf(cb), 1)
       }
     },
-    active
+    active,
+    raw
   })
   useEffect(() => {
     holder.value = matching
@@ -42,9 +43,9 @@ function Harness({ active, notes }: { active: boolean; notes: readonly MatchNote
   return null
 }
 
-async function show(active = true, notes: readonly MatchNote[] = NOTES) {
+async function show(active = true, notes: readonly MatchNote[] = NOTES, raw?: boolean) {
   await act(async () => {
-    root.render(<Harness active={active} notes={notes} />)
+    root.render(<Harness active={active} notes={notes} raw={raw} />)
   })
 }
 
@@ -222,6 +223,78 @@ describe('useMatching', () => {
     nowS = 1
     await send(on(60))
     expect(cur().marks.version).toBeGreaterThan(v)
+  })
+})
+
+describe('useMatching credit (Learn: a key already held when the song arrived)', () => {
+  it('counts the note as a hit at its start time, with no wrong key, and it is never missed', async () => {
+    await show()
+    await act(async () => cur().credit([60], 1))
+    expect(cur().marks.get('a')).toBe('hit')
+    nowS = 5
+    await advance(600)
+    expect(cur().marks.get('a')).toBe('hit')
+    expect(cur().summary).toMatchObject({ hit: 1, onTime: 1, wrong: 0 })
+    expect(cur().summary.missed).toBe(2)
+  })
+
+  it('does not count a note that was already hit by a real press as a wrong key', async () => {
+    await show()
+    nowS = 0.9
+    await send(on(60))
+    await act(async () => cur().credit([60], 1))
+    await advance(500)
+    expect(cur().summary).toMatchObject({ hit: 1, wrong: 0 })
+  })
+
+  it('credits every pitch of a chord, and ignores a pitch that has no note there', async () => {
+    await show(true, [
+      { id: 'x', pitch: 60, startS: 1, durationS: 0.5, hand: 'right' },
+      { id: 'y', pitch: 64, startS: 1.04, durationS: 0.5, hand: 'right' }
+    ])
+    await act(async () => cur().credit([60, 64, 70], 1))
+    expect(cur().marks.get('x')).toBe('hit')
+    expect(cur().marks.get('y')).toBe('hit')
+    await advance(500)
+    expect(cur().summary).toMatchObject({ hit: 2, wrong: 0 })
+  })
+
+  it('credits both notes when both hands have the same pitch in one step', async () => {
+    await show(true, [
+      { id: 'r', pitch: 65, startS: 1, durationS: 0.5, hand: 'right' },
+      { id: 'l', pitch: 65, startS: 1, durationS: 0.5, hand: 'left' }
+    ])
+    await act(async () => cur().credit([65], 1))
+    expect(cur().marks.get('r')).toBe('hit')
+    expect(cur().marks.get('l')).toBe('hit')
+    await advance(500)
+    expect(cur().summary).toMatchObject({ hit: 2, missed: 0, wrong: 0 })
+  })
+})
+
+describe('useMatching in Learn (keys are not matched by the hook itself)', () => {
+  it('ignores raw key presses when raw is off, but still marks nothing as missed for credited notes', async () => {
+    await show(true, NOTES, false)
+    nowS = 1
+    await send(on(60), on(61))
+    expect(cur().marks.get('a')).toBeUndefined()
+    expect(cur().keyMarks.size).toBe(0)
+    await advance(500)
+    expect(cur().summary).toMatchObject({ hit: 0, wrong: 0 })
+  })
+
+  it('wrong() counts one wrong key and marks the key', async () => {
+    await show(true, NOTES, false)
+    await act(async () => cur().wrong(61, 1))
+    expect(cur().keyMarks.get(61)).toBe('wrong')
+    expect(cur().summary.wrong).toBe(1)
+  })
+
+  it('rightKey() marks the key as hit and counts nothing', async () => {
+    await show(true, NOTES, false)
+    await act(async () => cur().rightKey(60))
+    expect(cur().keyMarks.get(60)).toBe('hit')
+    expect(cur().summary).toMatchObject({ hit: 0, wrong: 0 })
   })
 })
 
