@@ -12,44 +12,89 @@
   }
 }
 
-.header {
+/* The title line: a quiet way back at the left, then the whole title, which wraps (never cut). */
+.titleLine {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
+  align-items: flex-start;
+  gap: var(--space-3);
 }
 
-/* One line with an ellipsis: two lines would leave under 240 px for the falling notes at 1024x640. */
 .title {
-  font-size: var(--text-2xl);
+  flex: 1 1 0;
+  min-width: 0;
   margin: 0;
-  min-width: var(--space-8);
-  overflow: hidden;
+  font-size: var(--text-2xl);
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
 }
 
-.back {
-  white-space: nowrap;
+/* A link in look: no border, no fill, an underline. It keeps the 44 px hit area of every button. */
+.titleLine .back {
   flex-shrink: 0;
+  white-space: nowrap;
+  background: none;
+  border-color: transparent;
+  color: var(--text);
+  padding-inline: var(--space-2);
+  text-decoration: underline;
+  /* Centre the 44 px box on the first line of the title (one line is 2xl x leading). */
+  margin-top: calc((var(--text-2xl) * var(--leading) - 44px) / 2);
+}
+
+/* A short window (700 px tall or less, such as 1024x640): every control is 44 px high, so the rows add up.
+   The title is smaller and the gaps are tighter, so the falling notes keep at least 240 px. */
+@media (max-height: 700px) {
+  .screen {
+    padding-block: var(--space-1);
+  }
+
+  .title {
+    font-size: var(--text-lg);
+    line-height: var(--leading);
+  }
+
+  /* The title line is 18 px x leading here, shorter than the 44 px Back box: lift the box so its text sits near the first line. */
+  .titleLine .back {
+    margin-top: calc(-1 * var(--space-1));
+  }
+
+  .titleLine,
+  .hintLine,
+  .songStrip,
+  .soundLine,
+  .bottom {
+    margin-top: 0;
+  }
+
+  .bottom {
+    gap: 0;
+  }
+
+  .legendLine {
+    margin-bottom: 0;
+  }
+}
+
+/* The Practice cluster: one group, side by side. It wraps when the window is narrow. */
+.practice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+
+/* Directly under the mode buttons: the hint at the left, the piano and pedal status at the right. They wrap under each other when narrow. */
+.hintLine {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
+  margin-top: var(--space-1);
 }
 
 .statusLine {
   font-size: var(--text-lg);
   color: var(--text);
   margin: var(--space-3) 0 0;
-}
-
-/* Piano and pedal on the left, the hint on the right. They wrap under each other when narrow. */
-.infoLine {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--space-4);
-  margin-top: var(--space-1);
 }
 
 .compact {
@@ -125,8 +170,29 @@
   color: var(--text-muted);
 }
 
+/* The legend at the left and the keys that are down at the right, on one row. The keys get a fixed slot, so a big chord never
+   adds a line and the falling area never moves. */
+.legendLine {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  margin-bottom: var(--space-1);
+}
+
+.legendLine .legend {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+}
+
 .keysDown {
-  font-size: var(--text-md);
+  flex: 0 0 calc(var(--space-9) * 2);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+  font-size: var(--text-sm);
   color: var(--text-muted);
   margin: 0;
 }
@@ -148,13 +214,10 @@
   margin-right: var(--space-2);
 }
 
-/* The hint sits on the piano line, at the right, and may wrap inside its own cell. Three sentences would
-   squeeze into a tall block next to four buttons and cost the falling notes their room. */
+/* The hint sits directly under the mode buttons, at the left. */
 .hint {
-  flex: 1 1 0;
-  min-width: 0;
   margin: 0;
-  text-align: right;
+  text-align: left;
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
@@ -208,7 +271,7 @@
 .waitLine {
   margin: 0;
   min-width: 0;
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
   color: var(--text);
 }
 

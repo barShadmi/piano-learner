@@ -7,8 +7,7 @@ import HandsMenu from './HandsMenu'
 import LoopMenu from './LoopMenu'
 import styles from './Play.module.css'
 
-// The song's own controls in the header row: the tempo with its step-up box, then the Hands, Loop and Fingers menus.
-// The tempo sits here because this row is already 44 px high: it costs the falling notes nothing.
+// The Practice group: the tempo with its step-up box, then the Hands, Loop and Fingers menus, side by side.
 export default function PlayControls({
   tempo,
   onTempo,
@@ -37,7 +36,7 @@ export default function PlayControls({
   onResetBar: (noteIds: string[]) => void
 }) {
   return (
-    <>
+    <div role="group" aria-label="Practice" className={styles.practice}>
       <div role="group" aria-label="Tempo" className={styles.tempo}>
         <button
           type="button"
@@ -72,6 +71,6 @@ export default function PlayControls({
       <HandsMenu hands={hands} onChange={onHands} belowId="play-legend" />
       <LoopMenu loop={loop} barCount={barCount} onChange={onLoop} belowId="play-legend" />
       <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} belowId="play-legend" />
-    </>
+    </div>
   )
 }

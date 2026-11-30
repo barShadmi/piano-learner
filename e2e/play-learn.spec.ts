@@ -18,12 +18,22 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     await expect(window.locator('[data-note]')).toHaveCount(88)
     await expect(window.getByText('No keys down.')).toBeVisible()
 
-    // Keyboard only: the Tempo control (Slower, Faster, the step-up box), the Hands, Loop and Fingers buttons come
-    // before the way back in the header, so Back is the 7th Tab stop.
-    for (let i = 0; i < 7; i++) await window.keyboard.press('Tab')
+    // Keyboard only: the way back is the first Tab stop (it is at the left of the title line). The Practice group
+    // follows: Slower, Faster, the step-up box, then Hands, Loop and Fingers: 7 stops in the header in all.
     const back = window.getByRole('link', { name: 'Back to your songs' })
+    // Start the keyboard walk at the title, so where the library link used to be does not matter: Back is just before it.
+    await window.getByRole('heading', { level: 1 }).evaluate((el) => {
+      el.tabIndex = -1
+      el.focus()
+    })
+    await window.keyboard.press('Shift+Tab')
     await expect(back).toBeFocused()
-    await expect(back).toHaveClass(/button-secondary/)
+    await expect(back).not.toHaveClass(/button-secondary/)
+    for (const name of ['Slower', 'Faster', 'Step up when it goes well', 'Hands', 'Loop', 'Fingers']) {
+      await window.keyboard.press('Tab')
+      await expect(window.getByRole('group', { name: 'Practice' }).getByRole(name === 'Step up when it goes well' ? 'checkbox' : 'button', { name: new RegExp(`^${name}`) })).toBeFocused()
+    }
+    await back.focus()
     await window.keyboard.press('Enter')
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
   } finally {
@@ -1195,7 +1205,7 @@ test('Watch clears the sound message that Listen showed', async () => {
 
 // A title of about 150 characters, for the smallest-window test.
 const LONG_TITLE =
-  'A very long song title that goes on and on to see that the heading is cut to one line with an ellipsis and the falling notes keep their room on a small window'
+  'A very long song title that goes on and on to see that the heading wraps over two lines and is never cut, and the falling notes keep their room on a small window'
 
 test('at the smallest window the falling notes area is at least 240 px tall', async () => {
   const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
@@ -1220,16 +1230,17 @@ test('at the smallest window the falling notes area is at least 240 px tall', as
     await expect
       .poll(() => window.locator('[data-frames]').evaluate((el) => el.getBoundingClientRect().height), { timeout: 10_000 })
       .toBeGreaterThanOrEqual(240)
-    // The long title is cut to 1 line, the full title is in the title attribute, the back link stays on one line.
+    // The long title wraps (it may take two lines) and is never cut: all of it is inside the heading box.
     const heading = window.getByRole('heading', { level: 1 })
-    await expect(heading).toHaveAttribute('title', LONG_TITLE)
-    const lines = await heading.evaluate((el) => {
-      const lh = parseFloat(getComputedStyle(el).lineHeight)
-      return Math.round(el.getBoundingClientRect().height / lh)
-    })
-    expect(lines).toBeLessThanOrEqual(1)
+    await expect(heading).toHaveText(LONG_TITLE)
+    const cut = await heading.evaluate((el) => el.scrollHeight > el.clientHeight + 1 || getComputedStyle(el).textOverflow === 'ellipsis')
+    expect(cut).toBe(false)
+    // The back link is a quiet 44 px control on one line, at the left of the title.
     const back = await window.getByRole('link', { name: 'Back to your songs' }).boundingBox()
+    expect(back!.height).toBeGreaterThanOrEqual(44)
     expect(back!.height).toBeLessThan(56)
+    const headBox = await heading.boundingBox()
+    expect(back!.x).toBeLessThan(headBox!.x)
     const area = (): Promise<number> =>
       window.locator('[data-frames]').evaluate((el) => el.getBoundingClientRect().height)
     const idle = await area()

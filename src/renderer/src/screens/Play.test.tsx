@@ -668,6 +668,42 @@ describe('Play: layouts', () => {
   })
 })
 
+describe('Play header and hint (B1, B2)', () => {
+  const practice = (): HTMLElement => host.querySelector<HTMLElement>('[role="group"][aria-label="Practice"]')!
+  const before = (a: Element, b: Element): boolean => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  it('groups Tempo, Step up, Hands, Loop and Fingers in one Practice group', async () => {
+    await showPlay()
+    const group = practice()
+    expect(group).not.toBeNull()
+    expect(group.querySelector('[role="group"][aria-label="Tempo"]')).not.toBeNull()
+    expect(group.querySelector('input[type="checkbox"]')).not.toBeNull()
+    for (const name of [/^Hands/, /^Loop/, /^Fingers/]) {
+      expect([...group.querySelectorAll('button')].some((b) => name.test(b.textContent ?? ''))).toBe(true)
+    }
+    expect(group.querySelector('a')).toBeNull()
+  })
+
+  it('shows the whole title with no cut-off tooltip, after a quiet Back link on the same line', async () => {
+    await showPlay()
+    const h1 = host.querySelector('h1')!
+    expect(h1.textContent).not.toBe('')
+    expect(h1.hasAttribute('title')).toBe(false)
+    const back = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Back to your songs')!
+    expect(back.classList.contains('button-secondary')).toBe(false)
+    expect(before(back, h1)).toBe(true)
+    expect(before(h1, practice())).toBe(true)
+  })
+
+  it('puts the hint right after the mode buttons and before the status line', async () => {
+    await showPlay()
+    const strip = buttonNamed(/^Listen$/).parentElement!
+    const hint = host.querySelector('#play-hint-listen')!.parentElement!
+    expect(strip.nextElementSibling).toBe(hint.parentElement)
+    expect(hint.parentElement!.nextElementSibling?.querySelector('[role="status"]')).not.toBeNull()
+  })
+})
+
 describe('Play mode buttons: words', () => {
   it('names the silent mode Play along, and each mode button describes only its own sentence', async () => {
     await showPlay()
