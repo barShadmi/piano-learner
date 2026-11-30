@@ -3,7 +3,7 @@
 // (notes that start together). Every group has a few possible finger choices; the cheapest path wins.
 // The left hand is the mirror of the right hand (pitch is negated), so one set of rules serves both.
 
-import type { Finger, Note } from './song/types'
+import type { Finger, Note, Song } from './song/types'
 
 /** Costs, in made-up "effort" points. Lower is better. */
 export const COST = {
@@ -325,4 +325,60 @@ export function suggestFingering(
     pick = from[g][pick]
   }
   return result
+}
+
+/** True for a whole number from 1 to 5. */
+function isFinger(value: unknown): value is Finger {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5
+}
+
+/**
+ * A new song in which every note has a finger. Per hand, in this order:
+ * - a finger already on the note that is not 'auto' (printed, or chosen before) is kept with its source;
+ * - an override (Bar's choice) wins over everything and is marked 'user';
+ * - the rest get suggestions, computed with the fixed fingers as constraints, marked 'auto'.
+ * The song it is given is not changed. Overrides for note ids not in the song are ignored.
+ */
+export function fingerSong(
+  song: Song,
+  overrides: ReadonlyMap<string, Finger> | Record<string, Finger>
+): Song {
+  const chosen = new Map<string, unknown>(
+    overrides instanceof Map ? overrides : Object.entries(overrides)
+  )
+
+  // The fingers that are decided before the suggestion, by note id.
+  const decided = new Map<string, { finger: Finger; source: Note['fingerSource'] }>()
+  for (const note of song.notes) {
+    const override = chosen.get(note.id)
+    if (isFinger(override)) {
+      decided.set(note.id, { finger: override, source: 'user' })
+    } else if (isFinger(note.finger) && note.fingerSource !== 'auto') {
+      decided.set(note.id, { finger: note.finger, source: note.fingerSource })
+    }
+  }
+
+  // Suggest for each hand on its own, with the decided fingers fixed.
+  const suggested = new Map<string, Finger>()
+  for (const hand of ['left', 'right'] as const) {
+    const handNotes = song.notes.filter((note) => note.hand === hand)
+    if (handNotes.length === 0) continue
+    const fixed = new Map<string, Finger>()
+    for (const note of handNotes) {
+      const d = decided.get(note.id)
+      if (d) fixed.set(note.id, d.finger)
+    }
+    for (const [id, finger] of suggestFingering(handNotes, fixed)) {
+      if (!fixed.has(id)) suggested.set(id, finger)
+    }
+  }
+
+  const notes = song.notes.map((note): Note => {
+    const d = decided.get(note.id)
+    if (d) return { ...note, finger: d.finger, fingerSource: d.source }
+    const finger = suggested.get(note.id)
+    if (finger === undefined) return { ...note }
+    return { ...note, finger, fingerSource: 'auto' }
+  })
+  return { ...song, notes }
 }

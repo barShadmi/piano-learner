@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { suggestFingering } from './fingering'
-import type { Finger, Hand, Note } from './song/types'
+import { fingerSong, suggestFingering } from './fingering'
+import type { Finger, Hand, Note, Song } from './song/types'
 
 /** Pitches by name, octave 4 = middle C at 60. */
 const P: Record<string, number> = {
@@ -520,5 +520,153 @@ describe('suggestFingering', () => {
       expect(v).toBeLessThanOrEqual(5)
     }
     expect(ms).toBeLessThan(200)
+  })
+})
+
+/** A song around the given notes. Only the notes matter to fingerSong. */
+function songOf(notes: Note[]): Song {
+  return {
+    formatVersion: 1,
+    id: 'song-1',
+    title: 'Test',
+    keyFifths: 0,
+    measures: [],
+    tempos: [],
+    notes,
+    source: { kind: 'midi', fileName: 'test.mid' }
+  }
+}
+
+/** Notes of one hand, one per beat, with the finger fields given per note. */
+function noted(
+  names: string[],
+  hand: Hand,
+  fingers: Array<Partial<Pick<Note, 'finger' | 'fingerSource'>>> = []
+): Note[] {
+  return names.map((n, i) => ({
+    id: `${hand}${i}`,
+    pitch: pitch(n),
+    start: i,
+    duration: 1,
+    hand,
+    ...(fingers[i] ?? {})
+  }))
+}
+
+describe('fingerSong', () => {
+  it('keeps a printed finger and its printed source', () => {
+    const song = songOf(noted(['C4', 'D4', 'E4'], 'right', [{}, { finger: 5, fingerSource: 'printed' }, {}]))
+    const out = fingerSong(song, new Map())
+    expect(out.notes[1].finger).toBe(5)
+    expect(out.notes[1].fingerSource).toBe('printed')
+  })
+
+  it('keeps a finger that has no source as fixed', () => {
+    const song = songOf(noted(['C4', 'D4', 'E4'], 'right', [{}, { finger: 2 }, {}]))
+    const out = fingerSong(song, new Map())
+    expect(out.notes[1].finger).toBe(2)
+    expect(out.notes[1].fingerSource).toBeUndefined()
+  })
+
+  it('lets an override win over a printed finger and marks it user', () => {
+    const song = songOf(noted(['C4', 'D4', 'E4'], 'right', [{}, { finger: 5, fingerSource: 'printed' }, {}]))
+    const out = fingerSong(song, new Map([['right1', 2 as Finger]]))
+    expect(out.notes[1].finger).toBe(2)
+    expect(out.notes[1].fingerSource).toBe('user')
+  })
+
+  it('lets an override win over a suggestion and marks it user', () => {
+    const song = songOf(noted(['C4', 'D4', 'E4', 'F4', 'G4'], 'right'))
+    const out = fingerSong(song, { right2: 5 })
+    expect(out.notes[2].finger).toBe(5)
+    expect(out.notes[2].fingerSource).toBe('user')
+  })
+
+  it('recomputes an old auto finger and marks it auto', () => {
+    const song = songOf(
+      noted(['C4', 'D4', 'E4', 'F4', 'G4'], 'right', [
+        { finger: 1, fingerSource: 'auto' },
+        { finger: 1, fingerSource: 'auto' },
+        { finger: 1, fingerSource: 'auto' },
+        { finger: 1, fingerSource: 'auto' },
+        { finger: 1, fingerSource: 'auto' }
+      ])
+    )
+    const out = fingerSong(song, {})
+    expect(out.notes.map((n) => n.finger)).toEqual([1, 2, 3, 4, 5])
+    expect(out.notes.every((n) => n.fingerSource === 'auto')).toBe(true)
+  })
+
+  it('fills the rest with suggestions that fit around the fixed fingers', () => {
+    const notes = noted(['C4', 'D4', 'E4', 'F4', 'G4'], 'right', [
+      {},
+      {},
+      { finger: 3, fingerSource: 'printed' },
+      {},
+      {}
+    ])
+    const out = fingerSong(songOf(notes), {})
+    expect(out.notes[2].finger).toBe(3)
+    expect(out.notes[2].fingerSource).toBe('printed')
+    const fixed = new Map<string, Finger>([['right2', 3]])
+    const expected = suggestFingering(notes, fixed)
+    for (const note of out.notes) {
+      if (note.id === 'right2') continue
+      expect(note.finger).toBe(expected.get(note.id))
+      expect(note.fingerSource).toBe('auto')
+    }
+  })
+
+  it('gives each hand its own suggestion', () => {
+    const right = noted(['C4', 'D4', 'E4'], 'right')
+    const left = noted(['C3', 'D3', 'E3'], 'left')
+    const out = fingerSong(songOf([...right, ...left]), {})
+    const rightOut = out.notes.filter((n) => n.hand === 'right')
+    const leftOut = out.notes.filter((n) => n.hand === 'left')
+    expect(rightOut.map((n) => n.finger)).toEqual([1, 2, 3])
+    expect(leftOut.map((n) => n.finger)).toEqual([3, 2, 1])
+  })
+
+  it('does not let a fixed finger on one hand change the other hand', () => {
+    const right = noted(['C4', 'D4', 'E4'], 'right', [{}, { finger: 5, fingerSource: 'printed' }, {}])
+    const left = noted(['C3', 'D3', 'E3'], 'left')
+    const out = fingerSong(songOf([...right, ...left]), {})
+    const leftOut = out.notes.filter((n) => n.hand === 'left').map((n) => n.finger)
+    expect(leftOut).toEqual([3, 2, 1])
+  })
+
+  it('does not change the song it is given', () => {
+    const song = songOf(
+      noted(['C4', 'D4', 'E4'], 'right', [{}, { finger: 5, fingerSource: 'printed' }, { finger: 1, fingerSource: 'auto' }])
+    )
+    const before = JSON.stringify(song)
+    const out = fingerSong(song, { right0: 2 })
+    expect(JSON.stringify(song)).toBe(before)
+    expect(out).not.toBe(song)
+    expect(out.notes).not.toBe(song.notes)
+    expect(out.notes[0]).not.toBe(song.notes[0])
+  })
+
+  it('returns a song with no notes when the song has no notes', () => {
+    const out = fingerSong(songOf([]), new Map())
+    expect(out.notes).toEqual([])
+    expect(out.id).toBe('song-1')
+  })
+
+  it('ignores an override for a note id that is not in the song', () => {
+    const song = songOf(noted(['C4', 'D4', 'E4'], 'right'))
+    const plain = fingerSong(song, {})
+    const out = fingerSong(song, { 'no-such-note': 4 })
+    expect(out.notes.map((n) => n.id)).toEqual(plain.notes.map((n) => n.id))
+    expect(out.notes).toEqual(plain.notes)
+    expect(out.notes.some((n) => n.id === 'no-such-note')).toBe(false)
+  })
+
+  it('accepts overrides as a Map or as a plain object', () => {
+    const song = songOf(noted(['C4', 'D4', 'E4'], 'right'))
+    const fromMap = fingerSong(song, new Map([['right1', 4 as Finger]]))
+    const fromObject = fingerSong(song, { right1: 4 })
+    expect(fromObject).toEqual(fromMap)
+    expect(fromMap.notes[1].finger).toBe(4)
   })
 })
