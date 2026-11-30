@@ -8,6 +8,12 @@
   }
 }
 
+/* The list reads best about 720 px wide (96 px x 7.5), kept to the left like the title. */
+.header,
+.panel {
+  max-width: calc(var(--space-9) * 7.5);
+}
+
 .header {
   display: flex;
   justify-content: space-between;

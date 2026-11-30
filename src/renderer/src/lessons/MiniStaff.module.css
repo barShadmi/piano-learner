@@ -10,6 +10,12 @@
   border-radius: var(--radius-2);
 }
 
+/* While it draws, the box is full width (OSMD lays out to it). Once drawn and cropped it is only as wide as the music. */
+.staff[data-mini-staff='ready'] {
+  width: fit-content;
+  max-width: 100%;
+}
+
 .staff svg [fill]:not([fill='none']):not([fill='transparent']) {
   fill: var(--text);
 }

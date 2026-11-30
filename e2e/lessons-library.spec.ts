@@ -3,6 +3,7 @@ import { Midi } from '@tonejs/midi'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { LESSONS } from '../src/shared/lessons'
 import { launch, TINY_PNG } from './helpers'
 
 test('Beginner lessons open from the library, Middle C goes through with Skip, and the list shows it done', async () => {
@@ -38,7 +39,9 @@ test('Beginner lessons open from the library, Middle C goes through with Skip, a
     expect(await window.title()).toBe('Beginner lessons · PianoLearner')
 
     // Nothing is done yet: Middle C says Start, and the first lesson gets the filled button.
-    const middleC = window.getByRole('listitem').filter({ has: window.getByRole('heading', { name: 'Middle C', exact: true }) })
+    const middleC = window
+      .getByRole('listitem')
+      .filter({ has: window.getByRole('heading', { name: 'Middle C', exact: true }) })
     await expect(middleC).not.toContainText('Done')
     await expect(window.getByRole('link', { name: 'Start Middle C', exact: true })).toHaveClass(/^button$/)
     await shoot('lessons')
@@ -177,7 +180,14 @@ test('a family of versions is one row with a button per level, opens a level, an
   try {
     // The family is imported from a MIDI file. The full version is the sample's notes (72 of them).
     const MIDI = { kind: 'midi', fileName: 'cradle.mid' }
-    seedSong(userData, { id: FULL, title: 'Cradle Song', composer: 'Anna Lee', level: 'full', groupId: FULL, source: MIDI })
+    seedSong(userData, {
+      id: FULL,
+      title: 'Cradle Song',
+      composer: 'Anna Lee',
+      level: 'full',
+      groupId: FULL,
+      source: MIDI
+    })
     seedSong(userData, { id: BASS, title: 'Cradle Song', level: 'melody-bass', groupId: FULL, source: MIDI })
     seedSong(userData, { id: MELODY, title: 'Cradle Song', level: 'melody', groupId: FULL, source: MIDI })
     seedSong(userData, {
@@ -259,9 +269,16 @@ test('unfinished scans are listed, carried on, kept or removed, and a saved song
     fs.writeFileSync(path.join(scans, PAGES_ONLY, 'page-001.png'), TINY_PNG)
     fs.writeFileSync(path.join(scans, READ_ONE, 'page-001.png'), TINY_PNG)
     fs.writeFileSync(path.join(scans, READ_ONE, 'page-002.png'), TINY_PNG)
-    fs.writeFileSync(path.join(scans, READ_ONE, 'lines.json'), JSON.stringify({ pages: [[{ x: 0, y: 0, width: 1, height: 1 }]] }))
+    fs.writeFileSync(
+      path.join(scans, READ_ONE, 'lines.json'),
+      JSON.stringify({ pages: [[{ x: 0, y: 0, width: 1, height: 1 }]] })
+    )
     fs.writeFileSync(path.join(scans, READ_ONE, 'scan-result.json'), '{}')
-    seedSong(userData, { id: '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d60', title: 'Cradle Song', groupId: '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d60' })
+    seedSong(userData, {
+      id: '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d60',
+      title: 'Cradle Song',
+      groupId: '8b2f1d3e-4c5a-4b6c-9d7e-0f1a2b3c4d60'
+    })
 
     const app = await launch(userData)
     try {
@@ -274,7 +291,9 @@ test('unfinished scans are listed, carried on, kept or removed, and a saved song
       const items = section.getByRole('listitem')
       await expect(items).toHaveCount(2)
       await expect(items.filter({ hasText: '2 pages' })).toContainText('Next: check the notes')
-      await expect(items.filter({ hasText: '1 page' }).filter({ hasNotText: '2 pages' })).toContainText('Next: find the lines')
+      await expect(items.filter({ hasText: '1 page' }).filter({ hasNotText: '2 pages' })).toContainText(
+        'Next: find the lines'
+      )
       await expect(items.first()).toContainText('Scan from')
       // The name carries the time, and the "Carry on" link is an outline link whose name says the pages and the step.
       await expect(items.first()).toContainText(/Scan from \d+ \w+ \d{4}, \d\d:\d\d/)
@@ -308,7 +327,9 @@ test('unfinished scans are listed, carried on, kept or removed, and a saved song
       // Keep leaves the scan on disk.
       const pagesItem = items.filter({ hasText: 'Next: find the lines' })
       await pagesItem.getByRole('button', { name: /^Remove scan / }).click()
-      await expect(window.getByText('Remove this scan? Its pages and everything read from it are deleted.')).toBeVisible()
+      await expect(
+        window.getByText('Remove this scan? Its pages and everything read from it are deleted.')
+      ).toBeVisible()
       await pagesItem.getByRole('button', { name: /^Keep scan / }).click()
       await expect(items).toHaveCount(2)
       expect(fs.existsSync(path.join(scans, PAGES_ONLY))).toBe(true)
@@ -322,8 +343,14 @@ test('unfinished scans are listed, carried on, kept or removed, and a saved song
       expect(fs.existsSync(path.join(scans, READ_ONE))).toBe(true)
 
       // Removing the last one takes the section away.
-      await items.first().getByRole('button', { name: /^Remove scan / }).click()
-      await items.first().getByRole('button', { name: /^Yes, remove scan / }).click()
+      await items
+        .first()
+        .getByRole('button', { name: /^Remove scan / })
+        .click()
+      await items
+        .first()
+        .getByRole('button', { name: /^Yes, remove scan / })
+        .click()
       await expect(section).toHaveCount(0)
       await expect.poll(() => fs.existsSync(path.join(scans, READ_ONE))).toBe(false)
     } finally {
@@ -345,6 +372,90 @@ test('a song that is not in the library says so on Play, with a way back', async
     await expect(window.getByText('This song could not be found.')).toBeVisible()
     await window.getByRole('link', { name: 'Back to your songs' }).click()
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
+// B7: on every step of every lesson, the Next (or Finish lesson) button and Skip are on screen at 1280x800
+// without scrolling. The lesson keyboard shows about two octaves, so the page stays short.
+test('Every lesson step has its Next button above the fold at 1280x800', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    const shots = process.env['LESSON_SHOTS']
+    // LESSON_SHOTS also takes the lessons list and every step at 1920x1080, in both themes.
+    for (const [width, height] of shots
+      ? [
+          [1280, 800],
+          [1920, 1080]
+        ]
+      : [[1280, 800]]) {
+      await app.evaluate(
+        ({ BrowserWindow }, size) => {
+          BrowserWindow.getAllWindows()[0].setContentSize(size[0], size[1])
+        },
+        [width, height]
+      )
+      if (shots) {
+        await window.evaluate(() => {
+          location.hash = '#/lessons'
+        })
+        await expect(window.getByRole('heading', { name: 'Beginner lessons', level: 1 })).toBeVisible()
+        for (const theme of ['light', 'dark'] as const) {
+          await window.evaluate((t) => {
+            document.documentElement.dataset.theme = t
+          }, theme)
+          await window.screenshot({
+            path: path.join(shots, `lessons-list-${width}x${height}-${theme}.png`)
+          })
+        }
+      }
+      for (const lesson of LESSONS) {
+        await window.evaluate((id) => {
+          location.hash = `#/lessons/${id}`
+        }, lesson.id)
+        for (let i = 0; i < lesson.steps.length; i++) {
+          const last = i === lesson.steps.length - 1
+          await expect(
+            window.getByText(`Step ${i + 1} of ${lesson.steps.length}`, {
+              exact: true
+            })
+          ).toBeVisible()
+          const primary = window.getByRole('button', {
+            name: last ? 'Finish lesson' : 'Next',
+            exact: true
+          })
+          const fits = async (name: string, button: typeof primary): Promise<void> => {
+            const box = (await button.boundingBox())!
+            const height = await window.evaluate(() => globalThis.innerHeight)
+            expect(box.y + box.height, `${lesson.id} step ${i + 1}: ${name} bottom`).toBeLessThanOrEqual(height)
+            expect(box.y, `${lesson.id} step ${i + 1}: ${name} top`).toBeGreaterThanOrEqual(0)
+          }
+          if (shots) {
+            const size = await window.evaluate(() => `${globalThis.innerWidth}x${globalThis.innerHeight}`)
+            for (const theme of ['light', 'dark'] as const) {
+              await window.evaluate((t) => {
+                document.documentElement.dataset.theme = t
+              }, theme)
+              await window.screenshot({
+                path: path.join(shots, `lesson-${lesson.id}-${i + 1}-${size}-${theme}.png`)
+              })
+            }
+          }
+          await fits('Next', primary)
+          const skip = window.getByRole('button', {
+            name: 'Skip this step',
+            exact: true
+          })
+          if (lesson.steps[i].play) await fits('Skip', skip)
+          if (!last) {
+            await (lesson.steps[i].play ? skip : primary).click()
+          }
+        }
+      }
+    }
   } finally {
     await app.close()
   }

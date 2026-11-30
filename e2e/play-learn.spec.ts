@@ -1436,6 +1436,55 @@ test('at the smallest window the falling notes area is at least 240 px tall', as
   }
 })
 
+// B8: on a smaller window, also at +1 zoom (a CSS width of about 917 px at 1100x640), the Practice controls and the
+// song buttons each stay on one row, so they do not push the falling notes down. The long title is the worst case.
+test('at 1100x640 and +1 zoom the Practice controls and the song buttons each stay on one row', async () => {
+  const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
+  const midi = new Midi()
+  const track = midi.addTrack()
+  track.name = LONG_TITLE
+  track.addNote({ midi: 60, time: 0, duration: 1 })
+  const midiFile = path.join(fixtures, 'long.mid')
+  fs.writeFileSync(midiFile, Buffer.from(midi.toArray()))
+  const app = await launch(undefined, { PIANO_LEARNER_E2E: '1', PIANO_LEARNER_E2E_IMPORT: midiFile })
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('button', { name: 'Import file' }).click()
+    await expect(window.getByRole('status').filter({ hasText: 'Added' })).toBeVisible({ timeout: 20_000 })
+    await window.getByRole('link', { name: `Play ${LONG_TITLE}`, exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    const rows = (): Promise<{ practice: number; songs: number }> =>
+      window.evaluate(() => {
+        const tops = (buttons: Element[]): number => new Set(buttons.map((e) => Math.round(e.getBoundingClientRect().top))).size
+        // The song buttons are the Listen button's row: Listen, Play along, Learn, Pause and Restart song.
+        const strip = document.querySelector('button[aria-pressed]')!.parentElement!
+        return {
+          practice: tops(Array.from(document.querySelectorAll('[aria-label="Practice"] button'))),
+          songs: tops(Array.from(strip.querySelectorAll('button')))
+        }
+      })
+    for (const [w, h, zoom] of [
+      [1100, 640, 1],
+      [1100, 640, 0.5],
+      [1280, 720, 1]
+    ] as const) {
+      await app.evaluate(
+        ({ BrowserWindow }, [cw, ch, z]) => {
+          const win = BrowserWindow.getAllWindows()[0]
+          win.setContentSize(cw, ch)
+          win.webContents.setZoomLevel(z)
+        },
+        [w, h, zoom]
+      )
+      await expect.poll(rows, { message: `${w}x${h} zoom ${zoom}`, timeout: 10_000 }).toEqual({ practice: 1, songs: 1 })
+    }
+  } finally {
+    await app.close()
+    fs.rmSync(fixtures, { recursive: true, force: true })
+  }
+})
+
 // The Fingers, Hands and Loop panels sit under their own button, never wider than 360 px, and end above the keyboard
 // (so the keys and the zone chips stay visible). A window resize moves them with it. Screenshots: FINGERS_SHOTS, HANDS_SHOTS, LOOP_SHOTS.
 test('Menu panels stay above the keyboard and under their button at 1280x800 and 1024x640, and follow a resize', async () => {

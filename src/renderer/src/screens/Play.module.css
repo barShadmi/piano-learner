@@ -228,6 +228,15 @@
   padding-inline: var(--space-6);
 }
 
+/* A narrow page (a 1100 px window at +1 zoom is about 917 px wide): the five song buttons need about 860 px with the
+   roomy padding, so the last one wrapped to a second row and took 44 px from the falling notes. Less padding keeps them
+   on one row (about 780 px); the dot still fits in the left space (12 px + its width is under 24 px). */
+@media (max-width: 960px) {
+  .songStrip button {
+    padding-inline: var(--space-5);
+  }
+}
+
 .glyph {
   margin-right: var(--space-2);
 }

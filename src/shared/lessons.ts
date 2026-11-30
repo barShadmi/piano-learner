@@ -8,6 +8,8 @@ export interface LessonStep {
   text: string[]
   /** The keys to light up, and which hand and finger goes on each key. */
   show?: { notes: number[]; hand?: 'right' | 'left'; fingers?: Record<number, number> }
+  /** Show all 88 keys. Without it the keyboard is zoomed to about two octaves around the lit keys. */
+  wholeKeyboard?: boolean
   /** What Bar must play. 'any-of': one of the notes. 'all-of': every note, any order.
    *  'in-order': the notes, one after another. */
   play?: { kind: 'any-of' | 'all-of' | 'in-order'; notes: number[] }
@@ -38,7 +40,8 @@ export const LESSONS: readonly Lesson[] = [
           'Look for a group of two black keys. The white key just to the left of that group is C.',
           'You will play it with the thumb of your right hand.'
         ],
-        show: { notes: [60], hand: 'right' }
+        show: { notes: [60], hand: 'right' },
+        wholeKeyboard: true
       },
       {
         id: 'play',

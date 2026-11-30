@@ -3,6 +3,7 @@ import { lessonById, matchPlay, nextLessonId, type LessonStep } from '../../../s
 import Keyboard from '../keyboard/Keyboard'
 import { noteName } from '../keyboard/layout'
 import { mergeLit } from '../keyboard/lit'
+import { rangeAround } from '../keyboard/range'
 import MiniStaff from '../lessons/MiniStaff'
 import { markDone } from '../lessons/progress'
 import { useKeysPlayed } from '../lessons/useKeysPlayed'
@@ -114,43 +115,49 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
         </a>
       </div>
       <div className={styles.panel}>
-        <p className={styles.counter}>
-          Step {stepIndex + 1} of {lesson.steps.length}
-        </p>
-        <h2 className={styles.stepTitle} tabIndex={-1} ref={heading}>
-          {step.title}
-        </h2>
-        {step.text.map((line) => (
-          <p key={line} className={styles.text}>
-            {line}
-          </p>
-        ))}
-        {step.staff ? <MiniStaff key={step.id} notes={step.staff.notes} /> : null}
-        <Keyboard lit={lit} />
-        {litNames ? <p className={styles.litKeys}>Keys to play: {litNames}</p> : null}
-        {fingers.length > 0 ? (
-          <ul className={styles.fingers} aria-label={`Fingers, ${hand} hand`}>
-            {fingers.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        ) : null}
-        {step.play && match ? (
-          <div className={styles.play}>
-            <p className={styles.playTitle}>Play it on your piano</p>
-            <p className={styles.progress} role="status">
-              {match.done ? (
-                <span aria-hidden="true" className={styles.check}>
-                  ✓
-                </span>
-              ) : null}
-              {match.progress} of {match.total} played
+        <div className={styles.body} data-whole={step.wholeKeyboard ? 'true' : undefined}>
+          <div className={styles.info}>
+            <p className={styles.counter}>
+              Step {stepIndex + 1} of {lesson.steps.length}
             </p>
-            {piano === 'missing' ? (
-              <p className={styles.note}>Connect your piano to try this. You can skip the step.</p>
+            <h2 className={styles.stepTitle} tabIndex={-1} ref={heading}>
+              {step.title}
+            </h2>
+            {step.text.map((line) => (
+              <p key={line} className={styles.text}>
+                {line}
+              </p>
+            ))}
+            {litNames ? <p className={styles.litKeys}>Keys to play: {litNames}</p> : null}
+            {fingers.length > 0 ? (
+              <ul className={styles.fingers} aria-label={`Fingers, ${hand} hand`}>
+                {fingers.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            ) : null}
+            {step.play && match ? (
+              <div className={styles.play}>
+                <p className={styles.playTitle}>Play it on your piano</p>
+                <p className={styles.progress} role="status">
+                  {match.done ? (
+                    <span aria-hidden="true" className={styles.check}>
+                      ✓
+                    </span>
+                  ) : null}
+                  {match.progress} of {match.total} played
+                </p>
+                {piano === 'missing' ? (
+                  <p className={styles.note}>Connect your piano to try this. You can skip the step.</p>
+                ) : null}
+              </div>
             ) : null}
           </div>
-        ) : null}
+          <div className={styles.visual}>
+            {step.staff ? <MiniStaff key={step.id} notes={step.staff.notes} /> : null}
+            <Keyboard lit={lit} range={step.wholeKeyboard ? undefined : rangeAround(step.show?.notes ?? [60])} />
+          </div>
+        </div>
         <div className={styles.actions}>
           <button
             type="button"
@@ -166,13 +173,7 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
               Skip this step
             </button>
           ) : null}
-          <button
-            type="button"
-            className="button"
-            disabled={!canGoOn}
-            aria-disabled={!canGoOn}
-            onClick={goOn}
-          >
+          <button type="button" className="button" disabled={!canGoOn} aria-disabled={!canGoOn} onClick={goOn}>
             {isLast ? 'Finish lesson' : 'Next'}
           </button>
         </div>

@@ -161,6 +161,16 @@ describe('a lesson', () => {
     expect(isBlocked(button('Back'))).toBe(true)
   })
 
+  it('zooms the keyboard to about two octaves around the lit keys, but shows all 88 on the find-the-middle step', async () => {
+    const keyCount = (): number => host.querySelectorAll('[data-note]').length
+    await show(<Lesson lessonId="middle-c" />)
+    expect(keyCount()).toBe(88)
+    await click('Next')
+    expect(keyCount()).toBeGreaterThanOrEqual(24)
+    expect(keyCount()).toBeLessThan(40)
+    expect(keyState(60)).toBe('right')
+  })
+
   it('subscribes to the piano once, over all steps, and stops when it is left', async () => {
     await show(<Lesson lessonId="middle-c" />)
     await click('Next')
