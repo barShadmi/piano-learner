@@ -57,4 +57,81 @@ describe('SoundingTracker', () => {
     t.update(0.5)
     expect([...t.byPitch().keys()]).toEqual([60])
   })
+
+  describe('fingerByPitch', () => {
+    function fingered(
+      list: Array<[number, number, number, 'right' | 'left', (1 | 2 | 3 | 4 | 5)?]>
+    ): TimedNotes {
+      const t = timed(list.map(([p, s, e, h]): [number, number, number, 'right' | 'left'] => [p, s, e, h]))
+      list.forEach(([, , , , finger], i) => {
+        if (finger !== undefined) t.notes[i].finger = finger
+      })
+      return t
+    }
+
+    it('gives the finger of each sounding note', () => {
+      const t = new SoundingTracker(
+        fingered([
+          [60, 1, 2, 'right', 1],
+          [48, 1, 3, 'left', 5]
+        ])
+      )
+      t.update(1.5)
+      const map = t.fingerByPitch()
+      expect(map.get(60)).toBe(1)
+      expect(map.get(48)).toBe(5)
+      expect(map.size).toBe(2)
+    })
+
+    it('leaves out notes that have no finger', () => {
+      const t = new SoundingTracker(
+        fingered([
+          [60, 1, 2, 'right', 3],
+          [48, 1, 3, 'left']
+        ])
+      )
+      t.update(1.5)
+      expect([...t.fingerByPitch().entries()]).toEqual([[60, 3]])
+    })
+
+    it('uses the first note of a pitch when two share it', () => {
+      const t = new SoundingTracker(
+        fingered([
+          [60, 1, 2, 'right', 2],
+          [60, 1, 3, 'right', 4]
+        ])
+      )
+      t.update(1.5)
+      expect(t.fingerByPitch().get(60)).toBe(2)
+    })
+
+    it('leaves a pitch out when its first note has no finger, like byPitch', () => {
+      const t = new SoundingTracker(
+        fingered([
+          [60, 1, 2, 'right'],
+          [60, 1, 3, 'right', 4]
+        ])
+      )
+      t.update(1.5)
+      expect(t.byPitch().get(60)).toBe('right')
+      expect(t.fingerByPitch().has(60)).toBe(false)
+    })
+
+    it('skips pitches outside 21..108', () => {
+      const t = new SoundingTracker(
+        fingered([
+          [10, 0, 1, 'right', 1],
+          [60, 0, 1, 'right', 3]
+        ])
+      )
+      t.update(0.5)
+      expect([...t.fingerByPitch().keys()]).toEqual([60])
+    })
+
+    it('is empty when nothing is sounding', () => {
+      const t = new SoundingTracker(fingered([[60, 1, 2, 'right', 1]]))
+      t.update(0.5)
+      expect(t.fingerByPitch().size).toBe(0)
+    })
+  })
 })
