@@ -154,7 +154,7 @@ function PlaySong({ song }: { song: Song }) {
   // "Nice run. Next time: 70% speed." after a step-up, until the next run or tempo change.
   const [stepNote, setStepNote] = useState<string | undefined>(undefined)
   // The score of the Watch or Learn run that just reached the end of the song, and the best line that goes with it.
-  const [result, setResult] = useState<{ score: RunScore; best: RunScore; isNew: boolean } | undefined>(undefined)
+  const [result, setResult] = useState<{ score: RunScore; best: RunScore; isNew: boolean; hands: HandChoice } | undefined>(undefined)
   const scoreChecked = useRef(false)
   // Which hand Bar practises, and whether the other hand is heard in Listen. Remembered per song.
   const [hands, setHands] = useState<HandsSetting>(() => loadHands(tempoStorage(), song.id))
@@ -543,15 +543,15 @@ function PlaySong({ song }: { song: Song }) {
       if (score === undefined) {
         setResult(undefined)
       } else {
-        const old = loadBest(tempoStorage(), song.id, activity)
+        const old = loadBest(tempoStorage(), song.id, activity, hands.choice)
         const isNew = old === undefined || isBetter(score, old)
-        if (isNew) saveBest(tempoStorage(), song.id, score)
-        setResult({ score, best: isNew ? score : old, isNew })
+        if (isNew) saveBest(tempoStorage(), song.id, score, hands.choice)
+        setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice })
       }
     }
     restartWaiter(practiceStart)
     setActivity('finished')
-  }, [activity, clock, practiceStart, song.id, stopListening, finishMatching, readSummary, restartWaiter, endPassIfReached])
+  }, [activity, clock, practiceStart, song.id, hands.choice, stopListening, finishMatching, readSummary, restartWaiter, endPassIfReached])
 
   // While the loop is on and the song moves, look for the end of the section 40 times a second.
   const loopWatching = looping && (activity === 'watch' || activity === 'learn' || activity === 'listen')
@@ -915,7 +915,7 @@ function PlaySong({ song }: { song: Song }) {
           </p>
           {shownResult !== undefined ? (
             <p className={styles.scoreLine} role="status">
-              {bestText(shownResult.best, shownResult.isNew)}
+              {bestText(shownResult.best, shownResult.isNew, shownResult.hands)}
             </p>
           ) : null}
         </div>

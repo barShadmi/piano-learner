@@ -402,7 +402,8 @@ describe('Play with hand zones and finger numbers', () => {
 })
 
 describe('Play: the score at the end of a run', () => {
-  const storedBest = (mode: string): unknown => JSON.parse(localStorage.getItem(`score:${SONG}:${mode}`) ?? 'null')
+  const storedBest = (mode: string, hands = 'both'): unknown =>
+    JSON.parse(localStorage.getItem(`score:${SONG}:${mode}:${hands}`) ?? 'null')
   // One wrong key, then the end: a run with no key pressed is never scored, so every score test presses one.
   const endAfterWrongKey = async (): Promise<void> => {
     await press(100)
@@ -425,7 +426,7 @@ describe('Play: the score at the end of a run', () => {
   })
 
   it('shows the old best and keeps it when the run is not better', async () => {
-    localStorage.setItem(`score:${SONG}:watch`, JSON.stringify(perfect))
+    localStorage.setItem(`score:${SONG}:watch:both`, JSON.stringify(perfect))
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
     await endAfterWrongKey()
@@ -435,7 +436,7 @@ describe('Play: the score at the end of a run', () => {
   })
 
   it('counts a run once even when the end is seen twice', async () => {
-    localStorage.setItem(`score:${SONG}:watch`, JSON.stringify(worse))
+    localStorage.setItem(`score:${SONG}:watch:both`, JSON.stringify(worse))
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
     await press(100)
@@ -455,6 +456,35 @@ describe('Play: the score at the end of a run', () => {
     expect(text()).toContain('New best! 0% right, at 100% speed.')
     expect(text()).not.toContain('On time')
     expect(storedBest('learn')).toMatchObject({ mode: 'learn' })
+  })
+
+  it('keeps the best per hands choice: a right-hand run is saved apart and says right hand only', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    localStorage.setItem(`score:${SONG}:watch:both`, JSON.stringify(perfect))
+    await showPlay()
+    await click(buttonNamed(/Play along \(song silent\)$/))
+    await endAfterWrongKey()
+    expect(text()).toContain('New best (right hand only)! 0% right, 0% on time, at 100% speed.')
+    expect(storedBest('watch', 'right')).toMatchObject({ mode: 'watch', hit: 0 })
+    expect(storedBest('watch')).toEqual(perfect)
+  })
+
+  it('ignores a best saved under the old key without hands', async () => {
+    localStorage.setItem(`score:${SONG}:watch`, JSON.stringify(perfect))
+    await showPlay()
+    await click(buttonNamed(/Play along \(song silent\)$/))
+    await endAfterWrongKey()
+    expect(text()).toContain('New best! 0% right')
+  })
+
+  it('a slower run does not replace a faster best, even with more right notes', async () => {
+    localStorage.setItem(`score:${SONG}:watch:both`, JSON.stringify({ ...worse, tempoPercent: 100 }))
+    seed('tempo', { percent: 70, auto: false })
+    await showPlay()
+    await click(buttonNamed(/Play along \(song silent\)$/))
+    await endAfterWrongKey()
+    expect(text()).toContain('Best Watch run: 0% right, 0% on time, at 100% speed.')
+    expect(text()).not.toContain('New best!')
   })
 
   it('Listen shows and saves no score', async () => {
@@ -673,7 +703,7 @@ describe('Play: a first open and no piano', () => {
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
     await act(async () => falling.props!.onEnd())
-    expect(localStorage.getItem(`score:${SONG}:watch`)).toBeNull()
+    expect(localStorage.getItem(`score:${SONG}:watch:both`)).toBeNull()
     expect(text()).not.toContain('Finished. Right notes')
     expect(text()).not.toContain('New best!')
   })

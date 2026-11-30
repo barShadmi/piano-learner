@@ -153,6 +153,11 @@ describe('scoreText', () => {
 })
 
 describe('isBetter', () => {
+  it('puts a higher tempo before everything else', () => {
+    expect(isBetter(score({ tempoPercent: 80, pitchPercent: 50, timingPercent: 0, wrong: 9 }), score({ tempoPercent: 70 }))).toBe(true)
+    expect(isBetter(score({ tempoPercent: 60, pitchPercent: 100, timingPercent: 100, wrong: 0 }), score({ tempoPercent: 70 }))).toBe(false)
+  })
+
   it('is better when it has more right notes', () => {
     expect(isBetter(score({ pitchPercent: 93 }), score({ pitchPercent: 92, timingPercent: 100 }))).toBe(true)
     expect(isBetter(score({ pitchPercent: 91, timingPercent: 100 }), score({ pitchPercent: 92 }))).toBe(false)
@@ -182,131 +187,167 @@ describe('isBetter', () => {
 
 describe('loadBest', () => {
   it('gives undefined when nothing is stored', () => {
-    expect(loadBest(memoryStorage(), 'song-1', 'watch')).toBeUndefined()
+    expect(loadBest(memoryStorage(), 'song-1', 'watch', 'both')).toBeUndefined()
   })
 
-  it('reads back what saveBest wrote under score:<songId>:<mode>', () => {
+  it('reads back what saveBest wrote under score:<songId>:<mode>:<hands>', () => {
     const storage = memoryStorage()
     const best = score({ mode: 'learn', timingPercent: undefined })
-    saveBest(storage, 'song-1', best)
-    expect(storage.data.has('score:song-1:learn')).toBe(true)
-    expect(loadBest(storage, 'song-1', 'learn')).toEqual(best)
+    saveBest(storage, 'song-1', best, 'both')
+    expect(storage.data.has('score:song-1:learn:both')).toBe(true)
+    expect(loadBest(storage, 'song-1', 'learn', 'both')).toEqual(best)
   })
 
   it('does not read the best of another song or another mode', () => {
     const storage = memoryStorage()
-    saveBest(storage, 'song-2', score())
-    saveBest(storage, 'song-1', score({ mode: 'learn', timingPercent: undefined }))
-    expect(loadBest(storage, 'song-1', 'watch')).toBeUndefined()
+    saveBest(storage, 'song-2', score(), 'both')
+    saveBest(storage, 'song-1', score({ mode: 'learn', timingPercent: undefined }), 'both')
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
   })
 
   it('gives undefined for corrupt stored text', () => {
-    const storage = memoryStorage({ 'score:song-1:watch': '{not json' })
-    expect(loadBest(storage, 'song-1', 'watch')).toBeUndefined()
+    const storage = memoryStorage({ 'score:song-1:watch:both': '{not json' })
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
   })
 
   it('gives undefined when the stored value is not an object', () => {
-    const storage = memoryStorage({ 'score:song-1:watch': JSON.stringify(92) })
-    expect(loadBest(storage, 'song-1', 'watch')).toBeUndefined()
+    const storage = memoryStorage({ 'score:song-1:watch:both': JSON.stringify(92) })
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
   })
 
   it('gives undefined when the stored mode is not the mode it is read for', () => {
-    const storage = memoryStorage({ 'score:song-1:watch': JSON.stringify(score({ mode: 'learn' })) })
-    expect(loadBest(storage, 'song-1', 'watch')).toBeUndefined()
+    const storage = memoryStorage({ 'score:song-1:watch:both': JSON.stringify(score({ mode: 'learn' })) })
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
   })
 
   it('gives undefined when the stored mode is not a known mode', () => {
     const storage = memoryStorage({
-      'score:song-1:watch': JSON.stringify({ ...score(), mode: 'listen' })
+      'score:song-1:watch:both': JSON.stringify({ ...score(), mode: 'listen' })
     })
-    expect(loadBest(storage, 'song-1', 'watch')).toBeUndefined()
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
   })
 
   it('gives undefined when a right-note percent is above 100', () => {
-    const storage = memoryStorage({ 'score:song-1:watch': JSON.stringify(score({ pitchPercent: 101 })) })
-    expect(loadBest(storage, 'song-1', 'watch')).toBeUndefined()
+    const storage = memoryStorage({ 'score:song-1:watch:both': JSON.stringify(score({ pitchPercent: 101 })) })
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
   })
 
   it('gives undefined when a timing percent is below 0', () => {
-    const storage = memoryStorage({ 'score:song-1:watch': JSON.stringify(score({ timingPercent: -1 })) })
-    expect(loadBest(storage, 'song-1', 'watch')).toBeUndefined()
+    const storage = memoryStorage({ 'score:song-1:watch:both': JSON.stringify(score({ timingPercent: -1 })) })
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
   })
 
   it('gives undefined when the tempo percent is outside 0 to 100', () => {
-    const storage = memoryStorage({ 'score:song-1:watch': JSON.stringify(score({ tempoPercent: 150 })) })
-    expect(loadBest(storage, 'song-1', 'watch')).toBeUndefined()
+    const storage = memoryStorage({ 'score:song-1:watch:both': JSON.stringify(score({ tempoPercent: 150 })) })
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
   })
 
   it('gives undefined when a count is not a whole number', () => {
-    const storage = memoryStorage({ 'score:song-1:watch': JSON.stringify(score({ early: 1.5 })) })
-    expect(loadBest(storage, 'song-1', 'watch')).toBeUndefined()
+    const storage = memoryStorage({ 'score:song-1:watch:both': JSON.stringify(score({ early: 1.5 })) })
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
   })
 
   it('gives undefined when more notes were hit than asked for', () => {
-    const storage = memoryStorage({ 'score:song-1:watch': JSON.stringify(score({ hit: 15 })) })
-    expect(loadBest(storage, 'song-1', 'watch')).toBeUndefined()
+    const storage = memoryStorage({ 'score:song-1:watch:both': JSON.stringify(score({ hit: 15 })) })
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
   })
 
   it('gives undefined when a field has the wrong type', () => {
     const storage = memoryStorage({
-      'score:song-1:watch': JSON.stringify({ ...score(), pitchPercent: '92' })
+      'score:song-1:watch:both': JSON.stringify({ ...score(), pitchPercent: '92' })
     })
-    expect(loadBest(storage, 'song-1', 'watch')).toBeUndefined()
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
   })
 
   it('gives undefined when a field is missing', () => {
     const missing: Partial<RunScore> = score()
     delete missing.wrong
-    const storage = memoryStorage({ 'score:song-1:watch': JSON.stringify(missing) })
-    expect(loadBest(storage, 'song-1', 'watch')).toBeUndefined()
+    const storage = memoryStorage({ 'score:song-1:watch:both': JSON.stringify(missing) })
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
   })
 
   it('gives undefined when storage throws', () => {
-    expect(loadBest(brokenStorage, 'song-1', 'watch')).toBeUndefined()
+    expect(loadBest(brokenStorage, 'song-1', 'watch', 'both')).toBeUndefined()
   })
 })
 
 describe('saveBest', () => {
-  it('writes the score as JSON under score:<songId>:<mode>', () => {
+  it('writes the score as JSON under score:<songId>:<mode>:<hands>', () => {
     const storage = memoryStorage()
     const best = score()
-    saveBest(storage, 'song-1', best)
-    expect(JSON.parse(storage.data.get('score:song-1:watch') as string)).toEqual(best)
+    saveBest(storage, 'song-1', best, 'both')
+    expect(JSON.parse(storage.data.get('score:song-1:watch:both') as string)).toEqual(best)
   })
 
   it('does not throw when storage throws', () => {
-    expect(() => saveBest(brokenStorage, 'song-1', score())).not.toThrow()
+    expect(() => saveBest(brokenStorage, 'song-1', score(), 'both')).not.toThrow()
   })
 })
 
 describe('bestText', () => {
   it('says New best for a Watch run that beat the old one', () => {
-    expect(bestText(score({ pitchPercent: 92, timingPercent: 80, tempoPercent: 70 }), true)).toBe(
+    expect(bestText(score({ pitchPercent: 92, timingPercent: 80, tempoPercent: 70 }), true, 'both')).toBe(
       'New best! 92% right, 80% on time, at 70% speed.'
     )
   })
 
   it('names the old Watch best without New best', () => {
-    expect(bestText(score({ pitchPercent: 92, timingPercent: 80, tempoPercent: 70 }), false)).toBe(
+    expect(bestText(score({ pitchPercent: 92, timingPercent: 80, tempoPercent: 70 }), false, 'both')).toBe(
       'Best Watch run: 92% right, 80% on time, at 70% speed.'
     )
   })
 
   it('says New best for a Learn run that beat the old one, without timing', () => {
-    expect(bestText(score({ mode: 'learn', pitchPercent: 100, timingPercent: undefined, tempoPercent: 100 }), true)).toBe(
+    expect(bestText(score({ mode: 'learn', pitchPercent: 100, timingPercent: undefined, tempoPercent: 100 }), true, 'both')).toBe(
       'New best! 100% right, at 100% speed.'
     )
   })
 
   it('names the old Learn best without New best, without timing', () => {
-    expect(bestText(score({ mode: 'learn', pitchPercent: 100, timingPercent: undefined, tempoPercent: 100 }), false)).toBe(
+    expect(bestText(score({ mode: 'learn', pitchPercent: 100, timingPercent: undefined, tempoPercent: 100 }), false, 'both')).toBe(
       'Best Learn run: 100% right, at 100% speed.'
     )
   })
 
   it('shows 0% on time for a Watch best with no note hit', () => {
-    expect(bestText(score({ pitchPercent: 0, timingPercent: undefined, tempoPercent: 70 }), true)).toBe(
+    expect(bestText(score({ pitchPercent: 0, timingPercent: undefined, tempoPercent: 70 }), true, 'both')).toBe(
       'New best! 0% right, 0% on time, at 70% speed.'
     )
+  })
+})
+
+describe('best per hands', () => {
+  it('keeps a separate best for each hands choice under score:<songId>:<mode>:<hands>', () => {
+    const storage = memoryStorage()
+    const right = score({ pitchPercent: 100 })
+    saveBest(storage, 'song-1', right, 'right')
+    expect(storage.data.has('score:song-1:watch:right')).toBe(true)
+    expect(loadBest(storage, 'song-1', 'watch', 'right')).toEqual(right)
+    expect(loadBest(storage, 'song-1', 'watch', 'left')).toBeUndefined()
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
+  })
+
+  it('ignores an old score:<songId>:<mode> key', () => {
+    const storage = memoryStorage({ 'score:song-1:watch': JSON.stringify(score()) })
+    expect(loadBest(storage, 'song-1', 'watch', 'both')).toBeUndefined()
+  })
+
+  it('stores the tempo percent of the run', () => {
+    const storage = memoryStorage()
+    saveBest(storage, 'song-1', score({ tempoPercent: 55 }), 'left')
+    expect(loadBest(storage, 'song-1', 'watch', 'left')?.tempoPercent).toBe(55)
+  })
+
+  it('says which hand a new best is for', () => {
+    const run = score({ mode: 'learn', pitchPercent: 100, timingPercent: undefined, tempoPercent: 70 })
+    expect(bestText(run, true, 'right')).toBe('New best (right hand only)! 100% right, at 70% speed.')
+    expect(bestText(run, true, 'left')).toBe('New best (left hand only)! 100% right, at 70% speed.')
+    expect(bestText(run, true, 'both')).toBe('New best! 100% right, at 70% speed.')
+  })
+
+  it('says which hand an old best is for', () => {
+    const run = score({ mode: 'learn', pitchPercent: 100, timingPercent: undefined, tempoPercent: 70 })
+    expect(bestText(run, false, 'right')).toBe('Best Learn run, right hand only: 100% right, at 70% speed.')
+    expect(bestText(run, false, 'left')).toBe('Best Learn run, left hand only: 100% right, at 70% speed.')
   })
 })

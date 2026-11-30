@@ -925,7 +925,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     const learnButton = window.getByRole('button', { name: 'Learn (wait for you)', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const finishedLine = window.getByRole('status').filter({ hasText: /^Finished\. / })
-    const bestLine = window.getByRole('status').filter({ hasText: /^(New best! |Best Learn run: )/ })
+    const bestLine = window.getByRole('status').filter({ hasText: /^(New best|Best Learn run)/ })
     const finishedText =
       'Finished. Right notes: 8 of 8 (100%). Wrong keys: 0. Learn waits for you, so timing is not scored.'
 
@@ -952,7 +952,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     await playRunToEnd()
     // The first run is the best so far: the score says so, at 100% (the default tempo).
     await expect(finishedLine).toHaveText(finishedText)
-    await expect(bestLine).toHaveText(/^New best! 100% right, at 100% speed\.$/)
+    await expect(bestLine).toHaveText(/^New best \(right hand only\)! 100% right, at 100% speed\.$/)
 
     const shots = process.env['SCORE_SHOTS']
     for (const theme of ['light', 'dark'] as const) {
@@ -970,7 +970,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
     await playRunToEnd()
     await expect(finishedLine).toHaveText(finishedText)
-    await expect(bestLine).toHaveText(/^Best Learn run: 100% right, at 100% speed\.$/)
+    await expect(bestLine).toHaveText(/^Best Learn run, right hand only: 100% right, at 100% speed\.$/)
     await expect(window.getByText('New best')).toHaveCount(0)
   } finally {
     await app.close()
