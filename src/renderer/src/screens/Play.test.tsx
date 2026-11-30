@@ -149,12 +149,12 @@ describe('Play with a loop: Watch', () => {
     expect(text()).not.toContain('Song finished')
   })
 
-  it('without a loop the end of the song still finishes the run', async () => {
+  it('without a loop the end of the song still finishes the run, and a run with no key pressed shows no score', async () => {
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('Song finished')
-    expect(text()).toMatch(/Finished\. Right notes: 0 of \d+ \(0%\)\./)
+    expect(text()).not.toContain('Right notes')
     expect(pass()).toBeUndefined()
   })
 
@@ -256,6 +256,7 @@ describe('Play with a loop: Learn', () => {
 describe('Play with a loop: Listen', () => {
   it('starts the engine song at the section and starts it again from there at every end', async () => {
     seed('loop', { on: true, fromBar: 2, toBar: 2 })
+    seed('tempo', { percent: 100, auto: true })
     await showPlay()
     await click(buttonNamed('Listen'))
     await run(100)
@@ -334,6 +335,7 @@ describe('Play with a loop: edge cases', () => {
   it('Learn started after the last practised step of the section still ends the pass at the section end', async () => {
     seed('hands', { choice: 'right', other: 'hear' })
     seed('loop', { on: true, fromBar: 5, toBar: 7 })
+    seed('tempo', { percent: 100, auto: true })
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
     // The last right-hand note of bar 7 starts at 15.6 s; the section ends at 16.8 s. Watch begins at 8.6 s.
@@ -401,14 +403,22 @@ describe('Play with hand zones and finger numbers', () => {
 
 describe('Play: the score at the end of a run', () => {
   const storedBest = (mode: string): unknown => JSON.parse(localStorage.getItem(`score:${SONG}:${mode}`) ?? 'null')
+  // One wrong key, then the end: a run with no key pressed is never scored, so every score test presses one.
+  const endAfterWrongKey = async (): Promise<void> => {
+    await press(100)
+    await act(async () => falling.props!.onEnd())
+  }
+  beforeEach(() => {
+    seed('tempo', { percent: 100, auto: true })
+  })
   const worse = { mode: 'watch', total: 20, hit: 0, pitchPercent: 0, onTime: 0, early: 0, late: 0, wrong: 3, tempoPercent: 100 }
   const perfect = { ...worse, hit: 20, pitchPercent: 100, onTime: 20, timingPercent: 100 }
 
   it('shows the Watch score and a new best, and saves it', async () => {
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
-    await act(async () => falling.props!.onEnd())
-    expect(text()).toMatch(/Finished\. Right notes: 0 of \d+ \(0%\)\. On time: none played\. Wrong keys: 0\./)
+    await endAfterWrongKey()
+    expect(text()).toMatch(/Finished\. Right notes: 0 of \d+ \(0%\)\. On time: none played\. Wrong keys: 1\./)
     expect(text()).toContain('New best! 0% right, 0% on time, at 100% speed.')
     expect(text()).not.toContain('Finished: hit')
     expect(storedBest('watch')).toMatchObject({ mode: 'watch', hit: 0, pitchPercent: 0 })
@@ -418,7 +428,7 @@ describe('Play: the score at the end of a run', () => {
     localStorage.setItem(`score:${SONG}:watch`, JSON.stringify(perfect))
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
-    await act(async () => falling.props!.onEnd())
+    await endAfterWrongKey()
     expect(text()).toContain('Best Watch run: 100% right, 100% on time, at 100% speed.')
     expect(text()).not.toContain('New best!')
     expect(storedBest('watch')).toEqual(perfect)
@@ -428,6 +438,7 @@ describe('Play: the score at the end of a run', () => {
     localStorage.setItem(`score:${SONG}:watch`, JSON.stringify(worse))
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
+    await press(100)
     await act(async () => {
       falling.props!.onEnd()
       falling.props!.onEnd()
@@ -439,8 +450,8 @@ describe('Play: the score at the end of a run', () => {
   it('Learn shows only the right-notes score and says timing is not scored', async () => {
     await showPlay()
     await click(buttonNamed(/^Learn/))
-    await act(async () => falling.props!.onEnd())
-    expect(text()).toMatch(/Finished\. Right notes: 0 of \d+ \(0%\)\. Wrong keys: 0\. Learn waits for you, so timing is not scored\./)
+    await endAfterWrongKey()
+    expect(text()).toMatch(/Finished\. Right notes: 0 of \d+ \(0%\)\. Wrong keys: 1\. Learn waits for you, so timing is not scored\./)
     expect(text()).toContain('New best! 0% right, at 100% speed.')
     expect(text()).not.toContain('On time')
     expect(storedBest('learn')).toMatchObject({ mode: 'learn' })
@@ -468,12 +479,14 @@ describe('Play: the score at the end of a run', () => {
   it('Restart song, a new run and turning the loop on clear the score lines', async () => {
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
+    await press(100)
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('New best!')
     await click(buttonNamed('Restart song'))
     expect(text()).not.toContain('Right notes')
     expect(text()).not.toContain('best')
     await click(buttonNamed(/Play along \(song silent\)$/))
+    await press(100)
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('Best Watch run:')
     await click(buttonNamed(/^Loop: /))
@@ -598,5 +611,70 @@ describe('Play mode buttons: words', () => {
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
     expect(text()).toContain('You play along. The song is silent.')
+  })
+})
+
+describe('Play: a first open and no piano', () => {
+  const noPiano = (): void => {
+    ;(window as unknown as { pianoLearner: { midi: { status: unknown } } }).pianoLearner.midi.status = () =>
+      Promise.resolve({ ok: true, status: { connected: false } })
+  }
+  const pressedOf = (name: RegExp): string | null => buttonNamed(name).getAttribute('aria-pressed')
+
+  it('opens a song with no saved setting at 50% with the step-up box on', async () => {
+    await showPlay()
+    expect(text()).toContain('Tempo 50%')
+    expect(buttonNamed(/^Learn/).disabled).toBe(false)
+    expect((host.querySelector('input[type="checkbox"]') as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('shows the first-time line for a song with no saved setting, and Learn hides it', async () => {
+    await showPlay()
+    expect(text()).toContain('New? Choose Hands: Right, then press Learn.')
+    await click(buttonNamed(/^Learn/))
+    expect(text()).not.toContain('New? Choose Hands')
+  })
+
+  it('hides the first-time line for a song that already has a saved hands setting', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    expect(text()).not.toContain('New? Choose Hands')
+  })
+
+  it('does not start Learn with no piano and says to connect the piano first', async () => {
+    noPiano()
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    expect(pressedOf(/^Learn/)).toBe('false')
+    expect(text()).toContain('Connect your piano and switch it on, then press Learn.')
+    expect(text()).not.toContain('Waiting for you')
+  })
+
+  it('does not start Play along with no piano and says to connect the piano first', async () => {
+    noPiano()
+    await showPlay()
+    await click(buttonNamed(/Play along \(song silent\)$/))
+    expect(pressedOf(/Play along \(song silent\)$/)).toBe('false')
+    expect(text()).toContain('Connect your piano and switch it on, then press Play along.')
+    expect(text()).not.toContain('You play along. The song is silent.')
+  })
+
+  it('Listen needs no piano, and its start replaces the no-piano line', async () => {
+    noPiano()
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    expect(text()).toContain('Connect your piano and switch it on, then press Learn.')
+    await click(buttonNamed('Listen'))
+    expect(text()).not.toContain('Connect your piano')
+    expect(text()).toContain('Playing with sound.')
+  })
+
+  it('a Play along run with no key pressed saves no score and shows no score line', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along \(song silent\)$/))
+    await act(async () => falling.props!.onEnd())
+    expect(localStorage.getItem(`score:${SONG}:watch`)).toBeNull()
+    expect(text()).not.toContain('Finished. Right notes')
+    expect(text()).not.toContain('New best!')
   })
 })

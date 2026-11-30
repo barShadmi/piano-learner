@@ -4,8 +4,8 @@
 /** The speeds Bar can pick, in percent of the written tempo. */
 export const TEMPO_STEPS = [25, 40, 50, 60, 70, 80, 90, 100] as const
 
-/** A new song starts at the full tempo. */
-export const DEFAULT_TEMPO = 100
+/** A new song starts at half speed, so a beginner's first run is slow. The step-up box is on by default. */
+export const DEFAULT_TEMPO = 50
 
 /** The part of a finished run the step-up rule looks at. */
 export interface RunSummary {
@@ -95,7 +95,7 @@ export function stepUpAfterRun(
 
 const keyFor = (songId: string): string => `tempo:${songId}`
 
-/** The saved tempo for a song. Missing or bad data gives 100 percent and auto on. */
+/** The saved tempo for a song. Missing or bad data gives the default (50 percent) and auto on. */
 export function loadTempo(storage: TempoStorage, songId: string): TempoSetting {
   try {
     const raw = storage.getItem(keyFor(songId))
@@ -119,5 +119,14 @@ export function saveTempo(storage: TempoStorage, songId: string, value: TempoSet
     storage.setItem(keyFor(songId), JSON.stringify(setting))
   } catch {
     // Saving is a convenience; the app works without it.
+  }
+}
+
+/** True when a tempo setting has been saved for the song. Storage that cannot be read counts as not saved. */
+export function hasSavedTempo(storage: TempoStorage, songId: string): boolean {
+  try {
+    return storage.getItem(keyFor(songId)) !== null
+  } catch {
+    return false
   }
 }

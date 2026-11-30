@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { engineStart, practiceStartS, leadInEnd, loopAriaLabel, loopLabel, loopLeadStartS, loopLegend, nextTempoAfterRun, stepUpText, playView, soundIsRunning, SOUND_OFF, waitingText } from './playState'
+import { engineStart, practiceStartS, leadInEnd, loopAriaLabel, loopLabel, loopLeadStartS, loopLegend, nextTempoAfterRun, stepUpText, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, FIRST_TIME_LINE } from './playState'
 
 describe('engineStart', () => {
   it('waits for the rest of the lead-in when the clock is before 0', () => {
@@ -246,5 +246,47 @@ describe('practiceStartS', () => {
   })
   it('falls back when there are no practised notes', () => {
     expect(practiceStartS([], 2, -2)).toBe(-2)
+  })
+})
+
+describe('firstTimeShown', () => {
+  it('shows the first-time line for a song with no saved setting that has not started a run', () => {
+    expect(firstTimeShown({ savedSetting: false, started: false })).toBe(true)
+  })
+
+  it('hides it once the song has a saved tempo or hands setting', () => {
+    expect(firstTimeShown({ savedSetting: true, started: false })).toBe(false)
+  })
+
+  it('hides it once Bar has started a run', () => {
+    expect(firstTimeShown({ savedSetting: false, started: true })).toBe(false)
+  })
+
+  it('has the words the plan asks for', () => {
+    expect(FIRST_TIME_LINE).toBe('New? Choose Hands: Right, then press Learn.')
+  })
+})
+
+describe('noPianoText', () => {
+  it('asks for the piano before Learn', () => {
+    expect(noPianoText('learn')).toBe('Connect your piano and switch it on, then press Learn.')
+  })
+
+  it('asks for the piano before Play along', () => {
+    expect(noPianoText('watch')).toBe('Connect your piano and switch it on, then press Play along.')
+  })
+})
+
+describe('keysPressed', () => {
+  it('is false when the run has no right and no wrong key', () => {
+    expect(keysPressed({ hit: 0, wrong: 0 })).toBe(false)
+  })
+
+  it('is true for a wrong key alone', () => {
+    expect(keysPressed({ hit: 0, wrong: 1 })).toBe(true)
+  })
+
+  it('is true for a right key alone', () => {
+    expect(keysPressed({ hit: 1, wrong: 0 })).toBe(true)
   })
 })

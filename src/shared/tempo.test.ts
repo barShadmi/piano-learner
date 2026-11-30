@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_TEMPO,
+  hasSavedTempo,
   TEMPO_STEPS,
   faster,
   loadTempo,
@@ -42,8 +43,8 @@ describe('tempo steps', () => {
     expect([...TEMPO_STEPS]).toEqual([25, 40, 50, 60, 70, 80, 90, 100])
   })
 
-  it('defaults to 100 percent', () => {
-    expect(DEFAULT_TEMPO).toBe(100)
+  it('defaults to 50 percent, so a new song opens at half speed', () => {
+    expect(DEFAULT_TEMPO).toBe(50)
   })
 })
 
@@ -63,10 +64,10 @@ describe('nearestTempo', () => {
     expect(nearestTempo(250)).toBe(100)
   })
 
-  it('gives 100 for numbers that are not finite', () => {
-    expect(nearestTempo(Number.NaN)).toBe(100)
-    expect(nearestTempo(Number.POSITIVE_INFINITY)).toBe(100)
-    expect(nearestTempo(Number.NEGATIVE_INFINITY)).toBe(100)
+  it('gives the default 50 for numbers that are not finite', () => {
+    expect(nearestTempo(Number.NaN)).toBe(50)
+    expect(nearestTempo(Number.POSITIVE_INFINITY)).toBe(50)
+    expect(nearestTempo(Number.NEGATIVE_INFINITY)).toBe(50)
   })
 
   it('clamps huge finite numbers to the ends', () => {
@@ -100,9 +101,9 @@ describe('slower and faster', () => {
     expect(faster(56)).toBe(70)
   })
 
-  it('treats NaN as the default 100: slower gives 90, faster stays at 100', () => {
-    expect(slower(Number.NaN)).toBe(90)
-    expect(faster(Number.NaN)).toBe(100)
+  it('treats NaN as the default 50: slower gives 40, faster gives 60', () => {
+    expect(slower(Number.NaN)).toBe(40)
+    expect(faster(Number.NaN)).toBe(60)
   })
 })
 
@@ -198,8 +199,8 @@ describe('stepUpAfterRun', () => {
 })
 
 describe('loadTempo', () => {
-  it('gives 100 and auto on when nothing is stored', () => {
-    expect(loadTempo(memoryStorage(), 'song-1')).toEqual({ percent: 100, auto: true })
+  it('gives 50 and auto on when nothing is stored', () => {
+    expect(loadTempo(memoryStorage(), 'song-1')).toEqual({ percent: 50, auto: true })
   })
 
   it('reads the value stored under tempo:<songId>', () => {
@@ -213,19 +214,19 @@ describe('loadTempo', () => {
     const storage = memoryStorage({
       'tempo:song-2': JSON.stringify({ percent: 40, auto: false })
     })
-    expect(loadTempo(storage, 'song-1')).toEqual({ percent: 100, auto: true })
+    expect(loadTempo(storage, 'song-1')).toEqual({ percent: 50, auto: true })
   })
 
   it('gives the defaults for corrupt stored text', () => {
     const storage = memoryStorage({ 'tempo:song-1': '{not json' })
-    expect(loadTempo(storage, 'song-1')).toEqual({ percent: 100, auto: true })
+    expect(loadTempo(storage, 'song-1')).toEqual({ percent: 50, auto: true })
   })
 
   it('gives the defaults when the stored value has the wrong shape', () => {
     const storage = memoryStorage({
       'tempo:song-1': JSON.stringify({ percent: 'fast', auto: 'yes' })
     })
-    expect(loadTempo(storage, 'song-1')).toEqual({ percent: 100, auto: true })
+    expect(loadTempo(storage, 'song-1')).toEqual({ percent: 50, auto: true })
   })
 
   it('snaps a stored percent that is not a step', () => {
@@ -236,7 +237,7 @@ describe('loadTempo', () => {
   })
 
   it('gives the defaults when storage throws', () => {
-    expect(loadTempo(brokenStorage, 'song-1')).toEqual({ percent: 100, auto: true })
+    expect(loadTempo(brokenStorage, 'song-1')).toEqual({ percent: 50, auto: true })
   })
 })
 
@@ -255,5 +256,27 @@ describe('saveTempo', () => {
 
   it('does not throw when storage throws', () => {
     expect(() => saveTempo(brokenStorage, 'song-1', { percent: 60, auto: true })).not.toThrow()
+  })
+})
+
+describe('hasSavedTempo', () => {
+  it('is false when nothing is stored for the song', () => {
+    expect(hasSavedTempo(memoryStorage(), 'song-1')).toBe(false)
+  })
+
+  it('is true once a setting is stored for that song, even one equal to the default', () => {
+    const storage = memoryStorage()
+    saveTempo(storage, 'song-1', { percent: 50, auto: true })
+    expect(hasSavedTempo(storage, 'song-1')).toBe(true)
+  })
+
+  it('is false for another song', () => {
+    const storage = memoryStorage()
+    saveTempo(storage, 'song-2', { percent: 60, auto: false })
+    expect(hasSavedTempo(storage, 'song-1')).toBe(false)
+  })
+
+  it('is false when storage throws', () => {
+    expect(hasSavedTempo(brokenStorage, 'song-1')).toBe(false)
   })
 })

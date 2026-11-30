@@ -142,3 +142,21 @@ export function nextTempoAfterRun(run: {
 export function stepUpText(percent: number, unit: 'run' | 'pass' = 'run'): string {
   return `Nice ${unit === 'pass' ? 'round' : 'run'}. Next time: ${percent}% speed.`
 }
+
+/** The one-liner for a song that has no saved setting and has not run yet. It takes the status line, so no room is added. */
+export const FIRST_TIME_LINE = 'New? Choose Hands: Right, then press Learn.'
+
+/** Shown while the song has no saved tempo or hands setting and Bar has not started a run yet. */
+export function firstTimeShown(state: { savedSetting: boolean; started: boolean }): boolean {
+  return !state.savedSetting && !state.started
+}
+
+/** What Learn and Play along say when no piano is connected. Nothing starts in that case. */
+export function noPianoText(mode: 'watch' | 'learn'): string {
+  return `Connect your piano and switch it on, then press ${mode === 'learn' ? 'Learn' : 'Play along'}.`
+}
+
+/** True when Bar pressed at least one key in a run (a right key or a wrong one). A run with none is never saved. */
+export function keysPressed(summary: { hit: number; wrong: number }): boolean {
+  return summary.hit > 0 || summary.wrong > 0
+}

@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { _electron as electron, expect, test, type Page } from '@playwright/test'
 import { Midi } from '@tonejs/midi'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -281,6 +281,8 @@ test('the falling notes run, pause, reset, and look right in light and dark', as
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     // Open, leave and open again: the view starts cleanly a second time.
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
@@ -362,6 +364,8 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     // The page must not complain (a Content-Security-Policy block shows up here).
     const complaints: string[] = []
     window.on('console', (m) => {
@@ -460,6 +464,8 @@ test('Layouts: Both shows the sheet above the falling notes, Learn works in it, 
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     await window.setViewportSize({ width: 1280, height: 720 })
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
@@ -524,6 +530,8 @@ test('Listen asks for the song to be heard; with no sound it says why and the fa
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.getByRole('heading', { name: 'Canon in D (opening)', level: 1 })).toBeVisible()
 
@@ -558,6 +566,23 @@ test('Listen asks for the song to be heard; with no sound it says why and the fa
   }
 })
 
+// The container has no MIDI port, so the piano check says "not connected". Learn and Play along need a piano, so these
+// tests make the main process answer the piano check as a connected P-121. No sound is made.
+async function connectFakePiano(app: Awaited<ReturnType<typeof electron.launch>>): Promise<void> {
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('midi:status')
+    ipcMain.handle('midi:status', () => ({
+      ok: true,
+      status: { connected: true, portName: 'Yamaha P-121', events: 0, droppedSound: 0, droppedScreen: 0, localControl: 'off' }
+    }))
+  })
+}
+
+// A new song now starts at 50%. The tests below were written for full speed, so they save 100% for the sample first.
+async function pinFullSpeed(window: Page): Promise<void> {
+  await window.evaluate(() => localStorage.setItem('tempo:canon-opening', JSON.stringify({ percent: 100, auto: true })))
+}
+
 // Sends piano key presses to the window the way the main process does for a real piano. No sound is made.
 async function pressKeys(app: Awaited<ReturnType<typeof electron.launch>>, notes: number[]): Promise<void> {
   await app.evaluate(
@@ -586,6 +611,8 @@ test('Watch checks the keys against the song: a check on a hit, a cross on a wro
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     const matchLine = window.getByRole('status').filter({ hasText: /Right \d+|Finished/ })
@@ -641,6 +668,8 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
@@ -702,6 +731,8 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
@@ -824,6 +855,8 @@ test('Tempo: a good Learn run steps up the tempo', async () => {
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
@@ -876,6 +909,8 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
@@ -952,6 +987,8 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
@@ -980,6 +1017,8 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
       }
       await pressKeys(app, pitchesOf(text))
       await expect.poll(async () => (await readWait()) !== text, { timeout: 10_000 }).toBe(true)
+      // The fake piano reports connected, so nothing clears held keys for us: let go once the step is done.
+      await releaseKeys(app, pitchesOf(text))
     }
     expect(bothStep).toBeDefined()
     const bothCount = pitchesOf(bothStep ?? '').length
@@ -1028,16 +1067,20 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await pressKeys(app, [50])
     await window.waitForTimeout(500)
     await expect(matchLine).toHaveText(/Wrong keys 0$/)
+    // The fake piano keeps keys held (a real one lets go): let go, so the next key starts from nothing held.
+    await releaseKeys(app, [50])
 
     // A key that neither hand has is a wrong key.
     await pressKeys(app, [100])
     await expect(matchLine).toHaveText('Right 0 · Missed 0 · Wrong keys 1', { timeout: 3000 })
     await expect(waitLine).toHaveText('Waiting for you: F#5.')
+    await releaseKeys(app, [100])
 
     // The right-hand key moves the song on to the next right-hand note (E5).
     await pressKeys(app, [78])
     await expect(matchLine).toHaveText('Right 1 · Missed 0 · Wrong keys 1', { timeout: 3000 })
     await expect(waitLine).toHaveText('Waiting for you: E5.', { timeout: 5000 })
+    await releaseKeys(app, [78])
 
     // A second run to the end. At each stop a left-hand key sounding then is pressed first (not asked, not wrong),
     // then the right-hand key. It ends with all 8 right-hand notes hit and no wrong key.
@@ -1061,6 +1104,8 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
       await expect(waitLine).toHaveText(text)
       await pressKeys(app, rightKeys)
       await expect.poll(async () => (await waitLine.count()) === 0 || (await waitLine.first().textContent()) !== text, { timeout: 10_000 }).toBe(true)
+      // Let go of both keys once the stop has moved on, as a real piano would.
+      await releaseKeys(app, [left!.pitch, ...rightKeys])
     }
     await expect(matchLine).toHaveText(/^Finished\. Right notes: 8 of 8 \(100%\)\./, { timeout: 20_000 })
 
@@ -1083,6 +1128,8 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
@@ -1267,6 +1314,8 @@ test('Zones: the keyboard shows where each hand plays and the finger on the lit 
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
@@ -1335,6 +1384,8 @@ test('Watch during Listen silences it: a waiting start is cancelled and no sound
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.getByRole('heading', { name: 'Canon in D (opening)', level: 1 })).toBeVisible()
 
@@ -1359,6 +1410,8 @@ test('Watch clears the sound message that Listen showed', async () => {
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.getByRole('heading', { name: 'Canon in D (opening)', level: 1 })).toBeVisible()
 
