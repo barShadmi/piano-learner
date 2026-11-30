@@ -601,6 +601,59 @@ describe('Play: the score at the end of a run', () => {
     expect(text()).not.toContain('Try the right hand.')
   })
 
+  it('after Song finished in Learn no key stays lit on the keyboard', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await act(async () => {
+      falling.props!.onSounding(new Map([[72, 'right']]), new Map([[72, 3]]))
+    })
+    expect(host.querySelector('[data-note="72"]')?.getAttribute('data-state')).not.toBe('idle')
+    await endAfterWrongKey()
+    expect(text()).toContain('Song finished')
+    // The falling notes may still report a note as sounding at the end: the keyboard shows none of it.
+    await act(async () => {
+      falling.props!.onSounding(new Map([[72, 'right']]), new Map([[72, 3]]))
+    })
+    const lit = [...host.querySelectorAll('[data-note]')].filter((el) => el.getAttribute('data-state') !== 'idle')
+    expect(lit).toHaveLength(0)
+  })
+
+  it('the sheet result row shows the percent once, with the label next to it', async () => {
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    const row = host.querySelector('[data-result-row]')!
+    expect(row.textContent).toContain('Right first time · Right ')
+    expect(row.textContent?.match(/100%/g)).toHaveLength(1)
+  })
+
+  it('a right-hand best saved at a slower tempo does not count as done: the next step is still the other hand', async () => {
+    seed('hands', { choice: 'left', other: 'hear' })
+    localStorage.setItem(
+      `score:${SONG}:learn:right`,
+      JSON.stringify({ mode: 'learn', total: 20, hit: 20, pitchPercent: 100, onTime: 20, early: 0, late: 0, wrong: 0, tempoPercent: 70 })
+    )
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    const notes = falling.props!.timed.notes as unknown as Array<{ pitch: number }>
+    const byName = new Map(notes.map((n) => [noteName(n.pitch), n.pitch]))
+    for (let i = 0; i < 400; i++) {
+      let waiting = false
+      for (let t = 0; t < 4000 && !waiting; t += 25) {
+        await run(25)
+        waiting = text().includes('Waiting for you:')
+      }
+      if (!waiting) break
+      const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
+      if (!m) break
+      await press(...m[1].split(/, | and /).map((nm) => byName.get(nm)!))
+    }
+    await act(async () => falling.props!.onEnd())
+    expect(text()).toContain('Try the right hand.')
+    expect(text()).not.toContain('Now try both hands together.')
+  })
+
   it('a Learn run with wrong keys shows the percent as right first time, not 100%', async () => {
     await showPlay()
     await click(buttonNamed(/^Learn/))
@@ -717,7 +770,8 @@ describe('Play: the score at the end of a run', () => {
     await endAfterWrongKey()
     expect(text()).toMatch(/Right notes: 0 of \d+\. Wrong keys: 1\./)
     expect(text()).toContain('Learn waits for you, so timing is not scored.')
-    expect(text()).toContain('Best run: none yet (needs 80% right).')
+    expect(text()).toContain('Best run: none yet (needs 80% right first time).')
+    expect(text()).toContain('0% right first time: 0 right notes and 1 wrong key.')
     expect(text()).not.toContain('On time')
     expect(storedBest('learn')).toBeNull()
   })

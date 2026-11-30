@@ -1,19 +1,19 @@
 # Phase 3 review board summary
 
-Two rounds. No Blocking item is left. The reviewers ran on Sonnet because the Opus weekly limit was reached; the fix steps were checked by a Sonnet verifier for the same reason.
+Four rounds. No Blocking item is left. Rounds 1 and 2 ran on Sonnet (the Opus weekly limit was reached); rounds 3 and 4 ran on Opus, after Bar asked for the later.md items to be fixed.
 
 ## Scores
-| Reviewer | Round 1 | Round 2 |
-|---|---|---|
-| Code | 7 | 7 |
-| Design | 7 | 7 |
-| Student | 7 | 8 |
-| Teacher | 7 | 9 |
-| Words | 7 | 8 |
-| Accessibility | 8 | 9 |
-| Performance | 9 | 9 |
+| Reviewer | Round 1 | Round 2 | Round 3 (Opus) | Round 4 (Opus) |
+|---|---|---|---|---|
+| Code | 7 | 7 | 8 | 8 |
+| Design | 7 | 7 | 8 | 8 |
+| Student | 7 | 8 | 7 | 9 |
+| Teacher | 7 | 9 | 7 | 8 |
+| Words | 7 | 8 | 8 | 9 |
+| Accessibility | 8 | 9 | 9 | 9 |
+| Performance | 9 | 9 | 9 | 9 |
 
-No score went down. Reviews and fix list: `round-1/`, `round-2/`.
+Round 3 had four Blocking items, all brought in by the polish work (Canon left-hand fingering, a next-step line that swapped hands forever, "Clean run" praising weak runs, Learn showing 100% and "New best" after many wrong keys). Bar chose to fix and review again; round 4 found one more (the "Almost clean" line ignored timing), fixed at once. Scores dropped in round 3 for student and teacher only because of those new problems. Reviews and fix list: `round-1/`, `round-2/`, `round-3/` (scores, fix list, digest), `round-4/` (screenshots).
 
 ## What changed after round 1 (five Blocking items and quick Polish)
 - "Watch (no sound)" is now "Play along (song silent)", with a hint that says what each mode does. "Pass" became "Round". Percentages carry units ("Next time: 70% speed", "at 100% speed"). The live count says "Right" like the score does. "Practise" became "Practice".
@@ -29,4 +29,4 @@ No score went down. Reviews and fix list: `round-1/`, `round-2/`.
 - The Hands default stays "Both" (no song-specific defaults); the first-time hint covers it.
 
 ## Left for later
-Everything not fixed is in `docs/reviews/phase-3/later.md` under "From the review board". The biggest: split `Play.tsx`, regroup the crowded Play header, a stronger score block, and the best-run rule that a very sloppy fast run should not count as "New best".
+Everything not fixed is in `docs/reviews/phase-3/later.md` under "From the review board". The biggest: split `usePlayRun.ts`, the Fingers panel over the lanes, lighting the waited key in the Sheet layouts, a black-keys lesson before Canon, arrow keys for the steppers.
