@@ -115,11 +115,11 @@ const isBlocked = (el: HTMLElement): boolean =>
   el.getAttribute('aria-disabled') === 'true' || (el as HTMLButtonElement).disabled
 
 describe('the lessons list', () => {
-  it('shows the four lessons, and the first one not done is the filled button', async () => {
+  it('shows the five lessons, and the first one not done is the filled button', async () => {
     markDone('middle-c')
     await show(<Lessons />)
     const rows = host.querySelectorAll('li')
-    expect(rows).toHaveLength(4)
+    expect(rows).toHaveLength(5)
     expect(rows[0].textContent).toContain('Middle C')
     expect(rows[0].textContent).toContain('Done')
     expect(rows[1].textContent).not.toContain('Done')
@@ -136,7 +136,7 @@ describe('the lessons list', () => {
   it('has no Done label for a new user and fills the first Start', async () => {
     await show(<Lessons />)
     const links = [...host.querySelectorAll('li a')] as HTMLElement[]
-    expect(links.map((a) => a.textContent)).toEqual(['Start', 'Start', 'Start', 'Start'])
+    expect(links.map((a) => a.textContent)).toEqual(['Start', 'Start', 'Start', 'Start', 'Start'])
     expect(links.filter((a) => !a.className.includes('button-secondary'))).toHaveLength(1)
     expect(links[0].className).not.toContain('button-secondary')
     expect(host.textContent).not.toContain('Done')
@@ -144,12 +144,24 @@ describe('the lessons list', () => {
 })
 
 describe('a lesson', () => {
+  it('starts with the posture step: words, no key to play, Next open', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    expect(host.textContent).toContain('Step 1 of 4')
+    expect(host.querySelector('h2')?.textContent).toBe('Sit and shape your hands')
+    expect(host.textContent).toContain('Sit tall')
+    expect(host.textContent).toContain('wrists level')
+    expect(host.querySelector('[role="status"]')).toBeNull()
+    expect(isBlocked(button('Next'))).toBe(false)
+    expect(isBlocked(button('Back'))).toBe(true)
+  })
+
   it('shows the step heading, the counter, the text and the lit key', async () => {
     await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
     expect(host.querySelector('h1')?.textContent).toBe('Middle C')
-    expect(host.textContent).toContain('Step 1 of 3')
+    expect(host.textContent).toContain('Step 2 of 4')
     expect(host.querySelector('h2')?.textContent).toBe('Find middle C')
-    expect(host.textContent).toContain('Middle C is the C in the middle of the piano.')
+    expect(host.textContent).toContain('just left of the two black keys in the middle')
     expect(keyState(60)).toBe('right')
     expect(host.textContent).toContain('You will play it with the thumb of your right hand.')
     expect(host.textContent).toContain('Keys to play: C4 (middle C)')
@@ -158,12 +170,13 @@ describe('a lesson', () => {
     expect(isBlocked(button('Next'))).toBe(false)
     expect(hasButton('Skip this step')).toBe(false)
     expect(host.querySelector('[role="status"]')).toBeNull()
-    expect(isBlocked(button('Back'))).toBe(true)
+    expect(isBlocked(button('Back'))).toBe(false)
   })
 
   it('zooms the keyboard to about two octaves around the lit keys, but shows all 88 on the find-the-middle step', async () => {
     const keyCount = (): number => host.querySelectorAll('[data-note]').length
     await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
     expect(keyCount()).toBe(88)
     await click('Next')
     expect(keyCount()).toBeGreaterThanOrEqual(24)
@@ -184,6 +197,7 @@ describe('a lesson', () => {
   it('keeps Next closed until the key is played, then opens it', async () => {
     await show(<Lesson lessonId="middle-c" />)
     await click('Next')
+    await click('Next')
     expect(host.querySelector('h2')?.textContent).toBe('Play middle C')
     expect(host.textContent).toContain('Play it on your piano')
     expect(status()).toContain('0 of 1 played')
@@ -197,6 +211,7 @@ describe('a lesson', () => {
 
   it('shows the keys Bar holds on top of the lit key, and lets go on release', async () => {
     await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
     await click('Next')
     expect(keyState(60)).toBe('right')
     await holdDown(60)
@@ -213,11 +228,14 @@ describe('a lesson', () => {
     expect(host.querySelector('h2')?.textContent).toBe('Play C D E')
     await press(60, 62)
     expect(status()).toContain('2 of 3 played')
+    expect(status()).not.toContain('not the key')
     await press(67)
     expect(status()).toContain('0 of 3 played')
+    expect(status()).toContain('That was not the key. Start again from the first key.')
     expect(isBlocked(button('Next'))).toBe(true)
     await press(60, 62, 64)
     expect(status()).toContain('3 of 3 played')
+    expect(status()).not.toContain('not the key')
     expect(isBlocked(button('Next'))).toBe(false)
   })
 
@@ -233,6 +251,9 @@ describe('a lesson', () => {
   it('forgets the presses of the last step when the step changes', async () => {
     await show(<Lesson lessonId="two-staffs" />)
     await click('Next')
+    await click('Next')
+    await click('Next')
+    expect(host.querySelector('h2')?.textContent).toBe('Middle C between the staffs')
     await press(60)
     expect(isBlocked(button('Next'))).toBe(false)
     await click('Back')
@@ -244,15 +265,17 @@ describe('a lesson', () => {
   it('lets Bar skip a step to move on without playing', async () => {
     await show(<Lesson lessonId="middle-c" />)
     await click('Next')
+    await click('Next')
     expect(isBlocked(button('Next'))).toBe(true)
     await click('Skip this step')
     expect(host.querySelector('h2')?.textContent).toBe('Well done')
-    expect(host.textContent).toContain('Step 3 of 3')
+    expect(host.textContent).toContain('Step 4 of 4')
   })
 
   it('says to connect the piano, and still lets Bar skip', async () => {
     midiReply = { ok: true, status: { connected: false } } as MidiStatusReply
     await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
     await click('Next')
     expect(host.textContent).toContain('Connect your piano to try this. You can skip the step.')
     expect(isBlocked(button('Skip this step'))).toBe(false)
@@ -263,6 +286,7 @@ describe('a lesson', () => {
   it('does not say to connect the piano when it is connected', async () => {
     await show(<Lesson lessonId="middle-c" />)
     await click('Next')
+    await click('Next')
     expect(host.textContent).not.toContain('Connect your piano')
   })
 
@@ -272,11 +296,12 @@ describe('a lesson', () => {
     expect(document.activeElement).toBe(host.querySelector('h2'))
     await click('Back')
     expect(document.activeElement).toBe(host.querySelector('h2'))
-    expect(host.querySelector('h2')?.textContent).toBe('Find middle C')
+    expect(host.querySelector('h2')?.textContent).toBe('Sit and shape your hands')
   })
 
   it('saves the lesson as done on the last step and offers the next lesson', async () => {
     await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
     await click('Next')
     await press(60)
     await click('Next')
@@ -300,6 +325,29 @@ describe('a lesson', () => {
     expect(readDone().has(last.id)).toBe(true)
     expect(hasButton('Next lesson')).toBe(false)
     expect(hasButton('All lessons')).toBe(true)
+    expect(button('Practice Canon in D').getAttribute('href')).toBe('#/play')
+    expect(button('Practice Canon in D').className).not.toContain('button-secondary')
+    expect(button('All lessons').className).toContain('button-secondary')
+  })
+
+  it('has no Practice Canon in D button after a middle lesson', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    await click('Next')
+    await click('Skip this step')
+    await click('Finish lesson')
+    expect(hasButton('Practice Canon in D')).toBe(false)
+  })
+
+  it('says a C in another octave is not the middle C, and clears it on the right key', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    await click('Next')
+    await press(48)
+    expect(status()).toContain('That is a C, but not the middle one. Find the C in the middle.')
+    await press(60)
+    expect(status()).not.toContain('not the middle one')
+    expect(isBlocked(button('Next'))).toBe(false)
   })
 
   it('draws a staff for a step that has one, with the notes spelled in words', async () => {
@@ -340,6 +388,9 @@ describe('a lesson', () => {
     await show(<Lesson lessonId="two-staffs" />)
     await flush()
     await click('Next')
+    await click('Next')
+    await click('Next')
+    await flush()
     expect(host.querySelector('[data-mini-staff="failed"]')).not.toBeNull()
     expect(host.querySelector('[data-mini-staff] [role="img"]')).toBeNull()
     expect(host.querySelectorAll('[role="status"]')).toHaveLength(1)
@@ -357,6 +408,7 @@ describe('a lesson', () => {
     }
     try {
       await show(<Lesson lessonId="middle-c" />)
+      await click('Next')
       await click('Next')
       await click('Skip this step')
       await click('Finish lesson')

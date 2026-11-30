@@ -10,6 +10,7 @@ import type { SongClock } from './clock'
 import { parseHex, pickTextColour } from './colors'
 import { dashedRectSegments } from './dashes'
 import { chooseLabel, type LabelSizes } from './label'
+import { markBox } from './markBox'
 import type { NoteMark, NoteMarks } from './noteMarks'
 import { SoundingTracker } from './sounding'
 import type { NoteTiming, TimedNotes } from '../../../shared/timedNotes'
@@ -380,10 +381,12 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         if (mark !== undefined && !faded) {
           // A check (hit) or a cross (missed) at the top of the note, below any label. Shape, not colour, tells them apart.
           const reserve = choice.kind === 'label' ? choice.size + t.labels.inset : 0
-          const size = Math.min(t.labels.md, w - t.labels.inset, h - reserve - 2 * t.labels.inset)
-          if (size >= t.markMin) {
+          // A short note shrinks the mark and its padding (markBox), so it still shows one when it has no room for a label.
+          const box = markBox(w, h, reserve, t.labels, t.markMin)
+          if (box !== undefined) {
+            const { size, pad } = box
             const x0 = (w - size) / 2
-            const y0 = t.labels.inset
+            const y0 = pad
             if (mark === 'hit') {
               s.g.moveTo(x0, y0 + size * 0.55).lineTo(x0 + size * 0.4, y0 + size).lineTo(x0 + size, y0)
             } else {

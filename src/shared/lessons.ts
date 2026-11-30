@@ -17,6 +17,8 @@ export interface LessonStep {
   staff?: {
     notes: { pitch: number; hand: 'right' | 'left'; start: number; duration: number }[]
   }
+  /** Said when Bar presses the same letter in another octave instead of the one asked for. */
+  otherOctaveHint?: string
 }
 
 export interface Lesson {
@@ -24,6 +26,8 @@ export interface Lesson {
   title: string
   summary: string
   steps: LessonStep[]
+  /** A button on the finish screen that opens a song to practice. */
+  practice?: { label: string; href: string }
 }
 
 export const LESSONS: readonly Lesson[] = [
@@ -33,11 +37,22 @@ export const LESSONS: readonly Lesson[] = [
     summary: 'Find the key in the middle of the piano and play it.',
     steps: [
       {
+        id: 'posture',
+        title: 'Sit and shape your hands',
+        text: [
+          'Sit tall, with your back straight.',
+          'Keep your fingers curved, as if you hold a small ball.',
+          'Keep your wrists level, not high and not low.',
+          'Your thumb rests on its side, not flat.'
+        ]
+      },
+      {
         id: 'find',
         title: 'Find middle C',
         text: [
-          'Middle C is the C in the middle of the piano.',
-          'Look for a group of two black keys. The white key just to the left of that group is C.',
+          'Middle C is the C near the middle of the piano. On the screen keyboard it has the word Middle C.',
+          'On your piano, find the group of two black keys closest to the middle.',
+          'Middle C is the white key just left of the two black keys in the middle.',
           'You will play it with the thumb of your right hand.'
         ],
         show: { notes: [60], hand: 'right' },
@@ -48,7 +63,8 @@ export const LESSONS: readonly Lesson[] = [
         title: 'Play middle C',
         text: ['Put your right thumb on middle C and press it.'],
         show: { notes: [60], hand: 'right', fingers: { 60: 1 } },
-        play: { kind: 'any-of', notes: [60] }
+        play: { kind: 'any-of', notes: [60] },
+        otherOctaveHint: 'That is a C, but not the middle one. Find the C in the middle.'
       },
       {
         id: 'done',
@@ -149,6 +165,39 @@ export const LESSONS: readonly Lesson[] = [
         }
       },
       {
+        id: 'clefs',
+        title: 'Treble clef and bass clef',
+        text: [
+          'The curly sign at the start of the top staff is the treble clef. It is for the right hand.',
+          'The sign at the start of the bottom staff is the bass clef. It is for the left hand.'
+        ],
+        staff: {
+          notes: [
+            { pitch: 67, hand: 'right', start: 0, duration: 1 },
+            { pitch: 69, hand: 'right', start: 1, duration: 1 },
+            { pitch: 53, hand: 'left', start: 0, duration: 1 },
+            { pitch: 55, hand: 'left', start: 1, duration: 1 }
+          ]
+        }
+      },
+      {
+        id: 'line-or-space',
+        title: 'On a line or in a space',
+        text: [
+          'Each note sits on a line or in a space between two lines.',
+          'Count the lines from the bottom. Higher on the staff means a higher sound.',
+          'In the treble clef, E is on the first line and F is in the first space.'
+        ],
+        staff: {
+          notes: [
+            { pitch: 64, hand: 'right', start: 0, duration: 1 },
+            { pitch: 65, hand: 'right', start: 1, duration: 1 },
+            { pitch: 67, hand: 'right', start: 2, duration: 1 },
+            { pitch: 69, hand: 'right', start: 3, duration: 1 }
+          ]
+        }
+      },
+      {
         id: 'between',
         title: 'Middle C between the staffs',
         text: ['Middle C sits on a short line between the two staffs.', 'Play it with your right thumb.'],
@@ -160,6 +209,65 @@ export const LESSONS: readonly Lesson[] = [
         id: 'done',
         title: 'Well done',
         text: ['You can now read which hand plays which staff.']
+      }
+    ]
+  },
+  {
+    id: 'beats',
+    title: 'Beats and note lengths',
+    summary: 'Count a steady beat and learn how long each note lasts.',
+    practice: { label: 'Practice Canon in D', href: '#/play' },
+    steps: [
+      {
+        id: 'beat',
+        title: 'The steady beat',
+        text: [
+          'Music has a steady beat, like a clock ticking.',
+          'Clap slowly and count 1, 2, 3, 4. Then start again at 1.'
+        ]
+      },
+      {
+        id: 'lengths',
+        title: 'Quarter and half notes',
+        text: [
+          'A quarter note is 1 beat. Clap once and count 1.',
+          'A half note is 2 beats. Clap once and count 1, 2.',
+          'The staff shows a quarter note, a half note, then a quarter note. That is 4 beats.'
+        ],
+        staff: {
+          notes: [
+            { pitch: 60, hand: 'right', start: 0, duration: 1 },
+            { pitch: 62, hand: 'right', start: 1, duration: 2 },
+            { pitch: 64, hand: 'right', start: 3, duration: 1 }
+          ]
+        }
+      },
+      {
+        id: 'whole',
+        title: 'The whole note',
+        text: [
+          'A whole note is 4 beats. It fills a whole bar.',
+          'Hold it and count 1, 2, 3, 4.'
+        ],
+        staff: { notes: [{ pitch: 60, hand: 'right', start: 0, duration: 4 }] }
+      },
+      {
+        id: 'count',
+        title: 'Play four steady beats',
+        text: [
+          'Count 1, 2, 3, 4 out loud, at a slow, even pace.',
+          'Play middle C once on each count, with your right thumb.'
+        ],
+        show: { notes: [60], hand: 'right', fingers: { 60: 1 } },
+        play: { kind: 'in-order', notes: [60, 60, 60, 60] },
+        staff: {
+          notes: [0, 1, 2, 3].map((start) => ({ pitch: 60, hand: 'right' as const, start, duration: 1 }))
+        }
+      },
+      {
+        id: 'done',
+        title: 'Well done',
+        text: ['You know how long notes last. Now try a real song.']
       }
     ]
   }
@@ -238,4 +346,27 @@ export function matchPlay(
     if (progress === total) break
   }
   return { done: progress === total, progress, total }
+}
+
+const WRONG_KEY = 'That was not the key. Start again from the first key.'
+
+/**
+ * A short help line for the last key Bar pressed in a step, or undefined when there is nothing to say.
+ * - in-order: the last key did not carry the sequence on, so Bar starts again from the first key.
+ * - a step with an otherOctaveHint: the last key is the right letter in the wrong octave.
+ * Nothing is said once the step is done.
+ */
+export function wrongKeyHint(step: LessonStep, pressedInOrder: number[]): string | undefined {
+  const play = step.play
+  if (!play || pressedInOrder.length === 0) return undefined
+  if (matchPlay(play, pressedInOrder).done) return undefined
+  const last = pressedInOrder[pressedInOrder.length - 1]
+  if (play.kind === 'in-order') {
+    const before = matchPlay(play, pressedInOrder.slice(0, -1)).progress
+    return matchPlay(play, pressedInOrder).progress === before + 1 ? undefined : WRONG_KEY
+  }
+  if (step.otherOctaveHint && !play.notes.includes(last) && play.notes.some((n) => n % 12 === last % 12)) {
+    return step.otherOctaveHint
+  }
+  return undefined
 }

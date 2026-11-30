@@ -10,6 +10,7 @@ import {
   type MatchSummary
 } from '../../../shared/matching'
 import { isOtherHandKey } from '../../../shared/practice'
+import { slipTimes } from '../../../shared/slips'
 import { useLatest } from '../useLatest'
 import { NoteMarks } from '../falling/noteMarks'
 
@@ -50,6 +51,8 @@ export interface Matching {
   finish: () => void
   /** The counts right now, read from the matcher itself (`summary` is published a little later). */
   readSummary: () => MatchSummary
+  /** The times of the slips of the run so far (missed and late notes, wrong keys), read from the matcher itself. */
+  readSlipTimes: () => number[]
   /**
    * Learn: these keys were already held when the song reached their note, so the note counts as hit at its
    * start time. A note that already has a result is left alone, and no wrong key is ever counted.
@@ -247,6 +250,10 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
   )
 
   const readSummary = useCallback(() => matcher.current.summary(), [])
+  const readSlipTimes = useCallback(
+    () => slipTimes(matcher.current.results(), new Map(live.current.notes.map((n) => [n.id, n.startS])), matcher.current.wrongPresses()),
+    [live]
+  )
 
-  return { summary, marks, keyMarks, keySeq, restart, finish, readSummary, credit, wrong, rightKey }
+  return { summary, marks, keyMarks, keySeq, restart, finish, readSummary, readSlipTimes, credit, wrong, rightKey }
 }

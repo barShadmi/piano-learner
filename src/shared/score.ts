@@ -6,6 +6,7 @@ import { readSetting, writeSetting, type SettingStorage } from './localSetting'
 import type { MatchSummary } from './matching'
 import { CLEAN_ROUNDS_TO_STEP_UP, faster, roundWasClean, slower } from './tempo'
 import { onceMoreText } from './practice'
+import { slipText, type SlipBars } from './slips'
 
 /** Only Watch and Learn are scored. Listen has no score. */
 export type ScoreMode = 'watch' | 'learn'
@@ -91,12 +92,22 @@ export function compactCounts(score: RunScore, isNew: boolean): string {
   return bits.join(' · ')
 }
 
+const CLEAN = 'Clean run.'
+
+/**
+ * "Clean run." for a finished run with 0 wrong keys, else an empty string. Also empty when the next-step line already
+ * starts with it (the once-more note), so the words are never said twice.
+ */
+export function cleanLine(score: RunScore, nextStep: string): string {
+  return score.wrong === 0 && !nextStep.startsWith(CLEAN) ? CLEAN : ''
+}
+
 const SLOWER = 'Try again a bit slower, or loop the hardest bars.'
 const SLOWEST = 'Try again, or loop the hardest bars.'
 
 /**
  * One next step after a finished run, from simple rules (the counts are compared, never the rounded percents).
- * A run is clean by exactly the same rule as the tempo step-up (roundWasClean), so the card and the step-up never disagree. Easy to extend: add a rule before the last line (for example "loop the bars with the most slips", C4).
+ * A run is clean by exactly the same rule as the tempo step-up (roundWasClean), so the card and the step-up never disagree. Easy to extend: add a rule before the last line.
  */
 export function nextStepText(score: RunScore, hands: HandChoice, streak: number = CLEAN_ROUNDS_TO_STEP_UP): string {
   const good = roundWasClean(score, score.mode)
@@ -126,17 +137,23 @@ export function finishAnnouncement(
   isNew: boolean,
   hands: HandChoice,
   stepNote: string | undefined,
-  streak: number = CLEAN_ROUNDS_TO_STEP_UP
+  streak: number = CLEAN_ROUNDS_TO_STEP_UP,
+  slips?: SlipBars
 ): string {
   const parts = scoreParts(score)
+  const next = nextStepText(score, hands, streak)
   const text = [
     'Song finished.',
     `${parts.percent}.`,
     parts.counts,
+    cleanLine(score, next),
+    slips === undefined ? '' : slipText(slips),
     parts.timing,
     bestText(best, isNew, hands),
-    nextStepText(score, hands, streak)
-  ].join(' ')
+    next
+  ]
+    .filter((bit) => bit !== '')
+    .join(' ')
   // The once-more note is also the next-step line: say it once.
   return stepNote === undefined || text.endsWith(stepNote) ? text : `${text} ${stepNote}`
 }

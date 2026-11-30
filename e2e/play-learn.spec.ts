@@ -900,6 +900,98 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
   }
 })
 
+// Run feedback: a Learn run with one wrong key names the bar with the most slips and offers "Loop these bars". The result,
+// the new line and the button take no room in any layout (the falling area, the status row and the legend keep their
+// place at 1024x640), and the button sets the loop and starts Learn again.
+test('Run feedback: the slip bars are named, the Loop these bars button fits in every layout and starts the loop', async () => {
+  test.setTimeout(180_000)
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].setContentSize(1024, 640)
+    })
+    await connectFakePiano(app)
+    await pinFullSpeed(window)
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await window.getByRole('button', { name: /^Hands: / }).click()
+    await window.getByRole('radio', { name: 'Right hand' }).click()
+    await window.keyboard.press('Escape')
+
+    const area = (): Promise<number> => window.locator('[data-frames]').evaluate((el) => el.getBoundingClientRect().height)
+    const rowHeight = (): Promise<number> =>
+      window.getByRole('radiogroup', { name: 'Show' }).evaluate((el) => el.parentElement!.getBoundingClientRect().height)
+    const layoutRadio = (name: string) =>
+      window.getByRole('radiogroup', { name: 'Show' }).locator('label').filter({ has: window.getByText(name, { exact: true }) }).locator('input')
+    await expect.poll(area, { timeout: 10_000 }).toBeGreaterThanOrEqual(240)
+    const areaBefore = await area()
+    const rowBefore = await rowHeight()
+    const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
+    const finishedLine = window.getByRole('status').filter({ hasText: /Right notes: / })
+    await window.getByRole('button', { name: 'Learn (wait for you)', exact: true }).click()
+    let wrongSent = false
+    for (let stop = 0; stop < 40 && (await finishedLine.count()) === 0; stop++) {
+      await expect.poll(async () => (await finishedLine.count()) > 0 || (await waitLine.count()) > 0, { timeout: 30_000 }).toBe(true)
+      if ((await waitLine.count()) === 0) break
+      const text = (await waitLine.first().textContent()) ?? ''
+      if (!wrongSent) {
+        // A key nobody asked for (the top C), then the right keys.
+        wrongSent = true
+        await pressKeys(app, [108])
+        await releaseKeys(app, [108])
+      }
+      await pressKeys(app, pitchesOf(text))
+      await expect
+        .poll(async () => (await finishedLine.count()) > 0 || ((await waitLine.count()) > 0 && (await waitLine.first().textContent()) !== text), { timeout: 10_000 })
+        .toBe(true)
+    }
+    await expect(finishedLine).toBeVisible({ timeout: 30_000 })
+    await expect(finishedLine).toContainText('Wrong keys: 1.')
+    await expect(finishedLine).toContainText(/Most slips in bar \d+\./)
+    await expect(finishedLine).not.toContainText('Clean run.')
+
+    const button = window.getByRole('button', { name: 'Loop these bars', exact: true })
+    for (const name of ['Falling notes', 'Sheet', 'Notes + sheet']) {
+      await layoutRadio(name).check({ force: true })
+      await expect(button).toBeVisible()
+      const box = (await button.boundingBox())!
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      // The result takes no room: the status row keeps its height and the falling area its size.
+      await expect.poll(rowHeight, { timeout: 10_000 }).toBe(rowBefore)
+      if (name === 'Falling notes') {
+        expect(await area()).toBe(areaBefore)
+        const lanes = (await window.locator('[data-frames]').boundingBox())!
+        expect(box.y).toBeGreaterThanOrEqual(lanes.y)
+        expect(box.y + box.height).toBeLessThanOrEqual(lanes.y + lanes.height)
+        expect(box.x + box.width).toBeLessThanOrEqual(lanes.x + lanes.width)
+        const card = (await window.locator('[data-result-card]').boundingBox())!
+        expect(card.y).toBeGreaterThanOrEqual(lanes.y)
+        expect(card.y + card.height).toBeLessThanOrEqual(box.y)
+      } else {
+        // In the row the button is a whole 44 px control inside the row, and the text beside it is not cut by it.
+        const body = (await window.locator('[data-result-row]').boundingBox())!
+        expect(body.height).toBeLessThanOrEqual(44)
+        expect(body.x + body.width).toBeLessThanOrEqual(box.x + 1)
+      }
+    }
+    await layoutRadio('Falling notes').check({ force: true })
+
+    // The button sets the loop to those bars and Learn starts again.
+    const slipsText = (await finishedLine.first().textContent()) ?? ''
+    const bars = /Most slips in bars? (\d+)(?: and (\d+))?\./.exec(slipsText)!
+    await button.click()
+    const saved = await window.evaluate(() => JSON.parse(localStorage.getItem('loop:canon-opening') ?? 'null') as unknown)
+    expect(saved).toEqual({ on: true, fromBar: Number(bars[1]), toBar: Number(bars[2] ?? bars[1]) })
+    await expect(window.getByRole('button', { name: 'Learn (wait for you)', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.locator('[data-result-card]')).toHaveCount(0)
+    await expect(button).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
 // Hands: Right makes Learn wait only for the right hand. The sample (100 bpm) has 8 right-hand notes, the first F♯5 (78)
 // at song time 9.6 s (beat 16) and the last at 18.0 s (beat 30). A left-hand note sounds at each of those times, so
 // that is the key that is not asked. With Right chosen the song starts 2 s before the first right-hand note,

@@ -48,21 +48,23 @@ test('Beginner lessons open from the library, Middle C goes through with Skip, a
 
     await window.getByRole('link', { name: 'Start Middle C', exact: true }).click()
     await expect(window.getByRole('heading', { name: 'Middle C', level: 1 })).toBeVisible()
-    await expect(window.getByText('Step 1 of 3', { exact: true })).toBeVisible()
-    await expect(window.getByRole('heading', { name: 'Find middle C', level: 2 })).toBeVisible()
+    await expect(window.getByText('Step 1 of 4', { exact: true })).toBeVisible()
+    await expect(window.getByRole('heading', { name: 'Sit and shape your hands', level: 2 })).toBeVisible()
 
-    // Step 1 has nothing to play, so Next is on.
+    // Steps 1 and 2 have nothing to play, so Next is on.
     await window.getByRole('button', { name: 'Next', exact: true }).click()
-    await expect(window.getByText('Step 2 of 3', { exact: true })).toBeVisible()
+    await expect(window.getByRole('heading', { name: 'Find middle C', level: 2 })).toBeVisible()
+    await window.getByRole('button', { name: 'Next', exact: true }).click()
+    await expect(window.getByText('Step 3 of 4', { exact: true })).toBeVisible()
     await expect(window.getByRole('heading', { name: 'Play middle C', level: 2 })).toBeFocused()
 
-    // Step 2 waits for the key on the piano. With no piano, Skip this step is the way on.
+    // Step 3 waits for the key on the piano. With no piano, Skip this step is the way on.
     await expect(window.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
     await expect(window.getByRole('status').filter({ hasText: '0 of 1 played' })).toBeVisible()
     await shoot('lesson-play')
     await window.getByRole('button', { name: 'Skip this step', exact: true }).click()
 
-    await expect(window.getByText('Step 3 of 3', { exact: true })).toBeVisible()
+    await expect(window.getByText('Step 4 of 4', { exact: true })).toBeVisible()
     await window.getByRole('button', { name: 'Finish lesson', exact: true }).click()
     await expect(window.getByRole('heading', { name: 'Lesson done' })).toBeVisible()
     await expect(window.getByRole('link', { name: 'Next lesson', exact: true })).toHaveAttribute(

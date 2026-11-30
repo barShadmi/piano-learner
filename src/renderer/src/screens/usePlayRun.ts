@@ -11,7 +11,8 @@ import { correction } from '../falling/follow'
 import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
 import { keysPressed, leadInEnd, playView, soundIsRunning, SOUND_OFF, type Activity } from './playState'
 import { engineStart, learnRestartOffsetS, nextTempoAfterRun, onceMoreText, stepUpText, type Mode } from '../../../shared/practice'
-import { isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunScore } from '../../../shared/score'
+import { isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunScore, type ScoreMode } from '../../../shared/score'
+import { slipBars, type SlipBars } from '../../../shared/slips'
 import { useMatching } from './useMatching'
 import { useWaitForKey } from './useWaitForKey'
 import type { PlaySettings } from './usePlaySettings'
@@ -24,6 +25,8 @@ interface Result {
   hands: HandChoice
   /** Clean rounds in a row including this run, for the next-step line. */
   streak: number
+  /** The bar or two bars with the most slips; undefined when no note was missed and no key was wrong. */
+  slips: SlipBars | undefined
 }
 
 // One run of the song on the Play screen: the clock, the engine song, the matcher and the waiter, the three ways
@@ -90,7 +93,7 @@ export function usePlayRun({
     raw: activity !== 'learn',
     windowS
   })
-  const { restart: restartMatching, finish: finishMatching, readSummary } = matching
+  const { restart: restartMatching, finish: finishMatching, readSummary, readSlipTimes } = matching
   // Learn: the song stops at each note or chord until its keys are pressed. The held keys come from `keysDown`.
   const waitForKey = useWaitForKey({
     steps: waitSteps,
@@ -399,7 +402,9 @@ export function usePlayRun({
       const old = loadBest(appStorage(), song.id, activity, hands.choice)
       const isNew = meetsBestBar(score) && (old === undefined || isBetter(score, old))
       if (isNew) saveBest(appStorage(), song.id, score, hands.choice)
-      setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, streak })
+      // Name the bars with the most slips only when a note was missed or a key was wrong.
+      const slips = summary.missed > 0 || summary.wrong > 0 ? slipBars(readSlipTimes(), measureStarts) : undefined
+      setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, streak, slips })
     }
     const next = nextTempoAfterRun({
       percent: now.tempo.percent,
@@ -416,7 +421,7 @@ export function usePlayRun({
     cleanStreak.current = 0
     keepTempo({ percent: next, auto: now.tempo.auto })
     setStepNote(stepUpText(next))
-  }, [activity, song.id, hands.choice, finishMatching, readSummary, keepTempo, latestRef, nextStreak, onceMoreNote])
+  }, [activity, song.id, hands.choice, finishMatching, readSummary, readSlipTimes, measureStarts, keepTempo, latestRef, nextStreak, onceMoreNote])
 
   const onEnd = useCallback(() => {
     if (latestRef.current.looping) {
@@ -538,6 +543,28 @@ export function usePlayRun({
     [barCount, loop, keepLoop, activity, clock, beginFor, hands.choice, measureStarts, endS, listenStartFor, timed, playedHands, stopListening, restartListen, speedRef]
   )
 
+  // "Loop these bars" on a finished run: the loop is set to the bars with the most slips, then the mode that ran starts
+  // again. The start waits for the render after changeLoop, so Play along and Learn see the new section and a fresh state.
+  const startAgain = useRef<ScoreMode | undefined>(undefined)
+  const loopTheseBars = useCallback(
+    (bars: SlipBars) => {
+      if (activity !== 'finished' || result === undefined) return
+      const next = clampLoop({ on: true, fromBar: bars.fromBar, toBar: bars.toBar }, barCount)
+      // Nothing would change (so the song would not go idle and nothing would start): do nothing.
+      if (next.on === loop.on && next.fromBar === loop.fromBar && next.toBar === loop.toBar) return
+      startAgain.current = result.score.mode
+      changeLoop(next)
+    },
+    [activity, result, barCount, loop, changeLoop]
+  )
+  useEffect(() => {
+    if (activity !== 'idle' || startAgain.current === undefined) return
+    const again = startAgain.current
+    startAgain.current = undefined
+    if (again === 'learn') learn()
+    else watch()
+  }, [activity, learn, watch])
+
   // The practised notes changed: the matcher and the waiter start again from the clock, with the new notes.
   // This runs after the render, so both hooks already hold the new notes. Marks and counts are wiped.
   const lastNotes = useRef(matchNotes)
@@ -577,6 +604,6 @@ export function usePlayRun({
 
   return {
     clock, activity, view, matching, waitForKey, stepNote, started, blocked, pass, shownResult, showMatch, listenPass,
-    learnWaiting, listen, watch, learn, pause, backToStart, onEnd, changeTempo, changeHands, changeLoop
+    learnWaiting, listen, watch, learn, pause, backToStart, onEnd, changeTempo, changeHands, changeLoop, loopTheseBars
   }
 }

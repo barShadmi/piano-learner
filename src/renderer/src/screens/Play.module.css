@@ -273,9 +273,10 @@
   min-width: 0;
 }
 
-/* After a finished run: a card over the empty falling lanes (only in the Falling notes layout).
-   It is out of the layout flow, so the falling area never changes size, and it ignores the pointer. */
-.resultCard {
+/* After a finished run: the card (and, under it, the Loop these bars button) over the empty falling lanes (only in the
+   Falling notes layout). It is out of the layout flow, so the falling area never changes size, and it ignores the
+   pointer; only the button takes it. */
+.resultOverlay {
   position: absolute;
   z-index: 1;
   top: 50%;
@@ -284,6 +285,16 @@
   box-sizing: border-box;
   width: max-content;
   max-width: calc(100% - var(--space-5));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: none;
+}
+
+.resultCard {
+  box-sizing: border-box;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: var(--space-4);
@@ -294,9 +305,24 @@
   pointer-events: none;
 }
 
+/* The Loop these bars button: a normal 44 px button; it takes the pointer where the card around it does not. */
+.loopBars {
+  flex: 0 0 auto;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
 /* The same result in the status row for the Sheet and Notes + sheet layouts, where a card would cover the music.
    Two lines of the small size and the percent beside them fit the row's 44 px, so nothing moves. */
 .resultRow {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.resultRowBody {
   flex: 1 1 0;
   min-width: 0;
   display: flex;

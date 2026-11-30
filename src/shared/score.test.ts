@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MatchSummary } from './matching'
 import {
   bestText,
+  cleanLine,
   compactCounts,
   finishAnnouncement,
   isBetter,
@@ -130,7 +131,7 @@ describe('finishAnnouncement', () => {
   it('reads the finish, percent, counts, timing, best and next step as one message', () => {
     const run = scoreRun(learnSummary({ wrong: 0 }), 'learn', 100)!
     expect(finishAnnouncement(run, run, true, 'right', undefined)).toBe(
-      'Song finished. 100%. Right notes: 14 of 14. Wrong keys: 0. Learn waits for you, so timing is not scored. ' +
+      'Song finished. 100%. Right notes: 14 of 14. Wrong keys: 0. Clean run. Learn waits for you, so timing is not scored. ' +
         'New best (right hand only)! 100% right, at 100% speed. Try the left hand.'
     )
   })
@@ -367,6 +368,45 @@ describe('best per hands', () => {
     const run = score({ mode: 'learn', pitchPercent: 100, timingPercent: undefined, tempoPercent: 70 })
     expect(bestText(run, false, 'right')).toBe('Best Learn run, right hand only: 100% right, at 70% speed.')
     expect(bestText(run, false, 'left')).toBe('Best Learn run, left hand only: 100% right, at 70% speed.')
+  })
+})
+
+describe('cleanLine (C4)', () => {
+  const clean = score({ mode: 'learn', wrong: 0 })
+  it('says Clean run at 0 wrong keys and nothing otherwise', () => {
+    expect(cleanLine(clean, 'Try the left hand.')).toBe('Clean run.')
+    expect(cleanLine(score({ wrong: 1 }), 'Try the left hand.')).toBe('')
+  })
+
+  it('does not say it twice when the next step already starts with it', () => {
+    expect(cleanLine(clean, 'Clean run. Once more at 50% speed to step up.')).toBe('')
+  })
+
+  it('a clean run with missed notes is still a clean run (no wrong key)', () => {
+    expect(cleanLine(score({ wrong: 0, hit: 9, total: 14 }), 'x')).toBe('Clean run.')
+  })
+})
+
+describe('the finish message with slips (C4)', () => {
+  it('names the bars with the most slips after the counts', () => {
+    const run = scoreRun(watchSummary({ wrong: 1 }), 'watch', 100)!
+    const text = finishAnnouncement(run, undefined, false, 'both', undefined, 1, { fromBar: 3, toBar: 4 })
+    expect(text).toContain('Wrong keys: 1. Most slips in bars 3 and 4.')
+    expect(text).not.toContain('Clean run.')
+  })
+
+  it('says Clean run once when the once-more note already says it', () => {
+    const run = scoreRun(learnSummary({ wrong: 0 }), 'learn', 50)!
+    const text = finishAnnouncement(run, run, false, 'both', undefined, 1)
+    expect(text.match(/Clean run\./g)).toHaveLength(1)
+  })
+})
+
+describe('a perfect Learn round keeps its count (C4)', () => {
+  it('shows Right notes: 72 of 72 with no wrong keys', () => {
+    const run = scoreRun(learnSummary({ total: 72, hit: 72, onTime: 72, wrong: 0 }), 'learn', 100)!
+    expect(scoreParts(run).counts).toBe('Right notes: 72 of 72. Wrong keys: 0.')
+    expect(finishAnnouncement(run, run, false, 'both', undefined)).toContain('Right notes: 72 of 72. Wrong keys: 0. Clean run.')
   })
 })
 

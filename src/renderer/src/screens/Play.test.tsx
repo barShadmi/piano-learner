@@ -490,6 +490,37 @@ describe('Play: the score at the end of a run', () => {
     expect(storedBest('learn')).toMatchObject({ mode: 'learn', pitchPercent: 100 })
   })
 
+  it('a Learn run with every note right says Clean run, keeps its count and offers no loop button', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    const total = falling.props!.timed.notes.length
+    expect(text()).toContain(`Right notes: ${total} of ${total}. Wrong keys: 0.`)
+    expect(text()).toContain('Clean run.')
+    expect(text()).not.toContain('Most slips')
+    expect(buttonNamed('Loop these bars')).toBeUndefined()
+  })
+
+  it('names the bars with the most slips and a Loop these bars button sets the loop to them and starts again', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along \(song silent\)$/))
+    await endAfterWrongKey()
+    const slips = /Most slips in bars? (\d+)(?: and (\d+))?\./.exec(text())
+    expect(slips, text()).not.toBeNull()
+    expect(text()).not.toContain('Clean run.')
+    const button = buttonNamed('Loop these bars')
+    expect(button).toBeDefined()
+    await click(button)
+    const from = Number(slips![1])
+    const to = Number(slips![2] ?? slips![1])
+    expect(loopSaved()).toEqual({ on: true, fromBar: from, toBar: to })
+    // A new Play along round starts in the loop: the result is gone and the round counter runs.
+    expect(host.querySelector('[data-result-card]')).toBeNull()
+    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('true')
+    await until(() => pass() === 1)
+    expect(buttonNamed('Loop these bars')).toBeUndefined()
+  })
+
   it('the first clean Learn run below full speed asks for one more instead of stepping up', async () => {
     seed('tempo', { percent: 50, auto: true })
     await showPlay()

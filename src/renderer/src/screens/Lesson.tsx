@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { lessonById, matchPlay, nextLessonId, type LessonStep } from '../../../shared/lessons'
+import { lessonById, matchPlay, nextLessonId, wrongKeyHint, type LessonStep } from '../../../shared/lessons'
 import Keyboard from '../keyboard/Keyboard'
 import { noteName } from '../keyboard/layout'
 import { mergeLit } from '../keyboard/lit'
@@ -59,6 +59,7 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
   const step = lesson.steps[stepIndex]
   const isLast = stepIndex === lesson.steps.length - 1
   const match = step.play ? matchPlay(step.play, played as number[]) : undefined
+  const hint = wrongKeyHint(step, played as number[])
   const canGoOn = step.play === undefined || match?.done === true
 
   const goTo = (index: number): void => {
@@ -90,8 +91,12 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
               <a href={`#/lessons/${next}`} className="button">
                 Next lesson
               </a>
+            ) : lesson.practice ? (
+              <a href={lesson.practice.href} className="button">
+                {lesson.practice.label}
+              </a>
             ) : null}
-            <a href="#/lessons" className={next ? 'button button-secondary' : 'button'}>
+            <a href="#/lessons" className={next || lesson.practice ? 'button button-secondary' : 'button'}>
               All lessons
             </a>
           </div>
@@ -146,6 +151,7 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
                     </span>
                   ) : null}
                   {match.progress} of {match.total} played
+                  {hint ? <span className={styles.hint}> {hint}</span> : null}
                 </p>
                 {piano === 'missing' ? (
                   <p className={styles.note}>Connect your piano to try this. You can skip the step.</p>

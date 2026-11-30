@@ -13,6 +13,7 @@ import styles from './Play.module.css'
 import { FIRST_TIME_LINE, firstTimeShown, loopLegend, noPianoText, waitingText } from './playState'
 import PlayControls from './PlayControls'
 import { finishAnnouncement } from '../../../shared/score'
+import { loopTheseBarsShown } from '../../../shared/slips'
 import ScoreBlock, { ResultCard, ResultRow } from './ScoreBlock'
 import SongStrip from './SongStrip'
 import { pianoLine } from './soundText'
@@ -168,6 +169,9 @@ function PlaySong({ song }: { song: Song }) {
   }, [layout, clock, endS, onEnd])
 
   const connected = pianoConnected
+  // "Loop these bars": only when there are slips and the loop is not already exactly on them.
+  const slipBarsShown = shownResult !== undefined && loopTheseBarsShown(shownResult.slips, loop, barCount) ? shownResult.slips : undefined
+  const onLoopBars = slipBarsShown === undefined ? undefined : () => run.loopTheseBars(slipBarsShown)
   const lit = useMemo(() => mergeLit(keys.down, songLit, fadedHand), [keys.down, songLit, fadedHand])
 
   return (
@@ -219,14 +223,14 @@ function PlaySong({ song }: { song: Song }) {
           {learnWaiting
             ? waitingText(waitForKey.waitingFor)
             : shownResult !== undefined
-              ? finishAnnouncement(shownResult.score, shownResult.best, shownResult.isNew, shownResult.hands, stepNote, shownResult.streak)
+              ? finishAnnouncement(shownResult.score, shownResult.best, shownResult.isNew, shownResult.hands, stepNote, shownResult.streak, shownResult.slips)
               : blocked !== undefined && !pianoConnected
                 ? noPianoText(blocked)
                 : firstTimeShown({ savedSetting, started })
                   ? FIRST_TIME_LINE
                   : view.status}
         </p>
-        {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} /> : null}
+        {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} onLoopBars={onLoopBars} /> : null}
         <ScoreBlock
           hidden={shownResult !== undefined}
           line={showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? pass : undefined) : listenPass}
@@ -291,7 +295,7 @@ function PlaySong({ song }: { song: Song }) {
           ) : null}
           {fallingShown ? (
             <div className={layout === 'both' ? styles.bothFalling : styles.onlyFalling}>
-              {shownResult !== undefined && layout === 'falling' ? <ResultCard result={shownResult} /> : null}
+              {shownResult !== undefined && layout === 'falling' ? <ResultCard result={shownResult} onLoopBars={onLoopBars} /> : null}
               <FallingNotes timed={shownTimed} clock={clock} onSounding={onSounding} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
             </div>
           ) : null}
