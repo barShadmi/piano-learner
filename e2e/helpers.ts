@@ -1,0 +1,60 @@
+import { _electron as electron, type Page } from '@playwright/test'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+// Each launch gets its own profile folder so parallel or repeated runs never share state.
+// A test that must keep state across two launches passes the same folder to both, and removes it itself.
+// `extraEnv` adds variables for the app (used only by the import tests, which skip the file dialog).
+export function launch(sharedUserData?: string, extraEnv?: Record<string, string>): ReturnType<typeof electron.launch> {
+  const userData = sharedUserData ?? fs.mkdtempSync(path.join(os.tmpdir(), 'pl-'))
+  const launched = electron.launch({
+    args: ['.', '--no-sandbox', `--user-data-dir=${userData}`],
+    env: { ...(process.env as Record<string, string>), ...extraEnv }
+  })
+  if (sharedUserData !== undefined) return launched
+  // Remove the profile folder once the app has closed (or failed to start).
+  const cleanup = (): void => fs.rmSync(userData, { recursive: true, force: true })
+  void launched.then((app) => app.once('close', cleanup), cleanup)
+  return launched
+}
+// The container has no MIDI port, so the piano check says "not connected". Learn and Play along need a piano, so these
+// tests make the main process answer the piano check as a connected P-121. No sound is made.
+export async function connectFakePiano(app: Awaited<ReturnType<typeof electron.launch>>): Promise<void> {
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('midi:status')
+    ipcMain.handle('midi:status', () => ({
+      ok: true,
+      status: { connected: true, portName: 'Yamaha P-121', events: 0, droppedSound: 0, droppedScreen: 0, localControl: 'off' }
+    }))
+  })
+}
+// A new song now starts at 50%. The tests below were written for full speed, so they save 100% for the sample first.
+export async function pinFullSpeed(window: Page): Promise<void> {
+  await window.evaluate(() => localStorage.setItem('tempo:canon-opening', JSON.stringify({ percent: 100, auto: true })))
+}
+// Sends piano key presses to the window the way the main process does for a real piano. No sound is made.
+export async function pressKeys(app: Awaited<ReturnType<typeof electron.launch>>, notes: number[]): Promise<void> {
+  await app.evaluate(
+    ({ BrowserWindow }, keys) => {
+      const events = keys.map((note) => ({ kind: 'on', note, velocity: 80, timeUs: 0 }))
+      BrowserWindow.getAllWindows()[0].webContents.send('midi:event', events)
+    },
+    notes
+  )
+}
+// A real piano lets go of its keys. Without this, a key pressed in pass 1 stays down and passes its step in pass 2 by itself.
+export async function releaseKeys(app: Awaited<ReturnType<typeof electron.launch>>, notes: number[]): Promise<void> {
+  await app.evaluate(
+    ({ BrowserWindow }, keys) => {
+      const events = keys.map((note) => ({ kind: 'off', note, velocity: 0, timeUs: 0 }))
+      BrowserWindow.getAllWindows()[0].webContents.send('midi:event', events)
+    },
+    notes
+  )
+}
+// A 1x1 PNG, used as a photo.
+export const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
+  'base64'
+)

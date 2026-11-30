@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Song, TempoChange } from '../../../shared/song/types'
+import type { Song, TempoChange } from './song/types'
 import {
   beatToSeconds,
   measureStartSeconds,

@@ -2,7 +2,7 @@
 // pressed for the step the song is holding at. Pure TypeScript. No DOM, no Node.
 // Times are song seconds, the same as the matcher in ./matching.
 
-import type { MatchNote } from './matching'
+import { DEFAULT_WINDOW_S, type MatchNote } from './matching'
 
 export interface Step {
   startS: number
@@ -19,7 +19,7 @@ export interface Waiter {
   holdAt(nowS: number, down: ReadonlySet<number>): number | undefined
   /**
    * A key went down at song time atS (default: the time of the last holdAt). It counts for the current step
-   * from 0.3 s before the step start on, so a tap a little early lets the song pass without stopping.
+   * from DEFAULT_WINDOW_S (0.3 s) before the step start on, so a tap a little early lets the song pass without stopping.
    * Returns true when this press completed a step.
    */
   press(pitch: number, atS?: number): boolean
@@ -34,10 +34,12 @@ export interface Waiter {
 
 // Notes that start within this many seconds of the step's first note are one chord.
 const CHORD_WINDOW_S = 0.05
+/** How long before a given time the waiter still keeps a step (it starts again from fromS minus this). */
+export const WAIT_KEEP_S = CHORD_WINDOW_S
 // Absorbs floating point noise, so a note at exactly 0.05 s later still joins the chord.
 const EPS = 1e-9
-// A key pressed this early before its step still counts for it.
-const EARLY_S = 0.3
+// A key pressed this early before its step still counts for it: the same as the matcher window.
+const EARLY_S = DEFAULT_WINDOW_S
 
 // Same rules as the matcher: a pitch on the 88 keys and finite times.
 function validPitch(pitch: number): boolean {

@@ -1,0 +1,70 @@
+import type { PlayView } from './playState'
+import styles from './Play.module.css'
+
+// A dot at the left edge of the button that is on. It sits in the padding, so the word stays centred and the
+// buttons never move. The pressed state is also in aria-pressed.
+function Dot({ on }: { on: boolean }) {
+  return on ? (
+    <span aria-hidden="true" className={styles.dot}>
+      ●
+    </span>
+  ) : null
+}
+
+// The row of song buttons: the three modes, Pause and Restart song.
+export default function SongStrip({
+  view,
+  onListen,
+  onWatch,
+  onLearn,
+  onPause,
+  onRestart
+}: {
+  view: PlayView
+  onListen: () => void
+  onWatch: () => void
+  onLearn: () => void
+  onPause: () => void
+  onRestart: () => void
+}) {
+  return (
+    <div className={styles.songStrip}>
+      <button
+        type="button"
+        className={view.listenClass}
+        aria-pressed={view.listenPressed}
+        aria-describedby="play-hint-listen"
+        onClick={onListen}
+      >
+        <Dot on={view.listenPressed} />
+        Listen
+      </button>
+      <button
+        type="button"
+        className={view.watchClass}
+        aria-pressed={view.watchPressed}
+        aria-describedby="play-hint-play-along"
+        onClick={onWatch}
+      >
+        <Dot on={view.watchPressed} />
+        Play along (song silent)
+      </button>
+      <button
+        type="button"
+        className={view.learnClass}
+        aria-pressed={view.learnPressed}
+        aria-describedby="play-hint-learn"
+        onClick={onLearn}
+      >
+        <Dot on={view.learnPressed} />
+        Learn (wait for you)
+      </button>
+      <button type="button" className="button button-secondary" aria-disabled={view.pauseDisabled} onClick={onPause}>
+        Pause
+      </button>
+      <button type="button" className="button button-secondary" onClick={onRestart}>
+        Restart song
+      </button>
+    </div>
+  )
+}

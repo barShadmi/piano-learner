@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { noteName } from '../../../shared/review'
+import { noteName } from '../../../shared/noteName'
 import type { Finger, Measure, Note } from '../../../shared/song'
 import styles from './Play.module.css'
 

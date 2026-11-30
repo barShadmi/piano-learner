@@ -1,25 +1,8 @@
 // Song time: converts beats (the song's own time) into seconds (real time).
 // Pure TypeScript. No React, no Pixi.
 
-import type { Finger, Hand, Song, TempoChange } from '../../../shared/song/types'
-
-/** A note with its start and end in seconds. */
-export interface NoteTiming {
-  id: string
-  pitch: number
-  hand: Hand
-  finger?: Finger
-  /** 1..127, when the note has one. */
-  velocity?: number
-  startS: number
-  endS: number
-}
-
-/** Notes sorted by start time, plus the longest note length in seconds. */
-export interface TimedNotes {
-  notes: NoteTiming[]
-  maxDurationS: number
-}
+import type { Song, TempoChange } from './song/types'
+import type { NoteTiming, TimedNotes } from './timedNotes'
 
 const DEFAULT_BPM = 120
 

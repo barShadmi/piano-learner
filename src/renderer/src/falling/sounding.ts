@@ -1,7 +1,7 @@
 // Tracks which song notes are sounding, so the keyboard only redraws when that set changes.
 // update() is safe to call every frame: once its arrays are big enough it does not allocate.
 import type { Finger, Hand } from '../../../shared/song/types'
-import type { NoteTiming, TimedNotes } from './songTime'
+import type { NoteTiming, TimedNotes } from '../../../shared/timedNotes'
 import { startedBy, visibleFrom } from './visible'
 
 export class SoundingTracker {

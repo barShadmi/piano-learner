@@ -1,6 +1,7 @@
 // Hands rules for Watch, Learn and Listen: which hand Bar practises, what the engine plays
 // of the other hand in Listen, and saving the choice per song. Pure: no DOM, no Node APIs.
 
+import { readSetting, readText, writeSetting, type SettingStorage } from './localSetting'
 import type { Hand } from './song/types'
 
 /** Which hand Bar practises. Both is the default. */
@@ -16,10 +17,7 @@ export interface HandsSetting {
 }
 
 /** The part of localStorage we use. Any object with these two methods works. */
-export interface HandsStorage {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-}
+export type HandsStorage = SettingStorage
 
 const DEFAULT_SETTING: HandsSetting = { choice: 'both', other: 'hear' }
 
@@ -52,27 +50,22 @@ const keyFor = (songId: string): string => `hands:${songId}`
 
 /** The saved hands setting for a song. Missing or bad data gives both and hear, as a whole. */
 export function loadHands(storage: HandsStorage, songId: string): HandsSetting {
-  try {
-    const raw = storage.getItem(keyFor(songId))
-    if (raw === null) return { ...DEFAULT_SETTING }
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null) return { ...DEFAULT_SETTING }
+  const saved = readSetting<HandsSetting>(storage, keyFor(songId), (parsed) => {
+    if (typeof parsed !== 'object' || parsed === null) return undefined
     const { choice, other } = parsed as { choice?: unknown; other?: unknown }
-    if (!CHOICES.includes(choice as HandChoice) || !OTHERS.includes(other as OtherHand)) {
-      return { ...DEFAULT_SETTING }
-    }
+    if (!CHOICES.includes(choice as HandChoice) || !OTHERS.includes(other as OtherHand)) return undefined
     return { choice: choice as HandChoice, other: other as OtherHand }
-  } catch {
-    return { ...DEFAULT_SETTING }
-  }
+  })
+  return saved ?? { ...DEFAULT_SETTING }
+}
+
+/** True when a hands setting has been saved for the song. Storage that cannot be read counts as not saved. */
+export function hasSavedHands(storage: HandsStorage, songId: string): boolean {
+  return readText(storage, keyFor(songId)) !== null
 }
 
 /** Save the hands setting for a song. Storage errors are ignored. */
 export function saveHands(storage: HandsStorage, songId: string, value: HandsSetting): void {
-  try {
-    const setting: HandsSetting = { choice: value.choice, other: value.other }
-    storage.setItem(keyFor(songId), JSON.stringify(setting))
-  } catch {
-    // Saving is a convenience; the app works without it.
-  }
+  const setting: HandsSetting = { choice: value.choice, other: value.other }
+  writeSetting(storage, keyFor(songId), setting)
 }

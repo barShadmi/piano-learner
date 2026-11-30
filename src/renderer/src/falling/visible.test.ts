@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Song } from '../../../shared/song/types'
-import { songNotesInSeconds, type NoteTiming, type TimedNotes } from './songTime'
+import { songNotesInSeconds } from '../../../shared/songTime'
+import type { NoteTiming, TimedNotes } from '../../../shared/timedNotes'
 import { noteRect, soundingNotes, visibleFrom, visibleRange, visibleTo, startedBy } from './visible'
 
 function makeSong(overrides: Partial<Song> = {}): Song {

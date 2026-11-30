@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_SONG_EVENTS } from '../../../shared/audio'
 import { songEventsPlan } from './songEvents'
-import type { NoteTiming, TimedNotes } from './songTime'
+import type { NoteTiming, TimedNotes } from '../../../shared/timedNotes'
 
 function note(overrides: Partial<NoteTiming> & Pick<NoteTiming, 'startS' | 'endS'>): NoteTiming {
   return { id: 'n', pitch: 60, hand: 'right', ...overrides }

@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MidiEvent } from '../../../shared/audio'
 import type { MatchNote } from '../../../shared/matching'
-import { isOtherHandKey, matchStatusText, useMatching, type Matching } from './useMatching'
+import { matchStatusText, useMatching, type Matching } from './useMatching'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -347,29 +347,6 @@ const LEFT_OTHER: MatchNote[] = [
   { id: 'l', pitch: 48, startS: 1, durationS: 0.5, hand: 'left' },
   { id: 'u', pitch: 60, startS: 3, durationS: 0.5, hand: 'left' }
 ]
-
-describe('isOtherHandKey', () => {
-  it('is true when only the other hand has the pitch within the matcher window of the press', () => {
-    expect(isOtherHandKey(RIGHT_ONLY, LEFT_OTHER, 48, 1.2)).toBe(true)
-    expect(isOtherHandKey(RIGHT_ONLY, LEFT_OTHER, 48, 1.3)).toBe(true)
-  })
-
-  it('is false when the other hand has no such pitch, or it is too far in time', () => {
-    expect(isOtherHandKey(RIGHT_ONLY, LEFT_OTHER, 50, 1)).toBe(false)
-    expect(isOtherHandKey(RIGHT_ONLY, LEFT_OTHER, 48, 1.6)).toBe(false)
-    expect(isOtherHandKey(RIGHT_ONLY, LEFT_OTHER, 48, 0.6)).toBe(false)
-  })
-
-  it('is false when the practised hand has the pitch at that time too (a shared pitch is matched normally)', () => {
-    const shared: MatchNote[] = [{ id: 'x', pitch: 60, startS: 3.1, durationS: 0.5, hand: 'right' }]
-    expect(isOtherHandKey(shared, LEFT_OTHER, 60, 3)).toBe(false)
-    expect(isOtherHandKey(RIGHT_ONLY, LEFT_OTHER, 60, 3)).toBe(true)
-  })
-
-  it('is false when there are no notes of the other hand', () => {
-    expect(isOtherHandKey(RIGHT_ONLY, [], 48, 1)).toBe(false)
-  })
-})
 
 describe('useMatching with one hand practised', () => {
   it('a key only the other hand has at that time is not wrong and not a hit in Watch', async () => {

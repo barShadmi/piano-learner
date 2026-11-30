@@ -2,6 +2,7 @@
 // his best run per song, mode and hands choice. Pure: no DOM, no Node APIs.
 
 import type { HandChoice } from './hands'
+import { readSetting, writeSetting, type SettingStorage } from './localSetting'
 import type { MatchSummary } from './matching'
 
 /** Only Watch and Learn are scored. Listen has no score. */
@@ -29,10 +30,7 @@ export interface RunScore {
 }
 
 /** The part of localStorage we use. Any object with these two methods works. */
-export interface ScoreStorage {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-}
+export type ScoreStorage = SettingStorage
 
 const MODES: readonly ScoreMode[] = ['watch', 'learn']
 const LABEL: Record<ScoreMode, string> = { watch: 'Play along', learn: 'Learn' }
@@ -113,10 +111,7 @@ function isStoredScore(value: unknown): value is RunScore {
 
 /** The best saved run of a song in a mode with a hands choice. Missing or bad data gives undefined. */
 export function loadBest(storage: ScoreStorage, songId: string, mode: ScoreMode, hands: HandChoice): RunScore | undefined {
-  try {
-    const raw = storage.getItem(keyFor(songId, mode, hands))
-    if (raw === null) return undefined
-    const parsed: unknown = JSON.parse(raw)
+  return readSetting<RunScore>(storage, keyFor(songId, mode, hands), (parsed) => {
     if (!isStoredScore(parsed) || parsed.mode !== mode) return undefined
     const best: RunScore = {
       mode: parsed.mode,
@@ -131,30 +126,24 @@ export function loadBest(storage: ScoreStorage, songId: string, mode: ScoreMode,
     }
     if (parsed.timingPercent !== undefined) best.timingPercent = parsed.timingPercent
     return best
-  } catch {
-    return undefined
-  }
+  })
 }
 
 /** Save the best run of a song in the run's mode and hands choice. Storage errors are ignored. */
 export function saveBest(storage: ScoreStorage, songId: string, score: RunScore, hands: HandChoice): void {
-  try {
-    const stored: RunScore = {
-      mode: score.mode,
-      total: score.total,
-      hit: score.hit,
-      pitchPercent: score.pitchPercent,
-      onTime: score.onTime,
-      early: score.early,
-      late: score.late,
-      wrong: score.wrong,
-      tempoPercent: score.tempoPercent
-    }
-    if (score.timingPercent !== undefined) stored.timingPercent = score.timingPercent
-    storage.setItem(keyFor(songId, score.mode, hands), JSON.stringify(stored))
-  } catch {
-    // Saving is a convenience; the app works without it.
+  const stored: RunScore = {
+    mode: score.mode,
+    total: score.total,
+    hit: score.hit,
+    pitchPercent: score.pitchPercent,
+    onTime: score.onTime,
+    early: score.early,
+    late: score.late,
+    wrong: score.wrong,
+    tempoPercent: score.tempoPercent
   }
+  if (score.timingPercent !== undefined) stored.timingPercent = score.timingPercent
+  writeSetting(storage, keyFor(songId, score.mode, hands), stored)
 }
 
 /** The line that shows a best run. isNew says it beat the old best. */

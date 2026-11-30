@@ -2,7 +2,7 @@
 // Pure TypeScript. No DOM, no Node. Times are song seconds (lead-in is negative time).
 
 import type { Song } from './song/types'
-import type { TimedNotes } from '../renderer/src/falling/songTime'
+import type { TimedNotes } from './timedNotes'
 
 export interface MatchNote {
   id: string

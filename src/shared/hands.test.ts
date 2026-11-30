@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   engineHands,
   filterNotes,
+  hasSavedHands,
   loadHands,
   practised,
   saveHands,
@@ -164,5 +165,25 @@ describe('saveHands', () => {
 
   it('does not throw when storage throws', () => {
     expect(() => saveHands(brokenStorage, 'song-1', { choice: 'both', other: 'hear' })).not.toThrow()
+  })
+})
+
+describe('hasSavedHands', () => {
+  it('is true once hands were saved for the song, and only for that song', () => {
+    const store = memoryStorage()
+    expect(hasSavedHands(store, 'a')).toBe(false)
+    saveHands(store, 'a', { choice: 'right', other: 'mute' })
+    expect(hasSavedHands(store, 'a')).toBe(true)
+    expect(hasSavedHands(store, 'b')).toBe(false)
+  })
+
+  it('is false when the storage cannot be read', () => {
+    const broken: HandsStorage = {
+      getItem: () => {
+        throw new Error('no storage')
+      },
+      setItem: () => undefined
+    }
+    expect(hasSavedHands(broken, 'a')).toBe(false)
   })
 })

@@ -2,6 +2,8 @@
 // seconds, which notes count inside it, and saving the choice per song. Pure: no DOM, no
 // Node APIs, no renderer imports. Bar numbers are 1-based, as on the review screen.
 
+import { readSetting, writeSetting, type SettingStorage } from './localSetting'
+
 /** What is remembered per song. */
 export interface LoopSetting {
   on: boolean
@@ -18,10 +20,7 @@ export interface LoopSpan {
 }
 
 /** The part of localStorage we use. Any object with these two methods works. */
-export interface LoopStorage {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-}
+export type LoopStorage = SettingStorage
 
 /** A song always has at least one bar for the loop to use. */
 function usableBarCount(barCount: number): number {
@@ -82,27 +81,17 @@ const keyFor = (songId: string): string => `loop:${songId}`
 
 /** The saved loop for a song, fitted to the song's bar count. Missing or bad data gives defaultLoop. */
 export function loadLoop(storage: LoopStorage, songId: string, barCount: number): LoopSetting {
-  try {
-    const raw = storage.getItem(keyFor(songId))
-    if (raw === null) return defaultLoop(barCount)
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null) return defaultLoop(barCount)
+  const saved = readSetting<LoopSetting>(storage, keyFor(songId), (parsed) => {
+    if (typeof parsed !== 'object' || parsed === null) return undefined
     const { on, fromBar, toBar } = parsed as { on?: unknown; fromBar?: unknown; toBar?: unknown }
-    if (typeof on !== 'boolean' || typeof fromBar !== 'number' || typeof toBar !== 'number') {
-      return defaultLoop(barCount)
-    }
+    if (typeof on !== 'boolean' || typeof fromBar !== 'number' || typeof toBar !== 'number') return undefined
     return clampLoop({ on, fromBar, toBar }, barCount)
-  } catch {
-    return defaultLoop(barCount)
-  }
+  })
+  return saved ?? defaultLoop(barCount)
 }
 
 /** Save the loop for a song. Storage errors are ignored. */
 export function saveLoop(storage: LoopStorage, songId: string, value: LoopSetting): void {
-  try {
-    const setting: LoopSetting = { on: value.on, fromBar: value.fromBar, toBar: value.toBar }
-    storage.setItem(keyFor(songId), JSON.stringify(setting))
-  } catch {
-    // Saving is a convenience; the app works without it.
-  }
+  const setting: LoopSetting = { on: value.on, fromBar: value.fromBar, toBar: value.toBar }
+  writeSetting(storage, keyFor(songId), setting)
 }

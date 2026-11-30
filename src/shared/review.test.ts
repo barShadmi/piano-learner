@@ -12,7 +12,6 @@ import {
   lengthName,
   lengthWithBeats,
   lineSong,
-  noteName,
   notesOfLine,
   nudgePitch,
   pushHistory,
@@ -149,23 +148,6 @@ describe('buildDraft', () => {
     const d = buildDraft([], META)
     expectValid(d)
     expect(d.lines).toEqual([])
-  })
-})
-
-describe('noteName', () => {
-  it('names notes with sharps and the octave', () => {
-    expect(noteName(60)).toBe('C4')
-    expect(noteName(61)).toBe('C#4')
-    expect(noteName(21)).toBe('A0')
-    expect(noteName(108)).toBe('C8')
-  })
-
-  it('names black keys with flats when asked, and leaves white keys alone', () => {
-    expect(noteName(61, true)).toBe('Db4')
-    expect(noteName(70, true)).toBe('Bb4')
-    expect(noteName(66, true)).toBe('Gb4')
-    expect(noteName(60, true)).toBe('C4')
-    expect(noteName(61, false)).toBe('C#4')
   })
 })
 
