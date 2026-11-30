@@ -52,6 +52,55 @@
   background: var(--hand-left);
 }
 
+/* Hand zones: a thin band along the top of the keys, inside the board so the height does not change.
+   Right is a solid border, left a dashed one, and each has its letter, so colour is not the only signal.
+   The left band drops to a second row when both exist, so overlapping ranges never hide each other. */
+.zone {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  height: var(--space-3);
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.rowTwo {
+  top: var(--space-3);
+}
+
+.zoneRight {
+  border: 2px solid var(--hand-right);
+  background: var(--hand-right-soft);
+}
+
+.zoneLeft {
+  border: 2px dashed var(--hand-left);
+  background: var(--hand-left-soft);
+}
+
+.zoneLabel {
+  box-sizing: border-box;
+  align-self: stretch;
+  margin: -2px 0 -2px -2px;
+  padding: 0 var(--space-1);
+  display: flex;
+  align-items: center;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--on-accent);
+}
+
+.zoneRight .zoneLabel {
+  background: var(--hand-right);
+}
+
+.zoneLeft .zoneLabel {
+  background: var(--hand-left);
+}
+
 /* The bar on a song-lit key. --on-accent is readable on the hand fill in both themes (--text-muted was not). */
 .bar {
   position: absolute;
@@ -206,10 +255,25 @@
     background: CanvasText;
   }
 
+  .zone {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+
+  .zoneLabel {
+    background: Canvas;
+    color: CanvasText;
+  }
+
   .feedback {
     background: Canvas;
     color: CanvasText;
     border: 1px solid CanvasText;
+  }
+
+  .zoneRight .zoneLabel,
+  .zoneLeft .zoneLabel {
+    background: Canvas;
   }
 
   .letter,

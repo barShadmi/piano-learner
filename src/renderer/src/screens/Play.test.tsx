@@ -8,7 +8,7 @@ import type { MidiEvent } from '../../../shared/audio'
 import Play from './Play'
 
 const falling = vi.hoisted(() => ({
-  props: undefined as undefined | { onEnd: () => void; timed: { notes: Array<{ startS: number }>; maxDurationS: number } }
+  props: undefined as undefined | { onEnd: () => void; onSounding: (byPitch: ReadonlyMap<number, 'right' | 'left'>, fingers: ReadonlyMap<number, 1 | 2 | 3 | 4 | 5>) => void; timed: { notes: Array<{ startS: number }>; maxDurationS: number } }
 }))
 vi.mock('../falling/FallingNotes', () => ({
   default: (props: NonNullable<typeof falling.props>) => {
@@ -365,5 +365,32 @@ describe('Play with a loop: edge cases', () => {
     await click(buttonNamed(/^Loop: /))
     await click(host.querySelector('input[role="switch"]') as HTMLElement)
     expect(falling.props!.timed.notes.length).toBeGreaterThan(all.notes.length)
+  })
+})
+
+describe('Play with hand zones and finger numbers', () => {
+  const zoneLine = (): string => host.querySelector('[data-zone-text]')?.textContent ?? ''
+
+  it('names the range of each hand under the keyboard and draws both bands', async () => {
+    await showPlay()
+    expect(zoneLine()).toMatch(/^Right hand plays from [A-G]♯?\d+ to [A-G]♯?\d+\. Left hand plays from [A-G]♯?\d+ to [A-G]♯?\d+\.$/)
+    expect(host.querySelector('[data-zone="right"]')).not.toBeNull()
+    expect(host.querySelector('[data-zone="left"]')).not.toBeNull()
+  })
+
+  it('has no zone for the hand Bar does not practise', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    expect(zoneLine()).toMatch(/^Right hand plays/)
+    expect(zoneLine()).not.toContain('Left')
+    expect(host.querySelector('[data-zone="left"]')).toBeNull()
+  })
+
+  it('shows the finger from the falling notes on the lit key', async () => {
+    await showPlay()
+    await act(async () => {
+      falling.props!.onSounding(new Map([[72, 'right']]), new Map([[72, 3]]))
+    })
+    expect(host.querySelector('[data-note="72"]')?.textContent).toBe('R3')
   })
 })
