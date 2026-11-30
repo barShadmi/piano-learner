@@ -36,6 +36,8 @@ export interface WaitForKey {
   waitingFor: readonly number[]
   /** Start again from the step at `fromS`. Call it on every seek (restart, new Learn, end of song). */
   restart: (fromS: number) => void
+  /** Every step has been done (or there are none): the song cannot be held any more. */
+  isDone: () => boolean
 }
 
 interface Shown {
@@ -143,5 +145,7 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
     [waiter, publish]
   )
 
-  return { holding: shown.holding, waitingFor: shown.waitingFor, restart }
+  const isDone = useCallback(() => waiter.done(), [waiter])
+
+  return { holding: shown.holding, waitingFor: shown.waitingFor, restart, isDone }
 }

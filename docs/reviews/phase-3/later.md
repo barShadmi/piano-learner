@@ -20,3 +20,9 @@
 - The sheet view does not fade the other hand.
 - When both hands sound the same pitch at once, `SoundingTracker.byPitch` keeps only the first hand; if that is the faded hand, the key is not lit.
 - Faded notes are told apart by lower opacity, no label and the legend text; there is no shape cue (for example a dashed edge).
+
+## From task 6 (loop a section)
+- In Listen there is a small gap at each join of the loop, because the engine song is stopped and started again at the section start.
+- A perfect Learn pass never shows "Hit 16": the counts reset with the next pass, so only the step-up line ("Nice pass. Next time: ...") shows how the pass went.
+- Arrow keys do nothing in the loop menu; the steppers and the switch are buttons and a checkbox (Tab and Space/Enter only).
+- The Play header is crowded (Tempo, Hands, Loop and the way back, with the title cut to a few characters at 110% zoom). A single "Practice" menu is worth a design pass.

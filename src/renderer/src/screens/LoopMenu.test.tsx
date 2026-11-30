@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { LoopSetting } from '../../../shared/loop'
+import LoopMenu from './LoopMenu'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let root: Root
+let host: HTMLElement
+let outside: HTMLButtonElement
+let changes: LoopSetting[]
+
+const render = async (loop: LoopSetting, barCount = 8): Promise<void> => {
+  await act(async () => {
+    root.render(<LoopMenu loop={loop} barCount={barCount} onChange={(next) => changes.push(next)} />)
+  })
+}
+
+beforeEach(async () => {
+  changes = []
+  host = document.createElement('div')
+  outside = document.createElement('button')
+  document.body.append(host, outside)
+  root = createRoot(host)
+  await render({ on: false, fromBar: 1, toBar: 8 })
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  outside.remove()
+})
+
+const trigger = (): HTMLButtonElement => host.querySelector('button')!
+const panel = (): HTMLElement | null => host.querySelector('#play-loop-panel')
+const open = async (): Promise<void> => {
+  await act(async () => trigger().click())
+}
+const button = (name: string): HTMLButtonElement =>
+  [...host.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name || b.textContent === name)!
+const click = async (el: HTMLElement): Promise<void> => {
+  await act(async () => el.click())
+}
+
+describe('LoopMenu', () => {
+  it('reads Loop: off, then the bars when on, and has no aria-controls while closed', async () => {
+    expect(trigger().textContent).toContain('Loop: off')
+    expect(trigger().getAttribute('aria-expanded')).toBe('false')
+    expect(trigger().hasAttribute('aria-controls')).toBe(false)
+    await render({ on: true, fromBar: 5, toBar: 8 })
+    expect(trigger().textContent).toContain('Loop: 5–8')
+    expect(trigger().getAttribute('aria-label')).toBe('Loop: 5–8 (bars 5 to 8)')
+  })
+
+  it('opens a named panel with a switch, two steppers and a Whole song button', async () => {
+    await open()
+    expect(trigger().getAttribute('aria-expanded')).toBe('true')
+    expect(trigger().getAttribute('aria-controls')).toBe('play-loop-panel')
+    expect(panel()!.getAttribute('role')).toBe('group')
+    expect(panel()!.getAttribute('aria-label')).toBe('Loop')
+    const sw = host.querySelector('input[type="checkbox"]') as HTMLInputElement
+    expect(sw.getAttribute('role')).toBe('switch')
+    expect(sw.checked).toBe(false)
+    expect(host.textContent).toContain('From bar')
+    expect(host.textContent).toContain('To bar')
+    expect(host.textContent).toContain('Bar 1')
+    expect(host.textContent).toContain('Bar 8')
+    expect(button('Whole song')).toBeDefined()
+  })
+
+  it('turns the loop on with the switch', async () => {
+    await open()
+    await click(host.querySelector('input[type="checkbox"]') as HTMLElement)
+    expect(changes).toEqual([{ on: true, fromBar: 1, toBar: 8 }])
+  })
+
+  it('steps the first bar up and the last bar down, and never past each other', async () => {
+    await render({ on: true, fromBar: 3, toBar: 5 })
+    await open()
+    await click(button('From bar: next'))
+    expect(changes.pop()).toEqual({ on: true, fromBar: 4, toBar: 5 })
+    await click(button('From bar: previous'))
+    expect(changes.pop()).toEqual({ on: true, fromBar: 2, toBar: 5 })
+    await click(button('To bar: previous'))
+    expect(changes.pop()).toEqual({ on: true, fromBar: 3, toBar: 4 })
+    await click(button('To bar: next'))
+    expect(changes.pop()).toEqual({ on: true, fromBar: 3, toBar: 6 })
+  })
+
+  it('pushes the other end along when the first bar passes the last, and the last bar the first', async () => {
+    await render({ on: true, fromBar: 5, toBar: 5 })
+    await open()
+    await click(button('From bar: next'))
+    expect(changes.pop()).toEqual({ on: true, fromBar: 6, toBar: 6 })
+    await click(button('To bar: previous'))
+    expect(changes.pop()).toEqual({ on: true, fromBar: 4, toBar: 4 })
+  })
+
+  it('does nothing at the ends of the song', async () => {
+    await render({ on: true, fromBar: 1, toBar: 8 })
+    await open()
+    await click(button('From bar: previous'))
+    await click(button('To bar: next'))
+    expect(changes).toEqual([])
+    expect(button('From bar: previous').getAttribute('aria-disabled')).toBe('true')
+    expect(button('To bar: next').getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('Whole song resets the range and keeps the switch as it is', async () => {
+    await render({ on: true, fromBar: 3, toBar: 4 })
+    await open()
+    await click(button('Whole song'))
+    expect(changes).toEqual([{ on: true, fromBar: 1, toBar: 8 }])
+  })
+
+  it('closes on Escape from inside the panel and puts focus back on the button', async () => {
+    await open()
+    const sw = host.querySelector('input')!
+    await act(async () => {
+      sw.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(panel()).toBeNull()
+    expect(document.activeElement).toBe(trigger())
+  })
+
+  it('closes when focus moves out, stays open when it moves inside', async () => {
+    await open()
+    const inputs = [...host.querySelectorAll('input, button')] as HTMLElement[]
+    await act(async () => {
+      inputs[1].dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: inputs[2] }))
+    })
+    expect(panel()).not.toBeNull()
+    await act(async () => {
+      inputs[2].dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: outside }))
+    })
+    expect(panel()).toBeNull()
+  })
+
+  it('closes on a click outside', async () => {
+    await open()
+    await act(async () => {
+      outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    })
+    expect(panel()).toBeNull()
+  })
+})

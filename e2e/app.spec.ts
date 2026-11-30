@@ -184,9 +184,9 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     await expect(window.locator('[data-note]')).toHaveCount(88)
     await expect(window.getByText('No keys down.')).toBeVisible()
 
-    // Keyboard only: the Tempo control (Slower, Faster, the step-up box) and the Hands button come before the
-    // way back in the header, so Back is the 5th Tab stop.
-    for (let i = 0; i < 5; i++) await window.keyboard.press('Tab')
+    // Keyboard only: the Tempo control (Slower, Faster, the step-up box), the Hands button and the Loop button come
+    // before the way back in the header, so Back is the 6th Tab stop.
+    for (let i = 0; i < 6; i++) await window.keyboard.press('Tab')
     const back = window.getByRole('link', { name: 'Back to your songs' })
     await expect(back).toBeFocused()
     await expect(back).toHaveClass(/button-secondary/)
@@ -499,6 +499,17 @@ async function pressKeys(app: Awaited<ReturnType<typeof electron.launch>>, notes
   await app.evaluate(
     ({ BrowserWindow }, keys) => {
       const events = keys.map((note) => ({ kind: 'on', note, velocity: 80, timeUs: 0 }))
+      BrowserWindow.getAllWindows()[0].webContents.send('midi:event', events)
+    },
+    notes
+  )
+}
+
+// A real piano lets go of its keys. Without this, a key pressed in pass 1 stays down and passes its step in pass 2 by itself.
+async function releaseKeys(app: Awaited<ReturnType<typeof electron.launch>>, notes: number[]): Promise<void> {
+  await app.evaluate(
+    ({ BrowserWindow }, keys) => {
+      const events = keys.map((note) => ({ kind: 'off', note, velocity: 0, timeUs: 0 }))
       BrowserWindow.getAllWindows()[0].webContents.send('midi:event', events)
     },
     notes
@@ -920,6 +931,118 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
+
+// Loop: bars 1 and 2 of the sample are 16 left-hand notes (both hands are the default), the first D3 (50) at song time 0.
+// Learn waits at each of them; after the 16th the section starts again and the song waits at D3 in pass 2.
+test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section again, and the range is remembered', async () => {
+  test.setTimeout(120_000)
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+
+    // A new song has the loop off and the whole song chosen, and the button is at least 44 px high.
+    const loopButton = window.getByRole('button', { name: 'Loop: off', exact: true })
+    await expect(loopButton).toBeVisible()
+    const box = await loopButton.boundingBox()
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+
+    // Keyboard only: Enter opens the menu, Tab reaches the switch, and Space turns the loop on.
+    await loopButton.focus()
+    await window.keyboard.press('Enter')
+    await expect(loopButton).toHaveAttribute('aria-expanded', 'true')
+    await window.keyboard.press('Tab')
+    const loopSwitch = window.getByRole('switch', { name: 'Loop', exact: true })
+    await expect(loopSwitch).toBeFocused()
+    await window.keyboard.press('Space')
+    await expect(loopSwitch).toBeChecked()
+
+    // From bar is already bar 1. To bar starts at bar 8 (the whole song), so its minus button is pressed six times to reach bar 2.
+    const fromGroup = window.getByRole('group', { name: 'From bar', exact: true })
+    const toGroup = window.getByRole('group', { name: 'To bar', exact: true })
+    await expect(fromGroup.getByRole('status')).toHaveText('Bar 1')
+    await expect(toGroup.getByRole('status')).toHaveText('Bar 8')
+    const toPrevious = window.getByRole('button', { name: 'To bar: previous', exact: true })
+    for (const label of ['Bar 7', 'Bar 6', 'Bar 5', 'Bar 4', 'Bar 3', 'Bar 2']) {
+      await toPrevious.press('Enter')
+      await expect(toGroup.getByRole('status')).toHaveText(label)
+    }
+    await expect(fromGroup.getByRole('status')).toHaveText('Bar 1')
+
+    // The button names the bars while the menu is open. The screenshot below shows the open menu in light colours.
+    await expect(window.getByRole('button', { name: 'Loop: 1–2 (bars 1 to 2)', exact: true })).toContainText('Loop: 1–2')
+    const shots = process.env['LOOP_SHOTS']
+    await window.evaluate(() => {
+      document.documentElement.dataset.theme = 'light'
+    })
+    if (shots) await window.screenshot({ path: path.join(shots, 'loop-light.png') })
+
+    // Escape closes the menu and gives the focus back to the button.
+    await window.keyboard.press('Escape')
+    await expect(loopSwitch).toHaveCount(0)
+    const loopNamed = window.getByRole('button', { name: 'Loop: 1–2 (bars 1 to 2)', exact: true })
+    await expect(loopNamed).toBeFocused()
+    await expect(loopNamed).toContainText('Loop: 1–2')
+    await expect(window.locator('#play-legend')).toContainText('Looping bars 1 to 2')
+
+    // Learn waits at each of the 16 notes of the section, and the pass number is not shown yet.
+    const learnButton = window.getByRole('button', { name: 'Learn (wait for you)', exact: true })
+    const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
+    const readWait = async (): Promise<string | undefined> =>
+      (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
+    await learnButton.click()
+    await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
+    const steps: string[] = []
+    for (let stop = 0; stop < 16; stop++) {
+      await expect.poll(readWait, { timeout: 20_000 }).not.toBeUndefined()
+      const text = (await readWait()) ?? ''
+      steps.push(text)
+      await pressKeys(app, pitchesOf(text))
+      await expect.poll(async () => (await readWait()) !== text, { timeout: 10_000 }).toBe(true)
+      await releaseKeys(app, pitchesOf(text))
+    }
+
+    // The first pass named D3 first. After the 16th note the second pass starts: its status says Pass 2,
+    // the song waits at D3 again, and no Finished line is shown.
+    expect(steps).toHaveLength(16)
+    expect(steps[0]).toBe('Waiting for you: D3.')
+    await expect(window.getByRole('status').filter({ hasText: /^Pass 2 · / })).toBeVisible({ timeout: 10_000 })
+    await expect(waitLine).toHaveText('Waiting for you: D3.', { timeout: 10_000 })
+    await expect(window.getByText(/Finished/)).toHaveCount(0)
+
+    // Pass 2 really holds in the section: pressing D3 moves on to the section's second note (from the sample, not
+    // a guess), so the clock went back to the section start and Learn waits there again.
+    const sampleBar1 = (
+      JSON.parse(
+        fs.readFileSync(path.join(__dirname, '..', 'src', 'shared', 'song', 'samples', 'canon-opening.json'), 'utf8')
+      ) as { notes: Array<{ pitch: number; start: number }> }
+    ).notes
+      .filter((n) => n.start < 4)
+      .sort((a, b) => a.start - b.start)
+    const secondStep = sampleBar1[1]?.pitch
+    expect(secondStep).toBeDefined()
+    await pressKeys(app, [50])
+    await expect.poll(async () => (await readWait()) ?? '', { timeout: 10_000 }).toMatch(/^Waiting for you: [A-G]/)
+    await expect.poll(async () => (await readWait()) ?? '', { timeout: 10_000 }).not.toBe('Waiting for you: D3.')
+    expect(pitchesOf((await readWait()) ?? '')).toEqual([secondStep])
+
+    await window.evaluate(() => {
+      document.documentElement.dataset.theme = 'dark'
+    })
+    if (shots) await window.screenshot({ path: path.join(shots, 'loop-dark.png') })
+
+    // Leaving Play and opening the song again remembers Loop: 1–2.
+    await window.getByRole('link', { name: 'Back to your songs' }).click()
+    await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await expect(window.getByRole('button', { name: 'Loop: 1–2 (bars 1 to 2)', exact: true })).toContainText('Loop: 1–2')
   } finally {
     await app.close()
   }

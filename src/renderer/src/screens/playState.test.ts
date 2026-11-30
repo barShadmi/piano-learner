@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { engineStart, practiceStartS, leadInEnd, nextTempoAfterRun, stepUpText, playView, soundIsRunning, SOUND_OFF, waitingText } from './playState'
+import { engineStart, practiceStartS, leadInEnd, loopAriaLabel, loopLabel, loopLeadStartS, loopLegend, nextTempoAfterRun, stepUpText, playView, soundIsRunning, SOUND_OFF, waitingText } from './playState'
 
 describe('engineStart', () => {
   it('waits for the rest of the lead-in when the clock is before 0', () => {
@@ -52,6 +52,39 @@ describe('nextTempoAfterRun', () => {
 describe('stepUpText', () => {
   it('names the next tempo', () => {
     expect(stepUpText(70)).toBe('Nice run. Next time: 70%.')
+  })
+  it('says pass for a pass of a loop', () => {
+    expect(stepUpText(70, 'pass')).toBe('Nice pass. Next time: 70%.')
+  })
+})
+
+describe('loopLeadStartS', () => {
+  const notes = [{ startS: 4.8 }, { startS: 5.4 }]
+  it('starts one second before a section that is not at the start of the song', () => {
+    expect(loopLeadStartS(4.8, notes, 2, -2)).toBeCloseTo(3.8)
+  })
+  it('starts at the normal lead-in before the first practised note when the section starts with the song', () => {
+    expect(loopLeadStartS(0, [{ startS: 0.5 }, { startS: 1 }], 2, -2)).toBeCloseTo(-1.5)
+  })
+  it('uses the fallback when the section at the song start has no practised notes', () => {
+    expect(loopLeadStartS(0, [], 2, -2)).toBe(-2)
+  })
+})
+
+describe('loopLabel and loopLegend', () => {
+  it('reads Loop: off when the loop is off, whatever the range', () => {
+    expect(loopLabel({ on: false, fromBar: 5, toBar: 8 })).toBe('Loop: off')
+  })
+  it('names the bars when the loop is on', () => {
+    expect(loopLabel({ on: true, fromBar: 5, toBar: 8 })).toBe('Loop: 5–8')
+    expect(loopAriaLabel({ on: true, fromBar: 5, toBar: 8 })).toBe('Loop: 5–8 (bars 5 to 8)')
+    expect(loopAriaLabel({ on: false, fromBar: 5, toBar: 8 })).toBe('Loop: off')
+    expect(loopLegend({ on: true, fromBar: 5, toBar: 8 })).toBe('Looping bars 5 to 8')
+  })
+  it('says bar, not bars 3 to 3, for a one-bar section', () => {
+    expect(loopLabel({ on: true, fromBar: 3, toBar: 3 })).toBe('Loop: 3')
+    expect(loopAriaLabel({ on: true, fromBar: 3, toBar: 3 })).toBe('Loop: 3 (bar 3)')
+    expect(loopLegend({ on: true, fromBar: 3, toBar: 3 })).toBe('Looping bar 3')
   })
 })
 
