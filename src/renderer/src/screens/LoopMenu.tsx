@@ -50,7 +50,7 @@ function Stepper({
   )
 }
 
-// "Loop: off" or "Loop: bars 5 to 8" in the header, next to the tempo and the hands. It opens a small panel over the
+// "Loop: off" or "Loop: 5–8" in the header, next to the tempo and the hands. It opens a small panel over the
 // falling notes (no row of its own: the notes need every pixel) with a switch, the first and last bar, and a button for
 // the whole song. Escape, a click elsewhere, moving focus away, or the button again closes it.
 // `belowId` is the element the panel opens under (the legend), so the panel never covers the controls above it.

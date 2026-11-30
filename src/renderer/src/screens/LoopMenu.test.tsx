@@ -51,7 +51,7 @@ describe('LoopMenu', () => {
     expect(trigger().hasAttribute('aria-controls')).toBe(false)
     await render({ on: true, fromBar: 5, toBar: 8 })
     expect(trigger().textContent).toContain('Loop: 5–8')
-    expect(trigger().getAttribute('aria-label')).toBe('Loop: bars 5 to 8')
+    expect(trigger().getAttribute('aria-label')).toBe('Loop: 5–8 (bars 5 to 8)')
   })
 
   it('opens a named panel with a switch, two steppers and a Whole song button', async () => {

@@ -77,13 +77,13 @@ describe('loopLabel and loopLegend', () => {
   })
   it('names the bars when the loop is on', () => {
     expect(loopLabel({ on: true, fromBar: 5, toBar: 8 })).toBe('Loop: 5–8')
-    expect(loopAriaLabel({ on: true, fromBar: 5, toBar: 8 })).toBe('Loop: bars 5 to 8')
+    expect(loopAriaLabel({ on: true, fromBar: 5, toBar: 8 })).toBe('Loop: 5–8 (bars 5 to 8)')
     expect(loopAriaLabel({ on: false, fromBar: 5, toBar: 8 })).toBe('Loop: off')
     expect(loopLegend({ on: true, fromBar: 5, toBar: 8 })).toBe('Looping bars 5 to 8')
   })
   it('says bar, not bars 3 to 3, for a one-bar section', () => {
     expect(loopLabel({ on: true, fromBar: 3, toBar: 3 })).toBe('Loop: 3')
-    expect(loopAriaLabel({ on: true, fromBar: 3, toBar: 3 })).toBe('Loop: bar 3')
+    expect(loopAriaLabel({ on: true, fromBar: 3, toBar: 3 })).toBe('Loop: 3 (bar 3)')
     expect(loopLegend({ on: true, fromBar: 3, toBar: 3 })).toBe('Looping bar 3')
   })
 })

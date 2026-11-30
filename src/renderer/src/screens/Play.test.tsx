@@ -315,7 +315,7 @@ describe('Play with a loop: changing the loop', () => {
     seed('loop', { on: true, fromBar: 5, toBar: 8 })
     await showPlay()
     expect(text()).toContain('Loop: 5–8')
-    expect(buttonNamed(/^Loop: /).getAttribute('aria-label')).toBe('Loop: bars 5 to 8')
+    expect(buttonNamed(/^Loop: /).getAttribute('aria-label')).toBe('Loop: 5–8 (bars 5 to 8)')
     expect(host.querySelector('#play-legend')!.textContent).toContain('Looping bars 5 to 8')
     seed('loop', { on: false, fromBar: 5, toBar: 8 })
     await act(async () => root.unmount())

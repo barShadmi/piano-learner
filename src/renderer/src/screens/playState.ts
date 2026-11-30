@@ -38,9 +38,9 @@ export function loopLabel(loop: LoopSetting): string {
   return loop.fromBar === loop.toBar ? `Loop: ${loop.fromBar}` : `Loop: ${loop.fromBar}–${loop.toBar}`
 }
 
-/** The spoken name of the Loop button: "Loop: off" or "Loop: bars 5 to 8". */
+/** The spoken name of the Loop button. It starts with the visible text: "Loop: off" or "Loop: 5–8 (bars 5 to 8)". */
 export function loopAriaLabel(loop: LoopSetting): string {
-  return loop.on ? `Loop: ${barsText(loop)}` : 'Loop: off'
+  return loop.on ? `${loopLabel(loop)} (${barsText(loop)})` : 'Loop: off'
 }
 
 /** The text in the legend while the loop is on. */
