@@ -319,10 +319,6 @@
   text-overflow: ellipsis;
 }
 
-.resultRowText > p > .scoreLine {
-  color: var(--text-muted);
-}
-
 .scorePercent {
   margin: 0;
   flex: 0 0 auto;
@@ -343,10 +339,6 @@
   min-width: 0;
   text-wrap: balance;
   font-size: var(--text-sm);
-  color: var(--text);
-}
-
-.scoreStar {
   color: var(--text);
 }
 

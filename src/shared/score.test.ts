@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MatchSummary } from './matching'
 import {
   bestText,
+  compactCounts,
   finishAnnouncement,
   isBetter,
   nextStepText,
@@ -405,13 +406,18 @@ describe('nextStepText', () => {
     )
   })
 
-  it('does not say faster after a Play along run with poor timing or many wrong keys', () => {
-    expect(nextStepText(watch({ onTime: 60, timingPercent: 60 }), 'both')).toBe('Try again a bit slower, or loop the hardest bars.')
+  it('does not say faster after a Play along run with many wrong keys, and agrees with the tempo step-up on timing', () => {
     expect(nextStepText(watch({ wrong: 11 }), 'both')).toBe('Try again a bit slower, or loop the hardest bars.')
-    expect(nextStepText(watch({ onTime: 70, timingPercent: 70 }), 'both')).toBe('Try 60% speed.')
+    // The step-up rule (wentWell) does not look at timing yet (plan step C2), so the card must not either.
+    expect(nextStepText(watch({ onTime: 60, timingPercent: 60 }), 'both')).toBe('Try 60% speed.')
   })
 
   it('says to play once more for a good run that is not perfect at full speed', () => {
     expect(nextStepText(learn({ hit: 95, pitchPercent: 95, tempoPercent: 100 }), 'both')).toBe('Nice. Play it once more to lock it in.')
+  })
+
+  it('writes the counts in one short line, with timing for Play along and a star for a new best', () => {
+    expect(compactCounts(learn({ hit: 8, total: 8, wrong: 0 }), false)).toBe('Right 8 of 8 · Wrong 0')
+    expect(compactCounts(watch({ hit: 8, total: 8, wrong: 1, onTime: 5 }), true)).toBe('Right 8 of 8 · Wrong 1 · On time 5 of 8 · ★ New best')
   })
 })

@@ -1,11 +1,11 @@
-import { bestText, nextStepText, scoreParts, type RunScore } from '../../../shared/score'
+import { bestText, compactCounts, nextStepText, scoreParts, type RunScore } from '../../../shared/score'
 import type { HandChoice } from '../../../shared/hands'
 import styles from './Play.module.css'
 
 type Result = { score: RunScore; best: RunScore; isNew: boolean; hands: HandChoice }
 
 // The running counts (or the Listen round) in the status row. After a finished run the row stays empty: the result
-// is the card over the falling lanes (ResultCard). aria-live off keeps the counts from being read out every half second.
+// is the card over the falling lanes (ResultCard) in the Falling notes layout, or the short ResultRow in the sheet layouts. aria-live off keeps the counts from being read out every half second.
 export default function ScoreBlock({ line, liveOff, hidden }: { line: string; liveOff: boolean; hidden: boolean }) {
   if (hidden) return null
   return (
@@ -40,7 +40,9 @@ export function ResultCard({ result }: { result: Result }) {
   )
 }
 
-// The same result in two small lines in the status row, for the Sheet and Notes + sheet layouts. Also aria-hidden.
+// The same result in two short lines in the status row, for the Sheet and Notes + sheet layouts. Also aria-hidden.
+// Line 1 holds the counts (with the timing for Play along) and the star for a new best; line 2 the next step. Both are
+// short enough for the row at 1024 px, so nothing is clipped; the full best line is in the status message.
 export function ResultRow({ result }: { result: Result }) {
   const parts = scoreParts(result.score)
   return (
@@ -49,14 +51,9 @@ export function ResultRow({ result }: { result: Result }) {
         {parts.percent}
       </p>
       <div className={styles.resultRowText}>
+        <p>{compactCounts(result.score, result.isNew)}</p>
         <p>
-          {parts.counts} <b>{nextStepText(result.score, result.hands)}</b>
-        </p>
-        <p>
-          {result.isNew ? '★ ' : ''}
-          {bestText(result.best, result.isNew, result.hands)}
-          {/* Learn's "timing is not scored" note is left out here (it is in the status message): the row is narrow. */}
-          {result.score.mode === 'watch' ? <span className={styles.scoreLine}> {parts.timing}</span> : null}
+          <b>{nextStepText(result.score, result.hands)}</b>
         </p>
       </div>
     </div>

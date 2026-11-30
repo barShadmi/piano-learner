@@ -82,17 +82,23 @@ export function scoreParts(score: RunScore): ScoreParts {
   }
 }
 
+/** The counts in one short line for the narrow result row: "Right 8 of 8 · Wrong 0 · On time 5 of 8 · ★ New best". */
+export function compactCounts(score: RunScore, isNew: boolean): string {
+  const bits = [`Right ${score.hit} of ${score.total}`, `Wrong ${score.wrong}`]
+  if (score.mode === 'watch') bits.push(`On time ${score.onTime} of ${score.hit}`)
+  if (isNew) bits.push('★ New best')
+  return bits.join(' · ')
+}
+
 const SLOWER = 'Try again a bit slower, or loop the hardest bars.'
 const SLOWEST = 'Try again, or loop the hardest bars.'
 
 /**
  * One next step after a finished run, from simple rules (the counts are compared, never the rounded percents).
- * A run is good by the same rule as the tempo step-up (wentWell), and for Play along also needs 70% of the right
- * notes on time. Easy to extend: add a rule before the last line (for example "loop the bars with the most slips", C4).
+ * A run is good by exactly the same rule as the tempo step-up (wentWell), so the card and the step-up never disagree. Easy to extend: add a rule before the last line (for example "loop the bars with the most slips", C4).
  */
 export function nextStepText(score: RunScore, hands: HandChoice): string {
-  const good =
-    wentWell(score) && (score.mode === 'learn' || score.onTime * 10 >= score.hit * 7)
+  const good = wentWell(score)
   if (!good) return score.tempoPercent <= 25 ? SLOWEST : SLOWER
   if (score.tempoPercent < 100) return `Try ${faster(score.tempoPercent)}% speed.`
   if (score.hit === score.total) {
