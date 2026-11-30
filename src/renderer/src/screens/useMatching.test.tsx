@@ -208,6 +208,15 @@ describe('useMatching', () => {
     expect(cur().marks.get('a')).toBe('hit')
   })
 
+  it('readSummary gives the counts at once, before the next render publishes them', async () => {
+    await show()
+    nowS = 1
+    await send(on(60))
+    expect(cur().readSummary().hit).toBe(1)
+    act(() => cur().finish())
+    expect(cur().readSummary()).toMatchObject({ hit: 1, missed: 2 })
+  })
+
   it('restart in the middle of the song leaves out the notes that are already past', async () => {
     await show()
     await act(async () => cur().restart(2.5))
@@ -318,6 +327,11 @@ describe('matchStatusText', () => {
 
   it('says how many notes were hit when the song is over', () => {
     expect(matchStatusText({ ...base, hit: 38, missed: 4, waiting: 0 }, true)).toBe('Finished: hit 38 of 42 notes.')
+  })
+
+  it('starts with the pass number while looping, and has no Finished line then', () => {
+    expect(matchStatusText(base, false, 3)).toBe('Pass 3 · Hit 12 · Missed 2 · Wrong keys 3')
+    expect(matchStatusText({ ...base, waiting: 0 }, true, 3)).toBe('Pass 3 · Hit 12 · Missed 2 · Wrong keys 3')
   })
 
   it('uses the singular for one note', () => {

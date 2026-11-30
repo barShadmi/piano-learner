@@ -1,5 +1,6 @@
 // The rules of the Play controls, as plain functions so they can be tested.
 import { noteName } from '../../../shared/review'
+import type { LoopSetting } from '../../../shared/loop'
 import { stepUpAfterRun, type RunSummary } from '../../../shared/tempo'
 
 /** What the song is doing now. */
@@ -12,6 +13,39 @@ export type Activity = 'idle' | 'starting' | 'listen' | 'watch' | 'learn' | 'pau
 export function practiceStartS(notes: readonly { startS: number }[], leadInS: number, fallback: number): number {
   if (notes.length === 0) return fallback
   return Math.min(...notes.map((n) => n.startS)) - leadInS
+}
+
+/** A loop pass starts this long before its first bar, so the notes of the bar fall in. */
+export const LOOP_LEAD_S = 1
+
+/**
+ * Where a pass of the loop begins on the clock. A section that starts with the song uses the normal lead-in
+ * before its first practised note (`notes` are the section's notes, `fallbackS` is used when there are none).
+ * Any other section begins LOOP_LEAD_S before its first bar.
+ */
+export function loopLeadStartS(sectionStartS: number, notes: readonly { startS: number }[], leadInS: number, fallbackS: number): number {
+  if (sectionStartS <= 1e-6) return practiceStartS(notes, leadInS, fallbackS)
+  return sectionStartS - LOOP_LEAD_S
+}
+
+function barsText(loop: LoopSetting): string {
+  return loop.fromBar === loop.toBar ? `bar ${loop.fromBar}` : `bars ${loop.fromBar} to ${loop.toBar}`
+}
+
+/** The short text of the Loop button: "Loop: off", "Loop: 5–8" (an en dash) or "Loop: 3". */
+export function loopLabel(loop: LoopSetting): string {
+  if (!loop.on) return 'Loop: off'
+  return loop.fromBar === loop.toBar ? `Loop: ${loop.fromBar}` : `Loop: ${loop.fromBar}–${loop.toBar}`
+}
+
+/** The spoken name of the Loop button: "Loop: off" or "Loop: bars 5 to 8". */
+export function loopAriaLabel(loop: LoopSetting): string {
+  return loop.on ? `Loop: ${barsText(loop)}` : 'Loop: off'
+}
+
+/** The text in the legend while the loop is on. */
+export function loopLegend(loop: LoopSetting): string {
+  return `Looping ${barsText(loop)}`
 }
 
 export type EngineStart = { kind: 'wait'; waitMs: number } | { kind: 'now'; fromMs: number }
@@ -105,6 +139,6 @@ export function nextTempoAfterRun(run: {
   return stepUpAfterRun(run.percent, run.summary, run.auto)
 }
 
-export function stepUpText(percent: number): string {
-  return `Nice run. Next time: ${percent}%.`
+export function stepUpText(percent: number, unit: 'run' | 'pass' = 'run'): string {
+  return `Nice ${unit}. Next time: ${percent}%.`
 }

@@ -59,6 +59,8 @@ export interface Matching {
   restart: (fromS: number) => void
   /** The song is over: every note not played is missed. */
   finish: () => void
+  /** The counts right now, read from the matcher itself (`summary` is published a little later). */
+  readSummary: () => MatchSummary
   /**
    * Learn: these keys were already held when the song reached their note, so the note counts as hit at its
    * start time. A note that already has a result is left alone, and no wrong key is ever counted.
@@ -83,8 +85,11 @@ function sameSummary(a: MatchSummary, b: MatchSummary): boolean {
   )
 }
 
-/** "Hit 12 · Missed 2 · Wrong keys 3", or the end-of-song line. */
-export function matchStatusText(summary: MatchSummary, finished: boolean): string {
+/** "Hit 12 · Missed 2 · Wrong keys 3", or the end-of-song line. While looping (`pass` given) it starts with "Pass 3 · " and never says Finished. */
+export function matchStatusText(summary: MatchSummary, finished: boolean, pass?: number): string {
+  if (pass !== undefined) {
+    return `Pass ${pass} · Hit ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
+  }
   if (finished) {
     return `Finished: hit ${summary.hit} of ${summary.total} ${summary.total === 1 ? 'note' : 'notes'}.`
   }
@@ -255,5 +260,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
     [markKeys]
   )
 
-  return { summary, marks, keyMarks, keySeq, restart, finish, credit, wrong, rightKey }
+  const readSummary = useCallback(() => matcher.current.summary(), [])
+
+  return { summary, marks, keyMarks, keySeq, restart, finish, readSummary, credit, wrong, rightKey }
 }

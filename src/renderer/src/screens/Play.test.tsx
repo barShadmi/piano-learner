@@ -1,0 +1,369 @@
+// @vitest-environment jsdom
+// The loop on the Play screen: the clock, the matcher, the waiter and the engine song work together.
+// The falling notes are replaced by a stand-in (no WebGL here) that lets the test call their onEnd.
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MidiEvent } from '../../../shared/audio'
+import Play from './Play'
+
+const falling = vi.hoisted(() => ({
+  props: undefined as undefined | { onEnd: () => void; timed: { notes: Array<{ startS: number }>; maxDurationS: number } }
+}))
+vi.mock('../falling/FallingNotes', () => ({
+  default: (props: NonNullable<typeof falling.props>) => {
+    falling.props = props
+    return null
+  }
+}))
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const SONG = 'canon-opening'
+let root: Root
+let host: HTMLElement
+let midiListeners: Array<(events: MidiEvent[]) => void>
+let playCalls: Array<[unknown, number]>
+let stopCalls: number
+
+beforeEach(async () => {
+  vi.useFakeTimers()
+  localStorage.clear()
+  midiListeners = []
+  playCalls = []
+  stopCalls = 0
+  ;(window as unknown as { pianoLearner: unknown }).pianoLearner = {
+    midi: {
+      status: () => Promise.resolve({ ok: true, status: { connected: true, portName: 'Yamaha P-121' } }),
+      onEvents: (callback: (events: MidiEvent[]) => void) => {
+        midiListeners.push(callback)
+        return () => {
+          midiListeners = midiListeners.filter((l) => l !== callback)
+        }
+      }
+    },
+    audio: { state: () => Promise.resolve({ phase: 'on' }) },
+    song: {
+      play: (events: unknown, fromMs: number) => {
+        playCalls.push([events, fromMs])
+        return Promise.resolve({ ok: true })
+      },
+      stop: () => {
+        stopCalls++
+        return Promise.resolve({ ok: true })
+      },
+      position: () => Promise.resolve({ ok: false, error: 'no' })
+    }
+  }
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.useRealTimers()
+})
+
+const seed = (key: string, value: unknown): void => localStorage.setItem(`${key}:${SONG}`, JSON.stringify(value))
+const showPlay = async (): Promise<void> => {
+  await act(async () => {
+    root.render(<Play />)
+  })
+}
+// Time moves in small steps, with a render after each, like the real screen.
+const run = async (ms: number, step = 25): Promise<void> => {
+  for (let left = ms; left > 0; left -= step) {
+    await act(async () => {
+      vi.advanceTimersByTime(Math.min(step, left))
+    })
+  }
+}
+const text = (): string => host.textContent ?? ''
+const until = async (done: () => boolean, maxMs = 20_000): Promise<void> => {
+  for (let t = 0; t < maxMs && !done(); t += 25) await run(25)
+  expect(done(), text()).toBe(true)
+}
+const buttonNamed = (name: RegExp | string): HTMLButtonElement =>
+  [...host.querySelectorAll('button')].find((b) => {
+    const label = b.getAttribute('aria-label') ?? b.textContent ?? ''
+    return typeof name === 'string' ? label === name : name.test(label)
+  })!
+const click = async (el: HTMLElement): Promise<void> => {
+  await act(async () => el.click())
+}
+// A key goes down and comes up again, like a finger.
+const press = async (...notes: number[]): Promise<void> => {
+  for (const kind of ['on', 'off'] as const) {
+    await act(async () => {
+      for (const l of midiListeners) l(notes.map((note) => ({ kind, note, velocity: kind === 'on' ? 80 : 0, timeUs: 0 }) as MidiEvent))
+    })
+  }
+}
+const pass = (): number | undefined => {
+  const m = /Pass (\d+) ·/.exec(text())
+  return m ? Number(m[1]) : undefined
+}
+const loopSaved = (): unknown => JSON.parse(localStorage.getItem(`loop:${SONG}`) ?? 'null')
+
+describe('Play with a loop: Watch', () => {
+  it('jumps back once at the end of the section even when the frame loop and the timer both see the end', async () => {
+    seed('loop', { on: true, fromBar: 2, toBar: 2 })
+    seed('tempo', { percent: 60, auto: false })
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    expect(pass()).toBe(1)
+    // The section is 2.4 s of song and the lead-in 1 s: 3.4 s at 60 percent is 5667 ms. The timer ticks every 25 ms.
+    await run(5650)
+    expect(pass()).toBe(1)
+    await run(20, 20)
+    // The clock is past the end, the timer has not looked yet: the frame loop gets there first, twice.
+    await act(async () => {
+      falling.props!.onEnd()
+      falling.props!.onEnd()
+    })
+    expect(pass()).toBe(2)
+    await run(200)
+    expect(pass()).toBe(2)
+    // The next pass ends once too.
+    await until(() => pass() === 3)
+    await run(300)
+    expect(pass()).toBe(3)
+  })
+
+  it('starts each pass with empty counts and no Finished line', async () => {
+    seed('loop', { on: true, fromBar: 8, toBar: 8 })
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    await until(() => pass() === 2)
+    expect(text()).toContain('Pass 2 · Hit 0 · Missed 0 · Wrong keys 0')
+    expect(text()).not.toContain('Finished')
+    expect(text()).not.toContain('Song finished')
+    // The end of the song itself is a pass end, not the end of the run.
+    await act(async () => falling.props!.onEnd())
+    expect(text()).not.toContain('Song finished')
+  })
+
+  it('without a loop the end of the song still finishes the run', async () => {
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    await act(async () => falling.props!.onEnd())
+    expect(text()).toContain('Song finished')
+    expect(text()).toContain('Finished: hit 0 of')
+    expect(pass()).toBeUndefined()
+  })
+
+  it('Pause and Restart song work in a loop, and Restart song goes back to pass 1 at the section start', async () => {
+    seed('loop', { on: true, fromBar: 8, toBar: 8 })
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    await until(() => pass() === 2)
+    await click(buttonNamed('Pause'))
+    expect(text()).toContain('Paused.')
+    const before = pass()
+    await run(5000)
+    expect(pass()).toBe(before)
+    await click(buttonNamed('Restart song'))
+    expect(buttonNamed(/Watch \(no sound\)$/).getAttribute('aria-pressed')).toBe('false')
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    expect(pass()).toBe(1)
+  })
+})
+
+describe('Play with a loop: Learn', () => {
+  const right = { choice: 'right', other: 'hear' }
+
+  it('waits only at steps of the section, ends the pass when its last step is done, and starts the next pass at its first step', async () => {
+    seed('hands', right)
+    seed('loop', { on: true, fromBar: 5, toBar: 6 })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await until(() => text().includes('Waiting for you: F#5.'))
+    expect(pass()).toBe(1)
+    await press(78)
+    await until(() => text().includes('Waiting for you: E5.'))
+    await press(76)
+    await until(() => text().includes('Waiting for you: D5.'))
+    await press(74)
+    await until(() => text().includes('Waiting for you: C#5.'))
+    expect(pass()).toBe(1)
+    expect(text()).toContain('Pass 1 · Hit 3 · Missed 0 · Wrong keys 0')
+    await press(73)
+    // The last step of the section is done: the next pass is there at once, waiting at the first step again.
+    await until(() => pass() === 2)
+    expect(text()).not.toContain('Finished')
+    await until(() => text().includes('Waiting for you: F#5.'))
+    expect(text()).toContain('Pass 2 · Hit 0 · Missed 0 · Wrong keys 0')
+  })
+
+  it('with both hands the first step of the section is the one at bar 5, not the song start', async () => {
+    seed('loop', { on: true, fromBar: 5, toBar: 5 })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await until(() => text().includes('Waiting for you:'))
+    expect(text()).toContain('F#5')
+    await click(buttonNamed('Restart song'))
+    await click(buttonNamed(/^Learn/))
+    await until(() => text().includes('Waiting for you:'))
+    expect(text()).toContain('F#5')
+  })
+
+  it('a good pass steps the tempo up for the next pass', async () => {
+    seed('hands', right)
+    seed('loop', { on: true, fromBar: 5, toBar: 5 })
+    seed('tempo', { percent: 70, auto: true })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    for (const [name, key] of [['F#5', 78], ['E5', 76]] as const) {
+      await until(() => text().includes(`Waiting for you: ${name}.`))
+      await press(key)
+    }
+    await until(() => pass() === 2)
+    expect(text()).toContain('Nice pass. Next time: 80%.')
+    expect(text()).toContain('Tempo 80%')
+    expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toEqual({ percent: 80, auto: true })
+  })
+
+  it('a tempo changed by hand during a pass keeps that pass from stepping up, the next pass may', async () => {
+    seed('hands', right)
+    seed('loop', { on: true, fromBar: 5, toBar: 5 })
+    seed('tempo', { percent: 70, auto: true })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await until(() => text().includes('Waiting for you: F#5.'))
+    await click(buttonNamed('Slower'))
+    await press(78)
+    await until(() => text().includes('Waiting for you: E5.'))
+    await press(76)
+    await until(() => pass() === 2)
+    expect(text()).not.toContain('Nice pass')
+    expect(text()).toContain('Tempo 60%')
+    // The next pass is good on its own.
+    await until(() => text().includes('Waiting for you: F#5.'))
+    await press(78)
+    await until(() => text().includes('Waiting for you: E5.'))
+    await press(76)
+    await until(() => pass() === 3)
+    expect(text()).toContain('Nice pass. Next time: 70%.')
+  })
+})
+
+describe('Play with a loop: Listen', () => {
+  it('starts the engine song at the section and starts it again from there at every end', async () => {
+    seed('loop', { on: true, fromBar: 2, toBar: 2 })
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    await run(100)
+    expect(playCalls).toHaveLength(1)
+    expect(playCalls[0][1]).toBe(1400)
+    await until(() => playCalls.length === 2)
+    expect(playCalls[1][1]).toBe(1400)
+    expect(stopCalls).toBeGreaterThanOrEqual(1)
+    expect(text()).toContain('Pass 2')
+    // Only the section is sent to the engine, so the next bar is never heard.
+    const events = playCalls[1][0] as Array<{ timeMs: number }>
+    expect(events.length).toBeGreaterThan(0)
+    expect(Math.min(...events.map((e) => e.timeMs))).toBeGreaterThanOrEqual(2400)
+    expect(Math.max(...events.map((e) => e.timeMs))).toBeLessThanOrEqual(4800)
+  })
+})
+
+describe('Play with a loop: changing the loop', () => {
+  const openMenu = async (): Promise<void> => click(buttonNamed(/^Loop: /))
+
+  it('turning the loop off while running keeps the song going from where it is', async () => {
+    seed('loop', { on: true, fromBar: 1, toBar: 1 })
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    await run(1000)
+    await openMenu()
+    await click(host.querySelector('input[role="switch"]') as HTMLElement)
+    expect(loopSaved()).toEqual({ on: false, fromBar: 1, toBar: 1 })
+    await run(5000)
+    expect(pass()).toBeUndefined()
+    expect(text()).toContain('Playing without sound.')
+    expect(buttonNamed(/Watch \(no sound\)$/).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('a new range restarts a running song at the section start, with pass 1 and empty counts', async () => {
+    seed('loop', { on: true, fromBar: 8, toBar: 8 })
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    await until(() => pass() === 2)
+    await openMenu()
+    await click(buttonNamed('From bar: previous'))
+    expect(loopSaved()).toEqual({ on: true, fromBar: 7, toBar: 8 })
+    expect(pass()).toBe(1)
+    expect(text()).toContain('Pass 1 · Hit 0 · Missed 0 · Wrong keys 0')
+    expect(buttonNamed(/Watch \(no sound\)$/).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('a new range while idle stays idle', async () => {
+    seed('loop', { on: true, fromBar: 3, toBar: 4 })
+    await showPlay()
+    await openMenu()
+    await click(buttonNamed('To bar: next'))
+    expect(loopSaved()).toEqual({ on: true, fromBar: 3, toBar: 5 })
+    await run(1000)
+    expect(pass()).toBeUndefined()
+    expect(buttonNamed(/Watch \(no sound\)$/).getAttribute('aria-pressed')).toBe('false')
+    expect(buttonNamed('Pause').getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('shows what loops in the button and the legend, and nothing when off', async () => {
+    seed('loop', { on: true, fromBar: 5, toBar: 8 })
+    await showPlay()
+    expect(text()).toContain('Loop: 5–8')
+    expect(buttonNamed(/^Loop: /).getAttribute('aria-label')).toBe('Loop: bars 5 to 8')
+    expect(host.querySelector('#play-legend')!.textContent).toContain('Looping bars 5 to 8')
+    seed('loop', { on: false, fromBar: 5, toBar: 8 })
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    await showPlay()
+    expect(text()).toContain('Loop: off')
+    expect(host.querySelector('#play-legend')!.textContent).not.toContain('Looping')
+  })
+})
+
+describe('Play with a loop: edge cases', () => {
+  it('Learn started after the last practised step of the section still ends the pass at the section end', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    seed('loop', { on: true, fromBar: 5, toBar: 7 })
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    // The last right-hand note of bar 7 starts at 15.6 s; the section ends at 16.8 s. Watch begins at 8.6 s.
+    await run(7500)
+    expect(pass()).toBe(1)
+    await click(buttonNamed('Pause'))
+    await click(buttonNamed(/^Learn/))
+    await until(() => pass() === 2, 5000)
+  })
+
+  it('turning the loop off in Listen starts the engine song again with the whole song, not the section', async () => {
+    seed('loop', { on: true, fromBar: 2, toBar: 2 })
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    await run(100)
+    expect(playCalls).toHaveLength(1)
+    const sectionOnly = (playCalls[0][0] as unknown[]).length
+    await click(buttonNamed(/^Loop: /))
+    await click(host.querySelector('input[role="switch"]') as HTMLElement)
+    await run(100)
+    expect(playCalls).toHaveLength(2)
+    expect((playCalls[1][0] as unknown[]).length).toBeGreaterThan(sectionOnly)
+    expect(playCalls[1][1]).toBeGreaterThan(1000)
+  })
+
+  it('the falling notes get only the notes of the section while the loop is on, and all of them when it is off', async () => {
+    seed('loop', { on: true, fromBar: 2, toBar: 2 })
+    await showPlay()
+    const all = falling.props!.timed
+    expect(all.notes.length).toBeGreaterThan(0)
+    expect(all.notes.every((n) => n.startS >= 2.4 - 1e-6 && n.startS < 4.8)).toBe(true)
+    expect(all.maxDurationS).toBeGreaterThan(0)
+    await click(buttonNamed(/^Loop: /))
+    await click(host.querySelector('input[role="switch"]') as HTMLElement)
+    expect(falling.props!.timed.notes.length).toBeGreaterThan(all.notes.length)
+  })
+})

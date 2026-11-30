@@ -23,7 +23,7 @@
 .title {
   font-size: var(--text-2xl);
   margin: 0;
-  min-width: 0;
+  min-width: var(--space-8);
   overflow: hidden;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -256,13 +256,14 @@
 
 /* The Hands button sits in the header next to the tempo (the flexible title absorbs the room). Its panel opens
    over the falling notes, under the legend, so no row is added and no control is covered. */
-.handsMenu {
+.handsMenu,
+.loopMenu {
   flex-shrink: 0;
 }
 
 .handsButton {
   min-height: 44px;
-  padding-inline: var(--space-3);
+  padding-inline: var(--space-2);
   white-space: nowrap;
 }
 
@@ -296,4 +297,45 @@
 .handsLabel {
   font-size: var(--text-md);
   min-width: var(--space-9);
+}
+
+/* The Loop panel: a switch, two bar steppers and a Whole song button. Same panel as Hands. */
+.loopSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  font-size: var(--text-md);
+  color: var(--text);
+  accent-color: var(--accent);
+}
+
+.loopSwitch input {
+  width: var(--space-5);
+  height: var(--space-5);
+  margin: 0;
+}
+
+.loopStepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.loopStep {
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: var(--space-3);
+}
+
+.loopValue {
+  min-width: var(--space-9);
+  text-align: center;
+  font-size: var(--text-md);
+  color: var(--text);
+}
+
+.loopWhole {
+  min-height: 44px;
+  align-self: flex-start;
 }
