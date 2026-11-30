@@ -308,10 +308,11 @@ describe('roundWasClean', () => {
     expect(roundWasClean({ total: 10, hit: 10, wrong: 0 }, 'watch')).toBe(false)
   })
 
-  it('allows no wrong key in a section of 4 notes or fewer, one in 5 notes', () => {
+  it('allows no wrong key at all, in a short section or a long one', () => {
     expect(roundWasClean(sum({ total: 4, hit: 4, onTime: 4, wrong: 1 }), 'learn')).toBe(false)
     expect(roundWasClean(sum({ total: 4, hit: 4, onTime: 4, wrong: 0 }), 'learn')).toBe(true)
-    expect(roundWasClean(sum({ total: 5, hit: 5, onTime: 5, wrong: 1 }), 'learn')).toBe(true)
+    expect(roundWasClean(sum({ total: 5, hit: 5, onTime: 5, wrong: 1 }), 'learn')).toBe(false)
+    expect(roundWasClean(sum({ total: 20, hit: 20, onTime: 20, wrong: 1 }), 'watch')).toBe(false)
   })
 
   it('is false when wentWell is false', () => {

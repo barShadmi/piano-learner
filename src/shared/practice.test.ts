@@ -29,7 +29,7 @@ describe('engineStart at a slower tempo', () => {
 })
 
 describe('nextTempoAfterRun', () => {
-  const good = { total: 20, hit: 19, wrong: 1, onTime: 19 }
+  const good = { total: 20, hit: 19, wrong: 0, onTime: 19 }
   const base = { percent: 60, auto: true, changedByHand: false, mode: 'learn' as const, summary: good }
   it('steps up after a good Watch or Learn run', () => {
     expect(nextTempoAfterRun(base)).toBe(70)

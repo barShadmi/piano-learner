@@ -81,11 +81,12 @@ export const CLEAN_ROUNDS_TO_STEP_UP = 2
 
 /**
  * A clean round: wentWell, and in Play along also at least 70 percent of the hit notes on time (counts compared).
- * A section of 4 notes or fewer allows no wrong key at all.
+ * No wrong key at all.
  */
 export function roundWasClean(summary: RunSummary, mode: 'watch' | 'learn'): boolean {
   if (!wentWell(summary)) return false
-  if (summary.total <= 4 && summary.wrong !== 0) return false
+  // A clean round has no wrong key (so a section of 4 notes or fewer allows no slip either).
+  if (summary.wrong !== 0) return false
   if (mode === 'watch') {
     const onTime = summary.onTime
     if (onTime === undefined || !Number.isFinite(onTime) || onTime < 0) return false
