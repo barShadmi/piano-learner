@@ -148,6 +148,26 @@
   color: var(--text);
 }
 
+/* The match line, and under it the best-run line after a finished run. */
+.matchBlock {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* With a score the block takes the room the status gave up, so the score lines stay short. */
+.scoreBlock {
+  flex: 1 1 0;
+}
+
+/* The score and best lines after a finished run: the small size keeps the two lines inside the row's 44 px. */
+.scoreLine {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
 /* "Hit 12 · Missed 2 · Wrong keys 3": plain words, so the numbers carry the meaning. */
 .matchLine {
   margin: 0;

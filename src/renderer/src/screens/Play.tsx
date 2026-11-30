@@ -24,6 +24,7 @@ import { engineStart, leadInEnd, loopLeadStartS, loopLegend, nextTempoAfterRun, 
 import FingersMenu from './FingersMenu'
 import HandsMenu from './HandsMenu'
 import LoopMenu from './LoopMenu'
+import { bestText, isBetter, loadBest, saveBest, scoreRun, scoreText, type RunScore } from '../../../shared/score'
 import { pianoLine } from './soundText'
 import { matchStatusText, useMatching } from './useMatching'
 import { useWaitForKey } from './useWaitForKey'
@@ -33,6 +34,8 @@ const NOTHING_DOWN: KeysState = { down: new Set(), pedal: false }
 
 // The song starts 2 seconds before its first note so the first notes can be seen falling in.
 const LEAD_IN_S = 2
+// With a score on the screen the status keeps to these few words, so the score lines have the room.
+const SONG_FINISHED = 'Song finished.'
 const NO_SONG_LIT: ReadonlyMap<number, Hand> = new Map()
 const NO_SONG_FINGERS: ReadonlyMap<number, Finger> = new Map()
 
@@ -139,6 +142,9 @@ function PlaySong({ song }: { song: Song }) {
   const changedByHand = useRef(false)
   // "Nice run. Next time: 70%." after a step-up, until the next run or tempo change.
   const [stepNote, setStepNote] = useState<string | undefined>(undefined)
+  // The score of the Watch or Learn run that just reached the end of the song, and the best line that goes with it.
+  const [result, setResult] = useState<{ score: RunScore; best: RunScore; isNew: boolean } | undefined>(undefined)
+  const scoreChecked = useRef(false)
   // Which hand Bar practises, and whether the other hand is heard in Listen. Remembered per song.
   const [hands, setHands] = useState<HandsSetting>(() => loadHands(tempoStorage(), song.id))
   const playedHands = engineHands(hands.choice, hands.other)
@@ -492,9 +498,22 @@ function PlaySong({ song }: { song: Song }) {
     stopListening()
     // Watch and Learn: every note nobody played is now missed. The end-of-song line uses these numbers.
     if (activity === 'watch' || activity === 'learn') finishMatching()
+    // Once per run: score it from the matcher's own counts, compare with the best of this song and mode, keep the better.
+    if ((activity === 'watch' || activity === 'learn') && !scoreChecked.current) {
+      scoreChecked.current = true
+      const score = scoreRun(readSummary(), activity, latest.current.tempo.percent)
+      if (score === undefined) {
+        setResult(undefined)
+      } else {
+        const old = loadBest(tempoStorage(), song.id, activity)
+        const isNew = old === undefined || isBetter(score, old)
+        if (isNew) saveBest(tempoStorage(), song.id, score)
+        setResult({ score, best: isNew ? score : old, isNew })
+      }
+    }
     restartWaiter(practiceStart)
     setActivity('finished')
-  }, [activity, clock, practiceStart, stopListening, finishMatching, restartWaiter, endPassIfReached])
+  }, [activity, clock, practiceStart, song.id, stopListening, finishMatching, readSummary, restartWaiter, endPassIfReached])
 
   // While the loop is on and the song moves, look for the end of the section 40 times a second.
   const loopWatching = looping && (activity === 'watch' || activity === 'learn' || activity === 'listen')
@@ -638,6 +657,7 @@ function PlaySong({ song }: { song: Song }) {
   useEffect(() => {
     if (activity !== 'finished') {
       stepChecked.current = false
+      scoreChecked.current = false
       return
     }
     if (stepChecked.current) return
@@ -717,6 +737,8 @@ function PlaySong({ song }: { song: Song }) {
   // The counts belong to Watch and Learn.
   const showMatch = (mode === 'watch' || mode === 'learn') && activity !== 'idle' && activity !== 'starting' && activity !== 'listen'
   // In a loop the line starts with the pass number. Listen counts no notes, so it shows the pass number alone.
+  // The score shows only at the end of a whole run (not a loop pass), for the mode that ran.
+  const shownResult = activity === 'finished' && !looping && result !== undefined && result.score.mode === mode ? result : undefined
   const listenPass = looping && mode === 'listen' && activity !== 'idle' && activity !== 'paused' ? `Pass ${pass}` : ''
   // The song is stopped at a note and names the keys it waits for. This line then replaces "Playing: it waits for you."
   const learnWaiting = waitForKey.holding && activity === 'learn'
@@ -827,12 +849,23 @@ function PlaySong({ song }: { song: Song }) {
         </button>
       </div>
       <div className={styles.soundLine}>
-        <p className={learnWaiting ? styles.waitLine : styles.soundReason} role="status">
-          {learnWaiting ? waitingText(waitForKey.waitingFor) : view.status}
+        <p className={shownResult !== undefined ? styles.visuallyHidden : learnWaiting ? styles.waitLine : styles.soundReason} role="status">
+          {learnWaiting ? waitingText(waitForKey.waitingFor) : shownResult !== undefined ? SONG_FINISHED : view.status}
         </p>
-        <p className={styles.matchLine} role="status">
-          {showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? pass : undefined) : listenPass}
-        </p>
+        <div className={shownResult !== undefined ? `${styles.matchBlock} ${styles.scoreBlock}` : styles.matchBlock}>
+          <p className={shownResult !== undefined ? styles.scoreLine : styles.matchLine} role="status">
+            {shownResult !== undefined
+              ? scoreText(shownResult.score)
+              : showMatch
+                ? matchStatusText(matching.summary, activity === 'finished', looping ? pass : undefined)
+                : listenPass}
+          </p>
+          {shownResult !== undefined ? (
+            <p className={styles.scoreLine} role="status">
+              {bestText(shownResult.best, shownResult.isNew)}
+            </p>
+          ) : null}
+        </div>
         {view.soundLink ? (
           <a href="#/sound" className="button button-secondary">
             Open Sound

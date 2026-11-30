@@ -25,3 +25,8 @@ Acceptance: unit tests, typecheck, lint, build, existing e2e (Play, Watch, Learn
 
 ## S3 e2e and tick (builder)
 `e2e/app.spec.ts`: a Learn run through the sample at a fast tempo (look at how the Tempo step-up test finishes a run) shows the Finished score sentence with `Right notes: N of N (100%)`, `Learn waits for you, so timing is not scored`, `New best!`; leaving and coming back and finishing again shows `Best Learn run: 100% right` without `New best!`; `SCORE_SHOTS` screenshots; the falling area test still passes. Tick task 9.
+
+## Builders and verdicts (log)
+- S1 (`src/shared/score.ts` + test): builder, 1 try. Verdict: PASS by a Sonnet verifier, because the Opus verifier had hit its weekly limit.
+- S2 (Play wiring): builder-plus, 1 try. Verified together with S3.
+- S3 (e2e and tick): builder, 1 try. Verdict: pending, for the lead's verifier. The new e2e test was written after the S2 code was already in place, so it was not seen failing first; it checks S2's behaviour.
