@@ -109,3 +109,12 @@ export function songLengthSeconds(song: Song): number {
   for (const n of notes) end = Math.max(end, n.endS)
   return end
 }
+
+/**
+ * The start of each bar in seconds, using every tempo change. Index = bar number - 1, so
+ * index 0 is bar 1. The measures are sorted by start first; the song itself is not changed.
+ */
+export function measureStartSeconds(song: Song): number[] {
+  const starts = song.measures.map((m) => m.start).sort((a, b) => a - b)
+  return starts.map((beat) => beatToSeconds(song.tempos, beat))
+}

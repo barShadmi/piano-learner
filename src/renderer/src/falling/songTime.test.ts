@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Song, TempoChange } from '../../../shared/song/types'
-import { beatToSeconds, secondsToBeat, songLengthSeconds, songNotesInSeconds } from './songTime'
+import {
+  beatToSeconds,
+  measureStartSeconds,
+  secondsToBeat,
+  songLengthSeconds,
+  songNotesInSeconds
+} from './songTime'
 
 function makeSong(overrides: Partial<Song> = {}): Song {
   return {
@@ -171,5 +177,43 @@ describe('songNotesInSeconds keeps the velocity', () => {
     const { notes } = songNotesInSeconds(song)
     expect(notes[0].velocity).toBe(99)
     expect('velocity' in notes[1]).toBe(false)
+  })
+})
+
+describe('measureStartSeconds', () => {
+  const bar = (start: number) => ({
+    index: 0,
+    start,
+    timeSignature: { beats: 4, beatUnit: 4 as const }
+  })
+
+  it('gives nothing for a song with no measures', () => {
+    expect(measureStartSeconds(makeSong({ measures: [] }))).toEqual([])
+  })
+
+  it('gives the start of each bar in seconds, bar 1 first', () => {
+    // 120 bpm: a 4-beat bar is 2 seconds.
+    const song = makeSong({ measures: [bar(0), bar(4), bar(8)] })
+    expect(measureStartSeconds(song)).toEqual([0, 2, 4])
+  })
+
+  it('sorts unsorted measures by start and does not change the song', () => {
+    const measures = [bar(8), bar(0), bar(4)]
+    const song = makeSong({ measures })
+    expect(measureStartSeconds(song)).toEqual([0, 2, 4])
+    expect(song.measures).toBe(measures)
+    expect(measures[0].start).toBe(8)
+  })
+
+  it('counts a tempo change inside the song', () => {
+    // 120 bpm up to beat 8 (4 seconds), then 60 bpm: beat 12 is 4 more seconds.
+    const song = makeSong({
+      tempos: [
+        { start: 0, bpm: 120 },
+        { start: 8, bpm: 60 }
+      ],
+      measures: [bar(0), bar(4), bar(8), bar(12)]
+    })
+    expect(measureStartSeconds(song)).toEqual([0, 2, 4, 8])
   })
 })
