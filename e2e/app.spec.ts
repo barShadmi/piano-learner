@@ -454,6 +454,70 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
   }
 })
 
+test('Layouts: Both shows the sheet above the falling notes, Learn works in it, and the choice is remembered', async () => {
+  test.setTimeout(120_000)
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.setViewportSize({ width: 1280, height: 720 })
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+
+    // The Show radios are in the order Falling notes, Sheet, Both.
+    const group = window.getByRole('radiogroup', { name: 'Show' })
+    expect((await group.locator('label').allTextContents()).map((t) => t.trim())).toEqual(['Falling notes', 'Sheet', 'Both'])
+
+    // From Falling notes, two arrow keys reach Both.
+    await group.getByRole('radio', { name: 'Falling notes' }).focus()
+    await window.keyboard.press('ArrowRight')
+    await window.keyboard.press('ArrowRight')
+    await expect(group.getByRole('radio', { name: 'Both' })).toBeChecked()
+
+    // The sheet and the falling notes are both drawn, and only one falling-notes canvas exists.
+    await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+
+    // The sheet sits above the falling notes; the keyboard sits below both.
+    const boxOf = async (selector: string): Promise<{ x: number; y: number; width: number; height: number }> => {
+      const b = await window.locator(selector).boundingBox()
+      if (!b) throw new Error(`${selector} has no box`)
+      return b
+    }
+    const sheetBox = await boxOf('[data-sheet]')
+    const fallingBox = await boxOf('[data-frames]')
+    const keyBox = await boxOf('[data-note="60"]')
+    expect(sheetBox.y).toBeLessThan(fallingBox.y)
+    expect(sheetBox.y + sheetBox.height).toBeLessThanOrEqual(fallingBox.y + 2)
+    expect(keyBox.y).toBeGreaterThanOrEqual(fallingBox.y + fallingBox.height - 2)
+    // The falling notes keep at least 120 px in Both at this window.
+    expect(fallingBox.height).toBeGreaterThanOrEqual(120)
+
+    // Learn waits at the first note (D3), and the lit key shows its hand and finger.
+    await window.getByRole('button', { name: 'Learn (wait for you)', exact: true }).click()
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible({ timeout: 10_000 })
+    const litKey = window.locator('[data-note="50"]')
+    await expect(litKey).toHaveAttribute('data-state', 'left')
+    expect(((await litKey.textContent()) ?? '').trim()).toMatch(/^L[1-5]$/)
+
+    const shots = process.env['LAYOUT_SHOTS']
+    for (const theme of ['light', 'dark'] as const) {
+      await window.evaluate((t) => {
+        document.documentElement.dataset.theme = t
+      }, theme)
+      if (shots) await window.screenshot({ path: path.join(shots, `layout-both-${theme}.png`) })
+    }
+
+    // Back to the songs, then open the song again: Both is still chosen.
+    await window.getByRole('link', { name: 'Back to your songs' }).click()
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await expect(window.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Both' })).toBeChecked()
+  } finally {
+    await app.close()
+  }
+})
+
 test('Listen asks for the song to be heard; with no sound it says why and the falling notes still run', async () => {
   test.setTimeout(60_000)
   const app = await launch()

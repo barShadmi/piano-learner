@@ -45,3 +45,9 @@
 - No score for loop passes: while a loop is on, only the pass line shows (Hit, Missed, Wrong keys).
 - Scores are not yet a history list. The best run per song and mode is kept, but the list of every run belongs to the phase 6 progress screen.
 - After a finished run no mode button looks pressed (`playState.ts` lights none in the finished state), so Listen looks selected on the finished screen. Pre-existing from before task 9.
+
+## From task 10 (layouts: falling notes, sheet, or both)
+- In Both the sheet strip is small: about 97 px tall at 1024x640 and 67 px at 110% zoom. It scrolls inside its box, so a bigger window shows more of the music.
+- The Both legend is shortened to the falling legend plus "Sheet above: top staff = right, bottom = left". It still has to fit the legend's room at 1024x640 without wrapping; check this again if the wording changes.
+- The falling area at 110% zoom in the Falling layout is 194.9 px, as before this task (the 240 px rule still only holds at 100%).
+- Both works best in a tall window (about 900 px or more): a whole grand-staff system needs about 200 px for the sheet plus 120 px or more for the falling notes. Idea for the review board: a hint "Both works best in a taller window" under about 800 px.

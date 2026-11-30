@@ -13,8 +13,12 @@ const falling = vi.hoisted(() => ({
 vi.mock('../falling/FallingNotes', () => ({
   default: (props: NonNullable<typeof falling.props>) => {
     falling.props = props
-    return null
+    return <div data-mock="falling" />
   }
+}))
+// The sheet needs a real browser to draw; a marker stands in for it.
+vi.mock('../sheet/SheetView', () => ({
+  default: () => <div data-mock="sheet" />
 }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -478,5 +482,98 @@ describe('Play: the score at the end of a run', () => {
     expect(text()).not.toContain('best')
     await click(buttonNamed(/^Learn/))
     expect(text()).not.toContain('Best Watch run')
+  })
+})
+
+describe('Play: layouts', () => {
+  const radios = (): HTMLInputElement[] => [...host.querySelectorAll<HTMLInputElement>('[role="radiogroup"][aria-label="Show"] input')]
+  const choose = async (label: string): Promise<void> => {
+    await click(radios().find((r) => r.parentElement?.textContent === label)!)
+  }
+  const count = (kind: string): number => host.querySelectorAll(`[data-mock="${kind}"]`).length
+  const saved = (): string | null => localStorage.getItem(`layout:${SONG}`)
+  const legend = (): string => host.querySelector('#play-legend')?.textContent ?? ''
+
+  it('offers Falling notes, Sheet and Both in that order, starting on the falling notes', async () => {
+    await showPlay()
+    expect(radios().map((r) => r.parentElement?.textContent)).toEqual(['Falling notes', 'Sheet', 'Both'])
+    expect(radios().map((r) => r.checked)).toEqual([true, false, false])
+    expect([count('falling'), count('sheet')]).toEqual([1, 0])
+  })
+
+  it('starts on the saved layout and saves every change', async () => {
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    expect(radios().map((r) => r.checked)).toEqual([false, false, true])
+    await choose('Sheet')
+    expect(saved()).toBe('sheet')
+    await choose('Falling notes')
+    expect(saved()).toBe('falling')
+  })
+
+  it('shows one canvas area and one sheet at a time when switching', async () => {
+    await showPlay()
+    await choose('Both')
+    expect([count('falling'), count('sheet')]).toEqual([1, 1])
+    await choose('Sheet')
+    expect([count('falling'), count('sheet')]).toEqual([0, 1])
+    await choose('Both')
+    expect([count('falling'), count('sheet')]).toEqual([1, 1])
+    await choose('Falling notes')
+    expect([count('falling'), count('sheet')]).toEqual([1, 0])
+  })
+
+  it('puts the sheet above the falling notes in Both', async () => {
+    await showPlay()
+    await choose('Both')
+    const sheet = host.querySelector('[data-mock="sheet"]')!
+    const fallingArea = host.querySelector('[data-mock="falling"]')!
+    expect(sheet.compareDocumentPosition(fallingArea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('writes the legend for each layout', async () => {
+    await showPlay()
+    expect(legend()).toBe('Blue = right hand (R, or a stripe on the right edge) · Orange = left hand (L, or a stripe on the left edge)')
+    await choose('Both')
+    expect(legend()).toBe('Blue = right hand (R, or right-edge stripe) · Orange = left hand (L, or left-edge stripe) · Sheet above: top staff = right, bottom = left')
+    await choose('Sheet')
+    expect(legend()).toBe('Top staff = right hand · Bottom staff = left hand')
+  })
+
+  it('keeps the faded hand and the loop in the Both legend', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    seed('loop', { on: true, fromBar: 2, toBar: 2 })
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    expect(legend()).toContain('Sheet above: top staff = right, bottom = left · Faded = left hand')
+    expect(legend()).toContain('Loop')
+  })
+
+  it('keeps the lit keys and fingers in Both and clears them only for Sheet', async () => {
+    await showPlay()
+    await act(async () => {
+      falling.props!.onSounding(new Map([[72, 'right']]), new Map([[72, 3]]))
+    })
+    await choose('Both')
+    expect(host.querySelector('[data-note="72"]')?.textContent).toBe('R3')
+    await choose('Sheet')
+    expect(host.querySelector('[data-note="72"]')?.textContent).not.toBe('R3')
+  })
+
+  it('in Both only the falling notes end the song', async () => {
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    await run(40_000)
+    expect(text()).not.toContain('Song finished')
+    await act(async () => falling.props!.onEnd())
+    expect(text()).toContain('Song finished')
+  })
+
+  it('in Sheet the end timer still ends the song', async () => {
+    localStorage.setItem(`layout:${SONG}`, 'sheet')
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    await until(() => text().includes('Song finished'), 60_000)
   })
 })

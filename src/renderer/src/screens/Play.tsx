@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { MidiEvent, MidiStatusReply } from '../../../shared/audio'
+import { loadLayout, saveLayout, type PlayLayout } from '../../../shared/layout'
 import { engineHands, filterNotes, loadHands, practised, saveHands, type HandChoice, type HandsSetting } from '../../../shared/hands'
 import { fingerSong } from '../../../shared/fingering'
 import { clearFingers, loadFingers, saveFingers, setFinger, type FingerMap } from '../../../shared/fingers'
@@ -204,8 +205,10 @@ function PlaySong({ song }: { song: Song }) {
     setSongLit(byPitch)
     setSongFingers(fingers)
   }, [])
-  // What fills the area above the keyboard. Falling notes are the default. Kept for this visit to the screen only.
-  const [shown, setShown] = useState<'falling' | 'sheet'>('falling')
+  // What fills the area above the keyboard: the falling notes (the default), the sheet, or both. Remembered per song.
+  const [layout, setLayout] = useState<PlayLayout>(() => loadLayout(tempoStorage(), song.id))
+  const fallingShown = layout !== 'sheet'
+  const sheetShown = layout !== 'falling'
   const [clock] = useState(() => {
     const c = new SongClock()
     c.seek(practiceStart)
@@ -716,23 +719,27 @@ function PlaySong({ song }: { song: Song }) {
     })
   }, [])
 
-  // Switching to the sheet: the falling notes are gone, so the keys they lit go dark.
-  const chooseView = useCallback((value: 'falling' | 'sheet') => {
-    if (value === 'sheet') {
-      setSongLit(NO_SONG_LIT)
-      setSongFingers(NO_SONG_FINGERS)
-    }
-    setShown(value)
-  }, [])
+  // Switching to the sheet alone: the falling notes are gone, so the keys they lit go dark.
+  const chooseView = useCallback(
+    (value: PlayLayout) => {
+      if (value === 'sheet') {
+        setSongLit(NO_SONG_LIT)
+        setSongFingers(NO_SONG_FINGERS)
+      }
+      setLayout(value)
+      saveLayout(tempoStorage(), song.id, value)
+    },
+    [song.id]
+  )
 
-  // The falling notes notice the end of the song. The sheet does not, so while it is shown this does.
+  // The falling notes notice the end of the song. The sheet does not, so while only it is shown this does.
   useEffect(() => {
-    if (shown !== 'sheet') return
+    if (layout !== 'sheet') return
     const timer = setInterval(() => {
       if (clock.isPlaying && clock.nowSeconds() >= endS) onEnd()
     }, 100)
     return () => clearInterval(timer)
-  }, [shown, clock, endS, onEnd])
+  }, [layout, clock, endS, onEnd])
 
   // The counts belong to Watch and Learn.
   const showMatch = (mode === 'watch' || mode === 'learn') && activity !== 'idle' && activity !== 'starting' && activity !== 'listen'
@@ -875,7 +882,8 @@ function PlaySong({ song }: { song: Song }) {
           {(
             [
               ['falling', 'Falling notes'],
-              ['sheet', 'Sheet']
+              ['sheet', 'Sheet'],
+              ['both', 'Both']
             ] as const
           ).map(([value, label]) => (
             <label key={value} className={styles.viewOption}>
@@ -883,7 +891,7 @@ function PlaySong({ song }: { song: Song }) {
                 type="radio"
                 name="play-view"
                 value={value}
-                checked={shown === value}
+                checked={layout === value}
                 onChange={() => chooseView(value)}
                 className={styles.viewInput}
               />
@@ -899,17 +907,26 @@ function PlaySong({ song }: { song: Song }) {
       <div className={styles.bottom}>
         <div className={styles.stage}>
           <p className={styles.legend} id="play-legend">
-            {shown === 'sheet'
+            {layout === 'sheet'
               ? `Top staff = right hand · Bottom staff = left hand${hands.choice === 'both' ? '' : ` · Practising: ${hands.choice} hand`}`
-              : 'Blue = right hand (R, or a stripe on the right edge) · Orange = left hand (L, or a stripe on the left edge)'}
-            {fadedHand !== undefined && shown !== 'sheet' ? ` · Faded = ${fadedHand} hand` : ''}
+              : layout === 'both'
+                ? 'Blue = right hand (R, or right-edge stripe) · Orange = left hand (L, or left-edge stripe) · Sheet above: top staff = right, bottom = left'
+                : 'Blue = right hand (R, or a stripe on the right edge) · Orange = left hand (L, or a stripe on the left edge)'}
+            {fadedHand !== undefined && fallingShown ? ` · Faded = ${fadedHand} hand` : ''}
             {looping ? ` · ${loopLegend(loop)}` : ''}
           </p>
-          {shown === 'sheet' ? (
+          {layout === 'both' ? (
+            <div className={styles.bothSheet}>
+              <SheetView song={song} clock={clock} />
+            </div>
+          ) : sheetShown ? (
             <SheetView song={song} clock={clock} />
-          ) : (
-            <FallingNotes timed={shownTimed} clock={clock} onSounding={onSounding} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
-          )}
+          ) : null}
+          {fallingShown ? (
+            <div className={layout === 'both' ? styles.bothFalling : styles.onlyFalling}>
+              <FallingNotes timed={shownTimed} clock={clock} onSounding={onSounding} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
+            </div>
+          ) : null}
           <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} fingers={songFingers} zones={zones} />
           <p className={styles.visuallyHidden} data-zone-text>{zoneText(zones)}</p>
         </div>

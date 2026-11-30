@@ -20,3 +20,8 @@ Acceptance: unit tests, typecheck, lint, build, existing e2e (the sheet view tes
 
 ## S3 e2e and tick (builder)
 `e2e/app.spec.ts`: choose Both with the keyboard (arrow keys in the radio group), both `[data-sheet="ready"] svg` and `[data-frames] canvas` exist, the sheet is above the falling notes (bounding boxes), the keyboard is below both, the falling notes are at least 120 px tall at 1024x640, Learn in Both waits at the first note and the lit key shows its letter; leave and come back, Both is remembered (the radio is checked); `LAYOUT_SHOTS` light and dark. Tick task 10; append a builders/verdicts log and a 'From task 10' section in `docs/reviews/phase-3/later.md`.
+
+## Builders and verdicts
+- S1 + S2 (pure helpers in `src/shared/layout.ts`, Play wiring): builder-plus, 1 try. Verified together with S3 by a Sonnet verifier, because the Opus verifier hit its weekly limit.
+- S3 (e2e test, tick, log): builder (Haiku). Verified with the S1 + S2 review by the same Sonnet verifier.
+- Measured at 1024x640 and 110% zoom: the Both sheet strip is about 97 px and 67 px; the falling area in Falling layout at 110% is 194.9 px, as before.
