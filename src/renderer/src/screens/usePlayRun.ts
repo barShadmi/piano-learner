@@ -409,6 +409,11 @@ export function usePlayRun({
     (percent: number) => {
       if (percent === tempo.percent) return
       const spd = speedOf(percent)
+      // A finished run's result and advice belong to the old tempo: go back to the start, so nothing is stale.
+      if (activity === 'finished') {
+        setResult(undefined)
+        backToStart()
+      }
       changedByHand.current = true
       setStepNote(undefined)
       keepTempo({ percent, auto: tempo.auto })
@@ -420,7 +425,7 @@ export function usePlayRun({
         clock.setSpeed(spd)
       }
     },
-    [tempo, activity, clock, engineTimed, playedHands, keepTempo, restartListen]
+    [tempo, activity, clock, engineTimed, playedHands, keepTempo, restartListen, backToStart]
   )
 
   // Bar picks the hand to practise, or whether the other hand is heard in Listen. Remembered for this song.

@@ -4,7 +4,7 @@
 import type { HandChoice } from './hands'
 import { readSetting, writeSetting, type SettingStorage } from './localSetting'
 import type { MatchSummary } from './matching'
-import { faster } from './tempo'
+import { faster, wentWell } from './tempo'
 
 /** Only Watch and Learn are scored. Listen has no score. */
 export type ScoreMode = 'watch' | 'learn'
@@ -61,19 +61,6 @@ export function scoreRun(summary: MatchSummary, mode: ScoreMode, tempoPercent: n
   return run
 }
 
-/** The finished line shown at the end of a run. */
-export function scoreText(score: RunScore): string {
-  const right = `Right notes: ${score.hit} of ${score.total} (${score.pitchPercent}%).`
-  if (score.mode === 'learn') {
-    return `Finished. ${right} Wrong keys: ${score.wrong}. Learn waits for you, so timing is not scored.`
-  }
-  const timing =
-    score.hit === 0
-      ? 'On time: none played.'
-      : `On time: ${score.onTime} of ${score.hit} (${score.timingPercent ?? 0}%). Early ${score.early}, late ${score.late}.`
-  return `Finished. ${right} ${timing} Wrong keys: ${score.wrong}.`
-}
-
 /** The finished block in pieces: the big percent, the counts, and the smaller timing note. */
 export interface ScoreParts {
   percent: string
@@ -95,19 +82,46 @@ export function scoreParts(score: RunScore): ScoreParts {
   }
 }
 
+const SLOWER = 'Try again a bit slower, or loop the hardest bars.'
+const SLOWEST = 'Try again, or loop the hardest bars.'
+
 /**
- * One next step after a finished run, from simple rules. Easy to extend: add a rule before the last line
- * (for example "loop the bars with the most slips", step C4).
+ * One next step after a finished run, from simple rules (the counts are compared, never the rounded percents).
+ * A run is good by the same rule as the tempo step-up (wentWell), and for Play along also needs 70% of the right
+ * notes on time. Easy to extend: add a rule before the last line (for example "loop the bars with the most slips", C4).
  */
 export function nextStepText(score: RunScore, hands: HandChoice): string {
-  if (score.pitchPercent < 90) return 'Try again a bit slower, or loop the hardest bars.'
-  if (score.pitchPercent === 100) {
-    if (score.tempoPercent < 100) return `Try ${faster(score.tempoPercent)}% speed.`
-    // One hand at full speed: the other hand next (the right hand is usually learned first), then both together.
-    if (hands === 'right') return 'Try the other hand.'
-    if (hands === 'left') return 'Try both hands.'
+  const good =
+    wentWell(score) && (score.mode === 'learn' || score.onTime * 10 >= score.hit * 7)
+  if (!good) return score.tempoPercent <= 25 ? SLOWEST : SLOWER
+  if (score.tempoPercent < 100) return `Try ${faster(score.tempoPercent)}% speed.`
+  if (score.hit === score.total) {
+    // One hand at full speed: the other hand next.
+    if (hands === 'right') return 'Try the left hand.'
+    if (hands === 'left') return 'Try the right hand.'
+    return 'Play it once more to lock it in.'
   }
   return 'Nice. Play it once more to lock it in.'
+}
+
+/** The one message read out at the finish: the same words as the card, plus the tempo step-up note when there is one. */
+export function finishAnnouncement(
+  score: RunScore,
+  best: RunScore,
+  isNew: boolean,
+  hands: HandChoice,
+  stepNote: string | undefined
+): string {
+  const parts = scoreParts(score)
+  const text = [
+    'Song finished.',
+    `${parts.percent}.`,
+    parts.counts,
+    parts.timing,
+    bestText(best, isNew, hands),
+    nextStepText(score, hands)
+  ].join(' ')
+  return stepNote === undefined ? text : `${text} ${stepNote}`
 }
 
 /**

@@ -128,7 +128,6 @@
 }
 
 .stage {
-  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -249,12 +248,7 @@
   min-width: 0;
 }
 
-/* With a score the block takes the room the status gave up, so the score lines stay short. */
-.scoreBlock {
-  flex: 1 1 0;
-}
-
-/* After a finished run: a card over the empty falling lanes (or at the top of the stage when only the sheet shows).
+/* After a finished run: a card over the empty falling lanes (only in the Falling notes layout).
    It is out of the layout flow, so the falling area never changes size, and it ignores the pointer. */
 .resultCard {
   position: absolute;
@@ -263,6 +257,7 @@
   left: 50%;
   transform: translate(-50%, -50%);
   box-sizing: border-box;
+  width: max-content;
   max-width: calc(100% - var(--space-5));
   display: flex;
   align-items: center;
@@ -274,9 +269,42 @@
   pointer-events: none;
 }
 
-.resultTop {
-  top: var(--space-6);
-  transform: translateX(-50%);
+/* The same result in the status row for the Sheet and Notes + sheet layouts, where a card would cover the music.
+   Two lines of the small size and the percent beside them fit the row's 44 px, so nothing moves. */
+.resultRow {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.resultRowPercent {
+  margin: 0;
+  flex: 0 0 auto;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text);
+}
+
+.resultRowText {
+  min-width: 0;
+}
+
+.resultRowText > p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.25;
+  color: var(--text);
+  /* Two lines at most, so the row never grows. The whole text is in the one status message. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resultRowText > p > .scoreLine {
+  color: var(--text-muted);
 }
 
 .scorePercent {
@@ -297,12 +325,13 @@
 .scoreMain {
   margin: 0;
   min-width: 0;
+  text-wrap: balance;
   font-size: var(--text-sm);
   color: var(--text);
 }
 
 .scoreStar {
-  color: var(--correct);
+  color: var(--text);
 }
 
 .scoreNext {

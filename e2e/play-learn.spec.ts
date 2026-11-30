@@ -724,35 +724,112 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     // no stale keys-down text, and the Learn button still lit.
     await expect(window.locator('[data-score-percent]')).toHaveText('100%')
     await expect(finishedLine).toContainText('Learn waits for you, so timing is not scored.')
-    await expect(finishedLine).toContainText('Try the other hand.')
+    await expect(finishedLine).toContainText('Try the left hand.')
     await expect(window.locator('[aria-hidden="true"]').filter({ hasText: '★' })).toHaveCount(1)
     await expect(window.getByText(/Keys down|No keys down/)).toHaveCount(0)
     await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
     await expect(window.getByRole('button', { name: 'Listen', exact: true })).toHaveAttribute('aria-pressed', 'false')
 
-    // The reward block takes no room: the falling area is as tall as before the run, also at the smallest window.
+    // The reward takes no room in any layout: the status row, the legend and the falling area are exactly as
+    // tall and as high with the result as after Restart song (no result). Also at the smallest window and at +10% zoom.
     expect(await area()).toBe(areaBefore)
-    await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0].setContentSize(1024, 640)
-    })
-    await expect.poll(area, { timeout: 10_000 }).toBeGreaterThanOrEqual(240)
-    // The card sits over the lanes, inside the falling area, and ignores the pointer.
-    const card = (await finishedLine.boundingBox())!
-    const lanes = (await window.locator('[data-frames]').boundingBox())!
-    expect(card.y).toBeGreaterThanOrEqual(lanes.y)
-    expect(card.y + card.height).toBeLessThanOrEqual(lanes.y + lanes.height)
-    expect(card.x).toBeGreaterThanOrEqual(lanes.x)
-    expect(card.x + card.width).toBeLessThanOrEqual(lanes.x + lanes.width)
-    expect(await finishedLine.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
-    console.log(`result card at 1024x640: ${card.width}x${card.height}, falling area ${await area()}`)
-
     const shots = process.env['SCORE_SHOTS']
-    for (const theme of ['light', 'dark'] as const) {
-      await window.evaluate((t) => {
-        document.documentElement.dataset.theme = t
-      }, theme)
-      if (shots) await window.screenshot({ path: path.join(shots, `score-${theme}.png`) })
+    const layoutRadio = (name: string) =>
+      window.getByRole('radiogroup', { name: 'Show' }).locator('label').filter({ has: window.getByText(name, { exact: true }) }).locator('input')
+    const rowHeight = (): Promise<number> =>
+      window.getByRole('radiogroup', { name: 'Show' }).evaluate((el) => el.parentElement!.getBoundingClientRect().height)
+    const legendTop = (): Promise<number> => window.locator('#play-legend').evaluate((el) => el.getBoundingClientRect().top)
+    const frames = async (): Promise<number> =>
+      (await window.locator('[data-frames]').count()) > 0 ? await area() : 0
+    const measure = async (): Promise<{ row: number; legend: number; frames: number }> => {
+      // The layout settles after a resize or a layout change: read until two reads in a row agree.
+      let last = ''
+      await expect
+        .poll(
+          async () => {
+            const now = JSON.stringify({ row: await rowHeight(), legend: await legendTop(), frames: await frames() })
+            const same = now === last
+            last = now
+            return same
+          },
+          { timeout: 10_000 }
+        )
+        .toBe(true)
+      return JSON.parse(last) as { row: number; legend: number; frames: number }
     }
+    const setWindow = async (w: number, h: number, zoom: number): Promise<void> => {
+      await app.evaluate(
+        ({ BrowserWindow }, [cw, ch, z]) => {
+          const win = BrowserWindow.getAllWindows()[0]
+          win.setContentSize(cw, ch)
+          win.webContents.setZoomFactor(z)
+        },
+        [w, h, zoom]
+      )
+      await measure()
+    }
+    const layouts = [
+      ['Falling notes', 'falling'],
+      ['Sheet', 'sheet'],
+      ['Notes + sheet', 'both']
+    ] as const
+    let firstWindow = true
+    for (const [w, h, zoom, tag] of [
+      [1024, 640, 1, '1024x640'],
+      [1280, 800, 1, '1280x800'],
+      [1280, 800, 1.1, '1280x800-zoom110']
+    ] as const) {
+      if (!firstWindow) await playRunToEnd()
+      firstWindow = false
+      await setWindow(w, h, zoom)
+      const withResult = new Map<string, { row: number; legend: number; frames: number }>()
+      for (const [layoutName, layoutTag] of layouts) {
+        await layoutRadio(layoutName).check({ force: true })
+        // The result is still there after the layout change (the finished state is not reset by it).
+        await expect(window.locator('[data-score-percent]')).toHaveText('100%')
+        withResult.set(layoutName, await measure())
+        if (layoutName === 'Falling notes') {
+          // The card sits over the lanes, inside the falling area, and ignores the pointer.
+          const card = (await window.locator('[data-result-card]').boundingBox())!
+          const lanes = (await window.locator('[data-frames]').boundingBox())!
+          expect(card.y).toBeGreaterThanOrEqual(lanes.y)
+          expect(card.y + card.height).toBeLessThanOrEqual(lanes.y + lanes.height)
+          expect(card.x).toBeGreaterThanOrEqual(lanes.x)
+          expect(card.x + card.width).toBeLessThanOrEqual(lanes.x + lanes.width)
+          expect(await window.locator('[data-result-card]').evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
+          expect(await window.locator('[data-result-row]').count()).toBe(0)
+        } else {
+          // The compact row: no card over the music, two small lines inside the row's height.
+          expect(await window.locator('[data-result-card]').count()).toBe(0)
+          const rowBox = (await window.locator('[data-result-row]').boundingBox())!
+          expect(rowBox.height).toBeLessThanOrEqual(44)
+        }
+        if (shots) {
+          for (const theme of ['light', 'dark'] as const) {
+            await window.evaluate((t) => {
+              document.documentElement.dataset.theme = t
+            }, theme)
+            await window.screenshot({ path: path.join(shots, `score-${tag}-${layoutTag}-${theme}.png`) })
+          }
+          await window.evaluate(() => {
+            delete document.documentElement.dataset.theme
+          })
+        }
+      }
+      // Restart song: no result. In every layout the row, legend and falling area keep their size and place.
+      await window.getByRole('button', { name: 'Restart song', exact: true }).click()
+      await expect(window.locator('[data-score-percent]')).toHaveCount(0)
+      for (const [layoutName, layoutTag] of layouts) {
+        await layoutRadio(layoutName).check({ force: true })
+        const idle = await measure()
+        expect(idle).toEqual(withResult.get(layoutName))
+        if (layoutName === 'Falling notes') expect(idle.frames).toBeGreaterThanOrEqual(240)
+        console.log(`${tag} ${layoutTag}: row ${idle.row}, legend top ${idle.legend}, falling area ${idle.frames}`)
+      }
+    }
+    await layoutRadio('Falling notes').check({ force: true })
+    await setWindow(1280, 720, 1)
+    await playRunToEnd()
 
     // Leave, open the song again, and run to the end: the same score, now only the best line.
     await window.getByRole('link', { name: 'Back to your songs' }).click()

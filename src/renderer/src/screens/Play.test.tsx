@@ -443,6 +443,29 @@ describe('Play: the score at the end of a run', () => {
     expect(buttonNamed(/^Learn/).getAttribute('aria-pressed')).toBe('false')
   })
 
+  it('clears the finished result when the tempo is changed, so the advice is never stale', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along \(song silent\)$/))
+    await endAfterWrongKey()
+    expect(host.querySelector('[data-result-card]')).not.toBeNull()
+    await click(buttonNamed('Slower'))
+    expect(host.querySelector('[data-result-card]')).toBeNull()
+    expect(text()).not.toContain('Right notes: ')
+    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('has one status message for the finish, and the card and the row are aria-hidden pictures of it', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along \(song silent\)$/))
+    await endAfterWrongKey()
+    const card = host.querySelector('[data-result-card]')!
+    expect(card.getAttribute('aria-hidden')).toBe('true')
+    const statuses = [...host.querySelectorAll('[role="status"]')].filter((el) => /Right notes: /.test(el.textContent ?? ''))
+    expect(statuses).toHaveLength(1)
+    expect(statuses[0].textContent).toMatch(/^Song finished\. 0%\. Right notes: 0 of \d+\. Wrong keys: 1\./)
+    expect(statuses[0].textContent).toContain('Try again a bit slower, or loop the hardest bars.')
+  })
+
   it('shows no stale keys-down text after the run has finished', async () => {
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
