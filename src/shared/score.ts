@@ -157,6 +157,6 @@ export function saveBest(storage: ScoreStorage, songId: string, score: RunScore)
 /** The line that shows a best run. isNew says it beat the old best. */
 export function bestText(best: RunScore, isNew: boolean): string {
   const timing = best.mode === 'watch' ? `, ${best.timingPercent ?? 0}% on time` : ''
-  const body = `${best.pitchPercent}% right${timing}, at ${best.tempoPercent}%.`
+  const body = `${best.pitchPercent}% right${timing}, at ${best.tempoPercent}% speed.`
   return isNew ? `New best! ${body}` : `Best ${LABEL[best.mode]} run: ${body}`
 }

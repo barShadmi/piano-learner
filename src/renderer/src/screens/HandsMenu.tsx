@@ -113,7 +113,7 @@ export default function HandsMenu({
         <div id="play-hands-panel" role="group" aria-label="Hands" className={styles.handsPanel} style={{ top }}>
           <div className={styles.handsRow}>
             <span className={styles.handsLabel} id="play-hands-label">
-              Practise
+              Practice
             </span>
             <Segmented
               labelledBy="play-hands-label"

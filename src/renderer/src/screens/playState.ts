@@ -96,7 +96,7 @@ export function playView(state: { activity: Activity; reason?: string; mode?: Mo
   if (reason !== undefined) status = reason
   else if (activity === 'starting') status = 'Starting the sound…'
   else if (activity === 'listen') status = 'Playing with sound.'
-  else if (activity === 'watch') status = 'Playing without sound.'
+  else if (activity === 'watch') status = 'You play along. The song is silent.'
   else if (activity === 'learn') status = 'Playing: it waits for you.'
   else if (activity === 'paused') status = 'Paused.'
   else if (activity === 'finished') status = 'Song finished. Press Listen to hear it again.'
@@ -140,5 +140,5 @@ export function nextTempoAfterRun(run: {
 }
 
 export function stepUpText(percent: number, unit: 'run' | 'pass' = 'run'): string {
-  return `Nice ${unit}. Next time: ${percent}%.`
+  return `Nice ${unit === 'pass' ? 'round' : 'run'}. Next time: ${percent}% speed.`
 }

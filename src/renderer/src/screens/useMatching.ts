@@ -85,15 +85,15 @@ function sameSummary(a: MatchSummary, b: MatchSummary): boolean {
   )
 }
 
-/** "Hit 12 · Missed 2 · Wrong keys 3", or the end-of-song line. While looping (`pass` given) it starts with "Pass 3 · " and never says Finished. */
+/** "Right 12 · Missed 2 · Wrong keys 3", or the end-of-song line. While looping (`pass` given) it starts with "Round 3 · " and never says Finished. */
 export function matchStatusText(summary: MatchSummary, finished: boolean, pass?: number): string {
   if (pass !== undefined) {
-    return `Pass ${pass} · Hit ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
+    return `Round ${pass} · Right ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
   }
   if (finished) {
     return `Finished: hit ${summary.hit} of ${summary.total} ${summary.total === 1 ? 'note' : 'notes'}.`
   }
-  return `Hit ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
+  return `Right ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
 }
 
 const NO_OTHERS: readonly MatchNote[] = []

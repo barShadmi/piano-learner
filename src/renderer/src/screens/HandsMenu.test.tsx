@@ -47,7 +47,7 @@ describe('HandsMenu', () => {
     expect(panel()!.getAttribute('aria-label')).toBe('Hands')
     const groups = [...host.querySelectorAll('[role="radiogroup"]')]
     expect(groups.map((g) => document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent)).toEqual([
-      'Practise',
+      'Practice',
       'Other hand in Listen'
     ])
   })
@@ -88,8 +88,8 @@ describe('HandsMenu', () => {
       )
     await render('both')
     await open()
-    expect(labels()).toEqual(['Practise'])
+    expect(labels()).toEqual(['Practice'])
     await render('left')
-    expect(labels()).toEqual(['Practise', 'Other hand in Listen'])
+    expect(labels()).toEqual(['Practice', 'Other hand in Listen'])
   })
 })

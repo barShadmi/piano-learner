@@ -282,31 +282,31 @@ describe('saveBest', () => {
 describe('bestText', () => {
   it('says New best for a Watch run that beat the old one', () => {
     expect(bestText(score({ pitchPercent: 92, timingPercent: 80, tempoPercent: 70 }), true)).toBe(
-      'New best! 92% right, 80% on time, at 70%.'
+      'New best! 92% right, 80% on time, at 70% speed.'
     )
   })
 
   it('names the old Watch best without New best', () => {
     expect(bestText(score({ pitchPercent: 92, timingPercent: 80, tempoPercent: 70 }), false)).toBe(
-      'Best Watch run: 92% right, 80% on time, at 70%.'
+      'Best Watch run: 92% right, 80% on time, at 70% speed.'
     )
   })
 
   it('says New best for a Learn run that beat the old one, without timing', () => {
     expect(bestText(score({ mode: 'learn', pitchPercent: 100, timingPercent: undefined, tempoPercent: 100 }), true)).toBe(
-      'New best! 100% right, at 100%.'
+      'New best! 100% right, at 100% speed.'
     )
   })
 
   it('names the old Learn best without New best, without timing', () => {
     expect(bestText(score({ mode: 'learn', pitchPercent: 100, timingPercent: undefined, tempoPercent: 100 }), false)).toBe(
-      'Best Learn run: 100% right, at 100%.'
+      'Best Learn run: 100% right, at 100% speed.'
     )
   })
 
   it('shows 0% on time for a Watch best with no note hit', () => {
     expect(bestText(score({ pitchPercent: 0, timingPercent: undefined, tempoPercent: 70 }), true)).toBe(
-      'New best! 0% right, 0% on time, at 70%.'
+      'New best! 0% right, 0% on time, at 70% speed.'
     )
   })
 })

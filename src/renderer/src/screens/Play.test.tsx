@@ -106,7 +106,7 @@ const press = async (...notes: number[]): Promise<void> => {
   }
 }
 const pass = (): number | undefined => {
-  const m = /Pass (\d+) ·/.exec(text())
+  const m = /Round (\d+) ·/.exec(text())
   return m ? Number(m[1]) : undefined
 }
 const loopSaved = (): unknown => JSON.parse(localStorage.getItem(`loop:${SONG}`) ?? 'null')
@@ -116,7 +116,7 @@ describe('Play with a loop: Watch', () => {
     seed('loop', { on: true, fromBar: 2, toBar: 2 })
     seed('tempo', { percent: 60, auto: false })
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     expect(pass()).toBe(1)
     // The section is 2.4 s of song and the lead-in 1 s: 3.4 s at 60 percent is 5667 ms. The timer ticks every 25 ms.
     await run(5650)
@@ -139,9 +139,9 @@ describe('Play with a loop: Watch', () => {
   it('starts each pass with empty counts and no Finished line', async () => {
     seed('loop', { on: true, fromBar: 8, toBar: 8 })
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     await until(() => pass() === 2)
-    expect(text()).toContain('Pass 2 · Hit 0 · Missed 0 · Wrong keys 0')
+    expect(text()).toContain('Round 2 · Right 0 · Missed 0 · Wrong keys 0')
     expect(text()).not.toContain('Finished')
     expect(text()).not.toContain('Song finished')
     // The end of the song itself is a pass end, not the end of the run.
@@ -151,7 +151,7 @@ describe('Play with a loop: Watch', () => {
 
   it('without a loop the end of the song still finishes the run', async () => {
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('Song finished')
     expect(text()).toMatch(/Finished\. Right notes: 0 of \d+ \(0%\)\./)
@@ -161,7 +161,7 @@ describe('Play with a loop: Watch', () => {
   it('Pause and Restart song work in a loop, and Restart song goes back to pass 1 at the section start', async () => {
     seed('loop', { on: true, fromBar: 8, toBar: 8 })
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     await until(() => pass() === 2)
     await click(buttonNamed('Pause'))
     expect(text()).toContain('Paused.')
@@ -169,8 +169,8 @@ describe('Play with a loop: Watch', () => {
     await run(5000)
     expect(pass()).toBe(before)
     await click(buttonNamed('Restart song'))
-    expect(buttonNamed(/Watch \(no sound\)$/).getAttribute('aria-pressed')).toBe('false')
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('false')
+    await click(buttonNamed(/Play along \(song silent\)$/))
     expect(pass()).toBe(1)
   })
 })
@@ -192,13 +192,13 @@ describe('Play with a loop: Learn', () => {
     await press(74)
     await until(() => text().includes('Waiting for you: C#5.'))
     expect(pass()).toBe(1)
-    expect(text()).toContain('Pass 1 · Hit 3 · Missed 0 · Wrong keys 0')
+    expect(text()).toContain('Round 1 · Right 3 · Missed 0 · Wrong keys 0')
     await press(73)
     // The last step of the section is done: the next pass is there at once, waiting at the first step again.
     await until(() => pass() === 2)
     expect(text()).not.toContain('Finished')
     await until(() => text().includes('Waiting for you: F#5.'))
-    expect(text()).toContain('Pass 2 · Hit 0 · Missed 0 · Wrong keys 0')
+    expect(text()).toContain('Round 2 · Right 0 · Missed 0 · Wrong keys 0')
   })
 
   it('with both hands the first step of the section is the one at bar 5, not the song start', async () => {
@@ -224,7 +224,7 @@ describe('Play with a loop: Learn', () => {
       await press(key)
     }
     await until(() => pass() === 2)
-    expect(text()).toContain('Nice pass. Next time: 80%.')
+    expect(text()).toContain('Nice round. Next time: 80% speed.')
     expect(text()).toContain('Tempo 80%')
     expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toEqual({ percent: 80, auto: true })
   })
@@ -241,7 +241,7 @@ describe('Play with a loop: Learn', () => {
     await until(() => text().includes('Waiting for you: E5.'))
     await press(76)
     await until(() => pass() === 2)
-    expect(text()).not.toContain('Nice pass')
+    expect(text()).not.toContain('Nice round')
     expect(text()).toContain('Tempo 60%')
     // The next pass is good on its own.
     await until(() => text().includes('Waiting for you: F#5.'))
@@ -249,7 +249,7 @@ describe('Play with a loop: Learn', () => {
     await until(() => text().includes('Waiting for you: E5.'))
     await press(76)
     await until(() => pass() === 3)
-    expect(text()).toContain('Nice pass. Next time: 70%.')
+    expect(text()).toContain('Nice round. Next time: 70% speed.')
   })
 })
 
@@ -264,7 +264,7 @@ describe('Play with a loop: Listen', () => {
     await until(() => playCalls.length === 2)
     expect(playCalls[1][1]).toBe(1400)
     expect(stopCalls).toBeGreaterThanOrEqual(1)
-    expect(text()).toContain('Pass 2')
+    expect(text()).toContain('Round 2')
     // Only the section is sent to the engine, so the next bar is never heard.
     const events = playCalls[1][0] as Array<{ timeMs: number }>
     expect(events.length).toBeGreaterThan(0)
@@ -279,28 +279,28 @@ describe('Play with a loop: changing the loop', () => {
   it('turning the loop off while running keeps the song going from where it is', async () => {
     seed('loop', { on: true, fromBar: 1, toBar: 1 })
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     await run(1000)
     await openMenu()
     await click(host.querySelector('input[role="switch"]') as HTMLElement)
     expect(loopSaved()).toEqual({ on: false, fromBar: 1, toBar: 1 })
     await run(5000)
     expect(pass()).toBeUndefined()
-    expect(text()).toContain('Playing without sound.')
-    expect(buttonNamed(/Watch \(no sound\)$/).getAttribute('aria-pressed')).toBe('true')
+    expect(text()).toContain('You play along. The song is silent.')
+    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('a new range restarts a running song at the section start, with pass 1 and empty counts', async () => {
     seed('loop', { on: true, fromBar: 8, toBar: 8 })
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     await until(() => pass() === 2)
     await openMenu()
     await click(buttonNamed('From bar: previous'))
     expect(loopSaved()).toEqual({ on: true, fromBar: 7, toBar: 8 })
     expect(pass()).toBe(1)
-    expect(text()).toContain('Pass 1 · Hit 0 · Missed 0 · Wrong keys 0')
-    expect(buttonNamed(/Watch \(no sound\)$/).getAttribute('aria-pressed')).toBe('true')
+    expect(text()).toContain('Round 1 · Right 0 · Missed 0 · Wrong keys 0')
+    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('a new range while idle stays idle', async () => {
@@ -311,7 +311,7 @@ describe('Play with a loop: changing the loop', () => {
     expect(loopSaved()).toEqual({ on: true, fromBar: 3, toBar: 5 })
     await run(1000)
     expect(pass()).toBeUndefined()
-    expect(buttonNamed(/Watch \(no sound\)$/).getAttribute('aria-pressed')).toBe('false')
+    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('false')
     expect(buttonNamed('Pause').getAttribute('aria-disabled')).toBe('true')
   })
 
@@ -335,7 +335,7 @@ describe('Play with a loop: edge cases', () => {
     seed('hands', { choice: 'right', other: 'hear' })
     seed('loop', { on: true, fromBar: 5, toBar: 7 })
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     // The last right-hand note of bar 7 starts at 15.6 s; the section ends at 16.8 s. Watch begins at 8.6 s.
     await run(7500)
     expect(pass()).toBe(1)
@@ -406,10 +406,10 @@ describe('Play: the score at the end of a run', () => {
 
   it('shows the Watch score and a new best, and saves it', async () => {
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     await act(async () => falling.props!.onEnd())
     expect(text()).toMatch(/Finished\. Right notes: 0 of \d+ \(0%\)\. On time: none played\. Wrong keys: 0\./)
-    expect(text()).toContain('New best! 0% right, 0% on time, at 100%.')
+    expect(text()).toContain('New best! 0% right, 0% on time, at 100% speed.')
     expect(text()).not.toContain('Finished: hit')
     expect(storedBest('watch')).toMatchObject({ mode: 'watch', hit: 0, pitchPercent: 0 })
   })
@@ -417,9 +417,9 @@ describe('Play: the score at the end of a run', () => {
   it('shows the old best and keeps it when the run is not better', async () => {
     localStorage.setItem(`score:${SONG}:watch`, JSON.stringify(perfect))
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     await act(async () => falling.props!.onEnd())
-    expect(text()).toContain('Best Watch run: 100% right, 100% on time, at 100%.')
+    expect(text()).toContain('Best Watch run: 100% right, 100% on time, at 100% speed.')
     expect(text()).not.toContain('New best!')
     expect(storedBest('watch')).toEqual(perfect)
   })
@@ -427,7 +427,7 @@ describe('Play: the score at the end of a run', () => {
   it('counts a run once even when the end is seen twice', async () => {
     localStorage.setItem(`score:${SONG}:watch`, JSON.stringify(worse))
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     await act(async () => {
       falling.props!.onEnd()
       falling.props!.onEnd()
@@ -441,7 +441,7 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed(/^Learn/))
     await act(async () => falling.props!.onEnd())
     expect(text()).toMatch(/Finished\. Right notes: 0 of \d+ \(0%\)\. Wrong keys: 0\. Learn waits for you, so timing is not scored\./)
-    expect(text()).toContain('New best! 0% right, at 100%.')
+    expect(text()).toContain('New best! 0% right, at 100% speed.')
     expect(text()).not.toContain('On time')
     expect(storedBest('learn')).toMatchObject({ mode: 'learn' })
   })
@@ -459,7 +459,7 @@ describe('Play: the score at the end of a run', () => {
   it('a loop pass shows and saves no score', async () => {
     seed('loop', { on: true, fromBar: 8, toBar: 8 })
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     await until(() => pass() === 2)
     expect(text()).not.toContain('Right notes')
     expect(storedBest('watch')).toBeNull()
@@ -467,13 +467,13 @@ describe('Play: the score at the end of a run', () => {
 
   it('Restart song, a new run and turning the loop on clear the score lines', async () => {
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('New best!')
     await click(buttonNamed('Restart song'))
     expect(text()).not.toContain('Right notes')
     expect(text()).not.toContain('best')
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('Best Watch run:')
     await click(buttonNamed(/^Loop: /))
@@ -563,7 +563,7 @@ describe('Play: layouts', () => {
   it('in Both only the falling notes end the song', async () => {
     localStorage.setItem(`layout:${SONG}`, 'both')
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     await run(40_000)
     expect(text()).not.toContain('Song finished')
     await act(async () => falling.props!.onEnd())
@@ -573,7 +573,30 @@ describe('Play: layouts', () => {
   it('in Sheet the end timer still ends the song', async () => {
     localStorage.setItem(`layout:${SONG}`, 'sheet')
     await showPlay()
-    await click(buttonNamed(/Watch \(no sound\)$/))
+    await click(buttonNamed(/Play along \(song silent\)$/))
     await until(() => text().includes('Song finished'), 60_000)
+  })
+})
+
+describe('Play mode buttons: words', () => {
+  it('names the silent mode Play along, and each mode button describes only its own sentence', async () => {
+    await showPlay()
+    expect(buttonNamed(/^Play along \(song silent\)$/)).toBeDefined()
+    expect(buttonNamed(/Watch \(no sound\)/)).toBeUndefined()
+    const describedBy = (name: RegExp): string => {
+      const ids = (buttonNamed(name).getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+      expect(ids).toHaveLength(1)
+      return document.getElementById(ids[0])?.textContent ?? ''
+    }
+    expect(describedBy(/^Listen$/)).toBe('Listen: hear the song.')
+    expect(describedBy(/^Play along \(song silent\)$/)).toBe('Play along: you play with the song, silent.')
+    expect(describedBy(/^Learn \(wait for you\)$/)).toBe('Learn: waits for each key.')
+    expect(text()).toContain('Listen: hear the song. Play along: you play with the song, silent. Learn: waits for each key.')
+  })
+
+  it('says You play along. The song is silent. while Play along runs', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along \(song silent\)$/))
+    expect(text()).toContain('You play along. The song is silent.')
   })
 })

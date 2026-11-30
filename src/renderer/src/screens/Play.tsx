@@ -141,7 +141,7 @@ function PlaySong({ song }: { song: Song }) {
   const speedRef = useRef(speed)
   // True when Bar changed the tempo during this run: the run then never steps the tempo up.
   const changedByHand = useRef(false)
-  // "Nice run. Next time: 70%." after a step-up, until the next run or tempo change.
+  // "Nice run. Next time: 70% speed." after a step-up, until the next run or tempo change.
   const [stepNote, setStepNote] = useState<string | undefined>(undefined)
   // The score of the Watch or Learn run that just reached the end of the song, and the best line that goes with it.
   const [result, setResult] = useState<{ score: RunScore; best: RunScore; isNew: boolean } | undefined>(undefined)
@@ -746,7 +746,7 @@ function PlaySong({ song }: { song: Song }) {
   // In a loop the line starts with the pass number. Listen counts no notes, so it shows the pass number alone.
   // The score shows only at the end of a whole run (not a loop pass), for the mode that ran.
   const shownResult = activity === 'finished' && !looping && result !== undefined && result.score.mode === mode ? result : undefined
-  const listenPass = looping && mode === 'listen' && activity !== 'idle' && activity !== 'paused' ? `Pass ${pass}` : ''
+  const listenPass = looping && mode === 'listen' && activity !== 'idle' && activity !== 'paused' ? `Round ${pass}` : ''
   // The song is stopped at a note and names the keys it waits for. This line then replaces "Playing: it waits for you."
   const learnWaiting = waitForKey.holding && activity === 'learn'
   const connected = piano?.ok === true && piano.status.connected
@@ -807,8 +807,10 @@ function PlaySong({ song }: { song: Song }) {
           ) : null}
           <span role="status">{stepNote ?? ''}</span>
         </p>
-        <p className={styles.hint} id="play-hint">
-          Listen: with sound. Watch: notes only. Learn: waits for you.
+        <p className={styles.hint}>
+          <span id="play-hint-listen">Listen: hear the song.</span>{' '}
+          <span id="play-hint-play-along">Play along: you play with the song, silent.</span>{' '}
+          <span id="play-hint-learn">Learn: waits for each key.</span>
         </p>
       </div>
 
@@ -817,7 +819,7 @@ function PlaySong({ song }: { song: Song }) {
           type="button"
           className={view.listenClass}
           aria-pressed={view.listenPressed}
-          aria-describedby="play-hint"
+          aria-describedby="play-hint-listen"
           onClick={listen}
         >
           <Dot on={view.listenPressed} />
@@ -827,17 +829,17 @@ function PlaySong({ song }: { song: Song }) {
           type="button"
           className={view.watchClass}
           aria-pressed={view.watchPressed}
-          aria-describedby="play-hint"
+          aria-describedby="play-hint-play-along"
           onClick={watch}
         >
           <Dot on={view.watchPressed} />
-          Watch (no sound)
+          Play along (song silent)
         </button>
         <button
           type="button"
           className={view.learnClass}
           aria-pressed={view.learnPressed}
-          aria-describedby="play-hint"
+          aria-describedby="play-hint-learn"
           onClick={learn}
         >
           <Dot on={view.learnPressed} />
@@ -908,7 +910,7 @@ function PlaySong({ song }: { song: Song }) {
         <div className={styles.stage}>
           <p className={styles.legend} id="play-legend">
             {layout === 'sheet'
-              ? `Top staff = right hand · Bottom staff = left hand${hands.choice === 'both' ? '' : ` · Practising: ${hands.choice} hand`}`
+              ? `Top staff = right hand · Bottom staff = left hand${hands.choice === 'both' ? '' : ` · Practicing: ${hands.choice} hand`}`
               : layout === 'both'
                 ? 'Blue = right hand (R, or right-edge stripe) · Orange = left hand (L, or left-edge stripe) · Sheet above: top staff = right, bottom = left'
                 : 'Blue = right hand (R, or a stripe on the right edge) · Orange = left hand (L, or a stripe on the left edge)'}

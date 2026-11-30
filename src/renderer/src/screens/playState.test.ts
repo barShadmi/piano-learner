@@ -51,10 +51,10 @@ describe('nextTempoAfterRun', () => {
 
 describe('stepUpText', () => {
   it('names the next tempo', () => {
-    expect(stepUpText(70)).toBe('Nice run. Next time: 70%.')
+    expect(stepUpText(70)).toBe('Nice run. Next time: 70% speed.')
   })
   it('says pass for a pass of a loop', () => {
-    expect(stepUpText(70, 'pass')).toBe('Nice pass. Next time: 70%.')
+    expect(stepUpText(70, 'pass')).toBe('Nice round. Next time: 70% speed.')
   })
 })
 
@@ -112,7 +112,7 @@ describe('playView', () => {
   })
   it('shows Watch pressed and enables Pause while it plays without sound', () => {
     const v = playView({ activity: 'watch' })
-    expect(v.status).toBe('Playing without sound.')
+    expect(v.status).toBe('You play along. The song is silent.')
     expect(v.watchPressed).toBe(true)
     expect(v.listenPressed).toBe(false)
     expect(v.pauseDisabled).toBe(false)

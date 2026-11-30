@@ -308,7 +308,7 @@ test('the falling notes run, pause, reset, and look right in light and dark', as
     }))
     expect(widths.canvas).toBe(widths.keyboard)
 
-    await window.getByRole('button', { name: 'Watch (no sound)' }).click()
+    await window.getByRole('button', { name: 'Play along (song silent)' }).click()
     const before = await frames()
     // At least 30 frames a second: 45 new frames within 1.5 s of drawing, polled because
     // the count is only written twice a second.
@@ -345,7 +345,7 @@ test('the falling notes run, pause, reset, and look right in light and dark', as
         document.documentElement.dataset.theme = t
       }, theme)
       await window.getByRole('button', { name: 'Restart song' }).click()
-      await window.getByRole('button', { name: 'Watch (no sound)' }).click()
+      await window.getByRole('button', { name: 'Play along (song silent)' }).click()
       await window.waitForTimeout(4000)
       await expect.poll(async () => (await lit()) !== '').toBe(true)
       if (shots) await window.screenshot({ path: path.join(shots, `falling-${theme}.png`) })
@@ -418,7 +418,7 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
     await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
     await expect(cursor).toHaveCount(1)
 
-    await window.getByRole('button', { name: 'Watch (no sound)' }).click()
+    await window.getByRole('button', { name: 'Play along (song silent)' }).click()
     await expect.poll(place, { timeout: 15_000 }).not.toBe(first)
     const moved = await place()
     await window.getByRole('button', { name: 'Pause' }).click()
@@ -434,7 +434,7 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
         }, theme)
         await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
         await window.getByRole('button', { name: 'Restart song' }).click()
-        await window.getByRole('button', { name: 'Watch (no sound)' }).click()
+        await window.getByRole('button', { name: 'Play along (song silent)' }).click()
         await window.waitForTimeout(6000)
         await window.getByRole('button', { name: 'Pause' }).click()
         await window.screenshot({ path: path.join(shots, `sheet-${theme}.png`) })
@@ -543,7 +543,7 @@ test('Listen asks for the song to be heard; with no sound it says why and the fa
     })
     await expect(window.getByRole('link', { name: 'Open Sound' })).toHaveAttribute('href', '#/sound')
     // The song runs without sound: Watch shows as the mode that is on and Pause works.
-    await expect(window.getByRole('button', { name: 'Watch (no sound)' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.getByRole('button', { name: 'Play along (song silent)' })).toHaveAttribute('aria-pressed', 'true')
     await expect(window.getByRole('button', { name: 'Pause' })).toHaveAttribute('aria-disabled', 'false')
 
     // The notes keep falling without sound.
@@ -588,7 +588,7 @@ test('Watch checks the keys against the song: a check on a hit, a cross on a wro
     await window.waitForLoadState('domcontentloaded')
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
-    const matchLine = window.getByRole('status').filter({ hasText: /Hit \d+|Finished/ })
+    const matchLine = window.getByRole('status').filter({ hasText: /Right \d+|Finished/ })
 
     // Nothing is playing yet: keys are not checked and no mark or counts are shown.
     await pressKeys(app, [50, 40])
@@ -597,7 +597,7 @@ test('Watch checks the keys against the song: a check on a hit, a cross on a wro
     await expect(matchLine).toHaveCount(0)
 
     // The buttons are at least 44 px high.
-    for (const name of ['Watch (no sound)', 'Pause', 'Restart song']) {
+    for (const name of ['Play along (song silent)', 'Pause', 'Restart song']) {
       const box = await window.getByRole('button', { name }).boundingBox()
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
     }
@@ -608,7 +608,7 @@ test('Watch checks the keys against the song: a check on a hit, a cross on a wro
         document.documentElement.dataset.theme = t
       }, theme)
       await window.getByRole('button', { name: 'Restart song' }).click()
-      await window.getByRole('button', { name: 'Watch (no sound)' }).click()
+      await window.getByRole('button', { name: 'Play along (song silent)' }).click()
       const t0 = Date.now()
       // The song starts 2 s before its first note (a left-hand D3, note 50, at song time 0).
       await window.waitForTimeout(Math.max(0, 2000 - (Date.now() - t0)))
@@ -617,7 +617,7 @@ test('Watch checks the keys against the song: a check on a hit, a cross on a wro
       await expect(window.locator('[data-mark-note="50"][data-mark="hit"]')).toHaveText('✓')
       await expect(window.locator('[data-mark-note="40"][data-mark="wrong"]')).toHaveText('✗')
       if (shots) await window.screenshot({ path: path.join(shots, `match-${theme}.png`) })
-      await expect(window.getByRole('status').filter({ hasText: /^Hit 1 · Missed \d+ · Wrong keys 1$/ })).toBeVisible({
+      await expect(window.getByRole('status').filter({ hasText: /^Right 1 · Missed \d+ · Wrong keys 1$/ })).toBeVisible({
         timeout: 3000
       })
       // The marks go after about a second.
@@ -644,7 +644,7 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
-    const matchLine = window.getByRole('status').filter({ hasText: /Hit \d+|Finished/ })
+    const matchLine = window.getByRole('status').filter({ hasText: /Right \d+|Finished/ })
 
     // The Learn button is at least 44 px high and is off until pressed.
     const learnButton = window.getByRole('button', { name: 'Learn (wait for you)', exact: true })
@@ -669,7 +669,7 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
 
     // A wrong key does not release the song: it is counted and the waiting line stays.
     await pressKeys(app, [40])
-    await expect(window.getByRole('status').filter({ hasText: /^Hit 0 · Missed 0 · Wrong keys 1$/ })).toBeVisible({
+    await expect(window.getByRole('status').filter({ hasText: /^Right 0 · Missed 0 · Wrong keys 1$/ })).toBeVisible({
       timeout: 3000
     })
     await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible()
@@ -681,7 +681,7 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
 
     // The right key moves the song on: the hit is counted and the waiting line changes to the next note (A3).
     await pressKeys(app, [50])
-    await expect(window.getByRole('status').filter({ hasText: /^Hit 1 · Missed 0 · Wrong keys 1$/ })).toBeVisible({
+    await expect(window.getByRole('status').filter({ hasText: /^Right 1 · Missed 0 · Wrong keys 1$/ })).toBeVisible({
       timeout: 3000
     })
     await expect(waitLine).toHaveText('Waiting for you: A3.', { timeout: 5000 })
@@ -832,7 +832,7 @@ test('Tempo: a good Learn run steps up the tempo', async () => {
     const learnButton = window.getByRole('button', { name: 'Learn (wait for you)', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const finishedLine = window.getByRole('status').filter({ hasText: /^Finished\. Right notes: 72 of 72 \(100%\)\./ })
-    const stepLine = window.getByRole('status').filter({ hasText: /^Nice run\. Next time: 70%\.$/ })
+    const stepLine = window.getByRole('status').filter({ hasText: /^Nice run\. Next time: 70% speed\.$/ })
 
     // Slower four times: 100% to 60%.
     for (const label of ['Tempo 90%', 'Tempo 80%', 'Tempo 70%', 'Tempo 60%']) {
@@ -885,7 +885,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     await window.getByRole('radio', { name: 'Right hand' }).click()
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
     await window.keyboard.press('Escape')
-    await expect(window.getByRole('radiogroup', { name: 'Practise' })).toHaveCount(0)
+    await expect(window.getByRole('radiogroup', { name: 'Practice' })).toHaveCount(0)
 
     const learnButton = window.getByRole('button', { name: 'Learn (wait for you)', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
@@ -917,7 +917,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     await playRunToEnd()
     // The first run is the best so far: the score says so, at 100% (the default tempo).
     await expect(finishedLine).toHaveText(finishedText)
-    await expect(bestLine).toHaveText(/^New best! 100% right, at 100%\.$/)
+    await expect(bestLine).toHaveText(/^New best! 100% right, at 100% speed\.$/)
 
     const shots = process.env['SCORE_SHOTS']
     for (const theme of ['light', 'dark'] as const) {
@@ -935,7 +935,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
     await playRunToEnd()
     await expect(finishedLine).toHaveText(finishedText)
-    await expect(bestLine).toHaveText(/^Best Learn run: 100% right, at 100%\.$/)
+    await expect(bestLine).toHaveText(/^Best Learn run: 100% right, at 100% speed\.$/)
     await expect(window.getByText('New best')).toHaveCount(0)
   } finally {
     await app.close()
@@ -961,7 +961,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
 
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
-    const matchLine = window.getByRole('status').filter({ hasText: /Hit \d+|Finished/ })
+    const matchLine = window.getByRole('status').filter({ hasText: /Right \d+|Finished/ })
     const learnButton = window.getByRole('button', { name: 'Learn (wait for you)', exact: true })
     const readWait = async (): Promise<string | undefined> =>
       (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
@@ -991,7 +991,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await handsButton.focus()
     await window.keyboard.press('Enter')
     await expect(handsButton).toHaveAttribute('aria-expanded', 'true')
-    await expect(window.getByRole('radiogroup', { name: 'Practise' })).toBeVisible()
+    await expect(window.getByRole('radiogroup', { name: 'Practice' })).toBeVisible()
     // With both hands there is no other hand to choose about.
     await expect(window.getByRole('radiogroup', { name: 'Other hand in Listen' })).toHaveCount(0)
     await window.keyboard.press('Tab')
@@ -1010,7 +1010,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
 
     // Escape closes the panel and gives the focus back to the button.
     await window.keyboard.press('Escape')
-    await expect(window.getByRole('radiogroup', { name: 'Practise' })).toHaveCount(0)
+    await expect(window.getByRole('radiogroup', { name: 'Practice' })).toHaveCount(0)
     await expect(handsButton).toBeFocused()
 
     await learnButton.click()
@@ -1031,12 +1031,12 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
 
     // A key that neither hand has is a wrong key.
     await pressKeys(app, [100])
-    await expect(matchLine).toHaveText('Hit 0 · Missed 0 · Wrong keys 1', { timeout: 3000 })
+    await expect(matchLine).toHaveText('Right 0 · Missed 0 · Wrong keys 1', { timeout: 3000 })
     await expect(waitLine).toHaveText('Waiting for you: F#5.')
 
     // The right-hand key moves the song on to the next right-hand note (E5).
     await pressKeys(app, [78])
-    await expect(matchLine).toHaveText('Hit 1 · Missed 0 · Wrong keys 1', { timeout: 3000 })
+    await expect(matchLine).toHaveText('Right 1 · Missed 0 · Wrong keys 1', { timeout: 3000 })
     await expect(waitLine).toHaveText('Waiting for you: E5.', { timeout: 5000 })
 
     // A second run to the end. At each stop a left-hand key sounding then is pressed first (not asked, not wrong),
@@ -1147,15 +1147,15 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
       await releaseKeys(app, pitchesOf(text))
     }
 
-    // The first pass named D3 first. After the 16th note the second pass starts: its status says Pass 2,
+    // The first pass named D3 first. After the 16th note the second pass starts: its status says Round 2,
     // the song waits at D3 again, and no Finished line is shown.
     expect(steps).toHaveLength(16)
     expect(steps[0]).toBe('Waiting for you: D3.')
-    await expect(window.getByRole('status').filter({ hasText: /^Pass 2 · / })).toBeVisible({ timeout: 10_000 })
+    await expect(window.getByRole('status').filter({ hasText: /^Round 2 · / })).toBeVisible({ timeout: 10_000 })
     await expect(waitLine).toHaveText('Waiting for you: D3.', { timeout: 10_000 })
     await expect(window.getByText(/Finished/)).toHaveCount(0)
 
-    // Pass 2 really holds in the section: pressing D3 moves on to the section's second note (from the sample, not
+    // Round 2 really holds in the section: pressing D3 moves on to the section's second note (from the sample, not
     // a guess), so the clock went back to the section start and Learn waits there again.
     const sampleBar1 = (
       JSON.parse(
@@ -1341,7 +1341,7 @@ test('Watch during Listen silences it: a waiting start is cancelled and no sound
     // This container has no sound card, so the engine is off. Watch right after Listen cancels the pending
     // start, so the engine's answer is ignored and no sound message stays.
     await window.getByRole('button', { name: 'Listen', exact: true }).click()
-    await window.getByRole('button', { name: 'Watch (no sound)' }).click()
+    await window.getByRole('button', { name: 'Play along (song silent)' }).click()
 
     // It never says "Playing with sound." (the sound is off), and nothing is reported after Watch.
     await expect(window.getByRole('status').filter({ hasText: 'Playing with sound.' })).toHaveCount(0)
@@ -1366,7 +1366,7 @@ test('Watch clears the sound message that Listen showed', async () => {
     await expect(window.getByRole('status').filter({ hasText: 'Sound is off. Press Open Sound to turn it on.' })).toBeVisible({
       timeout: 10_000
     })
-    await window.getByRole('button', { name: 'Watch (no sound)' }).click()
+    await window.getByRole('button', { name: 'Play along (song silent)' }).click()
     await expect(window.getByRole('status').filter({ hasText: 'Sound is off. Press Open Sound to turn it on.' })).toHaveCount(0)
     await expect(window.getByRole('link', { name: 'Open Sound' })).toHaveCount(0)
   } finally {
@@ -1810,7 +1810,7 @@ test('at the smallest window the falling notes area is at least 240 px tall', as
       })
     expect(await area()).toBe(idle)
     // The hint stays visible.
-    await expect(window.getByText('Listen: with sound. Watch: notes only. Learn: waits for you.')).toBeVisible()
+    await expect(window.getByText('Listen: hear the song. Play along: you play with the song, silent. Learn: waits for each key.')).toBeVisible()
     console.log(`falling area with long title: idle ${idle}`)
   } finally {
     await app.close()
