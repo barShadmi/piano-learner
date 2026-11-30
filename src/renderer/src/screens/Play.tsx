@@ -11,7 +11,7 @@ import SheetView from '../sheet/SheetView'
 import styles from './Play.module.css'
 import { FIRST_TIME_LINE, firstTimeShown, loopLegend, noPianoText, waitingText } from './playState'
 import PlayControls from './PlayControls'
-import ScoreBlock from './ScoreBlock'
+import ScoreBlock, { ResultCard } from './ScoreBlock'
 import SongStrip from './SongStrip'
 import { pianoLine } from './soundText'
 import { usePlayRun } from './usePlayRun'
@@ -217,7 +217,7 @@ function PlaySong({ song }: { song: Song }) {
                   : view.status}
         </p>
         <ScoreBlock
-          result={shownResult}
+          hidden={shownResult !== undefined}
           line={showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? pass : undefined) : listenPass}
           liveOff={showMatch}
         />
@@ -264,8 +264,9 @@ function PlaySong({ song }: { song: Song }) {
               {fadedHand !== undefined && fallingShown ? ` · Faded = ${fadedHand} hand` : ''}
               {looping ? ` · ${loopLegend(loop)}` : ''}
             </p>
-            <p className={styles.keysDown}>{keysDownLine(keys)}</p>
+            <p className={styles.keysDown}>{activity === 'finished' ? '' : keysDownLine(keys)}</p>
           </div>
+          {shownResult !== undefined && !fallingShown ? <ResultCard result={shownResult} where="top" /> : null}
           {layout === 'both' ? (
             <div className={styles.bothSheet}>
               <SheetView song={song} clock={clock} />
@@ -275,6 +276,7 @@ function PlaySong({ song }: { song: Song }) {
           ) : null}
           {fallingShown ? (
             <div className={layout === 'both' ? styles.bothFalling : styles.onlyFalling}>
+              {shownResult !== undefined ? <ResultCard result={shownResult} where="lanes" /> : null}
               <FallingNotes timed={shownTimed} clock={clock} onSounding={onSounding} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
             </div>
           ) : null}

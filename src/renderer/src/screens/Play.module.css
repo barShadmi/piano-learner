@@ -128,6 +128,7 @@
 }
 
 .stage {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -149,6 +150,7 @@
 
 .onlyFalling {
   flex: 1;
+  position: relative;
 }
 
 .bothSheet {
@@ -156,6 +158,7 @@
 }
 
 .bothFalling {
+  position: relative;
   flex: 3 1 0;
   min-height: calc(var(--space-8) * 2);
 }
@@ -251,7 +254,65 @@
   flex: 1 1 0;
 }
 
-/* The score and best lines after a finished run: the small size keeps the two lines inside the row's 44 px. */
+/* After a finished run: a card over the empty falling lanes (or at the top of the stage when only the sheet shows).
+   It is out of the layout flow, so the falling area never changes size, and it ignores the pointer. */
+.resultCard {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  max-width: calc(100% - var(--space-5));
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-3);
+  pointer-events: none;
+}
+
+.resultTop {
+  top: var(--space-6);
+  transform: translateX(-50%);
+}
+
+.scorePercent {
+  margin: 0;
+  flex: 0 0 auto;
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text);
+}
+
+.scoreCol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.scoreMain {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.scoreStar {
+  color: var(--correct);
+}
+
+.scoreNext {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* The timing note: quieter than the lines beside it. */
 .scoreLine {
   margin: 0;
   min-width: 0;

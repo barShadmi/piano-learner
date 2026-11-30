@@ -3,6 +3,8 @@ import type { MatchSummary } from './matching'
 import {
   bestText,
   isBetter,
+  nextStepText,
+  scoreParts,
   loadBest,
   saveBest,
   scoreRun,
@@ -349,5 +351,51 @@ describe('best per hands', () => {
     const run = score({ mode: 'learn', pitchPercent: 100, timingPercent: undefined, tempoPercent: 70 })
     expect(bestText(run, false, 'right')).toBe('Best Learn run, right hand only: 100% right, at 70% speed.')
     expect(bestText(run, false, 'left')).toBe('Best Learn run, left hand only: 100% right, at 70% speed.')
+  })
+})
+
+describe('scoreParts', () => {
+  it('splits a Learn score into the big percent, the counts and the timing note', () => {
+    const run = scoreRun(learnSummary({ wrong: 0 }), 'learn', 100)!
+    expect(scoreParts(run)).toEqual({
+      percent: '100%',
+      counts: 'Right notes: 14 of 14. Wrong keys: 0.',
+      timing: 'Learn waits for you, so timing is not scored.'
+    })
+  })
+
+  it('gives the on-time note for Play along, and says so when no note was played', () => {
+    const run = scoreRun(watchSummary(), 'watch', 100)!
+    expect(scoreParts(run).timing).toBe('On time: 10 of 12 (83%). Early 1, late 1.')
+    expect(scoreParts(run).counts).toBe('Right notes: 12 of 14. Wrong keys: 1.')
+    const none = scoreRun(watchSummary({ hit: 0, onTime: 0, early: 0, late: 0 }), 'watch', 100)!
+    expect(scoreParts(none).timing).toBe('On time: none played.')
+    expect(scoreParts(none).percent).toBe('0%')
+  })
+})
+
+describe('nextStepText', () => {
+  const run = (pitchPercent: number, tempoPercent: number): RunScore =>
+    score({ pitchPercent, tempoPercent, hit: pitchPercent, total: 100 })
+
+  it('suggests the next faster tempo step after a perfect run below full speed', () => {
+    expect(nextStepText(run(100, 50), 'both')).toBe('Try 60% speed.')
+    expect(nextStepText(run(100, 90), 'right')).toBe('Try 100% speed.')
+  })
+
+  it('suggests the other hand, then both hands, after a perfect run at full speed with one hand', () => {
+    expect(nextStepText(run(100, 100), 'right')).toBe('Try the other hand.')
+    expect(nextStepText(run(100, 100), 'left')).toBe('Try both hands.')
+  })
+
+  it('says to go slower or loop the hardest bars under 90% right', () => {
+    expect(nextStepText(run(89, 70), 'both')).toBe('Try again a bit slower, or loop the hardest bars.')
+    expect(nextStepText(run(0, 25), 'left')).toBe('Try again a bit slower, or loop the hardest bars.')
+  })
+
+  it('says to play once more otherwise', () => {
+    expect(nextStepText(run(90, 70), 'both')).toBe('Nice. Play it once more to lock it in.')
+    expect(nextStepText(run(95, 100), 'right')).toBe('Nice. Play it once more to lock it in.')
+    expect(nextStepText(run(100, 100), 'both')).toBe('Nice. Play it once more to lock it in.')
   })
 })

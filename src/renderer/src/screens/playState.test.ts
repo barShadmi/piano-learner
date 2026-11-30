@@ -54,6 +54,17 @@ describe('playView', () => {
     expect(v.listenPressed).toBe(false)
     expect(v.watchPressed).toBe(false)
   })
+  it('lights the mode that was used once the song has finished, and no other', () => {
+    const learn = playView({ activity: 'finished', mode: 'learn' })
+    expect([learn.listenPressed, learn.watchPressed, learn.learnPressed]).toEqual([false, false, true])
+    expect(learn.listenClass).toBe('button button-secondary')
+    expect(learn.learnClass).toBe('button')
+    const watch = playView({ activity: 'finished', mode: 'watch' })
+    expect([watch.listenPressed, watch.watchPressed, watch.learnPressed]).toEqual([false, true, false])
+    const listen = playView({ activity: 'finished', mode: 'listen' })
+    expect([listen.listenPressed, listen.watchPressed, listen.learnPressed]).toEqual([true, false, false])
+  })
+
   it('tells how to hear the song again when it has finished', () => {
     const v = playView({ activity: 'finished' })
     expect(v.status).toBe('Song finished. Press Listen to hear it again.')

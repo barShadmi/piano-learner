@@ -4,6 +4,7 @@
 import type { HandChoice } from './hands'
 import { readSetting, writeSetting, type SettingStorage } from './localSetting'
 import type { MatchSummary } from './matching'
+import { faster } from './tempo'
 
 /** Only Watch and Learn are scored. Listen has no score. */
 export type ScoreMode = 'watch' | 'learn'
@@ -71,6 +72,42 @@ export function scoreText(score: RunScore): string {
       ? 'On time: none played.'
       : `On time: ${score.onTime} of ${score.hit} (${score.timingPercent ?? 0}%). Early ${score.early}, late ${score.late}.`
   return `Finished. ${right} ${timing} Wrong keys: ${score.wrong}.`
+}
+
+/** The finished block in pieces: the big percent, the counts, and the smaller timing note. */
+export interface ScoreParts {
+  percent: string
+  counts: string
+  timing: string
+}
+
+export function scoreParts(score: RunScore): ScoreParts {
+  const timing =
+    score.mode === 'learn'
+      ? 'Learn waits for you, so timing is not scored.'
+      : score.hit === 0
+        ? 'On time: none played.'
+        : `On time: ${score.onTime} of ${score.hit} (${score.timingPercent ?? 0}%). Early ${score.early}, late ${score.late}.`
+  return {
+    percent: `${score.pitchPercent}%`,
+    counts: `Right notes: ${score.hit} of ${score.total}. Wrong keys: ${score.wrong}.`,
+    timing
+  }
+}
+
+/**
+ * One next step after a finished run, from simple rules. Easy to extend: add a rule before the last line
+ * (for example "loop the bars with the most slips", step C4).
+ */
+export function nextStepText(score: RunScore, hands: HandChoice): string {
+  if (score.pitchPercent < 90) return 'Try again a bit slower, or loop the hardest bars.'
+  if (score.pitchPercent === 100) {
+    if (score.tempoPercent < 100) return `Try ${faster(score.tempoPercent)}% speed.`
+    // One hand at full speed: the other hand next (the right hand is usually learned first), then both together.
+    if (hands === 'right') return 'Try the other hand.'
+    if (hands === 'left') return 'Try both hands.'
+  }
+  return 'Nice. Play it once more to lock it in.'
 }
 
 /**
