@@ -12,7 +12,7 @@ import { useWindowHeight } from '../useWindowHeight'
 import styles from './Play.module.css'
 import { FIRST_TIME_LINE, firstTimeShown, loopLegend, noPianoText, waitingText } from './playState'
 import PlayControls from './PlayControls'
-import { finishAnnouncement } from '../../../shared/score'
+import { finishAnnouncement, nextStepText } from '../../../shared/score'
 import { loopTheseBarsShown } from '../../../shared/slips'
 import ScoreBlock, { ResultCard, ResultRow } from './ScoreBlock'
 import SongStrip from './SongStrip'
@@ -172,6 +172,12 @@ function PlaySong({ song }: { song: Song }) {
   // "Loop these bars": only when there are slips and the loop is not already exactly on them.
   const slipBarsShown = shownResult !== undefined && loopTheseBarsShown(shownResult.slips, loop, barCount) ? shownResult.slips : undefined
   const onLoopBars = slipBarsShown === undefined ? undefined : () => run.loopTheseBars(slipBarsShown)
+  // In the sheet layouts the result row already says the next step. When the step note is the same sentence (the
+  // once-more note), it is shown there only, not again in the status row. The announcement still says it once.
+  const stepNoteShown =
+    shownResult !== undefined && layout !== 'falling' && stepNote === nextStepText(shownResult.score, shownResult.hands, shownResult.streak, shownResult.otherHandDone)
+      ? undefined
+      : stepNote
   const lit = useMemo(() => mergeLit(keys.down, songLit, fadedHand), [keys.down, songLit, fadedHand])
 
   return (
@@ -208,13 +214,13 @@ function PlaySong({ song }: { song: Song }) {
             {keys.pedal ? '●' : '○'}
           </span>
           {keys.pedal ? 'Pedal: down' : 'Pedal: up'}
-          {stepNote !== undefined ? (
+          {stepNoteShown !== undefined ? (
             <span className={styles.sep} aria-hidden="true">
               ·
             </span>
           ) : null}
           <span role={shownResult !== undefined ? undefined : 'status'}>
-            {stepNote ?? ''}
+            {stepNoteShown ?? ''}
           </span>
         </p>
       </div>
@@ -223,7 +229,7 @@ function PlaySong({ song }: { song: Song }) {
           {learnWaiting
             ? waitingText(waitForKey.waitingFor)
             : shownResult !== undefined
-              ? finishAnnouncement(shownResult.score, shownResult.best, shownResult.isNew, shownResult.hands, stepNote, shownResult.streak, shownResult.slips)
+              ? finishAnnouncement(shownResult.score, shownResult.best, shownResult.isNew, shownResult.hands, stepNote, shownResult.streak, shownResult.slips, shownResult.otherHandDone)
               : blocked !== undefined && !pianoConnected
                 ? noPianoText(blocked)
                 : firstTimeShown({ savedSetting, started })

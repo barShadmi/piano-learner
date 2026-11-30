@@ -3,7 +3,15 @@ import { slipText, type SlipBars } from '../../../shared/slips'
 import type { HandChoice } from '../../../shared/hands'
 import styles from './Play.module.css'
 
-type Result = { score: RunScore; best: RunScore | undefined; isNew: boolean; hands: HandChoice; streak: number; slips: SlipBars | undefined }
+type Result = {
+  score: RunScore
+  best: RunScore | undefined
+  isNew: boolean
+  hands: HandChoice
+  streak: number
+  otherHandDone: boolean
+  slips: SlipBars | undefined
+}
 
 // The running counts (or the Listen round) in the status row. After a finished run the row stays empty: the result
 // is the card over the falling lanes (ResultCard) in the Falling notes layout, or the short ResultRow in the sheet layouts. The counts are plain text outside every live region, so they are never read out every half second; the finish status says the result once.
@@ -23,7 +31,7 @@ export default function ScoreBlock({ line, hidden }: { line: string; hidden: boo
 // status in Play, so nothing is read twice. "New best" has a star as well as words, so colour is not the only sign.
 export function ResultCard({ result, onLoopBars }: { result: Result; onLoopBars?: () => void }) {
   const parts = scoreParts(result.score)
-  const next = nextStepText(result.score, result.hands, result.streak)
+  const next = nextStepText(result.score, result.hands, result.streak, result.otherHandDone)
   const clean = cleanLine(result.score, next)
   return (
     <div className={styles.resultOverlay}>
@@ -32,6 +40,7 @@ export function ResultCard({ result, onLoopBars }: { result: Result; onLoopBars?
           {parts.percent}
         </p>
         <div className={styles.scoreCol}>
+          {parts.label !== '' ? <p className={styles.scoreLine}>{parts.label}</p> : null}
           <p className={styles.scoreMain}>{parts.counts}</p>
           {clean !== '' || result.slips !== undefined ? (
             <p className={styles.scoreMain}>{[clean, result.slips === undefined ? '' : slipText(result.slips)].filter((bit) => bit !== '').join(' ')}</p>
@@ -59,7 +68,7 @@ export function ResultCard({ result, onLoopBars }: { result: Result; onLoopBars?
 // the status message. The button is outside the hidden part so the keyboard and screen readers reach it.
 export function ResultRow({ result, onLoopBars }: { result: Result; onLoopBars?: () => void }) {
   const parts = scoreParts(result.score)
-  const next = nextStepText(result.score, result.hands, result.streak)
+  const next = nextStepText(result.score, result.hands, result.streak, result.otherHandDone)
   const clean = cleanLine(result.score, next)
   return (
     <div className={styles.resultRow}>
@@ -68,7 +77,10 @@ export function ResultRow({ result, onLoopBars }: { result: Result; onLoopBars?:
           {parts.percent}
         </p>
         <div className={styles.resultRowText}>
-          <p>{compactCounts(result.score, result.isNew)}</p>
+          <p>
+            {parts.label !== '' ? `${parts.label}. ` : ''}
+            {compactCounts(result.score, result.isNew)}
+          </p>
           <p>
             {clean !== '' ? `${clean} ` : ''}
             {result.slips !== undefined ? `${slipText(result.slips)} ` : ''}

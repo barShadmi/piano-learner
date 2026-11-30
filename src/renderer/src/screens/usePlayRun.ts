@@ -4,7 +4,7 @@ import { appStorage } from '../appStorage'
 import { useLatest } from '../useLatest'
 import { engineHands, type HandChoice, type HandsSetting } from '../../../shared/hands'
 import { clampLoop, inSection, loopSpan, type LoopSetting } from '../../../shared/loop'
-import { nearestTempo, roundWasClean, speedOf, type RunSummary } from '../../../shared/tempo'
+import { CLEAN_ROUNDS_TO_STEP_UP, nearestTempo, roundWasClean, speedOf, type RunSummary } from '../../../shared/tempo'
 import type { Song } from '../../../shared/song'
 import { SongClock } from '../falling/clock'
 import { correction } from '../falling/follow'
@@ -25,6 +25,8 @@ interface Result {
   hands: HandChoice
   /** Clean rounds in a row including this run, for the next-step line. */
   streak: number
+  /** True when the other hand already has a best run (80% or more) in this mode: the next step is both hands together. */
+  otherHandDone: boolean
   /** The bar or two bars with the most slips; undefined when no note was missed and no key was wrong. */
   slips: SlipBars | undefined
 }
@@ -319,10 +321,10 @@ export function usePlayRun({
     return cleanStreak.current
   }, [])
   // After the first of two clean rounds (and a step-up is possible) the status says to repeat once more.
-  const onceMoreNote = useCallback((tempoNow: { percent: number; auto: boolean }, m: Mode | undefined, summary: RunSummary, streak: number): string | undefined => {
+  const onceMoreNote = useCallback((tempoNow: { percent: number; auto: boolean }, m: Mode | undefined, summary: RunSummary, streak: number, unit: 'run' | 'round'): string | undefined => {
     if (streak !== 1) return undefined
-    const wouldStep = nextTempoAfterRun({ percent: tempoNow.percent, auto: tempoNow.auto, changedByHand: false, mode: m, summary, streak: 2 })
-    return wouldStep === undefined ? undefined : onceMoreText(nearestTempo(tempoNow.percent))
+    const wouldStep = nextTempoAfterRun({ percent: tempoNow.percent, auto: tempoNow.auto, changedByHand: false, mode: m, summary, streak: CLEAN_ROUNDS_TO_STEP_UP })
+    return wouldStep === undefined ? undefined : onceMoreText(nearestTempo(tempoNow.percent), unit)
   }, [])
 
   // The end of one round of the loop: the next round starts at once, from the start of the section. A good Watch or
@@ -351,7 +353,7 @@ export function usePlayRun({
     })
     let spd = speedRef.current
     if (next === undefined) {
-      setStepNote(onceMoreNote(now.tempo, now.mode, summary, streak))
+      setStepNote(onceMoreNote(now.tempo, now.mode, summary, streak, 'round'))
     } else {
       cleanStreak.current = 0
       keepTempo({ percent: next, auto: now.tempo.auto })
@@ -404,7 +406,11 @@ export function usePlayRun({
       if (isNew) saveBest(appStorage(), song.id, score, hands.choice)
       // Name the bars with the most slips only when a note was missed or a key was wrong.
       const slips = summary.missed > 0 || summary.wrong > 0 ? slipBars(readSlipTimes(), measureStarts) : undefined
-      setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, streak, slips })
+      // The other hand's best in this mode: when it is done, the next step after a full-speed run is both hands together.
+      const otherChoice: HandChoice | undefined = hands.choice === 'right' ? 'left' : hands.choice === 'left' ? 'right' : undefined
+      const otherBest = otherChoice === undefined ? undefined : loadBest(appStorage(), song.id, activity, otherChoice)
+      const otherHandDone = otherBest !== undefined && meetsBestBar(otherBest)
+      setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, streak, otherHandDone, slips })
     }
     const next = nextTempoAfterRun({
       percent: now.tempo.percent,
@@ -415,7 +421,7 @@ export function usePlayRun({
       streak
     })
     if (next === undefined) {
-      setStepNote(onceMoreNote(now.tempo, now.mode, summary, streak))
+      setStepNote(onceMoreNote(now.tempo, now.mode, summary, streak, 'run'))
       return
     }
     cleanStreak.current = 0
@@ -513,6 +519,9 @@ export function usePlayRun({
       keepLoop(next)
       const running = activity === 'listen' || activity === 'starting' || activity === 'watch' || activity === 'learn'
       if (!next.on) {
+        // A loop change restarts the count of clean rounds, and the run that follows is a new one.
+        cleanStreak.current = 0
+        changedByHand.current = false
         if (activity === 'idle') clock.seek(beginFor(hands.choice, next))
         if (activity === 'listen' || activity === 'starting') {
           // The engine song holds only the section: start it again from here with the whole song.

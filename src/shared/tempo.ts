@@ -99,14 +99,14 @@ export function roundWasClean(summary: RunSummary, mode: 'watch' | 'learn'): boo
  * The next step after a run, or undefined when the tempo should stay as it is.
  * The percent is snapped to a step first, so 56 counts as 50 and the next step is 60.
  * A non-finite percent never steps up. `streak` is the clean rounds in a row including this one: the tempo steps up
- * only from the second (the default assumes it, so a caller that keeps no count behaves as before).
+ * only from the second. The caller always says it: there is no default.
  */
 export function stepUpAfterRun(
   percent: number,
   summary: RunSummary,
   auto: boolean,
-  mode: 'watch' | 'learn' = 'learn',
-  streak: number = CLEAN_ROUNDS_TO_STEP_UP
+  mode: 'watch' | 'learn',
+  streak: number
 ): number | undefined {
   if (!auto || !Number.isFinite(percent) || !roundWasClean(summary, mode)) return undefined
   if (streak < CLEAN_ROUNDS_TO_STEP_UP) return undefined

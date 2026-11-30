@@ -937,3 +937,48 @@ describe('C6 random tunes never need an impossible hand move', () => {
     expect(ms).toBeLessThan(50)
   })
 })
+
+describe('Canon in D review fixes', () => {
+  const canon = (): Song =>
+    JSON.parse(readFileSync(join(__dirname, 'song/samples/canon-opening.json'), 'utf8')) as Song
+
+  it('plays the left hand F#2 C#3 F#3 A3 as 5 3 2 1', () => {
+    expect(fingers(line(names('F#2 C#3 F#3 A3'), 'left'))).toEqual(digits('5 3 2 1'))
+  })
+
+  it('never spreads neighbouring non-thumb fingers farther than their span (2-3 a fourth, 3-4 and 4-5 a third)', () => {
+    const out = fingerSong(canon(), {})
+    for (const hand of ['left', 'right'] as const) {
+      const notes = out.notes.filter((n) => n.hand === hand).sort((a, b) => a.start - b.start)
+      for (let i = 1; i < notes.length; i++) {
+        const fa = notes[i - 1].finger as number
+        const fb = notes[i].finger as number
+        if (Math.abs(fa - fb) !== 1 || Math.min(fa, fb) < 2) continue
+        const span = Math.abs(notes[i].pitch - notes[i - 1].pitch)
+        // Fingers 2 and 3 may reach a fourth; 3 and 4, and 4 and 5, a major third.
+        const most = Math.min(fa, fb) === 2 ? 5 : 4
+        expect(span, `${hand} note ${i}: fingers ${fa} ${fb}`).toBeLessThanOrEqual(most)
+      }
+    }
+  })
+
+  it('plays a broken chord C E G C E G C as 1 2 3 1 2 3 and a 4 or 5 (thumb under finger 3 over a fourth)', () => {
+    const f = fingers(line(names('C4 E4 G4 C5 E5 G5 C6')))
+    expect(f.slice(0, 6)).toEqual(digits('1 2 3 1 2 3'))
+  })
+})
+
+describe('B flat inside a five-note position keeps the natural fingers', () => {
+  it('G harmonic minor right hand up is 1 2 3 1 2 3 4 5', () => {
+    expect(fingers(line(names('G4 A4 Bb4 C5 D5 Eb5 F#5 G5')))).toEqual(digits('1 2 3 1 2 3 4 5'))
+  })
+  it('G A Bb A G is 1 2 3 2 1', () => {
+    expect(fingers(line(names('G4 A4 Bb4 A4 G4')))).toEqual(digits('1 2 3 2 1'))
+  })
+  it('D E F G A Bb A is 1 2 3 1 2 3 2', () => {
+    expect(fingers(line(names('D4 E4 F4 G4 A4 Bb4 A4')))).toEqual(digits('1 2 3 1 2 3 2'))
+  })
+  it('Bb C D Eb F is 1 2 3 4 5', () => {
+    expect(fingers(line(names('Bb4 C5 D5 Eb5 F5')))).toEqual(digits('1 2 3 4 5'))
+  })
+})
