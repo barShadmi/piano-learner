@@ -257,7 +257,8 @@
 /* The Hands button sits in the header next to the tempo (the flexible title absorbs the room). Its panel opens
    over the falling notes, under the legend, so no row is added and no control is covered. */
 .handsMenu,
-.loopMenu {
+.loopMenu,
+.fingersMenu {
   flex-shrink: 0;
 }
 
@@ -338,4 +339,54 @@
 .loopWhole {
   min-height: 44px;
   align-self: flex-start;
+}
+
+/* The Fingers panel: a bar chooser, one row per note of the bar, and a reset button. Same panel as Hands. */
+.fingersList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.fingersRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.fingersName {
+  font-size: var(--text-md);
+  min-width: var(--space-9);
+}
+
+.fingersSelect {
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: var(--space-2);
+  font-size: var(--text-md);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-2);
+}
+
+.fingersWarn {
+  font-size: var(--text-sm);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.fingersWarn::before {
+  content: '⚠ ';
+}
+
+.fingersNote {
+  font-size: var(--text-md);
+  color: var(--text-muted);
 }

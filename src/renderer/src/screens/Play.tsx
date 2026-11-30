@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { MidiEvent, MidiStatusReply } from '../../../shared/audio'
 import { engineHands, filterNotes, loadHands, practised, saveHands, type HandChoice, type HandsSetting } from '../../../shared/hands'
+import { fingerSong } from '../../../shared/fingering'
+import { clearFingers, loadFingers, saveFingers, setFinger, type FingerMap } from '../../../shared/fingers'
 import { clampLoop, inSection, loadLoop, loopSpan, saveLoop, type LoopSetting } from '../../../shared/loop'
 import { matchNotesFor } from '../../../shared/matching'
 import { stepsFor } from '../../../shared/waitForKey'
 import { faster, loadTempo, saveTempo, slower, speedOf, TEMPO_STEPS, type TempoStorage } from '../../../shared/tempo'
-import { validateSong, type Hand, type Song } from '../../../shared/song'
+import { validateSong, type Finger, type Hand, type Song } from '../../../shared/song'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import { SongClock } from '../falling/clock'
 import FallingNotes from '../falling/FallingNotes'
@@ -18,6 +20,7 @@ import Keyboard from '../keyboard/Keyboard'
 import SheetView from '../sheet/SheetView'
 import styles from './Play.module.css'
 import { engineStart, leadInEnd, loopLeadStartS, loopLegend, nextTempoAfterRun, playView, practiceStartS, soundIsRunning, SOUND_OFF, stepUpText, waitingText, type Activity, type Mode } from './playState'
+import FingersMenu from './FingersMenu'
 import HandsMenu from './HandsMenu'
 import LoopMenu from './LoopMenu'
 import { pianoLine } from './soundText'
@@ -118,7 +121,13 @@ function Dot({ on }: { on: boolean }) {
 // One song on the Play screen: the piano status, the song controls, the falling notes and the keyboard.
 // It is keyed by song id, so each song starts with its own clock.
 function PlaySong({ song }: { song: Song }) {
+  // Bar's own finger choices, remembered per song. They change only what is drawn (the fingers on the falling notes
+  // and in the Fingers panel). Everything that decides a run (the clock, the matcher, the waiter, the engine song)
+  // reads `timed`, which is built from the song alone and so keeps the same identity when a finger changes.
+  const [overrides, setOverrides] = useState<FingerMap>(() => loadFingers(tempoStorage(), song.id))
+  const fingered = useMemo(() => fingerSong(song, overrides), [song, overrides])
   const timed = useMemo(() => songNotesInSeconds(song), [song])
+  const fingeredTimed = useMemo(() => songNotesInSeconds(fingered), [fingered])
   // The tempo (percent of the written speed) and the step-up box, remembered per song.
   const [tempo, setTempo] = useState(() => loadTempo(tempoStorage(), song.id))
   const speed = speedOf(tempo.percent)
@@ -145,6 +154,8 @@ function PlaySong({ song }: { song: Song }) {
   const endLimit = looping ? span.endS : endS
   // Listen sends only the section to the engine while the loop is on, so the bar after it is never heard.
   const engineTimed = useMemo(() => (looping ? { ...timed, notes: inSection(timed.notes, span) } : timed), [timed, looping, span])
+  // What the falling notes draw: the same notes and times as `engineTimed`, with the fingers.
+  const shownTimed = useMemo(() => (looping ? { ...fingeredTimed, notes: inSection(fingeredTimed.notes, span) } : fingeredTimed), [fingeredTimed, looping, span])
   const plan = useMemo(() => songEventsPlan(engineTimed, DEFAULT_VELOCITY, speed, playedHands), [engineTimed, speed, playedHands])
   const songEvents = plan.events
   const allMatchNotes = useMemo(() => matchNotesFor(song, timed), [song, timed])
@@ -538,6 +549,29 @@ function PlaySong({ song }: { song: Song }) {
     [hands, activity, clock, song.id, engineTimed, beginFor, loop, stopListening, startListening]
   )
 
+  // Bar picks a finger, or asks for the suggestions again for a bar. Remembered for this song. Only the drawing changes:
+  // the clock, the matcher, the waiter and the engine song are not touched.
+  const changeFinger = useCallback(
+    (noteId: string, finger: Finger) => {
+      setOverrides((now) => {
+        const next = setFinger(now, noteId, finger)
+        saveFingers(tempoStorage(), song.id, next)
+        return next
+      })
+    },
+    [song.id]
+  )
+  const resetBarFingers = useCallback(
+    (noteIds: string[]) => {
+      setOverrides((now) => {
+        const next = clearFingers(now, noteIds)
+        saveFingers(tempoStorage(), song.id, next)
+        return next
+      })
+    },
+    [song.id]
+  )
+
   // Bar picks the loop: on or off, or the bars. Remembered for this song. A new loop or range starts the section
   // again (a running song begins its pass 1 at the section start, an idle one stays idle). Turning the loop off lets a
   // running song go on from where it is.
@@ -717,6 +751,7 @@ function PlaySong({ song }: { song: Song }) {
         </div>
         <HandsMenu hands={hands} onChange={changeHands} belowId="play-legend" />
         <LoopMenu loop={loop} barCount={barCount} onChange={changeLoop} belowId="play-legend" />
+        <FingersMenu notes={fingered.notes} measures={song.measures} onChange={changeFinger} onResetBar={resetBarFingers} belowId="play-legend" />
       </Header>
       <div className={styles.infoLine}>
         <p className={styles.compact}>
@@ -832,7 +867,7 @@ function PlaySong({ song }: { song: Song }) {
           {shown === 'sheet' ? (
             <SheetView song={song} clock={clock} />
           ) : (
-            <FallingNotes timed={engineTimed} clock={clock} onSounding={setSongLit} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
+            <FallingNotes timed={shownTimed} clock={clock} onSounding={setSongLit} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
           )}
           <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} />
         </div>
