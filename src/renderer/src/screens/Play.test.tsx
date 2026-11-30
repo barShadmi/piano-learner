@@ -532,6 +532,49 @@ describe('Play: the score at the end of a run', () => {
   })
 })
 
+describe('Play: one status message at the end of a run (S5)', () => {
+  // Whether a screen reader would announce this element: a live region (role status, or aria-live polite or assertive)
+  // that it is inside, unless an element on the way up says aria-live off.
+  const isAnnounced = (el: Element): boolean => {
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      const live = node.getAttribute('aria-live')
+      if (live === 'off') return false
+      if (node.getAttribute('role') === 'status' || live === 'polite' || live === 'assertive') return true
+    }
+    return false
+  }
+  const paragraphWith = (pattern: RegExp): HTMLElement | undefined =>
+    [...host.querySelectorAll<HTMLElement>('p')].find((p) => pattern.test(p.textContent ?? ''))
+
+  beforeEach(() => {
+    seed('tempo', { percent: 100, auto: true })
+  })
+
+  it('the running counts line is plain text, not announced every time it changes', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along \(song silent\)$/))
+    await run(1000)
+    const counts = paragraphWith(/^Right \d+ · Missed \d+ · Wrong keys \d+$/)
+    expect(counts).toBeDefined()
+    expect(isAnnounced(counts!)).toBe(false)
+  })
+
+  it('the finish sentence, the score and the best are one status message', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along \(song silent\)$/))
+    await press(100)
+    await act(async () => falling.props!.onEnd())
+    const finished = [...host.querySelectorAll<HTMLElement>('[role="status"]')].filter((el) =>
+      /Song finished\.|Right notes/.test(el.textContent ?? '')
+    )
+    expect(finished).toHaveLength(1)
+    const message = finished[0].textContent ?? ''
+    expect(message).toContain('Song finished.')
+    expect(message).toContain('Finished. Right notes: 0 of')
+    expect(message).toContain('New best! 0% right, 0% on time, at 100% speed.')
+  })
+})
+
 describe('Play: layouts', () => {
   const radios = (): HTMLInputElement[] => [...host.querySelectorAll<HTMLInputElement>('[role="radiogroup"][aria-label="Show"] input')]
   const choose = async (label: string): Promise<void> => {

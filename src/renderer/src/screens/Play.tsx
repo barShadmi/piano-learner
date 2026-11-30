@@ -898,26 +898,28 @@ function PlaySong({ song }: { song: Song }) {
           {learnWaiting
             ? waitingText(waitForKey.waitingFor)
             : shownResult !== undefined
-              ? SONG_FINISHED
+              ? null
               : blocked !== undefined && !pianoConnected
                 ? noPianoText(blocked)
                 : firstTimeShown({ savedSetting, started })
                   ? FIRST_TIME_LINE
                   : view.status}
         </p>
-        <div className={shownResult !== undefined ? `${styles.matchBlock} ${styles.scoreBlock}` : styles.matchBlock}>
-          <p className={shownResult !== undefined ? styles.scoreLine : styles.matchLine} role="status">
+        {/* One status message: the finish sentence, the score and the best are read out together, once. The running
+            counts are inside it too, but aria-live off keeps them from being read out every half second. */}
+        <div role="status" className={shownResult !== undefined ? `${styles.matchBlock} ${styles.scoreBlock}` : styles.matchBlock}>
+          {shownResult !== undefined ? <span className={styles.visuallyHidden}>{SONG_FINISHED}</span> : null}
+          <p
+            className={shownResult !== undefined ? styles.scoreLine : styles.matchLine}
+            aria-live={showMatch && shownResult === undefined ? 'off' : undefined}
+          >
             {shownResult !== undefined
               ? scoreText(shownResult.score)
               : showMatch
                 ? matchStatusText(matching.summary, activity === 'finished', looping ? pass : undefined)
                 : listenPass}
           </p>
-          {shownResult !== undefined ? (
-            <p className={styles.scoreLine} role="status">
-              {bestText(shownResult.best, shownResult.isNew, shownResult.hands)}
-            </p>
-          ) : null}
+          {shownResult !== undefined ? <p className={styles.scoreLine}>{bestText(shownResult.best, shownResult.isNew, shownResult.hands)}</p> : null}
         </div>
         {view.soundLink ? (
           <a href="#/sound" className="button button-secondary">
