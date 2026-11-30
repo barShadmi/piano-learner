@@ -15,6 +15,8 @@ export interface WaitClock {
   play(speed?: number): void
   pause(): void
   seek(seconds: number): void
+  /** The clock cannot read past this second between two ticks. Undefined removes the limit. Optional so a simple clock still fits. */
+  setCeiling?(seconds: number | undefined): void
 }
 
 export interface UseWaitForKeyOptions {
@@ -81,6 +83,13 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
     publish({ holding: holding.current, waitingFor: holding.current ? waiter.waitingFor() : [] })
   }, [publish, waiter])
 
+  // The clock may not run past the next step that is waiting, even when a frame or a tick comes late.
+  // The ceiling follows Learn: set while it is active, removed when it stops or the waiter is replaced.
+  useEffect(() => {
+    if (active) clock.setCeiling?.(waiter.nextStartS())
+    return () => clock.setCeiling?.(undefined)
+  }, [active, waiter, clock])
+
   // The song reaches a step: stop the clock at the step start.
   useEffect(() => {
     if (!active) return
@@ -92,6 +101,7 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
       const passedTo = waiter.progress().step
       for (let i = before; i < passedTo; i++) live.current.onStepDone?.(steps[i].pitches, steps[i].startS)
       if (at === undefined) {
+        c.setCeiling?.(waiter.nextStartS())
         // The step was done by keys already down, or by a press: the song goes on.
         if (holding.current) {
           holding.current = false
@@ -105,6 +115,7 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
         c.pause()
         c.seek(at)
       }
+      c.setCeiling?.(at)
       holding.current = true
       publishWaiter()
     }, TICK_MS)
@@ -133,6 +144,7 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
           }
         }
       }
+      live.current.clock.setCeiling?.(waiter.nextStartS())
       publishWaiter()
     })
   }, [subscribe, waiter, steps, publishWaiter, live])
@@ -141,9 +153,10 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
     (fromS: number) => {
       waiter.reset(fromS)
       holding.current = false
+      if (active) clock.setCeiling?.(waiter.nextStartS())
       publish(NOT_HOLDING)
     },
-    [waiter, publish]
+    [waiter, publish, active, clock]
   )
 
   const isDone = useCallback(() => waiter.done(), [waiter])

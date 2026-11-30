@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { noteName } from '../../../shared/noteName'
 import type { Finger, Measure, Note } from '../../../shared/song'
 import styles from './Play.module.css'
@@ -42,7 +42,7 @@ function sameFingerTwice(list: readonly Note[]): Set<string> {
 // "Fingers" in the header, next to Hands and Loop. It opens a small panel over the falling notes with a bar chooser and
 // the notes of that bar, each with a finger choice. Escape, a click elsewhere, moving focus away, or the button again
 // closes it. `belowId` is the element the panel opens under (the legend), so the panel never covers the controls above it.
-export default function FingersMenu({
+function FingersMenu({
   notes,
   measures,
   onChange,
@@ -179,3 +179,5 @@ export default function FingersMenu({
     </div>
   )
 }
+
+export default memo(FingersMenu)

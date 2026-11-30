@@ -167,6 +167,13 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
   useEffect(() => {
     callbacks.current = { onSounding, onEnd, endS, marks, fadedHand }
   })
+  // The newest notes. The Pixi app is made once per mount; a change of notes only rebuilds the tracker and the pool.
+  const timedRef = useRef(timed)
+  const rebuildRef = useRef<((next: TimedNotes) => void) | undefined>(undefined)
+  useEffect(() => {
+    timedRef.current = timed
+    rebuildRef.current?.(timed)
+  }, [timed])
 
   useEffect(() => {
     const wrap = wrapRef.current
@@ -240,12 +247,13 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       const blackLayer = new Container()
       app.stage.addChild(lines, whiteLayer, blackLayer)
 
-      const tracker = new SoundingTracker(timed)
-      const notes = timed.notes
+      // The notes drawn now. A change of notes goes through rebuild (below), never through a new app.
+      let timed = timedRef.current
+      let tracker = new SoundingTracker(timed)
+      let notes = timed.notes
       let poolSize = 0
       let slots: Slot[] = []
-      const ensurePool = (n: number): void => {
-        if (n <= poolSize) return
+      const buildPool = (n: number): void => {
         for (const s of slots) s.box.destroy({ children: true })
         poolSize = n
         slots = []
@@ -275,7 +283,10 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
           })
         }
       }
-      ensurePool(maxVisible(timed))
+      const ensurePool = (n: number): void => {
+        if (n > poolSize) buildPool(n)
+      }
+      buildPool(maxVisible(timed))
 
       let width = Math.max(1, wrap.clientWidth)
       let height = Math.max(1, wrap.clientHeight)
@@ -300,6 +311,21 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         lines.fill({ color: theme!.line, alpha: 0.5 })
         linesDirty = false
       }
+
+      // New notes: a new tracker and pool, and everything is drawn and reported again. The app stays.
+      const rebuild = (next: TimedNotes): void => {
+        if (next === timed) return
+        timed = next
+        notes = next.notes
+        tracker = new SoundingTracker(next)
+        buildPool(maxVisible(next))
+        lastNowS = Number.NaN
+        dirty = true
+        reemit = true
+      }
+      rebuildRef.current = rebuild
+      // The notes may have changed while the app was starting.
+      rebuild(timedRef.current)
 
       const resize = (): void => {
         width = Math.max(1, wrap.clientWidth)
@@ -499,6 +525,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       raf = requestAnimationFrame(frame)
 
       cleanup = () => {
+        rebuildRef.current = undefined
         cancelAnimationFrame(raf)
         resizeObserver.disconnect()
         themeObserver.disconnect()
@@ -512,7 +539,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       cancelled = true
       cleanup?.()
     }
-  }, [timed, clock])
+  }, [clock])
 
   return (
     <div className={styles.wrap} ref={wrapRef} data-frames="0" data-fps="0" data-faded="0">

@@ -28,11 +28,11 @@ export function practiceStartS(notes: readonly { startS: number }[], leadInS: nu
   return Math.min(...notes.map((n) => n.startS)) - leadInS
 }
 
-/** A loop pass starts this long before its first bar, so the notes of the bar fall in. */
+/** A loop round starts this long before its first bar, so the notes of the bar fall in. */
 export const LOOP_LEAD_S = 1
 
 /**
- * Where a pass of the loop begins on the clock. A section that starts with the song uses the normal lead-in
+ * Where a round of the loop begins on the clock. A section that starts with the song uses the normal lead-in
  * before its first practised note (`notes` are the section's notes, `fallbackS` is used when there are none).
  * Any other section begins LOOP_LEAD_S before its first bar.
  */
@@ -72,8 +72,8 @@ export function onceMoreText(percent: number): string {
   return `Clean run. Once more at ${percent}% speed to step up.`
 }
 
-export function stepUpText(percent: number, unit: 'run' | 'pass' = 'run'): string {
-  return `Nice ${unit === 'pass' ? 'round' : 'run'}. Next time: ${percent}% speed.`
+export function stepUpText(percent: number, unit: 'run' | 'round' = 'run'): string {
+  return `Nice ${unit}. Next time: ${percent}% speed.`
 }
 
 /**

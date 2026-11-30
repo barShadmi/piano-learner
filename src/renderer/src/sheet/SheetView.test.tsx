@@ -50,6 +50,9 @@ vi.mock('opensheetmusicdisplay', () => {
       return fake.loadError ? Promise.reject(fake.loadError) : Promise.resolve()
     }
     zoom = 1
+    setOptions(o: { drawFromMeasureNumber?: number; drawUpToMeasureNumber?: number }) {
+      fake.log.push(`options:${o.drawFromMeasureNumber}-${o.drawUpToMeasureNumber}`)
+    }
     get GraphicSheet() {
       const notes = (el: Element) => [{ getSVGGElement: () => el }]
       return {
@@ -299,5 +302,64 @@ describe('SheetView', () => {
     expect(fake.log).not.toContain('render')
     await show(song, {})
     expect(right.hasAttribute('data-faded')).toBe(false)
+  })
+  describe('a long song', () => {
+    // 40 bars of 4 beats at 60 bpm, one note per bar: bar b starts at second 4 * b and is cursor step b.
+    const long: Song = {
+      ...song,
+      id: 'long',
+      measures: Array.from({ length: 40 }, (_, i) => ({ index: i, start: i * 4, timeSignature: { beats: 4, beatUnit: 4 } })),
+      notes: Array.from({ length: 40 }, (_, i) => ({ id: `l${i}`, pitch: 60, start: i * 4, duration: 4, hand: 'right' as const }))
+    } as Song
+
+    it('draws only the bars around the cursor, and loads the whole song once', async () => {
+      await show(long)
+      expect(fake.log).toEqual(['new', 'load:xml', 'options:1-16', 'render', 'show'])
+    })
+
+    it('draws a short song whole, with no window asked for', async () => {
+      await show()
+      expect(fake.log.some((l) => l.startsWith('options:'))).toBe(false)
+    })
+
+    it('stays on the same drawing while the cursor moves inside the window', async () => {
+      await show(long)
+      fake.log = []
+      clock.seek(4 * 7) // bar 7: the same window of 8 bars
+      await frame()
+      expect(fake.log).toEqual(Array(7).fill('next'))
+    })
+
+    it('draws the next window when the cursor leaves it, and puts the cursor on its step again', async () => {
+      await show(long)
+      fake.log = []
+      clock.seek(4 * 20) // bar 20: the window is bars 12 to 31 (measures 13 to 32)
+      await frame()
+      // Step 12 is the first step of the new window, so the cursor goes on 8 steps.
+      expect(fake.log).toEqual(['options:13-32', 'render', 'reset', 'show', ...Array(8).fill('next')])
+    })
+
+    it('draws the earlier window again after a seek back, without loading the song again', async () => {
+      await show(long)
+      clock.seek(4 * 30)
+      await frame()
+      fake.log = []
+      clock.seek(4 * 2)
+      await frame()
+      expect(fake.log.filter((l) => l === 'load:xml')).toHaveLength(0)
+      expect(fake.log.slice(0, 4)).toEqual(['options:1-16', 'render', 'reset', 'show'])
+      expect(fake.log.filter((l) => l === 'next')).toHaveLength(2)
+    })
+
+    it('keeps the faded hand after the window is drawn again', async () => {
+      const right = document.createElement('div')
+      const left = document.createElement('div')
+      fake.staffEls = [right, left]
+      await show(long, { fadedHand: 'left' })
+      left.removeAttribute('data-faded')
+      clock.seek(4 * 20)
+      await frame()
+      expect(left.hasAttribute('data-faded')).toBe(true)
+    })
   })
 })

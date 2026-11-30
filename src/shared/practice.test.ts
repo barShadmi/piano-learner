@@ -55,8 +55,8 @@ describe('stepUpText', () => {
   it('names the next tempo', () => {
     expect(stepUpText(70)).toBe('Nice run. Next time: 70% speed.')
   })
-  it('says pass for a pass of a loop', () => {
-    expect(stepUpText(70, 'pass')).toBe('Nice round. Next time: 70% speed.')
+  it('says round for a round of a loop', () => {
+    expect(stepUpText(70, 'round')).toBe('Nice round. Next time: 70% speed.')
   })
 })
 

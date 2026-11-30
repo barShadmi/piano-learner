@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { defaultLoop, type LoopSetting } from '../../../shared/loop'
 import { loopAriaLabel, loopLabel } from './playState'
 import styles from './Play.module.css'
@@ -55,7 +55,7 @@ function Stepper({
 // falling notes (no row of its own: the notes need every pixel) with a switch, the first and last bar, and a button for
 // the whole song. Escape, a click elsewhere, moving focus away, or the button again closes it.
 // `belowId` is the element the panel opens under (the legend), so the panel never covers the controls above it.
-export default function LoopMenu({
+function LoopMenu({
   loop,
   barCount,
   onChange,
@@ -157,3 +157,5 @@ export default function LoopMenu({
     </div>
   )
 }
+
+export default memo(LoopMenu)

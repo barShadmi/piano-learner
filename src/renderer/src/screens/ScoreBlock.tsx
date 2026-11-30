@@ -6,12 +6,12 @@ import styles from './Play.module.css'
 type Result = { score: RunScore; best: RunScore | undefined; isNew: boolean; hands: HandChoice; streak: number; slips: SlipBars | undefined }
 
 // The running counts (or the Listen round) in the status row. After a finished run the row stays empty: the result
-// is the card over the falling lanes (ResultCard) in the Falling notes layout, or the short ResultRow in the sheet layouts. aria-live off keeps the counts from being read out every half second.
-export default function ScoreBlock({ line, liveOff, hidden }: { line: string; liveOff: boolean; hidden: boolean }) {
+// is the card over the falling lanes (ResultCard) in the Falling notes layout, or the short ResultRow in the sheet layouts. The counts are plain text outside every live region, so they are never read out every half second; the finish status says the result once.
+export default function ScoreBlock({ line, hidden }: { line: string; hidden: boolean }) {
   if (hidden) return null
   return (
-    <div role="status" className={styles.matchBlock}>
-      <p className={styles.matchLine} aria-live={liveOff ? 'off' : undefined}>
+    <div className={styles.matchBlock}>
+      <p className={styles.matchLine} data-match-line="">
         {line}
       </p>
     </div>

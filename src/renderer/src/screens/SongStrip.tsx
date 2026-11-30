@@ -11,6 +11,7 @@ function Dot({ on }: { on: boolean }) {
   ) : null
 }
 
+const PLAY_ALONG_MEANING = 'Play along: the song is silent, you play it.'
 const NOTHING_PLAYING = 'Nothing is playing'
 
 // The row of song buttons: the three modes, Pause and Restart song.
@@ -46,10 +47,11 @@ export default function SongStrip({
         className={view.watchClass}
         aria-pressed={view.watchPressed}
         aria-describedby="play-hint-play-along"
+        title={PLAY_ALONG_MEANING}
         onClick={onWatch}
       >
         <Dot on={view.watchPressed} />
-        Play along (song silent)
+        Play along
       </button>
       <button
         type="button"

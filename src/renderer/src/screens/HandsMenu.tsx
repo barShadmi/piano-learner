@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { HandChoice, HandsSetting, OtherHand } from '../../../shared/hands'
 import styles from './Play.module.css'
 import { usePanelPlacement } from './usePanelPlacement'
@@ -52,7 +52,7 @@ function Segmented<T extends string>({
 // own: the notes need every pixel) with the two choices: which hand Bar practises, and whether the other hand is
 // heard in Listen. Escape, a click elsewhere, moving focus away, or the button again closes it.
 // `belowId` is the element the panel opens under (the legend), so the panel never covers the controls above it.
-export default function HandsMenu({
+function HandsMenu({
   hands,
   onChange,
   belowId
@@ -137,3 +137,5 @@ export default function HandsMenu({
     </div>
   )
 }
+
+export default memo(HandsMenu)

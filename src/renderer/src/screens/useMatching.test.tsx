@@ -340,7 +340,7 @@ describe('matchStatusText', () => {
     expect(matchStatusText({ ...base, hit: 38, missed: 4, waiting: 0 }, true)).toBe('Finished: 38 of 42 notes right.')
   })
 
-  it('starts with the pass number while looping, and has no Finished line then', () => {
+  it('starts with the round number while looping, and has no Finished line then', () => {
     expect(matchStatusText(base, false, 3)).toBe('Round 3 · Right 12 · Missed 2 · Wrong keys 3')
     expect(matchStatusText({ ...base, waiting: 0 }, true, 3)).toBe('Round 3 · Right 12 · Missed 2 · Wrong keys 3')
   })

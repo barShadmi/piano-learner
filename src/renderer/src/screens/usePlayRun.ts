@@ -30,7 +30,7 @@ interface Result {
 }
 
 // One run of the song on the Play screen: the clock, the engine song, the matcher and the waiter, the three ways
-// to start (Listen, Play along, Learn), the loop passes, the end of the song and what Bar changes while it goes.
+// to start (Listen, Play along, Learn), the loop roundes, the end of the song and what Bar changes while it goes.
 // It reads Bar's choices from `settings` (usePlaySettings) and has its own handlers for changing them mid-run.
 export function usePlayRun({
   song,
@@ -67,7 +67,7 @@ export function usePlayRun({
   const [started, setStarted] = useState(false)
   // Learn or Play along was pressed with no piano connected: nothing started, and the status says why.
   const [blocked, setBlocked] = useState<'watch' | 'learn' | undefined>(undefined)
-  const [pass, setPass] = useState(1)
+  const [round, setRound] = useState(1)
 
   // What the song is doing. `listening` is true while the engine is meant to be playing the song.
   // `session` changes whenever Listen starts or stops, so a late answer from an older press is ignored.
@@ -79,10 +79,10 @@ export function usePlayRun({
   // Plain reason when the engine could not play the song. The notes keep falling.
   const [heard, setHeard] = useState<string | undefined>(undefined)
   const session = useRef(0)
-  // The newest values, read by timers and by the waiter, which can run before the next render. `passEnder` is the
-  // end-of-pass step (set below, once everything it needs exists).
+  // The newest values, read by timers and by the waiter, which can run before the next render. `roundEnder` is the
+  // end-of-round step (set below, once everything it needs exists).
   const latestRef = useLatest({ activity, mode, tempo, looping, endLimit, practiceStart, listenStart, waitSteps, songEvents })
-  const passEnder = useRef<() => void>(() => undefined)
+  const roundEnder = useRef<() => void>(() => undefined)
   // Watch and Learn: compare the keys Bar plays with the song. It listens to the same key events; it makes no sound.
   const subscribeMidi = useCallback(
     (callback: (events: readonly MidiEvent[]) => void) => window.pianoLearner.midi.onEvents(callback),
@@ -104,10 +104,10 @@ export function usePlayRun({
     windowS,
     onStepDone: (pitches, atS) => {
       matching.credit(pitches, atS)
-      // A Learn pass ends when the last step of the section is done.
+      // A Learn round ends when the last step of the section is done.
       const now = latestRef.current
       const lastStep = now.waitSteps[now.waitSteps.length - 1]
-      if (now.looping && now.activity === 'learn' && lastStep !== undefined && atS >= lastStep.startS - 1e-6) passEnder.current()
+      if (now.looping && now.activity === 'learn' && lastStep !== undefined && atS >= lastStep.startS - 1e-6) roundEnder.current()
     },
     onKey: (pitch, ok, atS, counts) => {
       // A key of the step that is too early to count (more than 0.3 s) is neither right nor wrong: no mark.
@@ -207,7 +207,7 @@ export function usePlayRun({
   }, [clock, restartMatching, restartWaiter])
 
   // Listen again from the clock (or from `seekToS`): the clock waits until the engine answers, then both go on.
-  // One place for what a tempo change, a hands change, a loop change and the end of a Listen pass all do.
+  // One place for what a tempo change, a hands change, a loop change and the end of a Listen round all do.
   const restartListen = useCallback(
     (spd: number, events: typeof songEvents, seekToS?: number) => {
       clock.pause()
@@ -226,7 +226,7 @@ export function usePlayRun({
     changedByHand.current = false
     cleanStreak.current = 0
     setStepNote(undefined)
-    if (!(activity === 'paused' && mode === 'listen')) setPass(1)
+    if (!(activity === 'paused' && mode === 'listen')) setRound(1)
     // Listen plays the other hand too, so it starts from the beginning of the song (or the section), not the practice start.
     // After the end it begins again.
     if (activity === 'idle' || clock.nowSeconds() >= endLimit) clock.seek(listenStart)
@@ -255,7 +255,7 @@ export function usePlayRun({
       // Playing the same mode again straight after a finished run keeps the count of clean rounds.
       if (!(activity === 'finished' && mode === 'watch')) cleanStreak.current = 0
       setStepNote(undefined)
-      setPass(1)
+      setRound(1)
     }
     restartWaiter(clock.nowSeconds())
     clock.play(speed)
@@ -285,7 +285,7 @@ export function usePlayRun({
       // Playing the same mode again straight after a finished run keeps the count of clean rounds.
       if (!(activity === 'finished' && mode === 'learn')) cleanStreak.current = 0
       setStepNote(undefined)
-      setPass(1)
+      setRound(1)
     }
     // Resuming at a step that is still waiting: the clock stays stopped until the step is done.
     if (resuming && waitForKey.holding) clock.setSpeed(speed)
@@ -307,7 +307,7 @@ export function usePlayRun({
     changedByHand.current = false
     cleanStreak.current = 0
     setStepNote(undefined)
-    setPass(1)
+    setRound(1)
     setActivity('idle')
   }, [clock, practiceStart, stopListening, restartMatching, restartWaiter])
 
@@ -325,13 +325,13 @@ export function usePlayRun({
     return wouldStep === undefined ? undefined : onceMoreText(nearestTempo(tempoNow.percent))
   }, [])
 
-  // The end of one pass of the loop: the next pass starts at once, from the start of the section. A good Watch or
-  // Learn pass steps the tempo up first (not when Bar changed it during the pass). Listen starts the engine song again.
-  const endPass = useCallback(() => {
+  // The end of one round of the loop: the next round starts at once, from the start of the section. A good Watch or
+  // Learn round steps the tempo up first (not when Bar changed it during the round). Listen starts the engine song again.
+  const endRound = useCallback(() => {
     const now = latestRef.current
     if (!now.looping) return
     if (now.activity !== 'watch' && now.activity !== 'learn' && now.activity !== 'listen') return
-    setPass((n) => n + 1)
+    setRound((n) => n + 1)
     if (now.activity === 'listen') {
       // The same restart as a tempo change: the clock waits at the start until the engine answers.
       restartListen(speedRef.current, now.songEvents, now.listenStart)
@@ -355,7 +355,7 @@ export function usePlayRun({
     } else {
       cleanStreak.current = 0
       keepTempo({ percent: next, auto: now.tempo.auto })
-      setStepNote(stepUpText(next, 'pass'))
+      setStepNote(stepUpText(next, 'round'))
       spd = speedOf(next)
     }
     changedByHand.current = false
@@ -367,20 +367,20 @@ export function usePlayRun({
     clock.play(spd)
   }, [clock, restartListen, finishMatching, readSummary, keepTempo, restartMatching, restartWaiter, latestRef, speedRef, windowS, nextStreak, onceMoreNote])
   useEffect(() => {
-    passEnder.current = endPass
-  }, [endPass])
+    roundEnder.current = endRound
+  }, [endRound])
 
   // The clock is playing and has reached the end of the section. Safe to call from every place that sees the end
   // (the 25 ms timer, the frame loop, the sheet's timer): the first call jumps back, and then the clock is no longer
-  // past the end, so the others do nothing. A Learn pass with steps left ends on its last step, not on the clock.
-  const endPassIfReached = useCallback(() => {
+  // past the end, so the others do nothing. A Learn round with steps left ends on its last step, not on the clock.
+  const endRoundIfReached = useCallback(() => {
     const now = latestRef.current
     if (!now.looping || !clock.isPlaying) return
     // The waiter cannot let the clock pass a step that is not done, so only when no step is left does the clock decide.
     if (now.activity === 'learn' && now.waitSteps.length > 0 && !waiterDoneRef.current()) return
     if (clock.nowSeconds() < now.endLimit) return
-    endPass()
-  }, [clock, endPass, latestRef, waiterDoneRef])
+    endRound()
+  }, [clock, endRound, latestRef, waiterDoneRef])
 
   // A Watch or Learn run reached the end of the song. Once per run: every note nobody played is now missed, the run
   // is scored from the matcher's counts and compared with the best of this song, mode and hands (the better is kept),
@@ -425,7 +425,7 @@ export function usePlayRun({
 
   const onEnd = useCallback(() => {
     if (latestRef.current.looping) {
-      endPassIfReached()
+      endRoundIfReached()
       return
     }
     clock.pause()
@@ -433,7 +433,7 @@ export function usePlayRun({
     finishRun()
     restartWaiter(practiceStart)
     setActivity('finished')
-  }, [clock, practiceStart, stopListening, finishRun, restartWaiter, endPassIfReached, latestRef])
+  }, [clock, practiceStart, stopListening, finishRun, restartWaiter, endRoundIfReached, latestRef])
 
   // A new run may be scored again.
   useEffect(() => {
@@ -444,9 +444,9 @@ export function usePlayRun({
   const loopWatching = looping && (activity === 'watch' || activity === 'learn' || activity === 'listen')
   useEffect(() => {
     if (!loopWatching) return
-    const timer = setInterval(endPassIfReached, 25)
+    const timer = setInterval(endRoundIfReached, 25)
     return () => clearInterval(timer)
-  }, [loopWatching, endPassIfReached])
+  }, [loopWatching, endRoundIfReached])
 
   // Bar picks a tempo. A song that moves changes speed at once; Listen starts the engine song again from here.
   const changeTempo = useCallback(
@@ -496,7 +496,7 @@ export function usePlayRun({
         clock.pause()
         stopListening()
         clock.seek(beginFor(next.choice, loop))
-        setPass(1)
+        setRound(1)
         setActivity('idle')
       }
     },
@@ -504,7 +504,7 @@ export function usePlayRun({
   )
 
   // Bar picks the loop: on or off, or the bars. Remembered for this song. A new loop or range starts the section
-  // again (a running song begins its pass 1 at the section start, an idle one stays idle). Turning the loop off lets a
+  // again (a running song begins its round 1 at the section start, an idle one stays idle). Turning the loop off lets a
   // running song go on from where it is.
   const changeLoop = useCallback(
     (raw: LoopSetting) => {
@@ -521,7 +521,7 @@ export function usePlayRun({
         return
       }
       const section = loopSpan(next, measureStarts, endS)
-      setPass(1)
+      setRound(1)
       changedByHand.current = false
       cleanStreak.current = 0
       setStepNote(undefined)
@@ -595,15 +595,15 @@ export function usePlayRun({
 
   // The counts belong to Watch and Learn.
   const showMatch = (mode === 'watch' || mode === 'learn') && activity !== 'idle' && activity !== 'starting' && activity !== 'listen'
-  // The score shows only at the end of a whole run (not a loop pass), for the mode that ran.
+  // The score shows only at the end of a whole run (not a loop round), for the mode that ran.
   const shownResult = activity === 'finished' && !looping && result !== undefined && result.score.mode === mode ? result : undefined
-  // In a loop the line starts with the pass number. Listen counts no notes, so it shows the pass number alone.
-  const listenPass = looping && mode === 'listen' && activity !== 'idle' && activity !== 'paused' ? `Round ${pass}` : ''
+  // In a loop the line starts with the round number. Listen counts no notes, so it shows the round number alone.
+  const listenRound = looping && mode === 'listen' && activity !== 'idle' && activity !== 'paused' ? `Round ${round}` : ''
   // The song is stopped at a note and names the keys it waits for. This line then replaces "Playing: it waits for you."
   const learnWaiting = waitForKey.holding && activity === 'learn'
 
   return {
-    clock, activity, view, matching, waitForKey, stepNote, started, blocked, pass, shownResult, showMatch, listenPass,
+    clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, showMatch, listenRound,
     learnWaiting, listen, watch, learn, pause, backToStart, onEnd, changeTempo, changeHands, changeLoop, loopTheseBars
   }
 }

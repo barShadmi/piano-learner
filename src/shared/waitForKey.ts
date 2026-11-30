@@ -30,6 +30,8 @@ export interface Waiter {
   /** Pitches of the step still to press, or [] when the song is not holding. */
   waitingFor(): readonly number[]
   done(): boolean
+  /** Start time of the step the song waits for next, or undefined when no step is left. */
+  nextStartS(): number | undefined
   /** step = index of the current step (equals total when done). */
   progress(): { step: number; total: number }
 }
@@ -172,6 +174,10 @@ export function createWaiter(input: readonly Step[], opts: WaiterOptions = {}): 
     return cur >= steps.length
   }
 
+  function nextStartS(): number | undefined {
+    return cur < steps.length ? steps[cur].startS : undefined
+  }
+
   function progress(): { step: number; total: number } {
     return { step: cur, total: steps.length }
   }
@@ -182,5 +188,5 @@ export function createWaiter(input: readonly Step[], opts: WaiterOptions = {}): 
     earlyS = seconds
   }
 
-  return { setEarlyS, reset, holdAt, press, expects, waitingFor, done, progress }
+  return { setEarlyS, reset, holdAt, press, expects, waitingFor, done, nextStartS, progress }
 }

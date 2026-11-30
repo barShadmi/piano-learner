@@ -1,12 +1,13 @@
 // The sheet view: the song as printed music, with a cursor that follows the song clock.
 // It only draws. It never makes sound and never drives the clock.
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay'
 import { songToMusicXml } from '../../../shared/song/toMusicXml'
 import type { Hand, Song } from '../../../shared/song/types'
 import type { SongClock } from '../falling/clock'
 import { useLatest } from '../useLatest'
 import { fadeStaff, systemHeightPx, type SheetMeasureList, type SheetPages } from './sheetFade'
+import { barAtBeat, barWindow, firstStepOfBar, type BarWindow } from './barWindow'
 import { beatAtSeconds, planCursor, stepAtBeat } from './cursorSteps'
 import styles from './SheetView.module.css'
 
@@ -32,11 +33,11 @@ type Props = {
   onSystemHeight?: (px: number) => void
 }
 
-export default function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
+function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('drawing')
-  const latest = useLatest({ onSystemHeight })
+  const latest = useLatest({ onSystemHeight, fadedHand })
   // Fades one staff of the current drawing. Set when a drawing is ready, so a change of hands does not draw again.
   const fadeRef = useRef<((hand: Hand | undefined) => void) | undefined>(undefined)
   // Changes when the width or the theme changes, so the music is drawn again.
@@ -79,7 +80,8 @@ export default function SheetView({ song, clock, fadedHand, onSystemHeight }: Pr
       try {
         const { OpenSheetMusicDisplay: Osmd } = await import('opensheetmusicdisplay')
         if (cancelled) return
-        const { xml, onsets } = songToMusicXml(song)
+        const made = songToMusicXml(song)
+        const { xml, onsets } = made
         const ink = readToken('--text')
         const instance = new Osmd(host, {
           backend: 'svg',
@@ -98,19 +100,38 @@ export default function SheetView({ song, clock, fadedHand, onSystemHeight }: Pr
         instance.EngravingRules.PageTopMarginNarrow = 0
         await instance.load(xml)
         if (cancelled) return
-        instance.render()
-        const sheet = instance.GraphicSheet as unknown as (SheetPages & { MeasureList: SheetMeasureList }) | undefined
-        if (sheet) {
-          fadeRef.current = (hand) => fadeStaff(host, sheet.MeasureList, hand)
-          const px = systemHeightPx(sheet, OSMD_UNIT_PX * (instance.zoom || 1))
-          if (px !== undefined) latest.current.onSystemHeight?.(px)
+        const { barStarts } = made
+        const totalBars = barStarts.length
+        // The cursor step the drawing starts on, and the bars drawn (undefined: all of them, for a short song).
+        let base = 0
+        let drawn: BarWindow | undefined
+        const draw = (range: BarWindow | undefined): void => {
+          drawn = range
+          if (range) {
+            // OSMD numbers the bars from 1.
+            instance.setOptions({ drawFromMeasureNumber: range.from + 1, drawUpToMeasureNumber: range.to + 1 })
+            base = firstStepOfBar(onsets, barStarts[range.from] ?? 0)
+          }
+          instance.render()
+          const sheet = instance.GraphicSheet as unknown as (SheetPages & { MeasureList: SheetMeasureList }) | undefined
+          if (sheet) {
+            const fade = (hand: Hand | undefined): void => fadeStaff(host, sheet.MeasureList, hand)
+            fadeRef.current = fade
+            const px = systemHeightPx(sheet, OSMD_UNIT_PX * (instance.zoom || 1))
+            if (px !== undefined) latest.current.onSystemHeight?.(px)
+            fade(latest.current.fadedHand)
+          }
         }
+        const barAt = (beat: number): number => barAtBeat(barStarts, beat)
+        const startBeat = beatAtSeconds(song, clock.nowSeconds())
+        draw(barWindow(barAt(startBeat), totalBars))
         const cursor = instance.cursor
         cursor.show()
         setStatus('ready')
 
         const last = Math.max(0, onsets.length - 1)
-        let current = 0
+        // The step the cursor is on (counted from the first step of the song, not of the drawing). A new drawing starts on its base.
+        let current = base
         const keepInView = (): void => {
           const el = cursor.cursorElement
           if (!el) return
@@ -125,8 +146,19 @@ export default function SheetView({ song, clock, fadedHand, onSystemHeight }: Pr
         const tick = (): void => {
           const beat = beatAtSeconds(song, clock.nowSeconds())
           const target = Math.min(stepAtBeat(onsets, beat), last)
-          if (target !== current) {
-            const plan = planCursor(current, target)
+          const wanted = barWindow(barAt(beat), totalBars)
+          if (wanted && (wanted.from !== drawn?.from || wanted.to !== drawn?.to)) {
+            // The cursor left the bars that are drawn: draw the window around it, and put the cursor on its step.
+            draw(wanted)
+            cursor.reset()
+            cursor.show()
+            for (let i = base; i < target; i++) cursor.next()
+            current = target
+            wrap.scrollTop = 0
+            keepInView()
+          } else if (target !== current) {
+            // Steps are counted from the first step of the drawing (base).
+            const plan = planCursor(current - base, target - base)
             if (plan.reset) cursor.reset()
             for (let i = 0; i < plan.advance; i++) cursor.next()
             current = target
@@ -188,3 +220,5 @@ export default function SheetView({ song, clock, fadedHand, onSystemHeight }: Pr
     </div>
   )
 }
+
+export default memo(SheetView)

@@ -320,3 +320,36 @@ describe('useWaitForKey keeps the tempo', () => {
     expect(clock.speed).toBe(0.4)
   })
 })
+
+describe('useWaitForKey ceiling', () => {
+  it('a frame that comes late cannot read past the next waiting step', async () => {
+    await show()
+    realMs += 5000 // no 15 ms tick ran in between
+    expect(clock.nowSeconds()).toBe(1)
+  })
+
+  it('after the step is done the ceiling moves to the next step', async () => {
+    await show()
+    await advance(1200)
+    await send(on(62), on(66))
+    realMs += 5000
+    expect(clock.nowSeconds()).toBe(3)
+  })
+
+  it('is gone when Learn is not active', async () => {
+    await show()
+    await show(false)
+    realMs += 5000
+    expect(clock.nowSeconds()).toBeCloseTo(5, 3)
+  })
+
+  it('is set again from the new place after a restart', async () => {
+    await show()
+    await act(async () => {
+      clock.seek(2)
+      cur().restart(2)
+    })
+    realMs += 5000
+    expect(clock.nowSeconds()).toBe(3)
+  })
+})

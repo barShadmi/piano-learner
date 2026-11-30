@@ -42,9 +42,14 @@ export function noteName(note: number): string {
 }
 
 // The piano line for the Sound screen. `undefined` means the first answer has not come yet.
-export function pianoLine(reply: MidiStatusReply | undefined): string {
+// `help` adds the next step; the Play screen keeps the short line so its status row stays on one line.
+export function pianoLine(reply: MidiStatusReply | undefined, help = false): string {
   if (!reply) return 'Looking for the piano…'
-  if (!reply.ok) return 'The piano could not be checked.'
+  if (!reply.ok) {
+    return help
+      ? 'The piano could not be checked. Check the USB cable and that the piano is on, then press Reconnect piano.'
+      : 'The piano could not be checked.'
+  }
   if (reply.status.connected) return `Piano connected: ${reply.status.portName ?? 'piano'}`
   return 'No piano found.'
 }

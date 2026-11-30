@@ -350,6 +350,25 @@ describe('a lesson', () => {
     expect(isBlocked(button('Next'))).toBe(false)
   })
 
+  it('explains the octave number once, on the first step that names keys, and not again', async () => {
+    const note = 'The number after a letter counts octaves: D3 is the D just above C3, and C4 is middle C.'
+    await show(<Lesson lessonId="middle-c" />)
+    let withKeys = 0
+    let withNote = 0
+    for (let i = 0; i < 12; i++) {
+      if (host.textContent?.includes('Keys to play')) withKeys++
+      if (host.textContent?.includes(note)) withNote++
+      if (!hasButton('Next') || isBlocked(button('Next'))) {
+        if (!hasButton('Skip this step')) break
+        await click('Skip this step')
+        continue
+      }
+      await click('Next')
+    }
+    expect(withKeys).toBeGreaterThan(1)
+    expect(withNote).toBe(1)
+  })
+
   it('draws a staff for a step that has one, with the notes spelled in words', async () => {
     await show(<Lesson lessonId="two-staffs" />)
     const staff = host.querySelector('[data-mini-staff]') as HTMLElement

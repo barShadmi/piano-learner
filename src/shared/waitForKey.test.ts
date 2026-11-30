@@ -366,3 +366,20 @@ describe('waiter early allowance', () => {
     expect(w.progress().step).toBe(1)
   })
 })
+
+describe('nextStartS', () => {
+  it('is the start of the step the song waits for, and undefined when none is left', () => {
+    const w = createWaiter([
+      { startS: 1, pitches: [60] },
+      { startS: 3, pitches: [62] }
+    ])
+    expect(w.nextStartS()).toBe(1)
+    w.holdAt(1, new Set())
+    w.press(60, 1)
+    expect(w.nextStartS()).toBe(3)
+    w.reset(2)
+    expect(w.nextStartS()).toBe(3)
+    w.holdAt(3, new Set([62]))
+    expect(w.nextStartS()).toBeUndefined()
+  })
+})

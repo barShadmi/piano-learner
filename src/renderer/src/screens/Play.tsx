@@ -120,7 +120,7 @@ function PlaySong({ song }: { song: Song }) {
   const sheetShown = layout !== 'falling'
 
   const run = usePlayRun({ song, settings, keysDown: keys.down, pianoConnected })
-  const { clock, activity, view, matching, waitForKey, stepNote, started, blocked, pass, shownResult, showMatch, listenPass, learnWaiting, onEnd } = run
+  const { clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, showMatch, listenRound, learnWaiting, onEnd } = run
 
   // Check the piano now, and again every 2 seconds. When the piano is not connected, every key and the pedal go up.
   const askPiano = useCallback(() => {
@@ -196,8 +196,8 @@ function PlaySong({ song }: { song: Song }) {
       <div className={styles.hintLine}>
         <p className={styles.hint}>
           <span id="play-hint-listen">Listen: hear the song.</span>{' '}
-          <span id="play-hint-play-along">Play along: you play with the song, silent.</span>{' '}
-          <span id="play-hint-learn">Learn: waits for each key.</span>
+          <span id="play-hint-play-along">Play along: song silent, you play.</span>{' '}
+          <span id="play-hint-learn">Learn: waits for you.</span>
         </p>
         <p className={styles.compact}>
           <span role="status">{connected ? 'Piano connected.' : pianoLine(piano)}</span>
@@ -213,7 +213,7 @@ function PlaySong({ song }: { song: Song }) {
               ·
             </span>
           ) : null}
-          <span role="status" aria-live={shownResult !== undefined ? 'off' : undefined}>
+          <span role={shownResult !== undefined ? undefined : 'status'}>
             {stepNote ?? ''}
           </span>
         </p>
@@ -233,8 +233,7 @@ function PlaySong({ song }: { song: Song }) {
         {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} onLoopBars={onLoopBars} /> : null}
         <ScoreBlock
           hidden={shownResult !== undefined}
-          line={showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? pass : undefined) : listenPass}
-          liveOff={showMatch}
+          line={showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? round : undefined) : listenRound}
         />
         {view.soundLink ? (
           <a href="#/sound" className="button button-secondary">

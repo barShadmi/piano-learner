@@ -17,6 +17,8 @@ export interface MusicXmlResult {
   xml: string
   /** Every beat where a note or rest entry starts, ascending, no repeats. */
   onsets: number[]
+  /** Where each bar of the document starts, in beats (one per measure, in order). */
+  barStarts: number[]
   /** Notes left out because more than four overlapped in one hand (or they lay past the bar limit). */
   dropped: number
 }
@@ -531,5 +533,5 @@ export function songToMusicXml(song: Song, options: MusicXmlOptions = {}): Music
     `<part id="P1">\n${parts.join('\n')}\n</part></score-partwise>\n`
 
   const onsets = [...starts].sort((a, b) => a - b).map((t) => t / DIVISIONS)
-  return { xml, onsets, dropped }
+  return { xml, onsets, barStarts: bars.map((b) => b.start / DIVISIONS), dropped }
 }

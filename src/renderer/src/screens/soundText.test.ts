@@ -133,6 +133,9 @@ describe('pianoLine', () => {
   it('says it is still looking before the first answer, and that it cannot check', () => {
     expect(pianoLine(undefined)).toBe('Looking for the piano…')
     expect(pianoLine({ ok: false, error: 'No engine.' })).toBe('The piano could not be checked.')
+    expect(pianoLine({ ok: false, error: 'No engine.' }, true)).toBe(
+      'The piano could not be checked. Check the USB cable and that the piano is on, then press Reconnect piano.'
+    )
   })
 })
 
