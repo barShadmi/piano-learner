@@ -1,0 +1,524 @@
+import { describe, expect, it } from 'vitest'
+import { suggestFingering } from './fingering'
+import type { Finger, Hand, Note } from './song/types'
+
+/** Pitches by name, octave 4 = middle C at 60. */
+const P: Record<string, number> = {
+  C: 0,
+  'C#': 1,
+  D: 2,
+  'D#': 3,
+  E: 4,
+  F: 5,
+  'F#': 6,
+  G: 7,
+  'G#': 8,
+  A: 9,
+  'A#': 10,
+  B: 11
+}
+
+function pitch(name: string): number {
+  const m = /^([A-G]#?)(\d)$/.exec(name)
+  if (!m) throw new Error(`bad note name ${name}`)
+  return 12 * (Number(m[2]) + 1) + P[m[1]]
+}
+
+/** One note per beat, in the order given. */
+function line(names: string[], hand: Hand = 'right'): Note[] {
+  return names.map((n, i) => ({
+    id: `n${i}`,
+    pitch: pitch(n),
+    start: i,
+    duration: 1,
+    hand
+  }))
+}
+
+/** Chords one after another, one per beat pair. */
+function chords(list: string[][], hand: Hand = 'right'): Note[] {
+  return list.flatMap((names, g) =>
+    names.map((n, i) => ({
+      id: `g${g}n${i}`,
+      pitch: pitch(n),
+      start: g * 2,
+      duration: 2,
+      hand
+    }))
+  )
+}
+
+function fingers(notes: Note[], fixed?: Map<string, Finger>): number[] {
+  const out = suggestFingering(notes, fixed)
+  return notes.map((n) => out.get(n.id) ?? -1)
+}
+
+const C_SCALE_UP = ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5']
+const C_SCALE_DOWN = [...C_SCALE_UP].reverse()
+
+describe('suggestFingering', () => {
+  it('gives an empty map for no notes', () => {
+    expect(suggestFingering([]).size).toBe(0)
+  })
+
+  it('gives one note a finger from 1 to 5', () => {
+    const notes = line(['C4'])
+    const out = suggestFingering(notes)
+    expect(out.size).toBe(1)
+    expect([1, 2, 3, 4, 5]).toContain(out.get('n0'))
+  })
+
+  it('gives every note a finger, keyed by note id', () => {
+    const notes = line(C_SCALE_UP)
+    const out = suggestFingering(notes)
+    expect(out.size).toBe(notes.length)
+    for (const n of notes) expect(out.has(n.id)).toBe(true)
+  })
+
+  it('right hand five-finger position going up is 1 2 3 4 5', () => {
+    expect(fingers(line(['C4', 'D4', 'E4', 'F4', 'G4']))).toEqual([1, 2, 3, 4, 5])
+  })
+
+  it('right hand five-finger position up and back down', () => {
+    const names = ['C4', 'D4', 'E4', 'F4', 'G4', 'F4', 'E4', 'D4', 'C4']
+    expect(fingers(line(names))).toEqual([1, 2, 3, 4, 5, 4, 3, 2, 1])
+  })
+
+  it('left hand five-finger position going up from C3 is 5 4 3 2 1', () => {
+    expect(fingers(line(['C3', 'D3', 'E3', 'F3', 'G3'], 'left'))).toEqual([5, 4, 3, 2, 1])
+  })
+
+  it('keeps the same finger for a repeated note', () => {
+    const f = fingers(line(['E4', 'E4', 'E4', 'E4']))
+    expect(new Set(f).size).toBe(1)
+  })
+
+  it('keeps the same finger for a repeated note inside a tune', () => {
+    const f = fingers(line(['C4', 'D4', 'D4', 'E4']))
+    expect(f[1]).toBe(f[2])
+  })
+
+  it('right hand triad C E G is 1 3 5', () => {
+    const notes: Note[] = ['C4', 'E4', 'G4'].map((n, i) => ({
+      id: `c${i}`,
+      pitch: pitch(n),
+      start: 0,
+      duration: 2,
+      hand: 'right'
+    }))
+    expect(fingers(notes)).toEqual([1, 3, 5])
+  })
+
+  it('left hand triad C E G is 5 3 1', () => {
+    const notes: Note[] = ['C3', 'E3', 'G3'].map((n, i) => ({
+      id: `c${i}`,
+      pitch: pitch(n),
+      start: 0,
+      duration: 2,
+      hand: 'left'
+    }))
+    expect(fingers(notes)).toEqual([5, 3, 1])
+  })
+
+  it('treats two notes at the same time in one hand as a chord, whatever the input order', () => {
+    const notes: Note[] = [
+      { id: 'hi', pitch: pitch('G4'), start: 0, duration: 1, hand: 'right' },
+      { id: 'lo', pitch: pitch('C4'), start: 0, duration: 1, hand: 'right' }
+    ]
+    const out = suggestFingering(notes)
+    expect(out.get('lo')).toBe(1)
+    expect(out.get('hi')).toBe(5)
+  })
+
+  it('gives a chord of more than five notes a finger from 1 to 5 on each note', () => {
+    const notes: Note[] = ['C4', 'D4', 'E4', 'F4', 'G4', 'A4'].map((n, i) => ({
+      id: `c${i}`,
+      pitch: pitch(n),
+      start: 0,
+      duration: 1,
+      hand: 'right'
+    }))
+    for (const f of fingers(notes)) expect([1, 2, 3, 4, 5]).toContain(f)
+  })
+
+  it('starts a new hand position after a leap', () => {
+    const names = ['C4', 'D4', 'E4', 'F4', 'G4', 'C6', 'D6', 'E6', 'F6', 'G6']
+    expect(fingers(line(names))).toEqual([1, 2, 3, 4, 5, 1, 2, 3, 4, 5])
+  })
+
+  it('starts a new hand position after a rest of more than two beats', () => {
+    const notes: Note[] = [
+      ...line(['C4', 'D4', 'E4']),
+      ...['D4', 'E4', 'F4'].map((n, i) => ({
+        id: `m${i}`,
+        pitch: pitch(n),
+        start: 8 + i,
+        duration: 1,
+        hand: 'right' as Hand
+      }))
+    ]
+    const f = fingers(notes)
+    expect(f.slice(0, 3)).toEqual([1, 2, 3])
+    expect(f.slice(3)).toEqual([1, 2, 3])
+  })
+
+  it('crosses the thumb under in a full right hand C major scale: 1 2 3 1 2 3 4 5', () => {
+    expect(fingers(line(C_SCALE_UP))).toEqual([1, 2, 3, 1, 2, 3, 4, 5])
+  })
+
+  it('crosses a finger over the thumb coming down: 5 4 3 2 1 3 2 1', () => {
+    expect(fingers(line(C_SCALE_DOWN))).toEqual([5, 4, 3, 2, 1, 3, 2, 1])
+  })
+
+  it('crosses the thumb under only for steps of 2 semitones or less', () => {
+    // C4 E4 G4 B4 D5 is a run of thirds. A thumb-under after a 3 or 4 semitone step is not allowed,
+    // so the thumb may only follow a step if that step is 2 semitones or less.
+    const notes = line(['C4', 'E4', 'G4', 'B4', 'D5', 'F5', 'A5'])
+    const f = fingers(notes)
+    for (let i = 1; i < f.length; i++) {
+      const step = notes[i].pitch - notes[i - 1].pitch
+      if (f[i] < f[i - 1]) expect(step).toBeLessThanOrEqual(2)
+    }
+  })
+
+  it('keeps the thumb off a black key when it can', () => {
+    const notes = line(['C#4', 'D4', 'E4'])
+    const f = fingers(notes)
+    expect(f[0]).not.toBe(1)
+    expect(f).toEqual([...f].sort((a, b) => a - b))
+  })
+
+  it('only slightly dislikes the little finger on a black key: a thumb crossing costs more', () => {
+    expect(fingers(line(['C4', 'D4', 'E4', 'F4', 'F#4']))).toEqual([1, 2, 3, 4, 5])
+  })
+
+  it('puts a middle finger on a black key rather than finger 4 when both fit', () => {
+    // E F# G# A#: the hand starts on the white E and the black keys take the long fingers 2 and 3.
+    const f = fingers(line(['E4', 'F#4', 'G#4', 'A#4']))
+    expect(f[1]).toBeLessThanOrEqual(3)
+    expect(f[2]).toBeLessThanOrEqual(3)
+  })
+
+  it('gives the first Canon in D left hand bars distinct sensible fingers', () => {
+    const names = ['D3', 'A3', 'B3', 'F#3', 'G3', 'D3', 'G3', 'A3']
+    const notes = line(names, 'left')
+    const f = fingers(notes)
+    for (const x of f) {
+      expect(Number.isInteger(x)).toBe(true)
+      expect(x).toBeGreaterThanOrEqual(1)
+      expect(x).toBeLessThanOrEqual(5)
+    }
+    // Same pitch D3 twice and G3 twice are far apart, but a repeated pitch pair is allowed to differ.
+    // The black key F#3 never takes the thumb.
+    expect(f[3]).not.toBe(1)
+    // A step of one semitone or a tone never uses the same finger twice in a row.
+    for (let i = 1; i < f.length; i++) {
+      const step = Math.abs(notes[i].pitch - notes[i - 1].pitch)
+      if (step > 0 && step <= 2) expect(f[i]).not.toBe(f[i - 1])
+    }
+  })
+
+  const C_TWO_OCTAVES_UP = [
+    'C4',
+    'D4',
+    'E4',
+    'F4',
+    'G4',
+    'A4',
+    'B4',
+    'C5',
+    'D5',
+    'E5',
+    'F5',
+    'G5',
+    'A5',
+    'B5',
+    'C6'
+  ]
+  const TEXTBOOK_UP = [1, 2, 3, 1, 2, 3, 4, 1, 2, 3, 1, 2, 3, 4, 5]
+  const TEXTBOOK_DOWN = [5, 4, 3, 2, 1, 3, 2, 1, 4, 3, 2, 1, 3, 2, 1]
+
+  it('right hand two-octave C major up is the textbook fingering', () => {
+    expect(fingers(line(C_TWO_OCTAVES_UP))).toEqual(TEXTBOOK_UP)
+  })
+
+  it('right hand two-octave C major down is the textbook fingering', () => {
+    expect(fingers(line([...C_TWO_OCTAVES_UP].reverse()))).toEqual(TEXTBOOK_DOWN)
+  })
+
+  it('left hand two-octave C major up is the textbook fingering', () => {
+    const names = C_TWO_OCTAVES_UP.map((n) => n.replace(/\d/, (d) => String(Number(d) - 2)))
+    expect(fingers(line(names, 'left'))).toEqual(TEXTBOOK_DOWN)
+  })
+
+  it('left hand two-octave C major down mirrors the right hand going up', () => {
+    const names = C_TWO_OCTAVES_UP.map((n) =>
+      n.replace(/\d/, (d) => String(Number(d) - 2))
+    ).reverse()
+    expect(fingers(line(names, 'left'))).toEqual(TEXTBOOK_UP)
+  })
+
+  it('F major right hand is 1 2 3 4 1 2 3 4', () => {
+    expect(fingers(line(['F4', 'G4', 'A4', 'A#4', 'C5', 'D5', 'E5', 'F5']))).toEqual([
+      1, 2, 3, 4, 1, 2, 3, 4
+    ])
+  })
+
+  it('G major right hand is 1 2 3 1 2 3 4 5', () => {
+    expect(fingers(line(['G4', 'A4', 'B4', 'C5', 'D5', 'E5', 'F#5', 'G5']))).toEqual([
+      1, 2, 3, 1, 2, 3, 4, 5
+    ])
+  })
+
+  it('D major right hand is 1 2 3 1 2 3 4 5', () => {
+    expect(fingers(line(['D4', 'E4', 'F#4', 'G4', 'A4', 'B4', 'C#5', 'D5']))).toEqual([
+      1, 2, 3, 1, 2, 3, 4, 5
+    ])
+  })
+
+  it('keeps a lone C triad 1 3 5 in a C F G C chord progression, right hand', () => {
+    const f = fingers(
+      chords([
+        ['C4', 'E4', 'G4'],
+        ['C4', 'F4', 'A4'],
+        ['B3', 'D4', 'G4'],
+        ['C4', 'E4', 'G4']
+      ])
+    )
+    expect(f.slice(0, 3)).toEqual([1, 3, 5])
+    expect(f.slice(9, 12)).toEqual([1, 3, 5])
+  })
+
+  it('keeps a lone C triad 5 3 1 in a C F G C chord progression, left hand', () => {
+    const f = fingers(
+      chords(
+        [
+          ['C3', 'E3', 'G3'],
+          ['C3', 'F3', 'A3'],
+          ['B2', 'D3', 'G3'],
+          ['C3', 'E3', 'G3']
+        ],
+        'left'
+      )
+    )
+    expect(f.slice(0, 3)).toEqual([5, 3, 1])
+    expect(f.slice(9, 12)).toEqual([5, 3, 1])
+  })
+
+  it('gives a right hand octave C4 + C5 the outer fingers 1 and 5', () => {
+    expect(fingers(chords([['C4', 'C5']]))).toEqual([1, 5])
+  })
+
+  it('gives a right hand sixth C4 + A4 the outer fingers (1 and 5, or 1 and 4 at worst)', () => {
+    const f = fingers(chords([['C4', 'A4']]))
+    expect(f[0]).toBe(1)
+    expect(f[1]).toBeGreaterThanOrEqual(4)
+  })
+
+  it('gives the chord C4 E4 C5 the fingers 1 3 5', () => {
+    expect(fingers(chords([['C4', 'E4', 'C5']]))).toEqual([1, 3, 5])
+  })
+
+  it('gives a left hand octave C2 + C3 the fingers 5 and 1', () => {
+    expect(fingers(chords([['C2', 'C3']], 'left'))).toEqual([5, 1])
+  })
+
+  it('plays a broken octave 1 5 1 5 in the right hand and 5 1 5 1 in the left', () => {
+    expect(fingers(line(['C4', 'C5', 'C4', 'C5']))).toEqual([1, 5, 1, 5])
+    expect(fingers(line(['C3', 'C4', 'C3', 'C4'], 'left'))).toEqual([5, 1, 5, 1])
+  })
+
+  it('does not use one finger for every note of C4 A4 C4 A4', () => {
+    const f = fingers(line(['C4', 'A4', 'C4', 'A4']))
+    expect(new Set(f).size).toBeGreaterThan(1)
+    expect(f[0]).toBe(f[2])
+    expect(f[1]).toBe(f[3])
+  })
+
+  it('gives a left hand Alberti bass C3 A3 F3 A3 a sensible fingering', () => {
+    const f = fingers(line(['C3', 'A3', 'F3', 'A3'], 'left'))
+    expect(f[0]).toBeGreaterThan(f[2])
+    expect(f[2]).toBeGreaterThan(f[1])
+    expect(f[1]).toBe(f[3])
+    expect(f).not.toEqual([1, 1, 3, 1])
+  })
+
+  it('gives the left hand Alberti bass B2 G3 F3 G3 the fingers 5 1 2 1', () => {
+    expect(fingers(line(['B2', 'G3', 'F3', 'G3'], 'left'))).toEqual([5, 1, 2, 1])
+  })
+
+  it('gives the left hand opening of Fur Elise E2 E3 G#3 the fingers 5 2 1', () => {
+    expect(fingers(line(['E2', 'E3', 'G#3'], 'left'))).toEqual([5, 2, 1])
+  })
+
+  it('never puts the thumb under the little finger in a two-octave A minor scale', () => {
+    const names = [
+      'A4',
+      'B4',
+      'C5',
+      'D5',
+      'E5',
+      'F5',
+      'G5',
+      'A5',
+      'B5',
+      'C6',
+      'D6',
+      'E6',
+      'F6',
+      'G6',
+      'A6'
+    ]
+    const f = fingers(line(names))
+    for (const x of f) {
+      expect(x).toBeGreaterThanOrEqual(1)
+      expect(x).toBeLessThanOrEqual(5)
+    }
+    for (let i = 1; i < f.length; i++) {
+      expect(f[i - 1] === 5 && f[i] === 1).toBe(false)
+    }
+  })
+
+  it('ignores fixed fingers that are not whole numbers from 1 to 5', () => {
+    const notes = line(['C4', 'D4', 'E4', 'F4', 'G4'])
+    const bad = new Map([
+      ['n0', 0],
+      ['n1', 6],
+      ['n2', 2.5],
+      ['n3', Number.NaN]
+    ]) as unknown as Map<string, Finger>
+    expect(fingers(notes, bad)).toEqual([1, 2, 3, 4, 5])
+  })
+
+  it('gives the same pitch twice at one start one shared finger', () => {
+    const notes: Note[] = [
+      { id: 'a', pitch: pitch('C4'), start: 0, duration: 1, hand: 'right' },
+      { id: 'b', pitch: pitch('C4'), start: 0, duration: 1, hand: 'right' },
+      { id: 'c', pitch: pitch('G4'), start: 0, duration: 1, hand: 'right' }
+    ]
+    const out = suggestFingering(notes)
+    expect(out.get('a')).toBe(out.get('b'))
+    expect(out.get('a')).toBe(1)
+    expect(out.get('c')).toBe(5)
+  })
+
+  it('gives a chord of six notes 1 2 3 4 5 5 (documented fallback: the last notes share finger 5)', () => {
+    const notes: Note[] = ['C4', 'D4', 'E4', 'F4', 'G4', 'A4'].map((n, i) => ({
+      id: `c${i}`,
+      pitch: pitch(n),
+      start: 0,
+      duration: 1,
+      hand: 'right'
+    }))
+    expect(fingers(notes)).toEqual([1, 2, 3, 4, 5, 5])
+  })
+
+  it('keeps fixed fingers and fits the rest around them', () => {
+    const notes = line(['C4', 'D4', 'E4', 'F4', 'G4'])
+    const fixed = new Map<string, Finger>([['n3', 1]])
+    const f = fingers(notes, fixed)
+    expect(f[3]).toBe(1)
+    expect(f).toEqual([1, 2, 3, 1, 2])
+  })
+
+  it('keeps a fixed finger on a chord note', () => {
+    const notes: Note[] = ['C4', 'E4', 'G4'].map((n, i) => ({
+      id: `c${i}`,
+      pitch: pitch(n),
+      start: 0,
+      duration: 1,
+      hand: 'right'
+    }))
+    const f = fingers(notes, new Map<string, Finger>([['c0', 2]]))
+    expect(f[0]).toBe(2)
+    expect(f[1]).toBeGreaterThan(2)
+    expect(f[2]).toBeGreaterThan(f[1])
+  })
+
+  it('keeps fixed fingers even when they cannot all be satisfied together', () => {
+    const notes: Note[] = ['C4', 'E4'].map((n, i) => ({
+      id: `c${i}`,
+      pitch: pitch(n),
+      start: 0,
+      duration: 1,
+      hand: 'right'
+    }))
+    const f = fingers(
+      notes,
+      new Map<string, Finger>([
+        ['c0', 4],
+        ['c1', 2]
+      ])
+    )
+    expect(f).toEqual([4, 2])
+  })
+
+  it('gives the same answer when the notes come in a different order', () => {
+    const notes = line(C_SCALE_UP)
+    const shuffled = [
+      notes[3],
+      notes[0],
+      notes[7],
+      notes[2],
+      notes[5],
+      notes[1],
+      notes[6],
+      notes[4]
+    ]
+    const a = suggestFingering(notes)
+    const b = suggestFingering(shuffled)
+    for (const n of notes) expect(b.get(n.id)).toBe(a.get(n.id))
+  })
+
+  it('does not change the notes it is given', () => {
+    const notes = line(C_SCALE_UP)
+    const copy = JSON.stringify(notes)
+    suggestFingering(notes)
+    expect(JSON.stringify(notes)).toBe(copy)
+  })
+
+  it('handles 2000 notes in under 200 ms', () => {
+    let seed = 12345
+    const rand = (): number => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff
+      return seed / 0x7fffffff
+    }
+    const notes: Note[] = []
+    let p = 60
+    for (let i = 0; i < 2000; i++) {
+      p = Math.max(48, Math.min(84, p + Math.round((rand() - 0.5) * 8)))
+      notes.push({
+        id: `n${i}`,
+        pitch: p,
+        start: i * 0.5,
+        duration: 0.5,
+        hand: 'right'
+      })
+      if (i % 10 === 0) {
+        notes.push({
+          id: `c${i}`,
+          pitch: p + 4,
+          start: i * 0.5,
+          duration: 0.5,
+          hand: 'right'
+        })
+        notes.push({
+          id: `d${i}`,
+          pitch: p + 7,
+          start: i * 0.5,
+          duration: 0.5,
+          hand: 'right'
+        })
+      }
+    }
+    const t0 = performance.now()
+    const out = suggestFingering(notes)
+    const ms = performance.now() - t0
+    expect(out.size).toBe(notes.length)
+    for (const v of out.values()) {
+      expect(v).toBeGreaterThanOrEqual(1)
+      expect(v).toBeLessThanOrEqual(5)
+    }
+    expect(ms).toBeLessThan(200)
+  })
+})
