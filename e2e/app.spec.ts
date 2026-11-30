@@ -505,6 +505,17 @@ async function pressKeys(app: Awaited<ReturnType<typeof electron.launch>>, notes
   )
 }
 
+// A real piano lets go of its keys. Without this, a key pressed in pass 1 stays down and passes its step in pass 2 by itself.
+async function releaseKeys(app: Awaited<ReturnType<typeof electron.launch>>, notes: number[]): Promise<void> {
+  await app.evaluate(
+    ({ BrowserWindow }, keys) => {
+      const events = keys.map((note) => ({ kind: 'off', note, velocity: 0, timeUs: 0 }))
+      BrowserWindow.getAllWindows()[0].webContents.send('midi:event', events)
+    },
+    notes
+  )
+}
+
 test('Watch checks the keys against the song: a check on a hit, a cross on a wrong key, a status line, and nothing before Watch', async () => {
   test.setTimeout(90_000)
   const app = await launch()
@@ -994,6 +1005,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
       steps.push(text)
       await pressKeys(app, pitchesOf(text))
       await expect.poll(async () => (await readWait()) !== text, { timeout: 10_000 }).toBe(true)
+      await releaseKeys(app, pitchesOf(text))
     }
 
     // The first pass named D3 first. After the 16th note the second pass starts: its status says Pass 2,
