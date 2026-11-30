@@ -4,7 +4,8 @@
 import type { HandChoice } from './hands'
 import { readSetting, writeSetting, type SettingStorage } from './localSetting'
 import type { MatchSummary } from './matching'
-import { faster, wentWell } from './tempo'
+import { CLEAN_ROUNDS_TO_STEP_UP, faster, roundWasClean, slower } from './tempo'
+import { onceMoreText } from './practice'
 
 /** Only Watch and Learn are scored. Listen has no score. */
 export type ScoreMode = 'watch' | 'learn'
@@ -95,12 +96,20 @@ const SLOWEST = 'Try again, or loop the hardest bars.'
 
 /**
  * One next step after a finished run, from simple rules (the counts are compared, never the rounded percents).
- * A run is good by exactly the same rule as the tempo step-up (wentWell), so the card and the step-up never disagree. Easy to extend: add a rule before the last line (for example "loop the bars with the most slips", C4).
+ * A run is clean by exactly the same rule as the tempo step-up (roundWasClean), so the card and the step-up never disagree. Easy to extend: add a rule before the last line (for example "loop the bars with the most slips", C4).
  */
-export function nextStepText(score: RunScore, hands: HandChoice): string {
-  const good = wentWell(score)
-  if (!good) return score.tempoPercent <= 25 ? SLOWEST : SLOWER
-  if (score.tempoPercent < 100) return `Try ${faster(score.tempoPercent)}% speed.`
+export function nextStepText(score: RunScore, hands: HandChoice, streak: number = CLEAN_ROUNDS_TO_STEP_UP): string {
+  const good = roundWasClean(score, score.mode)
+  if (!good) {
+    if (score.tempoPercent <= 25) return SLOWEST
+    // A poor Play along run (under 60% right) names the slower step.
+    if (score.mode === 'watch' && score.hit * 10 < score.total * 6) return `Try ${slower(score.tempoPercent)}% speed next.`
+    return SLOWER
+  }
+  if (score.tempoPercent < 100) {
+    if (streak < CLEAN_ROUNDS_TO_STEP_UP) return onceMoreText(score.tempoPercent)
+    return `Try ${faster(score.tempoPercent)}% speed.`
+  }
   if (score.hit === score.total) {
     // One hand at full speed: the other hand next.
     if (hands === 'right') return 'Try the left hand.'
@@ -113,10 +122,11 @@ export function nextStepText(score: RunScore, hands: HandChoice): string {
 /** The one message read out at the finish: the same words as the card, plus the tempo step-up note when there is one. */
 export function finishAnnouncement(
   score: RunScore,
-  best: RunScore,
+  best: RunScore | undefined,
   isNew: boolean,
   hands: HandChoice,
-  stepNote: string | undefined
+  stepNote: string | undefined,
+  streak: number = CLEAN_ROUNDS_TO_STEP_UP
 ): string {
   const parts = scoreParts(score)
   const text = [
@@ -125,16 +135,25 @@ export function finishAnnouncement(
     parts.counts,
     parts.timing,
     bestText(best, isNew, hands),
-    nextStepText(score, hands)
+    nextStepText(score, hands, streak)
   ].join(' ')
-  return stepNote === undefined ? text : `${text} ${stepNote}`
+  // The once-more note is also the next-step line: say it once.
+  return stepNote === undefined || text.endsWith(stepNote) ? text : `${text} ${stepNote}`
+}
+
+/** A run can be a best run only with at least 80 percent right notes (counts compared, never the rounded percent). */
+export function meetsBestBar(score: RunScore): boolean {
+  return score.hit * 10 >= score.total * 8
 }
 
 /**
- * True when run a is better than run b: a higher tempo, then more right notes, then a higher timing
+ * True when run a is better than run b. A run under 80% right is never better; any run of 80% or more beats a stored
+ * best that is under 80%. Otherwise: a higher tempo, then more right notes, then a higher timing
  * percent (a missing one counts as 0), then fewer wrong keys. A tie is not better.
  */
 export function isBetter(a: RunScore, b: RunScore): boolean {
+  if (!meetsBestBar(a)) return false
+  if (!meetsBestBar(b)) return true
   if (a.tempoPercent !== b.tempoPercent) return a.tempoPercent > b.tempoPercent
   if (a.pitchPercent !== b.pitchPercent) return a.pitchPercent > b.pitchPercent
   const timingA = a.timingPercent ?? 0
@@ -204,7 +223,8 @@ export function saveBest(storage: ScoreStorage, songId: string, score: RunScore,
 }
 
 /** The line that shows a best run. isNew says it beat the old best. */
-export function bestText(best: RunScore, isNew: boolean, hands: HandChoice): string {
+export function bestText(best: RunScore | undefined, isNew: boolean, hands: HandChoice): string {
+  if (best === undefined) return 'Best run: none yet (needs 80% right).'
   const timing = best.mode === 'watch' ? `, ${best.timingPercent ?? 0}% on time` : ''
   const body = `${best.pitchPercent}% right${timing}, at ${best.tempoPercent}% speed.`
   const only = hands === 'both' ? '' : `${hands} hand only`

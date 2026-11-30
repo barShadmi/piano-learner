@@ -5,6 +5,7 @@ import {
   compactCounts,
   finishAnnouncement,
   isBetter,
+  meetsBestBar,
   nextStepText,
   scoreParts,
   loadBest,
@@ -139,6 +140,33 @@ describe('finishAnnouncement', () => {
     expect(finishAnnouncement(run, run, false, 'both', 'Nice run. Next time: 60% speed.')).toMatch(
       /Try 60% speed\. Nice run\. Next time: 60% speed\.$/
     )
+  })
+})
+
+describe('best run needs 80% right', () => {
+  it('compares counts: 8 of 10 qualifies, 7 of 10 does not, 159 of 200 does not', () => {
+    expect(meetsBestBar(score({ total: 10, hit: 8, pitchPercent: 80 }))).toBe(true)
+    expect(meetsBestBar(score({ total: 10, hit: 7, pitchPercent: 70 }))).toBe(false)
+    expect(meetsBestBar(score({ total: 200, hit: 159, pitchPercent: 80 }))).toBe(false)
+    expect(meetsBestBar(score({ total: 200, hit: 160, pitchPercent: 80 }))).toBe(true)
+  })
+
+  it('a run under 80% is never better, even at a higher tempo', () => {
+    expect(isBetter(score({ total: 10, hit: 7, pitchPercent: 70, tempoPercent: 100 }), score({ tempoPercent: 50 }))).toBe(false)
+  })
+
+  it('a run of 80% or more replaces a stored best that is under 80%', () => {
+    expect(isBetter(score({ tempoPercent: 50 }), score({ total: 10, hit: 3, pitchPercent: 30, tempoPercent: 100 }))).toBe(true)
+  })
+
+  it('says there is no best yet when there is none', () => {
+    expect(bestText(undefined, false, 'both')).toBe('Best run: none yet (needs 80% right).')
+  })
+
+  it('finishAnnouncement says it too, and the compact line has no New best', () => {
+    const run = score({ total: 10, hit: 5, pitchPercent: 50 })
+    expect(finishAnnouncement(run, undefined, false, 'both', undefined)).toContain('Best run: none yet (needs 80% right).')
+    expect(compactCounts(run, false)).not.toContain('New best')
   })
 })
 
@@ -362,6 +390,39 @@ describe('scoreParts', () => {
   })
 })
 
+describe('nextStepText after one clean round', () => {
+  const learn = (over: Partial<RunScore> = {}): RunScore =>
+    score({ mode: 'learn', total: 100, hit: 100, pitchPercent: 100, wrong: 0, onTime: 100, timingPercent: undefined, tempoPercent: 50, ...over })
+  const watch = (over: Partial<RunScore> = {}): RunScore =>
+    score({ mode: 'watch', total: 100, hit: 100, pitchPercent: 100, wrong: 0, onTime: 90, timingPercent: 90, tempoPercent: 50, ...over })
+
+  it('asks for one more clean run when the streak is 1', () => {
+    expect(nextStepText(learn(), 'both', 1)).toBe('Clean run. Once more at 50% speed to step up.')
+    expect(nextStepText(watch({ tempoPercent: 70 }), 'both', 1)).toBe('Clean run. Once more at 70% speed to step up.')
+  })
+
+  it('names the faster step when the streak is 2', () => {
+    expect(nextStepText(learn(), 'both', 2)).toBe('Try 60% speed.')
+  })
+
+  it('does not ask for one more at full speed, there is no step up', () => {
+    expect(nextStepText(learn({ tempoPercent: 100 }), 'right', 1)).toBe('Try the left hand.')
+  })
+
+  it('a poor Play along run (under 60% right) names the slower step', () => {
+    expect(nextStepText(watch({ hit: 59, pitchPercent: 59, tempoPercent: 70 }), 'both')).toBe('Try 60% speed next.')
+    expect(nextStepText(watch({ hit: 60, pitchPercent: 60, tempoPercent: 70 }), 'both')).toBe('Try again a bit slower, or loop the hardest bars.')
+  })
+
+  it('a poor Play along run at 25% keeps the plain advice', () => {
+    expect(nextStepText(watch({ hit: 30, pitchPercent: 30, tempoPercent: 25 }), 'both')).toBe('Try again, or loop the hardest bars.')
+  })
+
+  it('a poor Learn run keeps the old advice', () => {
+    expect(nextStepText(learn({ hit: 30, pitchPercent: 30, tempoPercent: 70 }), 'both')).toBe('Try again a bit slower, or loop the hardest bars.')
+  })
+})
+
 describe('nextStepText', () => {
   // A Learn run of 100 notes: all right unless told otherwise.
   const learn = (over: Partial<RunScore> = {}): RunScore =>
@@ -408,8 +469,9 @@ describe('nextStepText', () => {
 
   it('does not say faster after a Play along run with many wrong keys, and agrees with the tempo step-up on timing', () => {
     expect(nextStepText(watch({ wrong: 11 }), 'both')).toBe('Try again a bit slower, or loop the hardest bars.')
-    // The step-up rule (wentWell) does not look at timing yet (plan step C2), so the card must not either.
-    expect(nextStepText(watch({ onTime: 60, timingPercent: 60 }), 'both')).toBe('Try 60% speed.')
+    // Play along also needs 70% of the hit notes on time to be clean (C2), like the step-up rule.
+    expect(nextStepText(watch({ onTime: 60, timingPercent: 60 }), 'both')).toBe('Try again a bit slower, or loop the hardest bars.')
+    expect(nextStepText(watch({ onTime: 70, timingPercent: 70 }), 'both')).toBe('Try 60% speed.')
   })
 
   it('says to play once more for a good run that is not perfect at full speed', () => {

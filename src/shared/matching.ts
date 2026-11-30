@@ -64,6 +64,18 @@ export interface Matcher {
 const DEFAULT_ON_TIME_S = 0.12
 /** A press matches a note up to this many seconds early or late. */
 export const DEFAULT_WINDOW_S = 0.3
+/** The smallest hit window, whatever the tempo. */
+const MIN_WINDOW_S = 0.1
+
+/**
+ * The hit window for a song whose beat lasts `secondsPerBeat` (at the speed Bar plays): half a beat, never more than
+ * DEFAULT_WINDOW_S and never under 0.1 s. No beat, or one that is not a positive finite number, gives DEFAULT_WINDOW_S.
+ */
+export function hitWindowS(secondsPerBeat?: number): number {
+  if (secondsPerBeat === undefined || !Number.isFinite(secondsPerBeat) || secondsPerBeat <= 0) return DEFAULT_WINDOW_S
+  return Math.max(MIN_WINDOW_S, Math.min(DEFAULT_WINDOW_S, secondsPerBeat / 2))
+}
+
 // Absorbs floating point noise, so a press at exactly +0.30 s still counts.
 const EPS = 1e-9
 

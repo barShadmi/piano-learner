@@ -219,7 +219,7 @@ function PlaySong({ song }: { song: Song }) {
           {learnWaiting
             ? waitingText(waitForKey.waitingFor)
             : shownResult !== undefined
-              ? finishAnnouncement(shownResult.score, shownResult.best, shownResult.isNew, shownResult.hands, stepNote)
+              ? finishAnnouncement(shownResult.score, shownResult.best, shownResult.isNew, shownResult.hands, stepNote, shownResult.streak)
               : blocked !== undefined && !pianoConnected
                 ? noPianoText(blocked)
                 : firstTimeShown({ savedSetting, started })

@@ -7,12 +7,26 @@ import type { Finger, Note, Song } from './song/types'
 
 /** Costs, in made-up "effort" points. Lower is better. */
 export const COST = {
-  /** Repeating a pitch with a different finger. */
-  repeatChange: 2,
+  /**
+   * Repeating a pitch with a different finger. Big, because a repeated key is played with one finger
+   * (Twinkle D D must not be 1 then 2): the search shifts the hand earlier instead.
+   */
+  repeatChange: 12,
   /** A leap of more than an octave: the hand moves, any finger may follow. */
   handMove: 4,
   /** Thumb under or finger over the thumb, by the finger that is not the thumb. */
-  cross: { 2: 6, 3: 4, 4: 5 } as Record<number, number>,
+  cross: { 2: 6, 3: 3.5, 4: 5 } as Record<number, number>,
+  /**
+   * The thumb under finger 3 across a leap of a fourth, 5 semitones (C E G C: 1 2 3 1 2 3). Textbook broken
+   * chords do this. Dearer than a plain finger-3 crossing. Thirds (3 or 4 semitones) still never cross.
+   */
+  leapCross: 7,
+  /**
+   * A leap of a fourth up to an octave can be played by moving the whole hand: a fixed price plus this share
+   * of the cost of the move as the fingers stand (C2 G2 C3 E3 is 5 4 3 2, not 5 5 4 3). Two different fingers only.
+   */
+  leapShift: 3,
+  leapShiftShare: 0.5,
   /** A move the hand cannot do (crossing on a big step, reversing without the thumb). */
   impossible: 20,
   /** The same finger on two different pitches. */
@@ -21,13 +35,36 @@ export const COST = {
   gapTooWide: 2,
   /** Per finger of gap that is smaller than the interval needs. */
   gapTooNarrow: 1,
-  /** Finger 4 or finger 5 on a black key. */
+  /**
+   * A semitone step between the thumb on a white key and finger 3 on a black key, either way. This is the
+   * textbook chromatic scale (1 3 1 3 1 2 3 1 3 1 3 1 2 3): cheap, so a run of semitones keeps it.
+   */
+  chromaticPair: 0.1,
+  /**
+   * Finger 2 on a white key and finger 3 on the black key a semitone away, either way: not the chromatic
+   * way (the thumb takes the white key), so a little dearer than the pair above.
+   */
+  chromaticTwoThree: 0.3,
+  /** Right hand: B flat with a finger other than 4. */
+  rightBflatNotFour: 2.5,
+  /** Finger 5 on a black key. (Finger 4 on a black key is fine: B flat is played with 4 in every flat scale.) */
   blackKey: 1,
+  /**
+   * Taken off a crossing when the finger that crosses sits on a black key: the raised hand leaves the
+   * thumb room, and it puts the long fingers on the black keys (E flat major 3 1 2 3 4 1 2 3).
+   */
+  crossFromBlackKey: 1.5,
   /**
    * Thumb on a black key. Bigger than the gap between crossing after finger 4 (5) and after finger 3 (4),
    * so a scale like F major keeps 1 2 3 4 1 2 3 4 instead of putting the thumb on B flat.
    */
   blackThumb: 0.5,
+  /**
+   * Extra cost for each stepwise neighbour (a step of 2 semitones or less, before or after) of a thumb on a
+   * black key. In a scale or run the thumb stays on white keys (B flat major starts on 4, not on the thumb),
+   * while a thumb that a leap or a rest leaves alone (Fur Elise bass 5 2 1) stays cheap.
+   */
+  blackThumbStep: 3,
   /**
    * Extra cost when the thumb lands on a black key by crossing (thumb under, or a finger over the thumb).
    * Bigger than the gap between crossing after finger 4 (5) and after finger 3 (4), so F major keeps
@@ -59,6 +96,8 @@ export const COST = {
 const MAX_STEP = 12
 /** Largest step a thumb-under or finger-over crossing may cover. */
 const MAX_CROSS_STEP = 2
+/** The one leap, in semitones, that the thumb may still go under finger 3 for (broken chords). */
+const LEAP_CROSS_STEP = 5
 /** A silence longer than this, in beats, lets the hand start fresh. */
 const REST_GAP = 2
 /** Notes starting closer than this, in beats, are one chord. */
@@ -100,9 +139,33 @@ function idealGap(semitones: number): number {
 
 /** Cost of going from mirrored pitch a on finger fa to mirrored pitch b on finger fb. */
 function stepCost(a: number, fa: Finger, b: number, fb: Finger, sign: number): number {
+  let cost = rawStepCost(a, fa, b, fb, sign)
+  const size = Math.abs(b - a)
+  if (size === 1 && fa + fb === 5 && (fa === 2 || fa === 3)) {
+    const blackSide = fa === 3 ? a : b
+    if (isBlack(sign * blackSide) && !isBlack(sign * (a + b - blackSide))) cost += COST.chromaticTwoThree
+  }
+  if (size > 0 && size <= MAX_CROSS_STEP) {
+    if (fa === 1 && isBlack(sign * a)) cost += COST.blackThumbStep
+    if (fb === 1 && isBlack(sign * b)) cost += COST.blackThumbStep
+  }
+  // A leap of a fourth or more is a hand shift: any two different fingers may follow each other for a small
+  // price, except the thumb going under the little finger.
+  const littleFingerCross = b > a ? fa === 5 && fb === 1 : fa === 1 && fb === 5
+  if (size >= LEAP_CROSS_STEP && size <= MAX_STEP && fa !== fb && !littleFingerCross) {
+    return Math.min(cost, COST.leapShift + COST.leapShiftShare * cost)
+  }
+  return cost
+}
+
+function rawStepCost(a: number, fa: Finger, b: number, fb: Finger, sign: number): number {
   const d = b - a
   if (d === 0) return fa === fb ? 0 : COST.repeatChange
   const size = Math.abs(d)
+  if (size === 1 && fa + fb === 4 && fa !== fb && fa !== 2 && isBlack(sign * (fa === 3 ? a : b))) {
+    return COST.chromaticPair
+  }
+
   if (size > MAX_STEP) return COST.handMove
   const dir = d > 0 ? 1 : -1
   const along = (fb - fa) * dir
@@ -115,21 +178,28 @@ function stepCost(a: number, fa: Finger, b: number, fb: Finger, sign: number): n
   const thumbOk = dir > 0 ? fb === 1 : fa === 1
   const other = dir > 0 ? fa : fb
   // The thumb never goes under the little finger.
-  if (!thumbOk || size > MAX_CROSS_STEP || other === 5) return COST.impossible
+  if (!thumbOk || other === 5) return COST.impossible
+  if (size > MAX_CROSS_STEP) {
+    return other === 3 && size === LEAP_CROSS_STEP ? COST.leapCross : COST.impossible
+  }
   const thumbPitch = sign * (dir > 0 ? b : a)
   const anchor = COST.thumbAnchor[((thumbPitch % 12) + 12) % 12] ?? COST.thumbOffAnchor
+  const otherPitch = sign * (dir > 0 ? a : b)
   return (
-    COST.cross[other] +
+    COST.cross[other] -
+    (isBlack(otherPitch) ? COST.crossFromBlackKey : 0) +
     (size === 2 ? COST.crossWholeStep : 0) +
     anchor +
     (isBlack(thumbPitch) ? COST.crossToBlackThumb : 0)
   )
 }
 
-function noteCost(pitch: number, finger: Finger): number {
+function noteCost(pitch: number, finger: Finger, sign: number): number {
+  // Right hand: B flat is played with finger 4 (F, B flat, E flat, A flat, D flat major all do).
+  const bflatPenalty = sign === 1 && pitch % 12 === 10 && finger !== 4 ? COST.rightBflatNotFour : 0
   if (!isBlack(pitch)) return 0
-  if (finger === 1) return COST.blackThumb
-  return finger === 4 || finger === 5 ? COST.blackKey : 0
+  if (finger === 1) return COST.blackThumb + bflatPenalty
+  return (finger === 5 ? COST.blackKey : 0) + bflatPenalty
 }
 
 /** Every increasing set of `count` fingers out of 1..5. */
@@ -207,7 +277,7 @@ function choicesFor(group: Group, sign: number, fixed?: Map<string, Finger>): Ch
   return usable.map((fingers) => {
     let own = 0
     for (let i = 0; i < n; i++) {
-      own += noteCost(group.notes[i].pitch, fingers[i])
+      own += noteCost(group.notes[i].pitch, fingers[i], sign)
       if (i > 0) own += stepCost(group.m[i - 1], fingers[i - 1], group.m[i], fingers[i], sign)
       if (i > 1) {
         own +=

@@ -29,6 +29,8 @@ export interface UseWaitForKeyOptions {
   onStepDone?: (pitches: readonly number[], atS: number) => void
   /** Called for every key-down while active: ok is true when the pitch belongs to the current step; counts is true when it is also close enough to the step to count (not more than 0.3 s early). */
   onKey?: (pitch: number, ok: boolean, atS: number, counts: boolean) => void
+  /** The hit window now (hitWindowS): a key counts from this long before its step. Default 0.3 s. */
+  windowS?: number
 }
 
 export interface WaitForKey {
@@ -57,17 +59,17 @@ function same(a: Shown, b: Shown): boolean {
   )
 }
 
-// The waiter counts a key from this long before its step (the same as the matcher window).
-const EARLY_S = DEFAULT_WINDOW_S
-
-export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onStepDone, onKey }: UseWaitForKeyOptions): WaitForKey {
-  const waiter = useMemo(() => createWaiter(steps), [steps])
+export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onStepDone, onKey, windowS = DEFAULT_WINDOW_S }: UseWaitForKeyOptions): WaitForKey {
+  const waiter = useMemo(() => createWaiter(steps, { earlyS: windowS }), [steps]) // eslint-disable-line react-hooks/exhaustive-deps -- windowS changes go through setEarlyS, so the place is kept
+  useEffect(() => {
+    waiter.setEarlyS(windowS)
+  }, [waiter, windowS])
   const [shown, setShown] = useState<Shown>(NOT_HOLDING)
   // True from the moment the clock was stopped at a step until that step is done.
   const holding = useRef(false)
 
   // The newest values, read by the listener and the timer without restarting them.
-  const live = useLatest({ active, clock, keysDown, onStepDone, onKey })
+  const live = useLatest({ active, clock, keysDown, onStepDone, onKey, windowS })
 
   const publish = useCallback(
     (next: Shown) => {
@@ -117,10 +119,10 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
         if (ev.kind !== 'on' || ev.velocity <= 0) continue
         const at = live.current.clock.nowSeconds()
         const index = waiter.progress().step
-        // A key is right only when it belongs to the step and is not too early to count (see EARLY_S).
+        // A key is right only when it belongs to the step and is not too early to count (the window).
         const step = steps[index]
         const ok = waiter.expects(ev.note)
-        const counts = ok && step !== undefined && at >= step.startS - EARLY_S
+        const counts = ok && step !== undefined && at >= step.startS - live.current.windowS
         live.current.onKey?.(ev.note, ok, at, counts)
         if (waiter.press(ev.note, at)) {
           live.current.onStepDone?.(steps[index].pitches, steps[index].startS)

@@ -5,6 +5,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MidiEvent } from '../../../shared/audio'
+import { noteName } from '../../../shared/noteName'
 import Play from './Play'
 
 const falling = vi.hoisted(() => ({
@@ -219,7 +220,7 @@ describe('Play with a loop: Learn', () => {
     expect(text()).toContain('F#5')
   })
 
-  it('a good pass steps the tempo up for the next pass', async () => {
+  it('two good passes in a row step the tempo up for the next pass', async () => {
     seed('hands', right)
     seed('loop', { on: true, fromBar: 5, toBar: 5 })
     seed('tempo', { percent: 70, auto: true })
@@ -230,12 +231,20 @@ describe('Play with a loop: Learn', () => {
       await press(key)
     }
     await until(() => pass() === 2)
+    // The first clean round only says to repeat it: two in a row step the tempo up.
+    expect(text()).not.toContain('Nice round')
+    expect(text()).toContain('Tempo 70%')
+    for (const [name, key] of [['F#5', 78], ['E5', 76]] as const) {
+      await until(() => text().includes(`Waiting for you: ${name}.`))
+      await press(key)
+    }
+    await until(() => pass() === 3)
     expect(text()).toContain('Nice round. Next time: 80% speed.')
     expect(text()).toContain('Tempo 80%')
     expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toEqual({ percent: 80, auto: true })
   })
 
-  it('a tempo changed by hand during a pass keeps that pass from stepping up, the next pass may', async () => {
+  it('a tempo changed by hand during a pass keeps that pass from stepping up, two clean passes after it may', async () => {
     seed('hands', right)
     seed('loop', { on: true, fromBar: 5, toBar: 5 })
     seed('tempo', { percent: 70, auto: true })
@@ -249,12 +258,19 @@ describe('Play with a loop: Learn', () => {
     await until(() => pass() === 2)
     expect(text()).not.toContain('Nice round')
     expect(text()).toContain('Tempo 60%')
-    // The next pass is good on its own.
+    // The next pass is clean on its own, but one clean pass is not enough.
     await until(() => text().includes('Waiting for you: F#5.'))
     await press(78)
     await until(() => text().includes('Waiting for you: E5.'))
     await press(76)
     await until(() => pass() === 3)
+    expect(text()).not.toContain('Nice round')
+    // ... and a second good pass in a row steps up.
+    await until(() => text().includes('Waiting for you: F#5.'))
+    await press(78)
+    await until(() => text().includes('Waiting for you: E5.'))
+    await press(76)
+    await until(() => pass() === 4)
     expect(text()).toContain('Nice round. Next time: 70% speed.')
   })
 })
@@ -425,15 +441,16 @@ describe('Play: the score at the end of a run', () => {
   const worse = { mode: 'watch', total: 20, hit: 0, pitchPercent: 0, onTime: 0, early: 0, late: 0, wrong: 3, tempoPercent: 100 }
   const perfect = { ...worse, hit: 20, pitchPercent: 100, onTime: 20, timingPercent: 100 }
 
-  it('shows the Watch score and a new best, and saves it', async () => {
+  it('shows the Watch score, says there is no best yet under 80% right, and saves nothing', async () => {
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
     await endAfterWrongKey()
     expect(text()).toMatch(/Right notes: 0 of \d+\. Wrong keys: 1\./)
     expect(text()).toContain('On time: none played.')
-    expect(text()).toContain('New best! 0% right, 0% on time, at 100% speed.')
+    expect(text()).toContain('Best run: none yet (needs 80% right).')
+    expect(text()).not.toContain('New best')
     expect(text()).not.toContain('Finished: hit')
-    expect(storedBest('watch')).toMatchObject({ mode: 'watch', hit: 0, pitchPercent: 0 })
+    expect(storedBest('watch')).toBeNull()
   })
 
   it('shows the big percent, the counts, a next step, and lights the button that was used', async () => {
@@ -443,10 +460,43 @@ describe('Play: the score at the end of a run', () => {
     const big = host.querySelector('[data-score-percent]')
     expect(big?.textContent).toBe('0%')
     expect(text()).toContain('Right notes: 0 of')
-    expect(text()).toContain('Try again a bit slower, or loop the hardest bars.')
+    expect(text()).toContain('Try 90% speed next.')
     expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('true')
     expect(buttonNamed('Listen').getAttribute('aria-pressed')).toBe('false')
     expect(buttonNamed(/^Learn/).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  // Learn through the whole song: press every key it waits for. Names from the falling notes' pitches.
+  const learnWholeSong = async (): Promise<void> => {
+    const notes = falling.props!.timed.notes as unknown as Array<{ pitch: number }>
+    const byName = new Map(notes.map((n) => [noteName(n.pitch), n.pitch]))
+    const allRight = (): boolean => text().includes(`Right ${notes.length} ·`)
+    for (let i = 0; i < 400 && !allRight(); i++) {
+      await until(() => text().includes('Waiting for you:') || allRight(), 60_000)
+      const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
+      if (!m) break
+      const names = m[1].split(/, | and /)
+      await press(...names.map((nm) => byName.get(nm)!))
+    }
+    // The stand-in falling notes end the song when asked, like the real ones at the last note.
+    await act(async () => falling.props!.onEnd())
+  }
+
+  it('a Learn run with every note right is a new best and is saved', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    expect(text()).toContain('New best!')
+    expect(storedBest('learn')).toMatchObject({ mode: 'learn', pitchPercent: 100 })
+  })
+
+  it('the first clean Learn run below full speed asks for one more instead of stepping up', async () => {
+    seed('tempo', { percent: 50, auto: true })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    expect(text()).toContain('Clean run. Once more at 50% speed to step up.')
+    expect(text()).toContain('Tempo 50%')
   })
 
   it('clears the finished result when the tempo is changed, so the advice is never stale', async () => {
@@ -469,7 +519,7 @@ describe('Play: the score at the end of a run', () => {
     const statuses = [...host.querySelectorAll('[role="status"]')].filter((el) => /Right notes: /.test(el.textContent ?? ''))
     expect(statuses).toHaveLength(1)
     expect(statuses[0].textContent).toMatch(/^Song finished\. 0%\. Right notes: 0 of \d+\. Wrong keys: 1\./)
-    expect(statuses[0].textContent).toContain('Try again a bit slower, or loop the hardest bars.')
+    expect(statuses[0].textContent).toContain('Try 90% speed next.')
   })
 
   it('shows no stale keys-down text after the run has finished', async () => {
@@ -494,7 +544,7 @@ describe('Play: the score at the end of a run', () => {
     expect(storedBest('watch')).toEqual(perfect)
   })
 
-  it('counts a run once even when the end is seen twice', async () => {
+  it('scores a run once even when the end is seen twice', async () => {
     localStorage.setItem(`score:${SONG}:watch:both`, JSON.stringify(worse))
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
@@ -503,8 +553,10 @@ describe('Play: the score at the end of a run', () => {
       falling.props!.onEnd()
       falling.props!.onEnd()
     })
-    expect(text()).toContain('New best!')
-    expect(text()).not.toContain('Best Play along run:')
+    // The run is under 80% right: the stored best stays and is shown, once.
+    expect(text()).toContain('Best Play along run: 0% right, 0% on time, at 100% speed.')
+    expect(text()).not.toContain('New best')
+    expect(storedBest('watch')).toEqual(worse)
   })
 
   it('Learn shows only the right-notes score and says timing is not scored', async () => {
@@ -513,19 +565,20 @@ describe('Play: the score at the end of a run', () => {
     await endAfterWrongKey()
     expect(text()).toMatch(/Right notes: 0 of \d+\. Wrong keys: 1\./)
     expect(text()).toContain('Learn waits for you, so timing is not scored.')
-    expect(text()).toContain('New best! 0% right, at 100% speed.')
+    expect(text()).toContain('Best run: none yet (needs 80% right).')
     expect(text()).not.toContain('On time')
-    expect(storedBest('learn')).toMatchObject({ mode: 'learn' })
+    expect(storedBest('learn')).toBeNull()
   })
 
-  it('keeps the best per hands choice: a right-hand run is saved apart and says right hand only', async () => {
+  it('keeps the best per hands choice: a right-hand run does not touch the best of both hands', async () => {
     seed('hands', { choice: 'right', other: 'hear' })
     localStorage.setItem(`score:${SONG}:watch:both`, JSON.stringify(perfect))
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
     await endAfterWrongKey()
-    expect(text()).toContain('New best (right hand only)! 0% right, 0% on time, at 100% speed.')
-    expect(storedBest('watch', 'right')).toMatchObject({ mode: 'watch', hit: 0 })
+    // A run under 80% right takes no best slot, in any hands choice.
+    expect(text()).toContain('Best run: none yet (needs 80% right).')
+    expect(storedBest('watch', 'right')).toBeNull()
     expect(storedBest('watch')).toEqual(perfect)
   })
 
@@ -534,7 +587,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
     await endAfterWrongKey()
-    expect(text()).toContain('New best! 0% right')
+    expect(text()).toContain('Best run: none yet (needs 80% right).')
   })
 
   it('a slower run does not replace a faster best, even with more right notes', async () => {
@@ -571,18 +624,18 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed(/Play along \(song silent\)$/))
     await press(100)
     await act(async () => falling.props!.onEnd())
-    expect(text()).toContain('New best!')
+    expect(text()).toContain('Best run: none yet')
     await click(buttonNamed('Restart song'))
     expect(text()).not.toContain('Right notes')
-    expect(text()).not.toContain('best')
+    expect(text()).not.toContain('Best run')
     await click(buttonNamed(/Play along \(song silent\)$/))
     await press(100)
     await act(async () => falling.props!.onEnd())
-    expect(text()).toContain('Best Play along run:')
+    expect(text()).toContain('Best run: none yet')
     await click(buttonNamed(/^Loop: /))
     await click(host.querySelector('input[role="switch"]') as HTMLElement)
     expect(text()).not.toContain('Right notes')
-    expect(text()).not.toContain('best')
+    expect(text()).not.toContain('Best run')
     await click(buttonNamed(/^Learn/))
     expect(text()).not.toContain('Best Play along run')
   })
@@ -627,7 +680,7 @@ describe('Play: one status message at the end of a run (S5)', () => {
     const message = finished[0].textContent ?? ''
     expect(message).toContain('Song finished.')
     expect(message).toContain('Right notes: 0 of')
-    expect(message).toContain('New best! 0% right, 0% on time, at 100% speed.')
+    expect(message).toContain('Best run: none yet (needs 80% right).')
   })
 })
 

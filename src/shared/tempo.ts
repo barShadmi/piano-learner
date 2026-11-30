@@ -17,6 +17,8 @@ export interface RunSummary {
   hit: number
   /** Keys he pressed that were not asked for. */
   wrong: number
+  /** Notes hit within the on-time window. Only Play along looks at it. */
+  onTime?: number
 }
 
 /** What is remembered per song. */
@@ -74,17 +76,39 @@ export function wentWell(summary: RunSummary): boolean {
   return hit * 10 >= total * 9 && wrong * 10 <= Math.max(10, total)
 }
 
+/** Clean rounds in a row before the tempo steps up. */
+export const CLEAN_ROUNDS_TO_STEP_UP = 2
+
+/**
+ * A clean round: wentWell, and in Play along also at least 70 percent of the hit notes on time (counts compared).
+ * A section of 4 notes or fewer allows no wrong key at all.
+ */
+export function roundWasClean(summary: RunSummary, mode: 'watch' | 'learn'): boolean {
+  if (!wentWell(summary)) return false
+  if (summary.total <= 4 && summary.wrong !== 0) return false
+  if (mode === 'watch') {
+    const onTime = summary.onTime
+    if (onTime === undefined || !Number.isFinite(onTime) || onTime < 0) return false
+    return onTime * 10 >= summary.hit * 7
+  }
+  return true
+}
+
 /**
  * The next step after a run, or undefined when the tempo should stay as it is.
  * The percent is snapped to a step first, so 56 counts as 50 and the next step is 60.
- * A non-finite percent never steps up.
+ * A non-finite percent never steps up. `streak` is the clean rounds in a row including this one: the tempo steps up
+ * only from the second (the default assumes it, so a caller that keeps no count behaves as before).
  */
 export function stepUpAfterRun(
   percent: number,
   summary: RunSummary,
-  auto: boolean
+  auto: boolean,
+  mode: 'watch' | 'learn' = 'learn',
+  streak: number = CLEAN_ROUNDS_TO_STEP_UP
 ): number | undefined {
-  if (!auto || !Number.isFinite(percent) || !wentWell(summary)) return undefined
+  if (!auto || !Number.isFinite(percent) || !roundWasClean(summary, mode)) return undefined
+  if (streak < CLEAN_ROUNDS_TO_STEP_UP) return undefined
   const snapped = nearestTempo(percent)
   const last = TEMPO_STEPS[TEMPO_STEPS.length - 1]
   if (snapped >= last) return undefined

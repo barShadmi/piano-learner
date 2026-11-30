@@ -2,7 +2,7 @@ import { bestText, compactCounts, nextStepText, scoreParts, type RunScore } from
 import type { HandChoice } from '../../../shared/hands'
 import styles from './Play.module.css'
 
-type Result = { score: RunScore; best: RunScore; isNew: boolean; hands: HandChoice }
+type Result = { score: RunScore; best: RunScore | undefined; isNew: boolean; hands: HandChoice; streak: number }
 
 // The running counts (or the Listen round) in the status row. After a finished run the row stays empty: the result
 // is the card over the falling lanes (ResultCard) in the Falling notes layout, or the short ResultRow in the sheet layouts. aria-live off keeps the counts from being read out every half second.
@@ -34,7 +34,7 @@ export function ResultCard({ result }: { result: Result }) {
           {result.isNew ? '★ ' : ''}
           {bestText(result.best, result.isNew, result.hands)}
         </p>
-        <p className={styles.scoreNext}>{nextStepText(result.score, result.hands)}</p>
+        <p className={styles.scoreNext}>{nextStepText(result.score, result.hands, result.streak)}</p>
       </div>
     </div>
   )
@@ -53,7 +53,7 @@ export function ResultRow({ result }: { result: Result }) {
       <div className={styles.resultRowText}>
         <p>{compactCounts(result.score, result.isNew)}</p>
         <p>
-          <b>{nextStepText(result.score, result.hands)}</b>
+          <b>{nextStepText(result.score, result.hands, result.streak)}</b>
         </p>
       </div>
     </div>

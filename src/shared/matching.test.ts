@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createMatcher, matchNotesFor, type MatchNote } from './matching'
+import { createMatcher, DEFAULT_WINDOW_S, hitWindowS, matchNotesFor, type MatchNote } from './matching'
 import { songNotesInSeconds } from './songTime'
 import type { Song } from './song/types'
 
@@ -303,5 +303,30 @@ describe('matchNotesFor', () => {
       { id: 'y', pitch: 48, startS: 0, durationS: 0.5, hand: 'left' },
       { id: 'x', pitch: 60, startS: 0.5, durationS: 1, hand: 'right' }
     ])
+  })
+})
+
+describe('hitWindowS', () => {
+  it('is 0.3 s at 100 bpm (half a beat is 0.3 s)', () => {
+    expect(hitWindowS(0.6)).toBeCloseTo(0.3, 12)
+  })
+  it('stays at the 0.3 s cap for slow beats', () => {
+    expect(hitWindowS(1.2)).toBe(DEFAULT_WINDOW_S)
+    expect(hitWindowS(10)).toBe(DEFAULT_WINDOW_S)
+  })
+  it('is half a beat for fast songs: 200 bpm gives 0.15 s', () => {
+    expect(hitWindowS(0.3)).toBeCloseTo(0.15, 12)
+  })
+  it('never goes under 0.1 s', () => {
+    expect(hitWindowS(0.2)).toBeCloseTo(0.1, 12)
+    expect(hitWindowS(0.1)).toBe(0.1)
+    expect(hitWindowS(0.01)).toBe(0.1)
+  })
+  it('gives 0.3 s for no beat, zero, negative or non-finite beats', () => {
+    expect(hitWindowS(undefined)).toBe(0.3)
+    expect(hitWindowS(0)).toBe(0.3)
+    expect(hitWindowS(-1)).toBe(0.3)
+    expect(hitWindowS(Number.NaN)).toBe(0.3)
+    expect(hitWindowS(Number.POSITIVE_INFINITY)).toBe(0.3)
   })
 })

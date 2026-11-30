@@ -4,23 +4,26 @@ import { appStorage } from '../appStorage'
 import { useLatest } from '../useLatest'
 import { engineHands, type HandChoice, type HandsSetting } from '../../../shared/hands'
 import { clampLoop, inSection, loopSpan, type LoopSetting } from '../../../shared/loop'
-import { speedOf } from '../../../shared/tempo'
+import { nearestTempo, roundWasClean, speedOf, type RunSummary } from '../../../shared/tempo'
 import type { Song } from '../../../shared/song'
 import { SongClock } from '../falling/clock'
 import { correction } from '../falling/follow'
 import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
 import { keysPressed, leadInEnd, playView, soundIsRunning, SOUND_OFF, type Activity } from './playState'
-import { engineStart, LEARN_RESTART_OFFSET_S, nextTempoAfterRun, stepUpText, type Mode } from '../../../shared/practice'
-import { isBetter, loadBest, saveBest, scoreRun, type RunScore } from '../../../shared/score'
+import { engineStart, learnRestartOffsetS, nextTempoAfterRun, onceMoreText, stepUpText, type Mode } from '../../../shared/practice'
+import { isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunScore } from '../../../shared/score'
 import { useMatching } from './useMatching'
 import { useWaitForKey } from './useWaitForKey'
 import type { PlaySettings } from './usePlaySettings'
 
 interface Result {
   score: RunScore
-  best: RunScore
+  /** The best run to show: undefined when there is none yet (a run under 80% right never takes the slot). */
+  best: RunScore | undefined
   isNew: boolean
   hands: HandChoice
+  /** Clean rounds in a row including this run, for the next-step line. */
+  streak: number
 }
 
 // One run of the song on the Play screen: the clock, the engine song, the matcher and the waiter, the three ways
@@ -38,7 +41,7 @@ export function usePlayRun({
   pianoConnected: boolean
 }) {
   const {
-    timed, tempo, speed, speedRef, hands, loop, playedHands, endS, barCount, measureStarts, looping, endLimit,
+    timed, tempo, speed, speedRef, windowS, hands, loop, playedHands, endS, barCount, measureStarts, looping, endLimit,
     engineTimed, plan, matchNotes, otherNotes, waitSteps, beginFor, practiceStart, listenStartFor, listenStart,
     keepTempo, keepHands, keepLoop
   } = settings
@@ -50,6 +53,9 @@ export function usePlayRun({
   })
   // True when Bar changed the tempo during this run: the run then never steps the tempo up.
   const changedByHand = useRef(false)
+  // Clean rounds in a row for this song (in memory only). Two in a row step the tempo up; a tempo change by hand, a
+  // restart, a hands or loop change, or a round that was not clean starts the count again.
+  const cleanStreak = useRef(0)
   // "Nice run. Next time: 70% speed." after a step-up, until the next run or tempo change.
   const [stepNote, setStepNote] = useState<string | undefined>(undefined)
   // The score of the Watch or Learn run that just reached the end of the song, and the best line that goes with it.
@@ -81,7 +87,8 @@ export function usePlayRun({
   )
   const matching = useMatching({ notes: matchNotes, others: otherNotes, clock, subscribe: subscribeMidi, active: activity === 'watch' || activity === 'learn',
     // Learn does not match raw key presses: the waiter decides which keys are right (see useWaitForKey).
-    raw: activity !== 'learn'
+    raw: activity !== 'learn',
+    windowS
   })
   const { restart: restartMatching, finish: finishMatching, readSummary } = matching
   // Learn: the song stops at each note or chord until its keys are pressed. The held keys come from `keysDown`.
@@ -91,6 +98,7 @@ export function usePlayRun({
     subscribe: subscribeMidi,
     keysDown,
     active: activity === 'learn',
+    windowS,
     onStepDone: (pitches, atS) => {
       matching.credit(pitches, atS)
       // A Learn pass ends when the last step of the section is done.
@@ -213,6 +221,7 @@ export function usePlayRun({
     setStarted(true)
     setBlocked(undefined)
     changedByHand.current = false
+    cleanStreak.current = 0
     setStepNote(undefined)
     if (!(activity === 'paused' && mode === 'listen')) setPass(1)
     // Listen plays the other hand too, so it starts from the beginning of the song (or the section), not the practice start.
@@ -240,6 +249,8 @@ export function usePlayRun({
     if (!(activity === 'paused' && mode === 'watch')) {
       restartMatching(clock.nowSeconds())
       changedByHand.current = false
+      // Playing the same mode again straight after a finished run keeps the count of clean rounds.
+      if (!(activity === 'finished' && mode === 'watch')) cleanStreak.current = 0
       setStepNote(undefined)
       setPass(1)
     }
@@ -265,16 +276,18 @@ export function usePlayRun({
     if (!resuming) {
       // The matcher and the waiter keep different amounts of past notes; the offset makes both start from the same
       // note: none shows Missed.
-      restartMatching(clock.nowSeconds() + LEARN_RESTART_OFFSET_S)
+      restartMatching(clock.nowSeconds() + learnRestartOffsetS(windowS))
       restartWaiter(clock.nowSeconds())
       changedByHand.current = false
+      // Playing the same mode again straight after a finished run keeps the count of clean rounds.
+      if (!(activity === 'finished' && mode === 'learn')) cleanStreak.current = 0
       setStepNote(undefined)
       setPass(1)
     }
     // Resuming at a step that is still waiting: the clock stays stopped until the step is done.
     if (resuming && waitForKey.holding) clock.setSpeed(speed)
     else clock.play(speed)
-  }, [activity, mode, clock, speed, practiceStart, endLimit, stopListening, restartMatching, restartWaiter, waitForKey.holding, pianoConnected])
+  }, [activity, mode, clock, speed, practiceStart, endLimit, windowS, stopListening, restartMatching, restartWaiter, waitForKey.holding, pianoConnected])
   const view = playView({ activity, reason: heard, mode })
   const pause = useCallback(() => {
     if (view.pauseDisabled) return
@@ -289,10 +302,25 @@ export function usePlayRun({
     restartMatching(practiceStart)
     restartWaiter(practiceStart)
     changedByHand.current = false
+    cleanStreak.current = 0
     setStepNote(undefined)
     setPass(1)
     setActivity('idle')
   }, [clock, practiceStart, stopListening, restartMatching, restartWaiter])
+
+  // The clean-round count after a round that just ended: one more when it was clean, else back to 0. Only Play along and
+  // Learn count. A tempo change by hand during the round also starts the count again.
+  const nextStreak = useCallback((m: Mode | undefined, summary: RunSummary): number => {
+    if ((m !== 'watch' && m !== 'learn') || changedByHand.current) cleanStreak.current = 0
+    else cleanStreak.current = roundWasClean(summary, m) ? cleanStreak.current + 1 : 0
+    return cleanStreak.current
+  }, [])
+  // After the first of two clean rounds (and a step-up is possible) the status says to repeat once more.
+  const onceMoreNote = useCallback((tempoNow: { percent: number; auto: boolean }, m: Mode | undefined, summary: RunSummary, streak: number): string | undefined => {
+    if (streak !== 1) return undefined
+    const wouldStep = nextTempoAfterRun({ percent: tempoNow.percent, auto: tempoNow.auto, changedByHand: false, mode: m, summary, streak: 2 })
+    return wouldStep === undefined ? undefined : onceMoreText(nearestTempo(tempoNow.percent))
+  }, [])
 
   // The end of one pass of the loop: the next pass starts at once, from the start of the section. A good Watch or
   // Learn pass steps the tempo up first (not when Bar changed it during the pass). Listen starts the engine song again.
@@ -308,17 +336,21 @@ export function usePlayRun({
     }
     // Every note nobody played is now missed, and the counts are read at once (not after the next render).
     finishMatching()
+    const summary = readSummary()
+    const streak = nextStreak(now.mode, summary)
     const next = nextTempoAfterRun({
       percent: now.tempo.percent,
       auto: now.tempo.auto,
       changedByHand: changedByHand.current,
       mode: now.mode,
-      summary: readSummary()
+      summary,
+      streak
     })
     let spd = speedRef.current
     if (next === undefined) {
-      setStepNote(undefined)
+      setStepNote(onceMoreNote(now.tempo, now.mode, summary, streak))
     } else {
+      cleanStreak.current = 0
       keepTempo({ percent: next, auto: now.tempo.auto })
       setStepNote(stepUpText(next, 'pass'))
       spd = speedOf(next)
@@ -327,10 +359,10 @@ export function usePlayRun({
     // Every jump of the clock is followed by the matcher and the waiter starting again from the new place.
     // Learn's clock may be stopped at the last step: play() starts it again at the new speed.
     clock.seek(now.practiceStart)
-    restartMatching(now.activity === 'learn' ? now.practiceStart + LEARN_RESTART_OFFSET_S : now.practiceStart)
+    restartMatching(now.activity === 'learn' ? now.practiceStart + learnRestartOffsetS(windowS) : now.practiceStart)
     restartWaiter(now.practiceStart)
     clock.play(spd)
-  }, [clock, restartListen, finishMatching, readSummary, keepTempo, restartMatching, restartWaiter, latestRef, speedRef])
+  }, [clock, restartListen, finishMatching, readSummary, keepTempo, restartMatching, restartWaiter, latestRef, speedRef, windowS, nextStreak, onceMoreNote])
   useEffect(() => {
     passEnder.current = endPass
   }, [endPass])
@@ -357,27 +389,34 @@ export function usePlayRun({
     scoreChecked.current = true
     const summary = readSummary()
     const now = latestRef.current
+    const streak = nextStreak(now.mode, summary)
     // A run where no key was pressed is not scored: it is not saved as a 0% best.
     const score = keysPressed(summary) ? scoreRun(summary, activity, now.tempo.percent) : undefined
     if (score === undefined) {
       setResult(undefined)
     } else {
+      // Only a run with at least 80% right notes can take the best slot; a weaker run is shown but never stored.
       const old = loadBest(appStorage(), song.id, activity, hands.choice)
-      const isNew = old === undefined || isBetter(score, old)
+      const isNew = meetsBestBar(score) && (old === undefined || isBetter(score, old))
       if (isNew) saveBest(appStorage(), song.id, score, hands.choice)
-      setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice })
+      setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, streak })
     }
     const next = nextTempoAfterRun({
       percent: now.tempo.percent,
       auto: now.tempo.auto,
       changedByHand: changedByHand.current,
       mode: now.mode,
-      summary
+      summary,
+      streak
     })
-    if (next === undefined) return
+    if (next === undefined) {
+      setStepNote(onceMoreNote(now.tempo, now.mode, summary, streak))
+      return
+    }
+    cleanStreak.current = 0
     keepTempo({ percent: next, auto: now.tempo.auto })
     setStepNote(stepUpText(next))
-  }, [activity, song.id, hands.choice, finishMatching, readSummary, keepTempo, latestRef])
+  }, [activity, song.id, hands.choice, finishMatching, readSummary, keepTempo, latestRef, nextStreak, onceMoreNote])
 
   const onEnd = useCallback(() => {
     if (latestRef.current.looping) {
@@ -415,6 +454,7 @@ export function usePlayRun({
         backToStart()
       }
       changedByHand.current = true
+      cleanStreak.current = 0
       setStepNote(undefined)
       keepTempo({ percent, auto: tempo.auto })
       if (activity === 'listen' || activity === 'starting') {
@@ -443,6 +483,7 @@ export function usePlayRun({
         return
       }
       changedByHand.current = false
+      cleanStreak.current = 0
       setStepNote(undefined)
       if (listenRuns) {
         listenAgain()
@@ -477,6 +518,7 @@ export function usePlayRun({
       const section = loopSpan(next, measureStarts, endS)
       setPass(1)
       changedByHand.current = false
+      cleanStreak.current = 0
       setStepNote(undefined)
       if (activity === 'listen' || activity === 'starting') {
         const sectionTimed = { ...timed, notes: inSection(timed.notes, section) }

@@ -74,13 +74,12 @@
 
 .zoneRight {
   border: 2px solid var(--hand-right);
-  /* The hand colour at 30% over the key, so the band reads on a light key in both themes (the soft token vanished on dark). */
-  background: color-mix(in srgb, var(--hand-right) 30%, transparent);
+  background: var(--hand-right-zone);
 }
 
 .zoneLeft {
   border: 2px dashed var(--hand-left);
-  background: color-mix(in srgb, var(--hand-left) 30%, transparent);
+  background: var(--hand-left-zone);
 }
 
 .zoneLabel {

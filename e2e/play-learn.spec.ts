@@ -658,8 +658,8 @@ function pitchesOf(line: string): number[] {
   })
 }
 
-// Step-up: a good Learn run at 60% (at least 90% hit, at most a tenth wrong) moves the next run up one step.
-test('Tempo: a good Learn run steps up the tempo', async () => {
+// Step-up: two good Learn runs in a row at 60% (at least 90% hit, at most a tenth wrong) move the next run up one step.
+test('Tempo: two good Learn runs in a row step up the tempo', async () => {
   test.setTimeout(300_000)
   const app = await launch()
   try {
@@ -675,7 +675,7 @@ test('Tempo: a good Learn run steps up the tempo', async () => {
     const learnButton = window.getByRole('button', { name: 'Learn (wait for you)', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const finishedLine = window.getByRole('status').filter({ hasText: /Right notes: 72 of 72\./ })
-    const stepLine = window.getByRole('status').filter({ hasText: /^Nice run\. Next time: 70% speed\.$/ })
+    const stepLine = window.getByRole('status').filter({ hasText: /^Nice run\. Next time: 70% speed\.$/ }).first()
 
     // Slower four times: 100% to 60%.
     for (const label of ['Tempo 90%', 'Tempo 80%', 'Tempo 70%', 'Tempo 60%']) {
@@ -683,26 +683,34 @@ test('Tempo: a good Learn run steps up the tempo', async () => {
       await expect(tempoValue).toHaveText(label)
     }
 
-    await learnButton.click()
-    await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
-
     // Each time a stop names its keys, press them. Wait for the line to change (or the run to end) before the next stop.
     const waiting = async (): Promise<string | undefined> =>
       (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
-    for (let stop = 0; stop < 200 && (await finishedLine.count()) === 0; stop++) {
-      await expect
-        .poll(async () => (await finishedLine.count()) > 0 || (await waiting()) !== undefined, { timeout: 60_000 })
-        .toBe(true)
-      const text = await waiting()
-      if (text === undefined) break
-      await pressKeys(app, pitchesOf(text))
-      await expect
-        .poll(async () => (await finishedLine.count()) > 0 || (await waiting()) !== text, { timeout: 10_000 })
-        .toBe(true)
+    const learnWholeSong = async (): Promise<void> => {
+      await learnButton.click()
+      await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
+      for (let stop = 0; stop < 200 && (await finishedLine.count()) === 0; stop++) {
+        await expect
+          .poll(async () => (await finishedLine.count()) > 0 || (await waiting()) !== undefined, { timeout: 60_000 })
+          .toBe(true)
+        const text = await waiting()
+        if (text === undefined) break
+        await pressKeys(app, pitchesOf(text))
+        await expect
+          .poll(async () => (await finishedLine.count()) > 0 || (await waiting()) !== text, { timeout: 10_000 })
+          .toBe(true)
+      }
+      await expect(finishedLine).toBeVisible({ timeout: 30_000 })
     }
 
-    // The run went well, so the next run is one step faster and the line says so.
-    await expect(finishedLine).toBeVisible({ timeout: 30_000 })
+    // The first clean run only asks for one more at the same speed: the tempo stays at 60%.
+    await learnWholeSong()
+    await expect(finishedLine).toContainText('Clean run. Once more at 60% speed to step up.')
+    await expect(window.getByText('Nice run. Next time', { exact: false })).toHaveCount(0)
+    await expect(tempoValue).toHaveText('Tempo 60%')
+
+    // The second clean run in a row steps the next run one step faster and the line says so.
+    await learnWholeSong()
     await expect(stepLine).toBeVisible({ timeout: 10_000 })
     await expect(tempoValue).toHaveText('Tempo 70%')
   } finally {

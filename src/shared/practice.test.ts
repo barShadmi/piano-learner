@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_WINDOW_S, type MatchNote } from './matching'
 import type { LoopSetting } from './loop'
-import { beginPointS, engineStart, isOtherHandKey, LEARN_RESTART_OFFSET_S, loopLeadStartS, nextTempoAfterRun, practiceStartS, stepUpText } from './practice'
+import { beginPointS, engineStart, isOtherHandKey, LEARN_RESTART_OFFSET_S, learnRestartOffsetS, loopLeadStartS, nextTempoAfterRun, onceMoreText, practiceStartS, stepUpText } from './practice'
 
 describe('engineStart', () => {
   it('waits for the rest of the lead-in when the clock is before 0', () => {
@@ -29,7 +29,7 @@ describe('engineStart at a slower tempo', () => {
 })
 
 describe('nextTempoAfterRun', () => {
-  const good = { total: 20, hit: 19, wrong: 1 }
+  const good = { total: 20, hit: 19, wrong: 1, onTime: 19 }
   const base = { percent: 60, auto: true, changedByHand: false, mode: 'learn' as const, summary: good }
   it('steps up after a good Watch or Learn run', () => {
     expect(nextTempoAfterRun(base)).toBe(70)
@@ -156,5 +156,41 @@ describe('beginPointS', () => {
 
   it('uses the lead-in before the first practised note of a section that starts with the song', () => {
     expect(beginPointS(notes, 'left', { on: true, fromBar: 1, toBar: 1 }, starts, 12, 2, -2)).toBe(-1)
+  })
+})
+
+describe('nextTempoAfterRun with a streak of clean rounds', () => {
+  const clean = { total: 20, hit: 20, wrong: 0, onTime: 20 }
+  const base = { percent: 60, auto: true, changedByHand: false, mode: 'learn' as const, summary: clean }
+
+  it('does not step up after the first clean round', () => {
+    expect(nextTempoAfterRun({ ...base, streak: 1 })).toBeUndefined()
+  })
+  it('steps up after the second', () => {
+    expect(nextTempoAfterRun({ ...base, streak: 2 })).toBe(70)
+  })
+  it('needs the Play along timing too', () => {
+    expect(nextTempoAfterRun({ ...base, mode: 'watch', streak: 2, summary: { ...clean, onTime: 5 } })).toBeUndefined()
+    expect(nextTempoAfterRun({ ...base, mode: 'watch', streak: 2 })).toBe(70)
+  })
+})
+
+describe('onceMoreText', () => {
+  it('names the tempo to repeat', () => {
+    expect(onceMoreText(60)).toBe('Clean run. Once more at 60% speed to step up.')
+  })
+})
+
+describe('window-aware helpers', () => {
+  it('learnRestartOffsetS follows the window and equals the old constant at 0.3', () => {
+    expect(learnRestartOffsetS(0.3)).toBeCloseTo(LEARN_RESTART_OFFSET_S, 12)
+    expect(learnRestartOffsetS(0.15)).toBeCloseTo(0.1, 12)
+  })
+  it('isOtherHandKey uses the given window', () => {
+    const right: MatchNote[] = []
+    const left: MatchNote[] = [{ id: 'l', pitch: 48, startS: 1, durationS: 0.5, hand: 'left' }]
+    expect(isOtherHandKey(right, left, 48, 1.2, 0.15)).toBe(false)
+    expect(isOtherHandKey(right, left, 48, 1.1, 0.15)).toBe(true)
+    expect(isOtherHandKey(right, left, 48, 1.2)).toBe(true)
   })
 })
