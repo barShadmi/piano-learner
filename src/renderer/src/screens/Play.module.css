@@ -52,6 +52,16 @@
     line-height: var(--leading);
   }
 
+  /* A very long title takes the body size, so it stays on two lines even where the letters are wider. */
+  .titleLong {
+    font-size: var(--text-md);
+  }
+
+  /* Two lines of the smaller size fit in the 44 px row, so a long reason does not push the falling notes down. */
+  .soundLine .soundReason {
+    font-size: var(--text-sm);
+  }
+
   /* The title line is 18 px x leading here, shorter than the 44 px Back box: lift the box so its text sits near the first line. */
   .titleLine .back {
     margin-top: calc(-1 * var(--space-1));

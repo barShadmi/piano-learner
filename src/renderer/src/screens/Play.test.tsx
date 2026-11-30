@@ -313,6 +313,21 @@ describe('Play with a loop: changing the loop', () => {
     expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('turning the loop off while Learn waits keeps the place: the song does not jump back to its start', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    seed('loop', { on: true, fromBar: 5, toBar: 6 })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await until(() => text().includes('Waiting for you: F#5.'))
+    await press(78)
+    await until(() => text().includes('Waiting for you: E5.'))
+    await openMenu()
+    await click(host.querySelector('input[role="switch"]') as HTMLElement)
+    expect(loopSaved()).toEqual({ on: false, fromBar: 5, toBar: 6 })
+    await run(1000)
+    expect(text()).toContain('Waiting for you: E5.')
+  })
+
   it('a new range restarts a running song at the section start, with round 1 and empty counts', async () => {
     seed('loop', { on: true, fromBar: 8, toBar: 8 })
     await showPlay()
@@ -787,7 +802,7 @@ describe('Play: layouts', () => {
 
   it('writes the legend for each layout', async () => {
     await showPlay()
-    expect(legend()).toBe('Blue = right hand (R, or a stripe on the right edge) · Orange = left hand (L, or a stripe on the left edge)')
+    expect(legend()).toBe('Blue = right hand (R, right-edge stripe) · Orange = left hand (L, left-edge stripe)')
     await choose('Notes + sheet')
     expect(legend()).toBe('Blue = right hand (R, or right-edge stripe) · Orange = left hand (L, or left-edge stripe) · Sheet above: top staff = right, bottom = left')
     await choose('Sheet')

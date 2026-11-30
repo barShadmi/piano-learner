@@ -85,8 +85,17 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
 
   // The clock may not run past the next step that is waiting, even when a frame or a tick comes late.
   // The ceiling follows Learn: set while it is active, removed when it stops or the waiter is replaced.
+  // A waiter made while the song is playing (the steps changed, e.g. the loop was turned off) starts at the clock, so its
+  // first step is not behind the clock and the ceiling never pulls the song back.
+  const startedAt = useRef<typeof waiter | undefined>(undefined)
   useEffect(() => {
-    if (active) clock.setCeiling?.(waiter.nextStartS())
+    if (active) {
+      if (startedAt.current !== waiter) {
+        startedAt.current = waiter
+        waiter.reset(clock.nowSeconds())
+      }
+      clock.setCeiling?.(waiter.nextStartS())
+    }
     return () => clock.setCeiling?.(undefined)
   }, [active, waiter, clock])
 

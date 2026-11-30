@@ -18,6 +18,9 @@ const fake = vi.hoisted(() => ({
   cursorEl: undefined as unknown as HTMLElement,
   // What the fake drawing reports: the system heights (in OSMD units) and one SVG element per staff to fade.
   systemHeights: [14.5],
+  // The song step the fake cursor is on, and the first step of the drawing. Like OSMD, a render() leaves the cursor where it was.
+  cursorAt: 0,
+  windowBase: 0,
   staffEls: [] as Element[]
 }))
 
@@ -29,9 +32,11 @@ vi.mock('opensheetmusicdisplay', () => {
     }
     next() {
       fake.log.push('next')
+      fake.cursorAt++
     }
     reset() {
       fake.log.push('reset')
+      fake.cursorAt = fake.windowBase
     }
     Dispose() {
       fake.log.push('dispose-cursor')
@@ -52,6 +57,8 @@ vi.mock('opensheetmusicdisplay', () => {
     zoom = 1
     setOptions(o: { drawFromMeasureNumber?: number; drawUpToMeasureNumber?: number }) {
       fake.log.push(`options:${o.drawFromMeasureNumber}-${o.drawUpToMeasureNumber}`)
+      // One onset per bar in the long test song.
+      fake.windowBase = (o.drawFromMeasureNumber ?? 1) - 1
     }
     get GraphicSheet() {
       const notes = (el: Element) => [{ getSVGGElement: () => el }]
@@ -120,6 +127,8 @@ beforeEach(() => {
   fake.log = []
   fake.loadError = undefined
   fake.systemHeights = [14.5]
+  fake.cursorAt = 0
+  fake.windowBase = 0
   fake.staffEls = []
   fake.cursorEl = document.createElement('img')
   frames = []
@@ -314,7 +323,20 @@ describe('SheetView', () => {
 
     it('draws only the bars around the cursor, and loads the whole song once', async () => {
       await show(long)
-      expect(fake.log).toEqual(['new', 'load:xml', 'options:1-16', 'render', 'show'])
+      expect(fake.log).toEqual(['new', 'load:xml', 'options:1-16', 'render', 'reset', 'show'])
+    })
+
+    it('opens in the middle of a long song with the cursor on the clock position, not on the first step', async () => {
+      clock.seek(4 * 20) // bar 20: the window is bars 12 to 31
+      await show(long)
+      expect(fake.log.slice(0, 5)).toEqual(['new', 'load:xml', 'options:13-32', 'render', 'reset'])
+      await frame()
+      expect(fake.cursorAt).toBe(20)
+    })
+
+    it('does not let OSMD put the cursor back where it was before a render', async () => {
+      await show(long)
+      expect((fake.rules as { RestoreCursorAfterRerender?: boolean }).RestoreCursorAfterRerender).toBe(false)
     })
 
     it('draws a short song whole, with no window asked for', async () => {

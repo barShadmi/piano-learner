@@ -98,6 +98,8 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
         // OSMD leaves about 50 px empty above the first line; the screen has room for two lines without it.
         instance.EngravingRules.PageTopMargin = 0
         instance.EngravingRules.PageTopMarginNarrow = 0
+        // After a render OSMD puts the cursor back where it was, which is outside a window. The view places it itself.
+        instance.EngravingRules.RestoreCursorAfterRerender = false
         await instance.load(xml)
         if (cancelled) return
         const { barStarts } = made
@@ -126,6 +128,8 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
         const startBeat = beatAtSeconds(song, clock.nowSeconds())
         draw(barWindow(barAt(startBeat), totalBars))
         const cursor = instance.cursor
+        // A window starts the cursor on its first bar; the loop below steps it to the clock position.
+        if (drawn) cursor.reset()
         cursor.show()
         setStatus('ready')
 

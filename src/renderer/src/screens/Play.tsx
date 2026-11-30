@@ -87,7 +87,7 @@ function Header({ title, children }: { title: string; children?: ReactNode }) {
         <a href="#/" className={`button ${styles.back}`}>
           Back to your songs
         </a>
-        <h1 className={styles.title} id="play-title">
+        <h1 className={`${styles.title} ${title.length > 60 ? styles.titleLong : ''}`} id="play-title">
           {title}
         </h1>
       </div>
@@ -274,7 +274,7 @@ function PlaySong({ song }: { song: Song }) {
                 ? `Top staff = right hand · Bottom staff = left hand${hands.choice === 'both' ? '' : ` · Practicing: ${hands.choice} hand`}`
                 : layout === 'both'
                   ? 'Blue = right hand (R, or right-edge stripe) · Orange = left hand (L, or left-edge stripe) · Sheet above: top staff = right, bottom = left'
-                  : 'Blue = right hand (R, or a stripe on the right edge) · Orange = left hand (L, or a stripe on the left edge)'}
+                  : 'Blue = right hand (R, right-edge stripe) · Orange = left hand (L, left-edge stripe)'}
               {fadedHand !== undefined && fallingShown ? ` · Faded = ${fadedHand} hand` : ''}
               {looping ? ` · ${loopLegend(loop)}` : ''}
             </p>

@@ -30,7 +30,7 @@ interface Result {
 }
 
 // One run of the song on the Play screen: the clock, the engine song, the matcher and the waiter, the three ways
-// to start (Listen, Play along, Learn), the loop roundes, the end of the song and what Bar changes while it goes.
+// to start (Listen, Play along, Learn), the loop rounds, the end of the song and what Bar changes while it goes.
 // It reads Bar's choices from `settings` (usePlaySettings) and has its own handlers for changing them mid-run.
 export function usePlayRun({
   song,
