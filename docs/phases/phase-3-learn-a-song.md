@@ -9,7 +9,7 @@ Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to buil
 - [x] Tempo 25% to 100%, with automatic step-up (B)
 - [x] One-hand mode, other hand played or muted (B)
 - [x] Loop a section (B)
-- [ ] Auto fingering in the Python helper, editable (B+, hard)
+- [x] Auto fingering in the Python helper, editable (B+, hard)
 - [ ] Hand zones and finger numbers on the keyboard and falling notes (B)
 - [ ] Score per run for pitch and timing (B)
 - [ ] Layouts: falling notes, sheet, or both (B)

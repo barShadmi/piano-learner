@@ -26,3 +26,9 @@
 - A perfect Learn pass never shows "Hit 16": the counts reset with the next pass, so only the step-up line ("Nice pass. Next time: ...") shows how the pass went.
 - Arrow keys do nothing in the loop menu; the steppers and the switch are buttons and a checkbox (Tab and Space/Enter only).
 - The Play header is crowded (Tempo, Hands, Loop and the way back, with the title cut to a few characters at 110% zoom). A single "Practice" menu is worth a design pass.
+
+## From task 7 (auto fingering, editable)
+- Fingering is pure TypeScript (`src/shared/fingering.ts`), not the Python helper. No helper exists yet, and bundling Python into the Windows installer cannot be checked yet. The task title still says "Python helper"; the phase 3 summary for Bar must say it is TypeScript.
+- Known first-version gaps in the suggestions: Bb and Eb major scales, harmonic A minor, chromatic runs, the thumb under finger 5 after leaps in random tunes, and E major for the left hand going down.
+- Changing a finger restarts the falling-notes canvas (the notes are drawn again with the new finger; the song clock is not affected).
+- Task 8 (finger numbers on the keyboard and falling notes) must read the fingered notes (`fingeredTimed` in Play), not `timed`, or it shows the printed or missing fingers and ignores Bar's choices.

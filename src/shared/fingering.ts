@@ -1,0 +1,384 @@
+// Suggests finger numbers for the notes of ONE hand.
+// Dynamic programming (Viterbi) over the note groups in time order: a group is one note, or a chord
+// (notes that start together). Every group has a few possible finger choices; the cheapest path wins.
+// The left hand is the mirror of the right hand (pitch is negated), so one set of rules serves both.
+
+import type { Finger, Note, Song } from './song/types'
+
+/** Costs, in made-up "effort" points. Lower is better. */
+export const COST = {
+  /** Repeating a pitch with a different finger. */
+  repeatChange: 2,
+  /** A leap of more than an octave: the hand moves, any finger may follow. */
+  handMove: 4,
+  /** Thumb under or finger over the thumb, by the finger that is not the thumb. */
+  cross: { 2: 6, 3: 4, 4: 5 } as Record<number, number>,
+  /** A move the hand cannot do (crossing on a big step, reversing without the thumb). */
+  impossible: 20,
+  /** The same finger on two different pitches. */
+  sameFinger: 8,
+  /** Per finger of gap that is bigger than the interval needs (a stretch). */
+  gapTooWide: 2,
+  /** Per finger of gap that is smaller than the interval needs. */
+  gapTooNarrow: 1,
+  /** Finger 4 or finger 5 on a black key. */
+  blackKey: 1,
+  /**
+   * Thumb on a black key. Bigger than the gap between crossing after finger 4 (5) and after finger 3 (4),
+   * so a scale like F major keeps 1 2 3 4 1 2 3 4 instead of putting the thumb on B flat.
+   */
+  blackThumb: 0.5,
+  /**
+   * Extra cost when the thumb lands on a black key by crossing (thumb under, or a finger over the thumb).
+   * Bigger than the gap between crossing after finger 4 (5) and after finger 3 (4), so F major keeps
+   * 1 2 3 4 1 2 3 4. A thumb that steps out onto a black key (Fur Elise bass 5 2 1) stays cheap.
+   */
+  crossToBlackThumb: 3,
+  /** Per finger of unevenness between the gaps of neighbouring chord notes (1 3 5 beats 1 2 5). */
+  chordUneven: 0.1,
+  /**
+   * Extra cost when a crossing happens on a whole-tone step. Textbook scales cross on the half steps
+   * (E-F, B-C), going up and coming down, which also breaks the ties between equal-cost fingerings.
+   */
+  crossWholeStep: 0.5,
+  /**
+   * Tie-breaker: a crossing costs a little more when its thumb is not on C (0), G (0.05) or F (0.1),
+   * the anchors of the textbook C-major patterns: thumb on F and C going up with the right hand,
+   * on G and C going up with the left. It replaces "whichever fingering the search met first"
+   * when several fingerings cost the same. Small enough (a few crossings cost under 0.5) never
+   * to beat a real cost such as a whole-tone crossing.
+   */
+  thumbAnchor: { 0: 0, 7: 0.05, 5: 0.1 } as Record<number, number>,
+  /** The cost of a thumb on any other pitch class. */
+  thumbOffAnchor: 0.2,
+  /** Per finger that changes when the hand jumps from one chord to the next (a hand shift, not legato). */
+  chordShift: 0.25
+}
+
+/** Largest step, in semitones, that is still one hand position (an octave). */
+const MAX_STEP = 12
+/** Largest step a thumb-under or finger-over crossing may cover. */
+const MAX_CROSS_STEP = 2
+/** A silence longer than this, in beats, lets the hand start fresh. */
+const REST_GAP = 2
+/** Notes starting closer than this, in beats, are one chord. */
+const SAME_TIME = 1e-6
+
+const BLACK_PITCH_CLASSES = new Set([1, 3, 6, 8, 10])
+
+interface Group {
+  /**
+   * One note per distinct pitch, sorted so the thumb side comes first (low pitch for the right hand,
+   * high for the left). Two notes with the same pitch at the same start share one finger.
+   */
+  notes: Note[]
+  /** All the notes of each slot of `notes` (the same pitch, so they share a finger). */
+  same: Note[][]
+  /** Mirrored pitch of each note: the pitch itself for the right hand, its negative for the left. */
+  m: number[]
+  start: number
+  end: number
+}
+
+interface Choice {
+  fingers: Finger[]
+  /** Cost of the choice by itself: black keys and the spread inside a chord. */
+  own: number
+}
+
+function isBlack(pitch: number): boolean {
+  return BLACK_PITCH_CLASSES.has(((pitch % 12) + 12) % 12)
+}
+
+/** The finger gap that fits an interval of `semitones` (0 is not asked). */
+function idealGap(semitones: number): number {
+  if (semitones <= 2) return 1
+  if (semitones <= 4) return 2
+  if (semitones === 5) return 3
+  return 4
+}
+
+/** Cost of going from mirrored pitch a on finger fa to mirrored pitch b on finger fb. */
+function stepCost(a: number, fa: Finger, b: number, fb: Finger, sign: number): number {
+  const d = b - a
+  if (d === 0) return fa === fb ? 0 : COST.repeatChange
+  const size = Math.abs(d)
+  if (size > MAX_STEP) return COST.handMove
+  const dir = d > 0 ? 1 : -1
+  const along = (fb - fa) * dir
+  if (along > 0) {
+    const gap = idealGap(size)
+    return along > gap ? (along - gap) * COST.gapTooWide : (gap - along) * COST.gapTooNarrow
+  }
+  if (along === 0) return COST.sameFinger
+  // Against the direction: only the thumb may do that (under going out, a finger over coming back).
+  const thumbOk = dir > 0 ? fb === 1 : fa === 1
+  const other = dir > 0 ? fa : fb
+  // The thumb never goes under the little finger.
+  if (!thumbOk || size > MAX_CROSS_STEP || other === 5) return COST.impossible
+  const thumbPitch = sign * (dir > 0 ? b : a)
+  const anchor = COST.thumbAnchor[((thumbPitch % 12) + 12) % 12] ?? COST.thumbOffAnchor
+  return (
+    COST.cross[other] +
+    (size === 2 ? COST.crossWholeStep : 0) +
+    anchor +
+    (isBlack(thumbPitch) ? COST.crossToBlackThumb : 0)
+  )
+}
+
+function noteCost(pitch: number, finger: Finger): number {
+  if (!isBlack(pitch)) return 0
+  if (finger === 1) return COST.blackThumb
+  return finger === 4 || finger === 5 ? COST.blackKey : 0
+}
+
+/** Every increasing set of `count` fingers out of 1..5. */
+function increasingSets(count: number): Finger[][] {
+  const out: Finger[][] = []
+  const walk = (from: number, chosen: Finger[]): void => {
+    if (chosen.length === count) {
+      out.push(chosen)
+      return
+    }
+    for (let f = from; f <= 5; f++) walk(f + 1, [...chosen, f as Finger])
+  }
+  walk(1, [])
+  return out
+}
+
+const SETS = [0, 1, 2, 3, 4, 5].map(increasingSets)
+
+function groupNotes(notes: Note[], mirror: boolean): Group[] {
+  const sign = mirror ? -1 : 1
+  const sorted = [...notes].sort(
+    (a, b) =>
+      a.start - b.start || sign * (a.pitch - b.pitch) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  )
+  const groups: Group[] = []
+  for (const note of sorted) {
+    const last = groups[groups.length - 1]
+    if (last && Math.abs(note.start - last.start) < SAME_TIME) {
+      last.end = Math.max(last.end, note.start + note.duration)
+      if (last.notes[last.notes.length - 1].pitch === note.pitch) {
+        last.same[last.same.length - 1].push(note)
+      } else {
+        last.notes.push(note)
+        last.same.push([note])
+        last.m.push(sign * note.pitch)
+      }
+    } else {
+      groups.push({
+        notes: [note],
+        same: [[note]],
+        m: [sign * note.pitch],
+        start: note.start,
+        end: note.start + note.duration
+      })
+    }
+  }
+  return groups
+}
+
+/** The finger wanted for a slot: the first valid fixed finger of the notes in it. */
+function wantedFinger(slot: Note[], fixed?: Map<string, Finger>): Finger | undefined {
+  if (!fixed) return undefined
+  for (const note of slot) {
+    const want = fixed.get(note.id)
+    if (want !== undefined) return want
+  }
+  return undefined
+}
+
+function choicesFor(group: Group, sign: number, fixed?: Map<string, Finger>): Choice[] {
+  const n = group.notes.length
+  const all: Finger[][] =
+    n <= 5 ? SETS[n] : [group.notes.map((_, i) => Math.min(i + 1, 5) as Finger)]
+  let usable = all
+  if (fixed) {
+    const matching = all.filter((fingers) =>
+      group.same.every((slot, i) => {
+        const want = wantedFinger(slot, fixed)
+        return want === undefined || want === fingers[i]
+      })
+    )
+    // Fixed fingers that cannot all hold in one chord: keep the full list, the fixed ones are put back at the end.
+    if (matching.length > 0) usable = matching
+  }
+  return usable.map((fingers) => {
+    let own = 0
+    for (let i = 0; i < n; i++) {
+      own += noteCost(group.notes[i].pitch, fingers[i])
+      if (i > 0) own += stepCost(group.m[i - 1], fingers[i - 1], group.m[i], fingers[i], sign)
+      if (i > 1) {
+        own +=
+          COST.chordUneven *
+          Math.abs(fingers[i] - fingers[i - 1] - (fingers[i - 1] - fingers[i - 2]))
+      }
+    }
+    return { fingers, own }
+  })
+}
+
+/** The notes of the two groups that sit closest together in pitch. */
+function closestPair(a: Group, b: Group): [number, number] {
+  let bestI = 0
+  let bestJ = 0
+  let best = Infinity
+  for (let i = 0; i < a.m.length; i++) {
+    for (let j = 0; j < b.m.length; j++) {
+      const gap = Math.abs(a.m[i] - b.m[j])
+      if (gap < best) {
+        best = gap
+        bestI = i
+        bestJ = j
+      }
+    }
+  }
+  return [bestI, bestJ]
+}
+
+/** Cost of the hand jumping from one chord to another: a small price per finger that changes. */
+function chordShift(a: Finger[], b: Finger[]): number {
+  const inA = new Set(a)
+  const inB = new Set(b)
+  let different = 0
+  for (const f of inA) if (!inB.has(f)) different++
+  for (const f of inB) if (!inA.has(f)) different++
+  return different * COST.chordShift
+}
+
+/** Keep only fixed fingers that are whole numbers from 1 to 5 (the data may come from a file or storage). */
+function validFixed(fixed?: Map<string, Finger>): Map<string, Finger> | undefined {
+  if (!fixed) return undefined
+  const ok = new Map<string, Finger>()
+  for (const [id, finger] of fixed) {
+    if (Number.isInteger(finger) && finger >= 1 && finger <= 5) ok.set(id, finger)
+  }
+  return ok
+}
+
+/**
+ * Suggest a finger for every note. `notes` belong to ONE hand: the hand of the first note decides
+ * the direction, and the function does not filter by hand (the caller passes one hand at a time).
+ * `fixed` fingers (printed or chosen by Bar) are kept and the rest fit around them; fixed values
+ * that are not whole numbers from 1 to 5 are ignored.
+ */
+export function suggestFingering(
+  notes: readonly Note[],
+  fixedIn?: Map<string, Finger>
+): Map<string, Finger> {
+  const result = new Map<string, Finger>()
+  if (notes.length === 0) return result
+  const fixed = validFixed(fixedIn)
+
+  const sign = notes[0].hand === 'left' ? -1 : 1
+  const groups = groupNotes([...notes], sign === -1)
+  const choices = groups.map((g) => choicesFor(g, sign, fixed))
+
+  // cost[g][c]: cheapest total up to group g, ending in choice c. from[g][c]: the choice before it.
+  let prevCost = choices[0].map((c) => c.own)
+  const from: number[][] = [choices[0].map(() => -1)]
+  for (let g = 1; g < groups.length; g++) {
+    const prev = groups[g - 1]
+    const cur = groups[g]
+    const resets = cur.start - prev.end > REST_GAP
+    const [pi, ci] = closestPair(prev, cur)
+    const cost: number[] = []
+    const back: number[] = []
+    for (let c = 0; c < choices[g].length; c++) {
+      let best = Infinity
+      let bestP = 0
+      for (let p = 0; p < choices[g - 1].length; p++) {
+        const bothChords = prev.notes.length > 1 && cur.notes.length > 1
+        const move = resets
+          ? 0
+          : bothChords
+            ? chordShift(choices[g - 1][p].fingers, choices[g][c].fingers)
+            : stepCost(
+                prev.m[pi],
+                choices[g - 1][p].fingers[pi],
+                cur.m[ci],
+                choices[g][c].fingers[ci],
+                sign
+              )
+        const total = prevCost[p] + move
+        if (total < best) {
+          best = total
+          bestP = p
+        }
+      }
+      cost.push(best + choices[g][c].own)
+      back.push(bestP)
+    }
+    prevCost = cost
+    from.push(back)
+  }
+
+  let pick = 0
+  for (let c = 1; c < prevCost.length; c++) if (prevCost[c] < prevCost[pick]) pick = c
+  for (let g = groups.length - 1; g >= 0; g--) {
+    const fingers = choices[g][pick].fingers
+    groups[g].same.forEach((slot, i) => {
+      const finger = wantedFinger(slot, fixed) ?? fingers[i]
+      for (const note of slot) result.set(note.id, finger)
+    })
+    pick = from[g][pick]
+  }
+  return result
+}
+
+/** True for a whole number from 1 to 5. */
+function isFinger(value: unknown): value is Finger {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5
+}
+
+/**
+ * A new song in which every note has a finger. Per hand, in this order:
+ * - a finger already on the note that is not 'auto' (printed, or chosen before) is kept with its source;
+ * - an override (Bar's choice) wins over everything and is marked 'user';
+ * - the rest get suggestions, computed with the fixed fingers as constraints, marked 'auto'.
+ * The song it is given is not changed. Overrides for note ids not in the song are ignored.
+ */
+export function fingerSong(
+  song: Song,
+  overrides: ReadonlyMap<string, Finger> | Record<string, Finger>
+): Song {
+  const chosen = new Map<string, unknown>(
+    overrides instanceof Map ? overrides : Object.entries(overrides)
+  )
+
+  // The fingers that are decided before the suggestion, by note id.
+  const decided = new Map<string, { finger: Finger; source: Note['fingerSource'] }>()
+  for (const note of song.notes) {
+    const override = chosen.get(note.id)
+    if (isFinger(override)) {
+      decided.set(note.id, { finger: override, source: 'user' })
+    } else if (isFinger(note.finger) && note.fingerSource !== 'auto') {
+      decided.set(note.id, { finger: note.finger, source: note.fingerSource })
+    }
+  }
+
+  // Suggest for each hand on its own, with the decided fingers fixed.
+  const suggested = new Map<string, Finger>()
+  for (const hand of ['left', 'right'] as const) {
+    const handNotes = song.notes.filter((note) => note.hand === hand)
+    if (handNotes.length === 0) continue
+    const fixed = new Map<string, Finger>()
+    for (const note of handNotes) {
+      const d = decided.get(note.id)
+      if (d) fixed.set(note.id, d.finger)
+    }
+    for (const [id, finger] of suggestFingering(handNotes, fixed)) {
+      if (!fixed.has(id)) suggested.set(id, finger)
+    }
+  }
+
+  const notes = song.notes.map((note): Note => {
+    const d = decided.get(note.id)
+    if (d) return { ...note, finger: d.finger, fingerSource: d.source }
+    const finger = suggested.get(note.id)
+    if (finger === undefined) return { ...note }
+    return { ...note, finger, fingerSource: 'auto' }
+  })
+  return { ...song, notes }
+}
