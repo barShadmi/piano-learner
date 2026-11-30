@@ -1,6 +1,8 @@
 // Tempo rules for Watch, Learn and Listen: the speed steps, the step-up after a good run,
 // and saving the choice per song. Pure: no DOM, no Node APIs.
 
+import { readSetting, readText, writeSetting, type SettingStorage } from './localSetting'
+
 /** The speeds Bar can pick, in percent of the written tempo. */
 export const TEMPO_STEPS = [25, 40, 50, 60, 70, 80, 90, 100] as const
 
@@ -24,10 +26,7 @@ export interface TempoSetting {
 }
 
 /** The part of localStorage we use. Any object with these two methods works. */
-export interface TempoStorage {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-}
+export type TempoStorage = SettingStorage
 
 const DEFAULT_SETTING: TempoSetting = { percent: DEFAULT_TEMPO, auto: true }
 
@@ -97,36 +96,22 @@ const keyFor = (songId: string): string => `tempo:${songId}`
 
 /** The saved tempo for a song. Missing or bad data gives the default (50 percent) and auto on. */
 export function loadTempo(storage: TempoStorage, songId: string): TempoSetting {
-  try {
-    const raw = storage.getItem(keyFor(songId))
-    if (raw === null) return { ...DEFAULT_SETTING }
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null) return { ...DEFAULT_SETTING }
+  const saved = readSetting<TempoSetting>(storage, keyFor(songId), (parsed) => {
+    if (typeof parsed !== 'object' || parsed === null) return undefined
     const { percent, auto } = parsed as { percent?: unknown; auto?: unknown }
-    if (typeof percent !== 'number' || typeof auto !== 'boolean') {
-      return { ...DEFAULT_SETTING }
-    }
+    if (typeof percent !== 'number' || typeof auto !== 'boolean') return undefined
     return { percent: nearestTempo(percent), auto }
-  } catch {
-    return { ...DEFAULT_SETTING }
-  }
+  })
+  return saved ?? { ...DEFAULT_SETTING }
 }
 
 /** Save the tempo for a song. Storage errors are ignored. */
 export function saveTempo(storage: TempoStorage, songId: string, value: TempoSetting): void {
-  try {
-    const setting: TempoSetting = { percent: nearestTempo(value.percent), auto: value.auto }
-    storage.setItem(keyFor(songId), JSON.stringify(setting))
-  } catch {
-    // Saving is a convenience; the app works without it.
-  }
+  const setting: TempoSetting = { percent: nearestTempo(value.percent), auto: value.auto }
+  writeSetting(storage, keyFor(songId), setting)
 }
 
 /** True when a tempo setting has been saved for the song. Storage that cannot be read counts as not saved. */
 export function hasSavedTempo(storage: TempoStorage, songId: string): boolean {
-  try {
-    return storage.getItem(keyFor(songId)) !== null
-  } catch {
-    return false
-  }
+  return readText(storage, keyFor(songId)) !== null
 }

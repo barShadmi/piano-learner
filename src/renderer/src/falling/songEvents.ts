@@ -2,7 +2,7 @@
 // Pure TypeScript. No sound happens here.
 import { MAX_SONG_EVENTS, MAX_SONG_TIME_MS, type SongEvent } from '../../../shared/audio'
 import { filterNotes, type HandChoice } from '../../../shared/hands'
-import type { TimedNotes } from './songTime'
+import type { TimedNotes } from '../../../shared/timedNotes'
 
 /** The velocity of a note that does not say its own. */
 export const DEFAULT_VELOCITY = 80

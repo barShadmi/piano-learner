@@ -9,6 +9,8 @@ import {
   type Matcher,
   type MatchSummary
 } from '../../../shared/matching'
+import { isOtherHandKey } from '../../../shared/practice'
+import { useLatest } from '../useLatest'
 import { NoteMarks } from '../falling/noteMarks'
 
 export type KeyMark = 'hit' | 'wrong'
@@ -19,21 +21,6 @@ const KEY_MARK_MS = 1000
 /** Missed notes are looked for every 100 ms; the counts are published twice a second at most. */
 const TICK_MS = 100
 const PUBLISH_MS = 500
-
-/**
- * One hand practised: the key belongs to the other hand only when the other hand has a note of this pitch
- * within the matcher window of the press and the practised hand has none. Such a key is not asked of Bar,
- * so it is neither a hit nor a wrong key. `practisedNotes` and `others` are the two hands' notes.
- */
-export function isOtherHandKey(
-  practisedNotes: readonly MatchNote[],
-  others: readonly MatchNote[],
-  pitch: number,
-  atS: number
-): boolean {
-  const near = (n: MatchNote): boolean => n.pitch === pitch && Math.abs(n.startS - atS) <= DEFAULT_WINDOW_S + 1e-9
-  return others.some(near) && !practisedNotes.some(near)
-}
 
 export interface UseMatchingOptions {
   notes: readonly MatchNote[]
@@ -108,10 +95,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
   const seqCounter = useRef(0)
 
   // The newest values, read by the listener and the timers without restarting them.
-  const live = useRef({ active, clock, notes, others, raw })
-  useEffect(() => {
-    live.current = { active, clock, notes, others, raw }
-  })
+  const live = useLatest({ active, clock, notes, others, raw })
   const keyTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
 
   const publish = useCallback(() => {
@@ -179,7 +163,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
       }
       if (pressed.size > 0) markKeys(pressed)
     })
-  }, [subscribe, marks, markKeys])
+  }, [subscribe, marks, markKeys, live])
 
   // While Watch plays: look for missed notes, and publish the counts.
   useEffect(() => {
@@ -190,7 +174,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
       clearInterval(ticker)
       clearInterval(publisher)
     }
-  }, [active, noteMissed, publish])
+  }, [active, noteMissed, publish, live])
 
   // Leaving the screen: no timer is left behind.
   useEffect(() => {
@@ -211,7 +195,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
       setKeySeq((prev) => (prev.size === 0 ? prev : new Map()))
       publish()
     },
-    [marks, publish]
+    [marks, publish, live]
   )
 
   const finish = useCallback(() => {
@@ -240,7 +224,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
       }
       publish()
     },
-    [marks, publish]
+    [marks, publish, live]
   )
 
   const wrong = useCallback(
@@ -250,7 +234,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
       markKeys(new Map([[pitch, 'wrong' as KeyMark]]))
       publish()
     },
-    [markKeys, publish]
+    [markKeys, publish, live]
   )
 
   const rightKey = useCallback(

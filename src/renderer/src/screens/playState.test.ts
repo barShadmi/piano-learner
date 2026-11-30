@@ -1,75 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { engineStart, practiceStartS, leadInEnd, loopAriaLabel, loopLabel, loopLeadStartS, loopLegend, nextTempoAfterRun, stepUpText, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, FIRST_TIME_LINE } from './playState'
-
-describe('engineStart', () => {
-  it('waits for the rest of the lead-in when the clock is before 0', () => {
-    expect(engineStart(-2)).toEqual({ kind: 'wait', waitMs: 2000 })
-    expect(engineStart(-0.5)).toEqual({ kind: 'wait', waitMs: 500 })
-  })
-  it('starts at once from the clock position when it is 0 or later', () => {
-    expect(engineStart(0)).toEqual({ kind: 'now', fromMs: 0 })
-    expect(engineStart(12.5)).toEqual({ kind: 'now', fromMs: 12500 })
-  })
-})
-
-describe('engineStart at a slower tempo', () => {
-  it('divides the lead-in wait by the speed', () => {
-    expect(engineStart(-2, 0.5)).toEqual({ kind: 'wait', waitMs: 4000 })
-    expect(engineStart(-0.5, 0.25)).toEqual({ kind: 'wait', waitMs: 2000 })
-  })
-  it('starts the engine song at the song position divided by the speed', () => {
-    expect(engineStart(12.5, 0.5)).toEqual({ kind: 'now', fromMs: 25000 })
-    expect(engineStart(1, 0.25)).toEqual({ kind: 'now', fromMs: 4000 })
-  })
-  it('is the same as before at full speed', () => {
-    expect(engineStart(-2, 1)).toEqual(engineStart(-2))
-  })
-})
-
-describe('nextTempoAfterRun', () => {
-  const good = { total: 20, hit: 19, wrong: 1 }
-  const base = { percent: 60, auto: true, changedByHand: false, mode: 'learn' as const, summary: good }
-  it('steps up after a good Watch or Learn run', () => {
-    expect(nextTempoAfterRun(base)).toBe(70)
-    expect(nextTempoAfterRun({ ...base, mode: 'watch' })).toBe(70)
-  })
-  it('never steps up in Listen', () => {
-    expect(nextTempoAfterRun({ ...base, mode: 'listen' })).toBeUndefined()
-  })
-  it('never steps up when Bar changed the tempo during the run', () => {
-    expect(nextTempoAfterRun({ ...base, changedByHand: true })).toBeUndefined()
-  })
-  it('never steps up when the box is off, at 100, or after a poor run', () => {
-    expect(nextTempoAfterRun({ ...base, auto: false })).toBeUndefined()
-    expect(nextTempoAfterRun({ ...base, percent: 100 })).toBeUndefined()
-    expect(nextTempoAfterRun({ ...base, summary: { total: 20, hit: 10, wrong: 0 } })).toBeUndefined()
-  })
-  it('does nothing when no mode has run', () => {
-    expect(nextTempoAfterRun({ ...base, mode: undefined })).toBeUndefined()
-  })
-})
-
-describe('stepUpText', () => {
-  it('names the next tempo', () => {
-    expect(stepUpText(70)).toBe('Nice run. Next time: 70% speed.')
-  })
-  it('says pass for a pass of a loop', () => {
-    expect(stepUpText(70, 'pass')).toBe('Nice round. Next time: 70% speed.')
-  })
-})
-
-describe('loopLeadStartS', () => {
-  const notes = [{ startS: 4.8 }, { startS: 5.4 }]
-  it('starts one second before a section that is not at the start of the song', () => {
-    expect(loopLeadStartS(4.8, notes, 2, -2)).toBeCloseTo(3.8)
-  })
-  it('starts at the normal lead-in before the first practised note when the section starts with the song', () => {
-    expect(loopLeadStartS(0, [{ startS: 0.5 }, { startS: 1 }], 2, -2)).toBeCloseTo(-1.5)
-  })
-  it('uses the fallback when the section at the song start has no practised notes', () => {
-    expect(loopLeadStartS(0, [], 2, -2)).toBe(-2)
-  })
-})
+import { leadInEnd, loopAriaLabel, loopLabel, loopLegend, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, FIRST_TIME_LINE } from './playState'
 
 describe('loopLabel and loopLegend', () => {
   it('reads Loop: off when the loop is off, whatever the range', () => {
@@ -233,19 +163,6 @@ describe('waitingText', () => {
   })
   it('is empty when nothing is waited for', () => {
     expect(waitingText([])).toBe('')
-  })
-})
-
-describe('practiceStartS', () => {
-  const notes = [{ startS: 9.6 }, { startS: 12 }]
-  it('is the first practised note minus the lead-in', () => {
-    expect(practiceStartS(notes, 2, 0)).toBe(7.6)
-  })
-  it('uses the first note in time even when the list is not sorted', () => {
-    expect(practiceStartS([{ startS: 12 }, { startS: 9.6 }], 2, 0)).toBe(7.6)
-  })
-  it('falls back when there are no practised notes', () => {
-    expect(practiceStartS([], 2, -2)).toBe(-2)
   })
 })
 

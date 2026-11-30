@@ -1,7 +1,7 @@
 // Which notes to draw, and where. Pure TypeScript. No React, no Pixi.
 
 import { keyboardLayout } from '../keyboard/layout'
-import type { NoteTiming, TimedNotes } from './songTime'
+import type { NoteTiming, TimedNotes } from '../../../shared/timedNotes'
 
 // Guards the lower search bound against floating-point rounding.
 const EPS = 1e-9

@@ -1,27 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { MidiEvent, MidiStatusReply } from '../../../shared/audio'
+import { appStorage } from '../appStorage'
+import { useLatest } from '../useLatest'
 import { loadLayout, saveLayout, type PlayLayout } from '../../../shared/layout'
-import { engineHands, filterNotes, loadHands, practised, saveHands, type HandChoice, type HandsSetting } from '../../../shared/hands'
+import { engineHands, filterNotes, hasSavedHands, loadHands, practised, saveHands, type HandChoice, type HandsSetting } from '../../../shared/hands'
 import { fingerSong } from '../../../shared/fingering'
 import { clearFingers, loadFingers, saveFingers, setFinger, type FingerMap } from '../../../shared/fingers'
 import { clampLoop, inSection, loadLoop, loopSpan, saveLoop, type LoopSetting } from '../../../shared/loop'
 import { matchNotesFor } from '../../../shared/matching'
 import { stepsFor } from '../../../shared/waitForKey'
-import { faster, hasSavedTempo, loadTempo, saveTempo, slower, speedOf, TEMPO_STEPS, type TempoStorage } from '../../../shared/tempo'
+import { faster, hasSavedTempo, loadTempo, saveTempo, slower, speedOf, TEMPO_STEPS } from '../../../shared/tempo'
 import { validateSong, type Finger, type Hand, type Song } from '../../../shared/song'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import { SongClock } from '../falling/clock'
 import FallingNotes from '../falling/FallingNotes'
 import { correction } from '../falling/follow'
 import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
-import { measureStartSeconds, songLengthSeconds, songNotesInSeconds } from '../falling/songTime'
+import { measureStartSeconds, songLengthSeconds, songNotesInSeconds } from '../../../shared/songTime'
 import { mergeLit } from '../keyboard/lit'
 import { applyEvents, keysDownLine, type KeysState } from '../keyboard/keysDown'
 import Keyboard from '../keyboard/Keyboard'
 import { handZones } from '../keyboard/zones'
 import SheetView from '../sheet/SheetView'
 import styles from './Play.module.css'
-import { engineStart, FIRST_TIME_LINE, firstTimeShown, keysPressed, leadInEnd, loopLeadStartS, loopLegend, noPianoText, nextTempoAfterRun, playView, practiceStartS, soundIsRunning, SOUND_OFF, stepUpText, waitingText, type Activity, type Mode } from './playState'
+import { FIRST_TIME_LINE, firstTimeShown, keysPressed, leadInEnd, loopLegend, noPianoText, playView, soundIsRunning, SOUND_OFF, waitingText, type Activity } from './playState'
+import { beginPointS, engineStart, LEARN_RESTART_OFFSET_S, loopLeadStartS, nextTempoAfterRun, stepUpText, type Mode } from '../../../shared/practice'
 import FingersMenu from './FingersMenu'
 import HandsMenu from './HandsMenu'
 import LoopMenu from './LoopMenu'
@@ -44,23 +47,9 @@ const NO_SONG_FINGERS: ReadonlyMap<number, Finger> = new Map()
 const sampleCheck = validateSong(sampleJson)
 const SAMPLE: Song | undefined = sampleCheck.ok ? sampleCheck.song : undefined
 
-// The browser's storage, or a stand-in that remembers nothing when it cannot be reached.
-function tempoStorage(): TempoStorage {
-  try {
-    return window.localStorage
-  } catch {
-    return { getItem: () => null, setItem: () => undefined }
-  }
-}
-
-// Whether Bar has saved a tempo or a hands choice for this song. Hands are stored under hands:<songId> (shared/hands.ts).
+// Whether Bar has saved a tempo or a hands choice for this song. 
 function hasSavedSetting(songId: string): boolean {
-  if (hasSavedTempo(tempoStorage(), songId)) return true
-  try {
-    return tempoStorage().getItem(`hands:${songId}`) !== null
-  } catch {
-    return false
-  }
+  return hasSavedTempo(appStorage(), songId) || hasSavedHands(appStorage(), songId)
 }
 
 type Loaded =
@@ -140,12 +129,12 @@ function PlaySong({ song }: { song: Song }) {
   // Bar's own finger choices, remembered per song. They change only what is drawn (the fingers on the falling notes
   // and in the Fingers panel). Everything that decides a run (the clock, the matcher, the waiter, the engine song)
   // reads `timed`, which is built from the song alone and so keeps the same identity when a finger changes.
-  const [overrides, setOverrides] = useState<FingerMap>(() => loadFingers(tempoStorage(), song.id))
+  const [overrides, setOverrides] = useState<FingerMap>(() => loadFingers(appStorage(), song.id))
   const fingered = useMemo(() => fingerSong(song, overrides), [song, overrides])
   const timed = useMemo(() => songNotesInSeconds(song), [song])
   const fingeredTimed = useMemo(() => songNotesInSeconds(fingered), [fingered])
   // The tempo (percent of the written speed) and the step-up box, remembered per song.
-  const [tempo, setTempo] = useState(() => loadTempo(tempoStorage(), song.id))
+  const [tempo, setTempo] = useState(() => loadTempo(appStorage(), song.id))
   const speed = speedOf(tempo.percent)
   // The newest speed, for timers and answers that arrive after a tempo change but before the next render.
   const speedRef = useRef(speed)
@@ -157,7 +146,7 @@ function PlaySong({ song }: { song: Song }) {
   const [result, setResult] = useState<{ score: RunScore; best: RunScore; isNew: boolean; hands: HandChoice } | undefined>(undefined)
   const scoreChecked = useRef(false)
   // Which hand Bar practises, and whether the other hand is heard in Listen. Remembered per song.
-  const [hands, setHands] = useState<HandsSetting>(() => loadHands(tempoStorage(), song.id))
+  const [hands, setHands] = useState<HandsSetting>(() => loadHands(appStorage(), song.id))
   // The first-time line: shown until the song has a saved setting or Bar has started a run (see firstTimeShown).
   const [savedSetting, setSavedSetting] = useState(() => hasSavedSetting(song.id))
   const [started, setStarted] = useState(false)
@@ -169,7 +158,7 @@ function PlaySong({ song }: { song: Song }) {
   // The loop: a range of whole bars that plays again and again, remembered per song. `pass` counts the rounds.
   const barCount = song.measures.length
   const measureStarts = useMemo(() => measureStartSeconds(song), [song])
-  const [loop, setLoop] = useState<LoopSetting>(() => loadLoop(tempoStorage(), song.id, barCount))
+  const [loop, setLoop] = useState<LoopSetting>(() => loadLoop(appStorage(), song.id, barCount))
   const looping = loop.on
   const [pass, setPass] = useState(1)
   const { fromBar, toBar } = loop
@@ -194,12 +183,8 @@ function PlaySong({ song }: { song: Song }) {
   // Where Watch and Learn begin for a hand choice and a loop: the first note Bar must play (with both hands this is
   // startS), or one second before the section (the normal lead-in when the section starts with the song).
   const beginFor = useCallback(
-    (choice: HandChoice, setting: LoopSetting): number => {
-      const hand = filterNotes(allMatchNotes, choice)
-      if (!setting.on) return practiceStartS(hand, LEAD_IN_S, startS)
-      const section = loopSpan(setting, measureStarts, endS)
-      return loopLeadStartS(section.startS, inSection(hand, section), LEAD_IN_S, startS)
-    },
+    (choice: HandChoice, setting: LoopSetting): number =>
+      beginPointS(allMatchNotes, choice, setting, measureStarts, endS, LEAD_IN_S, startS),
     [allMatchNotes, measureStarts, endS, startS]
   )
   const practiceStart = useMemo(() => beginFor(hands.choice, loop), [beginFor, hands.choice, loop])
@@ -222,7 +207,7 @@ function PlaySong({ song }: { song: Song }) {
     setSongFingers(fingers)
   }, [])
   // What fills the area above the keyboard: the falling notes (the default), the sheet, or both. Remembered per song.
-  const [layout, setLayout] = useState<PlayLayout>(() => loadLayout(tempoStorage(), song.id))
+  const [layout, setLayout] = useState<PlayLayout>(() => loadLayout(appStorage(), song.id))
   const fallingShown = layout !== 'sheet'
   const sheetShown = layout !== 'falling'
   const [clock] = useState(() => {
@@ -243,10 +228,7 @@ function PlaySong({ song }: { song: Song }) {
   const session = useRef(0)
   // The newest values, read by timers and by the waiter, which can run before the next render. `passEnder` is the
   // end-of-pass step (set below, once everything it needs exists).
-  const latest = useRef({ activity, mode, tempo, looping, endLimit, practiceStart, listenStart, waitSteps, songEvents })
-  useEffect(() => {
-    latest.current = { activity, mode, tempo, looping, endLimit, practiceStart, listenStart, waitSteps, songEvents }
-  })
+  const latestRef = useLatest({ activity, mode, tempo, looping, endLimit, practiceStart, listenStart, waitSteps, songEvents })
   const passEnder = useRef<() => void>(() => undefined)
   // Watch and Learn: compare the keys Bar plays with the song. It listens to the same key events; it makes no sound.
   const subscribeMidi = useCallback(
@@ -268,7 +250,7 @@ function PlaySong({ song }: { song: Song }) {
     onStepDone: (pitches, atS) => {
       matching.credit(pitches, atS)
       // A Learn pass ends when the last step of the section is done.
-      const now = latest.current
+      const now = latestRef.current
       const lastStep = now.waitSteps[now.waitSteps.length - 1]
       if (now.looping && now.activity === 'learn' && lastStep !== undefined && atS >= lastStep.startS - 1e-6) passEnder.current()
     },
@@ -279,10 +261,7 @@ function PlaySong({ song }: { song: Song }) {
     }
   })
   const { restart: restartWaiter, isDone: waiterDone } = waitForKey
-  const waiterDoneRef = useRef(waiterDone)
-  useEffect(() => {
-    waiterDoneRef.current = waiterDone
-  }, [waiterDone])
+  const waiterDoneRef = useLatest(waiterDone)
   const leadInTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   // Stops the engine song and any start that is still waiting. Silent when nothing plays.
@@ -428,9 +407,9 @@ function PlaySong({ song }: { song: Song }) {
     // A new Learn starts again. Resuming a paused Learn waits at the same step.
     const resuming = activity === 'paused' && mode === 'learn'
     if (!resuming) {
-      // The matcher keeps notes up to 0.3 s before the time it is given, the waiter 0.05 s. Moving the
-      // matcher's time on by the difference makes both start from the same note: none shows Missed.
-      restartMatching(clock.nowSeconds() + 0.25)
+      // The matcher and the waiter keep different amounts of past notes; the offset makes both start from the same
+      // note: none shows Missed.
+      restartMatching(clock.nowSeconds() + LEARN_RESTART_OFFSET_S)
       restartWaiter(clock.nowSeconds())
       changedByHand.current = false
       setStepNote(undefined)
@@ -463,7 +442,7 @@ function PlaySong({ song }: { song: Song }) {
     (next: { percent: number; auto: boolean }) => {
       speedRef.current = speedOf(next.percent)
       setTempo(next)
-      saveTempo(tempoStorage(), song.id, next)
+      saveTempo(appStorage(), song.id, next)
       setSavedSetting(true)
     },
     [song.id]
@@ -472,7 +451,7 @@ function PlaySong({ song }: { song: Song }) {
   // The end of one pass of the loop: the next pass starts at once, from the start of the section. A good Watch or
   // Learn pass steps the tempo up first (not when Bar changed it during the pass). Listen starts the engine song again.
   const endPass = useCallback(() => {
-    const now = latest.current
+    const now = latestRef.current
     if (!now.looping) return
     if (now.activity !== 'watch' && now.activity !== 'learn' && now.activity !== 'listen') return
     setPass((n) => n + 1)
@@ -505,10 +484,10 @@ function PlaySong({ song }: { song: Song }) {
     // Every jump of the clock is followed by the matcher and the waiter starting again from the new place.
     // Learn's clock may be stopped at the last step: play() starts it again at the new speed.
     clock.seek(now.practiceStart)
-    restartMatching(now.activity === 'learn' ? now.practiceStart + 0.25 : now.practiceStart)
+    restartMatching(now.activity === 'learn' ? now.practiceStart + LEARN_RESTART_OFFSET_S : now.practiceStart)
     restartWaiter(now.practiceStart)
     clock.play(spd)
-  }, [clock, stopListening, startListening, finishMatching, readSummary, keepTempo, restartMatching, restartWaiter])
+  }, [clock, stopListening, startListening, finishMatching, readSummary, keepTempo, restartMatching, restartWaiter, latestRef])
   useEffect(() => {
     passEnder.current = endPass
   }, [endPass])
@@ -517,16 +496,16 @@ function PlaySong({ song }: { song: Song }) {
   // (the 25 ms timer, the frame loop, the sheet's timer): the first call jumps back, and then the clock is no longer
   // past the end, so the others do nothing. A Learn pass with steps left ends on its last step, not on the clock.
   const endPassIfReached = useCallback(() => {
-    const now = latest.current
+    const now = latestRef.current
     if (!now.looping || !clock.isPlaying) return
     // The waiter cannot let the clock pass a step that is not done, so only when no step is left does the clock decide.
     if (now.activity === 'learn' && now.waitSteps.length > 0 && !waiterDoneRef.current()) return
     if (clock.nowSeconds() < now.endLimit) return
     endPass()
-  }, [clock, endPass])
+  }, [clock, endPass, latestRef, waiterDoneRef])
 
   const onEnd = useCallback(() => {
-    if (latest.current.looping) {
+    if (latestRef.current.looping) {
       endPassIfReached()
       return
     }
@@ -539,19 +518,19 @@ function PlaySong({ song }: { song: Song }) {
       scoreChecked.current = true
       // A run where no key was pressed is not scored: it is not saved as a 0% best.
       const summary = readSummary()
-      const score = keysPressed(summary) ? scoreRun(summary, activity, latest.current.tempo.percent) : undefined
+      const score = keysPressed(summary) ? scoreRun(summary, activity, latestRef.current.tempo.percent) : undefined
       if (score === undefined) {
         setResult(undefined)
       } else {
-        const old = loadBest(tempoStorage(), song.id, activity, hands.choice)
+        const old = loadBest(appStorage(), song.id, activity, hands.choice)
         const isNew = old === undefined || isBetter(score, old)
-        if (isNew) saveBest(tempoStorage(), song.id, score, hands.choice)
+        if (isNew) saveBest(appStorage(), song.id, score, hands.choice)
         setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice })
       }
     }
     restartWaiter(practiceStart)
     setActivity('finished')
-  }, [activity, clock, practiceStart, song.id, hands.choice, stopListening, finishMatching, readSummary, restartWaiter, endPassIfReached])
+  }, [activity, clock, practiceStart, song.id, hands.choice, stopListening, finishMatching, readSummary, restartWaiter, endPassIfReached, latestRef])
 
   // While the loop is on and the song moves, look for the end of the section 40 times a second.
   const loopWatching = looping && (activity === 'watch' || activity === 'learn' || activity === 'listen')
@@ -588,7 +567,7 @@ function PlaySong({ song }: { song: Song }) {
     (next: HandsSetting) => {
       if (next.choice === hands.choice && next.other === hands.other) return
       setHands(next)
-      saveHands(tempoStorage(), song.id, next)
+      saveHands(appStorage(), song.id, next)
       setSavedSetting(true)
       if (next.choice === hands.choice) {
         // Only the other hand's sound changed: it matters in Listen alone.
@@ -622,7 +601,7 @@ function PlaySong({ song }: { song: Song }) {
     (noteId: string, finger: Finger) => {
       const next = setFinger(overrides, noteId, finger)
       setOverrides(next)
-      saveFingers(tempoStorage(), song.id, next)
+      saveFingers(appStorage(), song.id, next)
     },
     [overrides, song.id]
   )
@@ -630,7 +609,7 @@ function PlaySong({ song }: { song: Song }) {
     (noteIds: string[]) => {
       const next = clearFingers(overrides, noteIds)
       setOverrides(next)
-      saveFingers(tempoStorage(), song.id, next)
+      saveFingers(appStorage(), song.id, next)
     },
     [overrides, song.id]
   )
@@ -643,7 +622,7 @@ function PlaySong({ song }: { song: Song }) {
       const next = clampLoop(raw, barCount)
       if (next.on === loop.on && next.fromBar === loop.fromBar && next.toBar === loop.toBar) return
       setLoop(next)
-      saveLoop(tempoStorage(), song.id, next)
+      saveLoop(appStorage(), song.id, next)
       const running = activity === 'listen' || activity === 'starting' || activity === 'watch' || activity === 'learn'
       if (!next.on) {
         if (activity === 'idle') clock.seek(beginFor(hands.choice, next))
@@ -763,7 +742,7 @@ function PlaySong({ song }: { song: Song }) {
         setSongFingers(NO_SONG_FINGERS)
       }
       setLayout(value)
-      saveLayout(tempoStorage(), song.id, value)
+      saveLayout(appStorage(), song.id, value)
     },
     [song.id]
   )

@@ -1,0 +1,99 @@
+// The pure practice rules: where a run begins, where the engine starts, when the tempo steps up.
+// No React and no renderer imports, so they can be tested alone.
+import { filterNotes, type HandChoice } from './hands'
+import { inSection, loopSpan, type LoopSetting } from './loop'
+import { DEFAULT_WINDOW_S, type MatchNote } from './matching'
+import { stepUpAfterRun, type RunSummary } from './tempo'
+import { WAIT_KEEP_S } from './waitForKey'
+
+/**
+ * The matcher keeps notes up to DEFAULT_WINDOW_S before the time it is given, the waiter WAIT_KEEP_S. Moving the matcher's
+ * time on by the difference makes both start from the same note, so none shows Missed.
+ */
+export const LEARN_RESTART_OFFSET_S = DEFAULT_WINDOW_S - WAIT_KEEP_S
+
+export type Mode = 'listen' | 'watch' | 'learn'
+
+/**
+ * Where Watch and Learn begin: the first note Bar must play, minus the lead-in, so a silent opening of the
+ * other hand is skipped. `fallback` is used when there are no such notes.
+ */
+export function practiceStartS(notes: readonly { startS: number }[], leadInS: number, fallback: number): number {
+  if (notes.length === 0) return fallback
+  return Math.min(...notes.map((n) => n.startS)) - leadInS
+}
+
+/** A loop pass starts this long before its first bar, so the notes of the bar fall in. */
+export const LOOP_LEAD_S = 1
+
+/**
+ * Where a pass of the loop begins on the clock. A section that starts with the song uses the normal lead-in
+ * before its first practised note (`notes` are the section's notes, `fallbackS` is used when there are none).
+ * Any other section begins LOOP_LEAD_S before its first bar.
+ */
+export function loopLeadStartS(sectionStartS: number, notes: readonly { startS: number }[], leadInS: number, fallbackS: number): number {
+  if (sectionStartS <= 1e-6) return practiceStartS(notes, leadInS, fallbackS)
+  return sectionStartS - LOOP_LEAD_S
+}
+
+export type EngineStart = { kind: 'wait'; waitMs: number } | { kind: 'now'; fromMs: number }
+
+// Where the engine song starts, given the clock position in seconds.
+// Before 0 (the lead-in) the engine waits for the rest of the lead-in.
+// `speed` is the tempo as a fraction: real time is song time divided by it, for the wait and for the engine position.
+export function engineStart(clockS: number, speed: number = 1): EngineStart {
+  if (clockS < 0) return { kind: 'wait', waitMs: (-clockS * 1000) / speed }
+  return { kind: 'now', fromMs: (clockS * 1000) / speed }
+}
+
+// The tempo for the next run after a run reached the end, or undefined to leave it. Only Watch and Learn step up,
+// and never when Bar changed the tempo himself during the run.
+export function nextTempoAfterRun(run: {
+  percent: number
+  auto: boolean
+  changedByHand: boolean
+  mode: Mode | undefined
+  summary: RunSummary
+}): number | undefined {
+  if (run.mode !== 'watch' && run.mode !== 'learn') return undefined
+  if (run.changedByHand) return undefined
+  return stepUpAfterRun(run.percent, run.summary, run.auto)
+}
+
+export function stepUpText(percent: number, unit: 'run' | 'pass' = 'run'): string {
+  return `Nice ${unit === 'pass' ? 'round' : 'run'}. Next time: ${percent}% speed.`
+}
+
+/**
+ * One hand practised: the key belongs to the other hand only when the other hand has a note of this pitch
+ * within the matcher window of the press and the practised hand has none. Such a key is not asked of Bar,
+ * so it is neither a hit nor a wrong key. `practisedNotes` and `others` are the two hands' notes.
+ */
+export function isOtherHandKey(
+  practisedNotes: readonly MatchNote[],
+  others: readonly MatchNote[],
+  pitch: number,
+  atS: number
+): boolean {
+  const near = (n: MatchNote): boolean => n.pitch === pitch && Math.abs(n.startS - atS) <= DEFAULT_WINDOW_S + 1e-9
+  return others.some(near) && !practisedNotes.some(near)
+}
+
+/**
+ * Where Watch and Learn begin for a hands choice and a loop: the first note Bar must play minus the lead-in (with both
+ * hands this is the first note), or one second before the section. `fallbackS` is used when there are no such notes.
+ */
+export function beginPointS(
+  allNotes: readonly MatchNote[],
+  choice: HandChoice,
+  loop: LoopSetting,
+  measureStartsS: readonly number[],
+  songEndS: number,
+  leadInS: number,
+  fallbackS: number
+): number {
+  const hand = filterNotes(allNotes, choice)
+  if (!loop.on) return practiceStartS(hand, leadInS, fallbackS)
+  const section = loopSpan(loop, measureStartsS, songEndS)
+  return loopLeadStartS(section.startS, inSection(hand, section), leadInS, fallbackS)
+}

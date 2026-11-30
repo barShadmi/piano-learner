@@ -2,7 +2,7 @@
 // Pure TypeScript. No React, no OpenSheetMusicDisplay, no sound.
 
 import type { Song } from '../../../shared/song/types'
-import { secondsToBeat } from '../falling/songTime'
+import { secondsToBeat } from '../../../shared/songTime'
 
 /**
  * Index of the last onset at or before `beat`.

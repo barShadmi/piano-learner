@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMatcher, matchNotesFor, type MatchNote } from './matching'
-import { songNotesInSeconds } from '../renderer/src/falling/songTime'
+import { songNotesInSeconds } from './songTime'
 import type { Song } from './song/types'
 
 function n(id: string, pitch: number, startS: number, hand: 'right' | 'left' = 'right'): MatchNote {

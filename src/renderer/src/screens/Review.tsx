@@ -11,7 +11,6 @@ import {
   lengthName,
   lengthWithBeats,
   namedLength,
-  noteName,
   notesOfLine,
   nudgePitch,
   pushHistory,
@@ -27,11 +26,12 @@ import {
   type PlacedReading,
   type Sounding
 } from '../../../shared/review'
+import { noteName } from '../../../shared/noteName'
 import { DEFAULT_SCAN_TITLE, MAX_SONG_TEXT } from '../../../shared/scans'
 import type { Hand, Note } from '../../../shared/song'
 import { songEventsPlan } from '../falling/songEvents'
 import { SongClock } from '../falling/clock'
-import { beatToSeconds, secondsToBeat, songNotesInSeconds } from '../falling/songTime'
+import { beatToSeconds, secondsToBeat, songNotesInSeconds } from '../../../shared/songTime'
 import LineStaff from './LineStaff'
 import styles from './Review.module.css'
 import { SOUND_OFF, soundIsRunning } from './playState'

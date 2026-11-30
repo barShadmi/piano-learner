@@ -11,7 +11,7 @@ import { parseHex, pickTextColour } from './colors'
 import { chooseLabel, type LabelSizes } from './label'
 import type { NoteMark, NoteMarks } from './noteMarks'
 import { SoundingTracker } from './sounding'
-import type { NoteTiming, TimedNotes } from './songTime'
+import type { NoteTiming, TimedNotes } from '../../../shared/timedNotes'
 import { visibleFrom, visibleRange, visibleTo } from './visible'
 import styles from './FallingNotes.module.css'
 

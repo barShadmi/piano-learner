@@ -1,16 +1,14 @@
 // Bar's own finger choices per song: a map from note id to finger (1..5), saved per song.
 // Pure: no DOM, no Node APIs. The same style as hands.ts.
 
+import { readSetting, writeSetting, type SettingStorage } from './localSetting'
 import type { Finger } from './song/types'
 
 /** A map from note id to Bar's chosen finger. */
 export type FingerMap = Record<string, Finger>
 
 /** The part of localStorage we use. Any object with these two methods works. */
-export interface FingersStorage {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-}
+export type FingersStorage = SettingStorage
 
 const keyFor = (songId: string): string => `fingers:${songId}`
 
@@ -30,24 +28,16 @@ function validEntries(source: Record<string, unknown>): FingerMap {
 
 /** The saved fingers of a song. Missing or bad data gives an empty map; bad entries are dropped. */
 export function loadFingers(storage: FingersStorage, songId: string): FingerMap {
-  try {
-    const raw = storage.getItem(keyFor(songId))
-    if (raw === null) return {}
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
+  const saved = readSetting<FingerMap>(storage, keyFor(songId), (parsed) => {
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
     return validEntries(parsed as Record<string, unknown>)
-  } catch {
-    return {}
-  }
+  })
+  return saved ?? {}
 }
 
 /** Save the fingers of a song. Only valid fingers are written. Storage errors are ignored. */
 export function saveFingers(storage: FingersStorage, songId: string, map: FingerMap): void {
-  try {
-    storage.setItem(keyFor(songId), JSON.stringify(validEntries(map)))
-  } catch {
-    // Saving is a convenience; the app works without it.
-  }
+  writeSetting(storage, keyFor(songId), validEntries(map))
 }
 
 /** A new map with the finger of one note set. The map it is given is not changed. */

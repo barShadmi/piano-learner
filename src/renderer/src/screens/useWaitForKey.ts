@@ -2,7 +2,9 @@
 // It reads key events and moves the song clock. It makes no sound and never touches the engine.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MidiEvent } from '../../../shared/audio'
+import { DEFAULT_WINDOW_S } from '../../../shared/matching'
 import { createWaiter, type Step } from '../../../shared/waitForKey'
+import { useLatest } from '../useLatest'
 
 /** How often the clock is checked against the next step. */
 const TICK_MS = 15
@@ -56,7 +58,7 @@ function same(a: Shown, b: Shown): boolean {
 }
 
 // The waiter counts a key from this long before its step (the same as the matcher window).
-const EARLY_S = 0.3
+const EARLY_S = DEFAULT_WINDOW_S
 
 export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onStepDone, onKey }: UseWaitForKeyOptions): WaitForKey {
   const waiter = useMemo(() => createWaiter(steps), [steps])
@@ -65,10 +67,7 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
   const holding = useRef(false)
 
   // The newest values, read by the listener and the timer without restarting them.
-  const live = useRef({ active, clock, keysDown, onStepDone, onKey })
-  useEffect(() => {
-    live.current = { active, clock, keysDown, onStepDone, onKey }
-  })
+  const live = useLatest({ active, clock, keysDown, onStepDone, onKey })
 
   const publish = useCallback(
     (next: Shown) => {
@@ -108,7 +107,7 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
       publishWaiter()
     }, TICK_MS)
     return () => clearInterval(timer)
-  }, [active, waiter, steps, publishWaiter])
+  }, [active, waiter, steps, publishWaiter, live])
 
   // Key presses. Only while Learn is active: a paused song does not count keys.
   useEffect(() => {
@@ -134,7 +133,7 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
       }
       publishWaiter()
     })
-  }, [subscribe, waiter, steps, publishWaiter])
+  }, [subscribe, waiter, steps, publishWaiter, live])
 
   const restart = useCallback(
     (fromS: number) => {

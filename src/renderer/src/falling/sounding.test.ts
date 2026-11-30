@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SoundingTracker } from './sounding'
-import type { NoteTiming, TimedNotes } from './songTime'
+import type { NoteTiming, TimedNotes } from '../../../shared/timedNotes'
 
 function timed(list: Array<[number, number, number, 'right' | 'left']>): TimedNotes {
   const notes: NoteTiming[] = list.map(([pitch, startS, endS, hand], i) => ({
