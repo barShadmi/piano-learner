@@ -181,13 +181,23 @@ describe('best run needs 80% right', () => {
     expect(isBetter(run, score({ mode: 'learn', timingPercent: undefined, tempoPercent: 50 }))).toBe(false)
   })
 
-  it('an old stored Learn best that was 100% with many wrong keys still loads, and a clean run replaces it', () => {
-    const old = { mode: 'learn', total: 8, hit: 8, pitchPercent: 100, onTime: 8, early: 0, late: 0, wrong: 37, tempoPercent: 100 }
+  it('an old stored Learn best of 20/20 with 4 wrong loads as 83% and a clean run beats it', () => {
+    const old = { mode: 'learn', total: 20, hit: 20, pitchPercent: 100, onTime: 20, early: 0, late: 0, wrong: 4, tempoPercent: 100 }
     const storage = memoryStorage({ 'score:song-1:learn:both': JSON.stringify(old) })
     const loaded = loadBest(storage, 'song-1', 'learn', 'both')
-    expect(loaded).toEqual(old)
-    const clean = scoreRun(learnSummary({ total: 8, hit: 8, wrong: 0 }), 'learn', 100)!
+    expect(loaded).toEqual({ ...old, pitchPercent: 83 })
+    const clean = scoreRun(learnSummary({ total: 20, hit: 20, wrong: 0 }), 'learn', 100)!
     expect(isBetter(clean, loaded!)).toBe(true)
+  })
+
+  it('an old stored Learn best with 37 wrong keys is under the 80% bar, so it loads as no best', () => {
+    const old = { mode: 'learn', total: 8, hit: 8, pitchPercent: 100, onTime: 8, early: 0, late: 0, wrong: 37, tempoPercent: 100 }
+    const storage = memoryStorage({ 'score:song-1:learn:both': JSON.stringify(old) })
+    expect(loadBest(storage, 'song-1', 'learn', 'both')).toBeUndefined()
+  })
+
+  it('Learn with nothing right and nothing wrong is not a best', () => {
+    expect(meetsBestBar(score({ mode: 'learn', total: 8, hit: 0, wrong: 0, timingPercent: undefined }))).toBe(false)
   })
 
   it('a run under 80% is never better, even at a higher tempo', () => {
@@ -249,7 +259,7 @@ describe('loadBest', () => {
 
   it('reads back what saveBest wrote under score:<songId>:<mode>:<hands>', () => {
     const storage = memoryStorage()
-    const best = score({ mode: 'learn', timingPercent: undefined })
+    const best = score({ mode: 'learn', timingPercent: undefined, hit: 14, total: 14, wrong: 1, pitchPercent: 93 })
     saveBest(storage, 'song-1', best, 'both')
     expect(storage.data.has('score:song-1:learn:both')).toBe(true)
     expect(loadBest(storage, 'song-1', 'learn', 'both')).toEqual(best)
@@ -548,7 +558,7 @@ describe('nextStepText', () => {
   it('compares the counts, not the rounded percents', () => {
     // 199 of 200 rounds to 100% but is not perfect: no hand advice at full speed.
     const almost = learn({ total: 200, hit: 199, pitchPercent: 100, tempoPercent: 100 })
-    expect(nextStepText(almost, 'right')).toBe('Nice. Play it once more to lock it in.')
+    expect(nextStepText(almost, 'right')).toBe('Once more, then try the other hand.')
     // 179 of 200 is 89.5%, which rounds to 90% but is under 90%.
     const under = learn({ total: 200, hit: 179, pitchPercent: 90, tempoPercent: 70 })
     expect(nextStepText(under, 'both')).toBe('Loop the bars with most slips and go slowly.')
@@ -603,7 +613,17 @@ describe('nextStepText', () => {
   })
 
   it('says to play once more for a good run that is not perfect at full speed', () => {
-    expect(nextStepText(learn({ hit: 95, pitchPercent: 95, tempoPercent: 100 }), 'both')).toBe('Nice. Play it once more to lock it in.')
+    expect(nextStepText(watch({ hit: 95, pitchPercent: 95, tempoPercent: 100 }), 'both')).toBe('Nice. Play it once more to lock it in.')
+  })
+
+  it('at full speed with 19 of 20 right and 0 wrong: one hand moves on, Learn never says lock it in', () => {
+    const l = learn({ total: 20, hit: 19, pitchPercent: 95, tempoPercent: 100 })
+    const w = watch({ total: 20, hit: 19, pitchPercent: 95, onTime: 19, tempoPercent: 100 })
+    expect(nextStepText(l, 'right')).toBe('Once more, then try the other hand.')
+    expect(nextStepText(l, 'left')).toBe('Once more, then try the other hand.')
+    expect(nextStepText(w, 'right')).toBe('Once more, then try the other hand.')
+    expect(nextStepText(l, 'both')).toBe('Once more with every note right.')
+    expect(nextStepText(w, 'both')).toBe('Nice. Play it once more to lock it in.')
   })
 
   it('writes the counts in one short line, with timing for Play along and a star for a new best', () => {

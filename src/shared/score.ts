@@ -151,6 +151,9 @@ export function nextStepText(
     // Both hands at full speed: Learn points on to Play along, Play along locks it in.
     return score.mode === 'learn' ? 'Now try Play along at 50% speed.' : 'Play it once more to lock it in.'
   }
+  // Not every note right: only both hands in Play along may "lock it in"; otherwise move the ladder on.
+  if (hands !== 'both') return 'Once more, then try the other hand.'
+  if (score.mode === 'learn') return 'Once more with every note right.'
   return 'Nice. Play it once more to lock it in.'
 }
 
@@ -188,7 +191,7 @@ export function finishAnnouncement(
  * right notes out of the notes asked for. Learn: right notes out of right notes plus wrong keys (first try).
  */
 export function meetsBestBar(score: RunScore): boolean {
-  if (score.mode === 'learn') return score.hit * 10 >= (score.hit + score.wrong) * 8
+  if (score.mode === 'learn') return score.hit > 0 && score.hit * 10 >= (score.hit + score.wrong) * 8
   return score.hit * 10 >= score.total * 8
 }
 
@@ -239,7 +242,8 @@ export function loadBest(storage: ScoreStorage, songId: string, mode: ScoreMode,
       mode: parsed.mode,
       total: parsed.total,
       hit: parsed.hit,
-      pitchPercent: parsed.pitchPercent,
+      // Learn bests saved before the first-try percent hold hit out of total: work it out again from the counts.
+      pitchPercent: parsed.mode === 'learn' ? firstTryPercent(parsed.hit, parsed.wrong) : parsed.pitchPercent,
       onTime: parsed.onTime,
       early: parsed.early,
       late: parsed.late,
@@ -247,6 +251,8 @@ export function loadBest(storage: ScoreStorage, songId: string, mode: ScoreMode,
       tempoPercent: parsed.tempoPercent
     }
     if (parsed.timingPercent !== undefined) best.timingPercent = parsed.timingPercent
+    // A Learn best under the 80% bar (by the first-try rule) is no best.
+    if (best.mode === 'learn' && !meetsBestBar(best)) return undefined
     return best
   })
 }

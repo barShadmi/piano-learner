@@ -522,6 +522,7 @@ export function usePlayRun({
         // A loop change restarts the count of clean rounds, and the run that follows is a new one.
         cleanStreak.current = 0
         changedByHand.current = false
+        setStepNote(undefined)
         if (activity === 'idle') clock.seek(beginFor(hands.choice, next))
         if (activity === 'listen' || activity === 'starting') {
           // The engine song holds only the section: start it again from here with the whole song.

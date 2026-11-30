@@ -343,6 +343,8 @@ describe('Play with a loop: changing the loop', () => {
     expect(text()).toContain('Clean round. Once more at 70% speed to step up.')
     await openMenu()
     await click(host.querySelector('input[role="switch"]') as HTMLElement)
+    // The old "once more" note is stale now: it is gone.
+    expect(text()).not.toContain('Once more at 70% speed')
     // Now one clean run through the rest of the song, every key right.
     const notes = falling.props!.timed.notes as unknown as Array<{ pitch: number }>
     const byName = new Map(notes.map((n) => [noteName(n.pitch), n.pitch]))
@@ -570,6 +572,33 @@ describe('Play: the score at the end of a run', () => {
     expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
     await until(() => round() === 1)
     expect(buttonNamed('Loop these bars')).toBeUndefined()
+  })
+
+  it('after a clean full-speed left-hand run with a saved right-hand best, the next step is both hands together', async () => {
+    seed('hands', { choice: 'left', other: 'hear' })
+    localStorage.setItem(
+      `score:${SONG}:learn:right`,
+      JSON.stringify({ mode: 'learn', total: 20, hit: 20, pitchPercent: 100, onTime: 20, early: 0, late: 0, wrong: 0, tempoPercent: 100 })
+    )
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    const notes = falling.props!.timed.notes as unknown as Array<{ pitch: number }>
+    const byName = new Map(notes.map((n) => [noteName(n.pitch), n.pitch]))
+    for (let i = 0; i < 400; i++) {
+      let waiting = false
+      for (let t = 0; t < 4000 && !waiting; t += 25) {
+        await run(25)
+        waiting = text().includes('Waiting for you:')
+      }
+      if (!waiting) break
+      const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
+      if (!m) break
+      await press(...m[1].split(/, | and /).map((nm) => byName.get(nm)!))
+    }
+    await act(async () => falling.props!.onEnd())
+    expect(text()).toContain('Wrong keys: 0.')
+    expect(text()).toContain('Now try both hands together.')
+    expect(text()).not.toContain('Try the right hand.')
   })
 
   it('a Learn run with wrong keys shows the percent as right first time, not 100%', async () => {
