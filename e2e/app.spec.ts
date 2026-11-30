@@ -1048,6 +1048,78 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
   }
 })
 
+// Fingers: bar 1 of the sample is left-hand notes only, and its first note is D3 (pitch 50), so the first row is "Left hand D3, note 1".
+test('Fingers: the panel opens from the keyboard, shows a finger on each note of bar 1, a changed finger is remembered', async () => {
+  test.setTimeout(120_000)
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+
+    // The Fingers button is at least 44 px high and starts closed.
+    const fingersButton = window.getByRole('button', { name: 'Fingers', exact: true })
+    await expect(fingersButton).toBeVisible()
+    const box = await fingersButton.boundingBox()
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+    await expect(fingersButton).toHaveAttribute('aria-expanded', 'false')
+
+    // Keyboard only: Enter opens the panel, and the first row has a finger that is not blank.
+    await fingersButton.focus()
+    await window.keyboard.press('Enter')
+    await expect(fingersButton).toHaveAttribute('aria-expanded', 'true')
+    const firstName = 'Left hand D3, note 1, finger'
+    const first = window.getByRole('combobox', { name: firstName, exact: true })
+    await expect(first).toBeVisible()
+    const initial = await first.inputValue()
+    expect(['1', '2', '3', '4', '5']).toContain(initial)
+
+    // Escape closes the panel and gives the focus back to the button.
+    await window.keyboard.press('Escape')
+    await expect(first).toHaveCount(0)
+    await expect(fingersButton).toHaveAttribute('aria-expanded', 'false')
+    await expect(fingersButton).toBeFocused()
+
+    // Reopen with the keyboard and change the first note to another finger.
+    await window.keyboard.press('Enter')
+    await expect(first).toBeVisible()
+    const others = ['1', '2', '3', '4', '5'].filter((f) => f !== initial)
+    const changed = others[0]
+    const again = others[1]
+    await first.selectOption(changed)
+    await expect(first).toHaveValue(changed)
+
+    // Reset this bar's fingers puts the suggested finger back, the one the first row had before the change.
+    await window.getByRole('button', { name: "Reset this bar's fingers", exact: true }).click()
+    await expect(first).toHaveValue(initial)
+
+    // Change it again. The choice is kept when Bar leaves Play and comes back.
+    await first.selectOption(again)
+    await expect(first).toHaveValue(again)
+    const shots = process.env['FINGERS_SHOTS']
+    await window.evaluate(() => {
+      document.documentElement.dataset.theme = 'light'
+    })
+    if (shots) await window.screenshot({ path: path.join(shots, 'fingers-light.png') })
+    await window.evaluate(() => {
+      document.documentElement.dataset.theme = 'dark'
+    })
+    if (shots) await window.screenshot({ path: path.join(shots, 'fingers-dark.png') })
+
+    await window.keyboard.press('Escape')
+    await expect(fingersButton).toBeFocused()
+    await window.getByRole('link', { name: 'Back to your songs' }).click()
+    await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await window.getByRole('button', { name: 'Fingers', exact: true }).click()
+    await expect(window.getByRole('combobox', { name: firstName, exact: true })).toHaveValue(again)
+  } finally {
+    await app.close()
+  }
+})
+
 // The sample starts 2 s before its first note, so Listen begins in the lead-in: the engine start waits 2 s.
 test('Watch during Listen silences it: a waiting start is cancelled and no sound message appears', async () => {
   test.setTimeout(60_000)

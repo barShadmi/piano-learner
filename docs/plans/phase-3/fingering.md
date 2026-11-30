@@ -28,3 +28,9 @@ Acceptance: unit tests, typecheck, lint, build, existing e2e still pass, layout 
 
 ## S4 e2e and tick (builder)
 `e2e/app.spec.ts`: open the Fingers panel with the keyboard, see a finger on the first note of the sample, change it, leave and come back, it is remembered; the panel button is 44 px; `FINGERS_SHOTS` screenshots light and dark. Tick task 7 and note the Python decision in `docs/reviews/phase-3/later.md`.
+
+## Log (builders and verdicts)
+- S1 (algorithm): builder-plus, 3 tries. Verifier: FAIL, FAIL, PASS.
+- S2 (song and edits, pure): builder, 1 try. Verifier: PASS.
+- S3 (Play and the Fingers panel): builder-plus, 1 try. Verifier: PASS.
+- S4 (e2e and tick): builder. Verifier: pending (not yet checked).

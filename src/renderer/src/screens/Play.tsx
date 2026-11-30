@@ -553,23 +553,19 @@ function PlaySong({ song }: { song: Song }) {
   // the clock, the matcher, the waiter and the engine song are not touched.
   const changeFinger = useCallback(
     (noteId: string, finger: Finger) => {
-      setOverrides((now) => {
-        const next = setFinger(now, noteId, finger)
-        saveFingers(tempoStorage(), song.id, next)
-        return next
-      })
+      const next = setFinger(overrides, noteId, finger)
+      setOverrides(next)
+      saveFingers(tempoStorage(), song.id, next)
     },
-    [song.id]
+    [overrides, song.id]
   )
   const resetBarFingers = useCallback(
     (noteIds: string[]) => {
-      setOverrides((now) => {
-        const next = clearFingers(now, noteIds)
-        saveFingers(tempoStorage(), song.id, next)
-        return next
-      })
+      const next = clearFingers(overrides, noteIds)
+      setOverrides(next)
+      saveFingers(tempoStorage(), song.id, next)
     },
-    [song.id]
+    [overrides, song.id]
   )
 
   // Bar picks the loop: on or off, or the bars. Remembered for this song. A new loop or range starts the section

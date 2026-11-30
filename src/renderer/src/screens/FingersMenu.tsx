@@ -136,14 +136,15 @@ export default function FingersMenu({
           </div>
           <ul className={styles.fingersList}>
             {inBar.length === 0 ? <li className={styles.fingersNote}>No notes in this bar.</li> : null}
-            {inBar.map((n) => {
+            {inBar.map((n, index) => {
+              // The visible name, then the note's place in the bar, so two rows with the same name are told apart.
               const name = `${n.hand === 'right' ? 'Right' : 'Left'} hand ${noteName(n.pitch)}`
               return (
                 <li key={n.id} className={styles.fingersRow}>
                   <span className={styles.fingersName}>{name}</span>
                   <select
                     className={styles.fingersSelect}
-                    aria-label={`Finger for ${name}`}
+                    aria-label={`${name}, note ${index + 1}, finger`}
                     value={n.finger ?? ''}
                     onChange={(e) => onChange(n.id, Number(e.target.value) as Finger)}
                   >
@@ -165,7 +166,7 @@ export default function FingersMenu({
             className={`button button-secondary ${styles.loopWhole}`}
             onClick={() => onResetBar(inBar.map((n) => n.id))}
           >
-            Suggested fingers for this bar
+            {"Reset this bar's fingers"}
           </button>
         </div>
       ) : null}
