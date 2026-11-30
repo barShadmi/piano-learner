@@ -434,7 +434,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
     await endAfterWrongKey()
-    expect(text()).toContain('Best Watch run: 100% right, 100% on time, at 100% speed.')
+    expect(text()).toContain('Best Play along run: 100% right, 100% on time, at 100% speed.')
     expect(text()).not.toContain('New best!')
     expect(storedBest('watch')).toEqual(perfect)
   })
@@ -449,7 +449,7 @@ describe('Play: the score at the end of a run', () => {
       falling.props!.onEnd()
     })
     expect(text()).toContain('New best!')
-    expect(text()).not.toContain('Best Watch run:')
+    expect(text()).not.toContain('Best Play along run:')
   })
 
   it('Learn shows only the right-notes score and says timing is not scored', async () => {
@@ -487,7 +487,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed(/Play along \(song silent\)$/))
     await endAfterWrongKey()
-    expect(text()).toContain('Best Watch run: 0% right, 0% on time, at 100% speed.')
+    expect(text()).toContain('Best Play along run: 0% right, 0% on time, at 100% speed.')
     expect(text()).not.toContain('New best!')
   })
 
@@ -522,13 +522,13 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed(/Play along \(song silent\)$/))
     await press(100)
     await act(async () => falling.props!.onEnd())
-    expect(text()).toContain('Best Watch run:')
+    expect(text()).toContain('Best Play along run:')
     await click(buttonNamed(/^Loop: /))
     await click(host.querySelector('input[role="switch"]') as HTMLElement)
     expect(text()).not.toContain('Right notes')
     expect(text()).not.toContain('best')
     await click(buttonNamed(/^Learn/))
-    expect(text()).not.toContain('Best Watch run')
+    expect(text()).not.toContain('Best Play along run')
   })
 })
 

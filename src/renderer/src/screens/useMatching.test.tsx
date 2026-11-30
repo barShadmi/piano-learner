@@ -326,7 +326,7 @@ describe('matchStatusText', () => {
   })
 
   it('says how many notes were hit when the song is over', () => {
-    expect(matchStatusText({ ...base, hit: 38, missed: 4, waiting: 0 }, true)).toBe('Finished: hit 38 of 42 notes.')
+    expect(matchStatusText({ ...base, hit: 38, missed: 4, waiting: 0 }, true)).toBe('Finished: 38 of 42 notes right.')
   })
 
   it('starts with the pass number while looping, and has no Finished line then', () => {
@@ -336,7 +336,7 @@ describe('matchStatusText', () => {
 
   it('uses the singular for one note', () => {
     expect(matchStatusText({ ...base, total: 1, hit: 1, missed: 0, waiting: 0 }, true)).toBe(
-      'Finished: hit 1 of 1 note.'
+      'Finished: 1 of 1 note right.'
     )
   })
 })

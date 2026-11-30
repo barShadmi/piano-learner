@@ -1,0 +1,3 @@
+# Student · phase 3 · round 2
+Score: 8/10. No Blocking item. Confirmed fixed: first open at 50% with step-up and hint, Play along naming, "Notes + sheet", no-piano message, Fingers hint, units on percentages, one score status.
+Polish: static shots were stale (copied from round 1; re-captured by the lead after this review); hint not tied to the Hands menu; Canon left-hand D3 A3 D4 all get finger 2 in the fingering (later.md "fingering cases"); "Keys down" still shows after a run; finished screen has no next step (later.md); title truncated; octave numbers; last lesson has no "Practice Canon in D" button.

@@ -91,7 +91,7 @@ export function matchStatusText(summary: MatchSummary, finished: boolean, pass?:
     return `Round ${pass} · Right ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
   }
   if (finished) {
-    return `Finished: hit ${summary.hit} of ${summary.total} ${summary.total === 1 ? 'note' : 'notes'}.`
+    return `Finished: ${summary.hit} of ${summary.total} ${summary.total === 1 ? 'note' : 'notes'} right.`
   }
   return `Right ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
 }

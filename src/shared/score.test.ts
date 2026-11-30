@@ -293,7 +293,7 @@ describe('bestText', () => {
 
   it('names the old Watch best without New best', () => {
     expect(bestText(score({ pitchPercent: 92, timingPercent: 80, tempoPercent: 70 }), false, 'both')).toBe(
-      'Best Watch run: 92% right, 80% on time, at 70% speed.'
+      'Best Play along run: 92% right, 80% on time, at 70% speed.'
     )
   })
 

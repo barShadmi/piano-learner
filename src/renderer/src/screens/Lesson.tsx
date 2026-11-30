@@ -127,7 +127,7 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
         ))}
         {step.staff ? <MiniStaff key={step.id} notes={step.staff.notes} /> : null}
         <Keyboard lit={lit} />
-        {litNames ? <p className={styles.litKeys}>Lit keys: {litNames}</p> : null}
+        {litNames ? <p className={styles.litKeys}>Keys to play: {litNames}</p> : null}
         {fingers.length > 0 ? (
           <ul className={styles.fingers} aria-label={`Fingers, ${hand} hand`}>
             {fingers.map((line) => (

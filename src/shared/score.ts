@@ -35,7 +35,7 @@ export interface ScoreStorage {
 }
 
 const MODES: readonly ScoreMode[] = ['watch', 'learn']
-const LABEL: Record<ScoreMode, string> = { watch: 'Watch', learn: 'Learn' }
+const LABEL: Record<ScoreMode, string> = { watch: 'Play along', learn: 'Learn' }
 
 function percent(part: number, whole: number): number {
   return Math.round((100 * part) / whole)
