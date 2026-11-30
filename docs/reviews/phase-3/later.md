@@ -32,3 +32,8 @@
 - Known first-version gaps in the suggestions: Bb and Eb major scales, harmonic A minor, chromatic runs, the thumb under finger 5 after leaps in random tunes, and E major for the left hand going down.
 - Changing a finger restarts the falling-notes canvas (the notes are drawn again with the new finger; the song clock is not affected).
 - Task 8 (finger numbers on the keyboard and falling notes) must read the fingered notes (`fingeredTimed` in Play), not `timed`, or it shows the printed or missing fingers and ignores Bar's choices.
+
+## From task 8 (finger numbers and hand zones)
+- The zone letters ("R", "L") are small (about 9 px caps), so they are hard to read at a glance on a small window.
+- `fingerByPitch` leaves a pitch out when the first note of that pitch has no finger, so a later finger for the same pitch is not shown.
+- The zones show the whole song, or the loop section when the loop is on, not just the notes near the playhead.

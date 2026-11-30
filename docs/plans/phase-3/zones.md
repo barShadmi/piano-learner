@@ -19,3 +19,8 @@ Acceptance: unit tests, typecheck, lint, build, existing e2e (Play, falling note
 
 ## S3 e2e and tick (builder)
 `e2e/app.spec.ts` test: on the sample song the left-hand zone and right-hand zone bands exist with labels "L" and "R" and a band's left edge sits over the lowest key of that hand; while Learn waits at the first note, the lit key shows a letter with a finger number matching the falling-note label; Right-only hand choice removes the left zone; `ZONES_SHOTS` screenshots light and dark. Tick task 8.
+
+## Builders and verdicts (log)
+- S1 (pure parts): builder, 1 try, PASS (Opus verifier).
+- S2 (Keyboard, FallingNotes and Play wiring): builder-plus, 1 try, PASS (verified by a Sonnet verifier because the Opus verifier hit its weekly limit).
+- S3 (e2e and tick): builder, 1 try. The e2e test "Zones: the keyboard shows where each hand plays and the finger on the lit key" was added and passes with the S2 code.
