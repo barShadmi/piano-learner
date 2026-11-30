@@ -5,7 +5,7 @@ import { Application, BitmapFont, BitmapText, Container, Graphics } from 'pixi.j
 // Pixi's own CSP-safe build of its shader code. Without it Pixi fails to start under our script-src 'self' rule (no eval).
 import 'pixi.js/unsafe-eval'
 import { keyboardLayout } from '../keyboard/layout'
-import type { Hand } from '../../../shared/song/types'
+import type { Finger, Hand } from '../../../shared/song/types'
 import type { SongClock } from './clock'
 import { parseHex, pickTextColour } from './colors'
 import { chooseLabel, type LabelSizes } from './label'
@@ -81,8 +81,8 @@ type Theme = {
 type Props = {
   timed: TimedNotes
   clock: SongClock
-  /** Called when the set of sounding notes changes (pitch to hand). Not every frame. */
-  onSounding: (byPitch: ReadonlyMap<number, Hand>) => void
+  /** Called when the set of sounding notes changes (pitch to hand, pitch to finger). Not every frame. */
+  onSounding: (byPitch: ReadonlyMap<number, Hand>, fingerByPitch: ReadonlyMap<number, Finger>) => void
   /** Song time in seconds at which the song is over. */
   endS: number
   /** Called once when the clock passes endS while playing. */
@@ -451,7 +451,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         if (nowS !== lastNowS || dirty) {
           lastNowS = nowS
           dirty = false
-          if (tracker.update(nowS)) callbacks.current.onSounding(tracker.byPitch())
+          if (tracker.update(nowS)) callbacks.current.onSounding(tracker.byPitch(), tracker.fingerByPitch())
           if (nowS < callbacks.current.endS) {
             ended = false
           } else if (clock.isPlaying && !ended) {

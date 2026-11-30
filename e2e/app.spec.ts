@@ -1120,6 +1120,75 @@ test('Fingers: the panel opens from the keyboard, shows a finger on each note of
   }
 })
 
+// Zones: each hand's band starts over the lowest key that hand plays. The sample's lowest right-hand note is A4 (69)
+// and its lowest left-hand note is D2 (38). Learn waits at D3 (50), a left-hand key, so its letter shows the finger.
+test('Zones: the keyboard shows where each hand plays and the finger on the lit key', async () => {
+  test.setTimeout(120_000)
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+
+    // Both zone bands are there, labelled R and L.
+    const rightZone = window.locator('[data-zone="right"]')
+    const leftZone = window.locator('[data-zone="left"]')
+    await expect(rightZone).toHaveCount(1)
+    await expect(leftZone).toHaveCount(1)
+    await expect(rightZone).toHaveText('R')
+    await expect(leftZone).toHaveText('L')
+
+    // Each band's left edge sits over the lowest key of its hand, within 2 px.
+    const leftEdgeOf = async (selector: string): Promise<number> => (await window.locator(selector).boundingBox())!.x
+    expect(Math.abs((await leftEdgeOf('[data-zone="right"]')) - (await leftEdgeOf('[data-note="69"]')))).toBeLessThanOrEqual(2)
+    expect(Math.abs((await leftEdgeOf('[data-zone="left"]')) - (await leftEdgeOf('[data-note="38"]')))).toBeLessThanOrEqual(2)
+
+    // The hidden sentence says where each hand plays.
+    await expect(window.locator('[data-zone-text]')).toHaveText(
+      'Right hand plays from A4 to F♯5. Left hand plays from D2 to F♯4.'
+    )
+
+    // Learn waits at D3. The lit key's letter is the hand and the finger, and the finger is the one the Fingers panel shows.
+    await window.getByRole('button', { name: 'Learn (wait for you)', exact: true }).click()
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible({ timeout: 10_000 })
+    const litKey = window.locator('[data-note="50"]')
+    await expect(litKey).toHaveAttribute('data-state', 'left')
+    const letter = ((await litKey.textContent()) ?? '').trim()
+    expect(letter).toMatch(/^L[1-5]$/)
+    // The falling-note label is drawn on a canvas, so read the finger from the Fingers panel for that note.
+    await window.getByRole('button', { name: 'Fingers', exact: true }).click()
+    const panelFinger = window.getByRole('combobox', { name: 'Left hand D3, note 1, finger', exact: true })
+    await expect(panelFinger).toHaveValue(letter.slice(1))
+    await window.keyboard.press('Escape')
+    await expect(panelFinger).toHaveCount(0)
+
+    const shots = process.env['ZONES_SHOTS']
+    for (const theme of ['light', 'dark'] as const) {
+      await window.evaluate((t) => {
+        document.documentElement.dataset.theme = t
+      }, theme)
+      if (shots) await window.screenshot({ path: path.join(shots, `zones-${theme}.png`) })
+    }
+
+    // Restart, then Hands: Right, by keyboard as in the Hands test. The left-hand zone goes; the right-hand zone stays.
+    await window.getByRole('button', { name: 'Restart song' }).click()
+    const handsButton = window.getByRole('button', { name: /^Hands: / })
+    await handsButton.focus()
+    await window.keyboard.press('Enter')
+    await window.keyboard.press('Tab')
+    await window.keyboard.press('ArrowRight')
+    await expect(window.getByRole('radio', { name: 'Right hand' })).toBeChecked()
+    await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
+    await window.keyboard.press('Escape')
+    await expect(leftZone).toHaveCount(0)
+    await expect(rightZone).toHaveCount(1)
+    await expect(window.locator('[data-zone-text]')).toHaveText('Right hand plays from A4 to F♯5.')
+  } finally {
+    await app.close()
+  }
+})
+
 // The sample starts 2 s before its first note, so Listen begins in the lead-in: the engine start waits 2 s.
 test('Watch during Listen silences it: a waiting start is cancelled and no sound message appears', async () => {
   test.setTimeout(60_000)

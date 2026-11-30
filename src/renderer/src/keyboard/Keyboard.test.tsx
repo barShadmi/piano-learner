@@ -3,6 +3,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import Keyboard from './Keyboard'
+import { keyboardLayout } from './layout'
+import type { HandZones } from './zones'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -25,12 +27,18 @@ afterEach(() => {
 async function show(
   lit: Lit = new Map(),
   feedback?: ReadonlyMap<number, 'hit' | 'wrong'>,
-  feedbackSeq?: ReadonlyMap<number, number>
+  feedbackSeq?: ReadonlyMap<number, number>,
+  fingers?: ReadonlyMap<number, 1 | 2 | 3 | 4 | 5>,
+  zones?: HandZones
 ) {
   await act(async () => {
-    root.render(<Keyboard lit={lit} feedback={feedback} feedbackSeq={feedbackSeq} />)
+    root.render(<Keyboard lit={lit} feedback={feedback} feedbackSeq={feedbackSeq} fingers={fingers} zones={zones} />)
   })
 }
+
+const zone = (hand: 'right' | 'left') => host.querySelector<HTMLElement>(`[data-zone="${hand}"]`)
+const layoutOf = (note: number) => keyboardLayout().find((k) => k.note === note)!
+const pct = (v: number) => `${(v / 52) * 100}%`
 
 const mark = (note: number) => host.querySelector<HTMLElement>(`[data-mark-note="${note}"]`)
 const key = (note: number) => host.querySelector<HTMLElement>(`[data-note="${note}"]`)
@@ -147,5 +155,68 @@ describe('Keyboard', () => {
       expect(text).toContain(`C${octave}`)
     }
     expect(text).toContain('Middle C')
+  })
+
+  describe('finger numbers', () => {
+    it('shows the hand letter and the finger on a lit key', async () => {
+      await show(
+        new Map<number, 'pressed' | 'right' | 'left'>([
+          [72, 'right'],
+          [48, 'left']
+        ]),
+        undefined,
+        undefined,
+        new Map([
+          [72, 2],
+          [48, 5]
+        ])
+      )
+      expect(key(72)?.querySelector('span:not([data-bar])')?.textContent).toBe('R2')
+      expect(key(48)?.textContent).toBe('L5')
+    })
+
+    it('shows only the letter when the note has no finger', async () => {
+      await show(new Map<number, 'pressed' | 'right' | 'left'>([[72, 'right']]), undefined, undefined, new Map())
+      expect(key(72)?.textContent).toBe('R')
+    })
+  })
+
+  describe('hand zones', () => {
+    it('draws no zone when there are none', async () => {
+      await show()
+      expect(host.querySelector('[data-zone]')).toBeNull()
+    })
+
+    it('draws a labelled band from the left edge of the lowest key to the right edge of the highest', async () => {
+      await show(new Map(), undefined, undefined, undefined, { right: { low: 60, high: 67 } })
+      const band = zone('right')!
+      expect(band.getAttribute('aria-hidden')).toBe('true')
+      expect(band.textContent).toBe('R')
+      const low = layoutOf(60)
+      const high = layoutOf(67)
+      expect(parseFloat(band.style.left)).toBeCloseTo(parseFloat(pct(low.x)), 3)
+      expect(parseFloat(band.style.width)).toBeCloseTo(parseFloat(pct(high.x + high.width - low.x)), 3)
+      expect(zone('left')).toBeNull()
+    })
+
+    it('draws the left band labelled L, inside the keyboard board, and keeps the keyboard name', async () => {
+      await show(new Map(), undefined, undefined, undefined, { left: { low: 40, high: 52 } })
+      expect(zone('left')?.textContent).toBe('L')
+      expect(host.querySelector('[role="img"][aria-label="Piano keyboard"] [data-zone="left"]')).not.toBeNull()
+    })
+
+    it('stacks overlapping bands in two rows so neither hides the other', async () => {
+      await show(new Map(), undefined, undefined, undefined, {
+        right: { low: 48, high: 72 },
+        left: { low: 40, high: 60 }
+      })
+      expect(zone('right')?.getAttribute('data-row')).toBe('0')
+      expect(zone('left')?.getAttribute('data-row')).toBe('1')
+    })
+
+    it('puts a lone left band in the first row', async () => {
+      await show(new Map(), undefined, undefined, undefined, { left: { low: 40, high: 52 } })
+      expect(zone('left')?.getAttribute('data-row')).toBe('0')
+    })
   })
 })

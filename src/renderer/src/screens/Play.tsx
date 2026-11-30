@@ -17,6 +17,7 @@ import { measureStartSeconds, songLengthSeconds, songNotesInSeconds } from '../f
 import { mergeLit } from '../keyboard/lit'
 import { applyEvents, keysDownLine, type KeysState } from '../keyboard/keysDown'
 import Keyboard from '../keyboard/Keyboard'
+import { handZones, zoneText } from '../keyboard/zones'
 import SheetView from '../sheet/SheetView'
 import styles from './Play.module.css'
 import { engineStart, leadInEnd, loopLeadStartS, loopLegend, nextTempoAfterRun, playView, practiceStartS, soundIsRunning, SOUND_OFF, stepUpText, waitingText, type Activity, type Mode } from './playState'
@@ -33,6 +34,7 @@ const NOTHING_DOWN: KeysState = { down: new Set(), pedal: false }
 // The song starts 2 seconds before its first note so the first notes can be seen falling in.
 const LEAD_IN_S = 2
 const NO_SONG_LIT: ReadonlyMap<number, Hand> = new Map()
+const NO_SONG_FINGERS: ReadonlyMap<number, Finger> = new Map()
 
 // The bundled sample song, checked once. Used when there is no song id in the route.
 const sampleCheck = validateSong(sampleJson)
@@ -164,6 +166,8 @@ function PlaySong({ song }: { song: Song }) {
   const matchNotes = useMemo(() => (looping ? inSection(handNotes, span) : handNotes), [handNotes, looping, span])
   const otherNotes = useMemo(() => allMatchNotes.filter((n) => !practised(n.hand, hands.choice)), [allMatchNotes, hands.choice])
   const fadedHand: Hand | undefined = hands.choice === 'right' ? 'left' : hands.choice === 'left' ? 'right' : undefined
+  // The range each practised hand plays in the notes the falling notes show (the loop section when the loop is on).
+  const zones = useMemo(() => handZones(shownTimed.notes, fadedHand), [shownTimed, fadedHand])
   const waitSteps = useMemo(() => stepsFor(matchNotes), [matchNotes])
   // Where Watch and Learn begin for a hand choice and a loop: the first note Bar must play (with both hands this is
   // startS), or one second before the section (the normal lead-in when the section starts with the song).
@@ -189,6 +193,11 @@ function PlaySong({ song }: { song: Song }) {
   const [piano, setPiano] = useState<MidiStatusReply | undefined>(undefined)
   const [keys, setKeys] = useState<KeysState>(NOTHING_DOWN)
   const [songLit, setSongLit] = useState<ReadonlyMap<number, Hand>>(NO_SONG_LIT)
+  const [songFingers, setSongFingers] = useState<ReadonlyMap<number, Finger>>(NO_SONG_FINGERS)
+  const onSounding = useCallback((byPitch: ReadonlyMap<number, Hand>, fingers: ReadonlyMap<number, Finger>): void => {
+    setSongLit(byPitch)
+    setSongFingers(fingers)
+  }, [])
   // What fills the area above the keyboard. Falling notes are the default. Kept for this visit to the screen only.
   const [shown, setShown] = useState<'falling' | 'sheet'>('falling')
   const [clock] = useState(() => {
@@ -689,7 +698,10 @@ function PlaySong({ song }: { song: Song }) {
 
   // Switching to the sheet: the falling notes are gone, so the keys they lit go dark.
   const chooseView = useCallback((value: 'falling' | 'sheet') => {
-    if (value === 'sheet') setSongLit(NO_SONG_LIT)
+    if (value === 'sheet') {
+      setSongLit(NO_SONG_LIT)
+      setSongFingers(NO_SONG_FINGERS)
+    }
     setShown(value)
   }, [])
 
@@ -863,9 +875,10 @@ function PlaySong({ song }: { song: Song }) {
           {shown === 'sheet' ? (
             <SheetView song={song} clock={clock} />
           ) : (
-            <FallingNotes timed={shownTimed} clock={clock} onSounding={setSongLit} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
+            <FallingNotes timed={shownTimed} clock={clock} onSounding={onSounding} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
           )}
-          <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} />
+          <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} fingers={songFingers} zones={zones} />
+          <p className={styles.visuallyHidden} data-zone-text>{zoneText(zones)}</p>
         </div>
         <p className={styles.keysDown}>{keysDownLine(keys)}</p>
       </div>
