@@ -75,4 +75,21 @@ describe('HandsMenu', () => {
     expect(panel()).toBeNull()
     expect(document.activeElement).toBe(trigger())
   })
+
+  it('shows the Other hand group with Left, and not with Both', async () => {
+    const render = async (choice: 'both' | 'left'): Promise<void> => {
+      await act(async () => {
+        root.render(<HandsMenu hands={{ choice, other: 'hear' }} onChange={() => undefined} />)
+      })
+    }
+    const labels = (): (string | null | undefined)[] =>
+      [...host.querySelectorAll('[role="radiogroup"]')].map((g) =>
+        document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent
+      )
+    await render('both')
+    await open()
+    expect(labels()).toEqual(['Practise'])
+    await render('left')
+    expect(labels()).toEqual(['Practise', 'Other hand in Listen'])
+  })
 })

@@ -403,4 +403,13 @@ describe('useMatching with one hand practised', () => {
     await act(async () => cur().restart(0))
     expect(cur().summary.total).toBe(1)
   })
+
+  it('restarting at the practice start keeps every practised note waiting, so none shows Missed', async () => {
+    await show(true, RIGHT_ONLY, undefined, LEFT_OTHER)
+    await act(async () => cur().restart(1 - 2))
+    expect(cur().summary.total).toBe(1)
+    nowS = 1 - 2 + 0.5
+    await advance(500)
+    expect(cur().summary.missed).toBe(0)
+  })
 })
