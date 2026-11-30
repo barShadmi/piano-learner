@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { engineStart, leadInEnd, nextTempoAfterRun, stepUpText, playView, soundIsRunning, SOUND_OFF, waitingText } from './playState'
+import { engineStart, practiceStartS, leadInEnd, nextTempoAfterRun, stepUpText, playView, soundIsRunning, SOUND_OFF, waitingText } from './playState'
 
 describe('engineStart', () => {
   it('waits for the rest of the lead-in when the clock is before 0', () => {
@@ -200,5 +200,18 @@ describe('waitingText', () => {
   })
   it('is empty when nothing is waited for', () => {
     expect(waitingText([])).toBe('')
+  })
+})
+
+describe('practiceStartS', () => {
+  const notes = [{ startS: 9.6 }, { startS: 12 }]
+  it('is the first practised note minus the lead-in', () => {
+    expect(practiceStartS(notes, 2, 0)).toBe(7.6)
+  })
+  it('uses the first note in time even when the list is not sorted', () => {
+    expect(practiceStartS([{ startS: 12 }, { startS: 9.6 }], 2, 0)).toBe(7.6)
+  })
+  it('falls back when there are no practised notes', () => {
+    expect(practiceStartS([], 2, -2)).toBe(-2)
   })
 })

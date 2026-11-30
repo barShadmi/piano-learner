@@ -20,8 +20,25 @@ const KEY_MARK_MS = 1000
 const TICK_MS = 100
 const PUBLISH_MS = 500
 
+/**
+ * One hand practised: the key belongs to the other hand only when the other hand has a note of this pitch
+ * within the matcher window of the press and the practised hand has none. Such a key is not asked of Bar,
+ * so it is neither a hit nor a wrong key. `practisedNotes` and `others` are the two hands' notes.
+ */
+export function isOtherHandKey(
+  practisedNotes: readonly MatchNote[],
+  others: readonly MatchNote[],
+  pitch: number,
+  atS: number
+): boolean {
+  const near = (n: MatchNote): boolean => n.pitch === pitch && Math.abs(n.startS - atS) <= DEFAULT_WINDOW_S + 1e-9
+  return others.some(near) && !practisedNotes.some(near)
+}
+
 export interface UseMatchingOptions {
   notes: readonly MatchNote[]
+  /** The notes of the hand Bar does not practise (empty with both hands). Their keys are never wrong keys. */
+  others?: readonly MatchNote[]
   clock: { nowSeconds(): number }
   subscribe: (callback: (events: readonly MidiEvent[]) => void) => () => void
   /** True only while Watch is playing. Otherwise key presses and the clock are ignored. */
@@ -74,7 +91,9 @@ export function matchStatusText(summary: MatchSummary, finished: boolean): strin
   return `Hit ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
 }
 
-export function useMatching({ notes, clock, subscribe, active, raw = true }: UseMatchingOptions): Matching {
+const NO_OTHERS: readonly MatchNote[] = []
+
+export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, active, raw = true }: UseMatchingOptions): Matching {
   const [marks] = useState(() => new NoteMarks())
   const [first] = useState(() => createMatcher(notes))
   const matcher = useRef<Matcher>(first)
@@ -84,9 +103,9 @@ export function useMatching({ notes, clock, subscribe, active, raw = true }: Use
   const seqCounter = useRef(0)
 
   // The newest values, read by the listener and the timers without restarting them.
-  const live = useRef({ active, clock, notes, raw })
+  const live = useRef({ active, clock, notes, others, raw })
   useEffect(() => {
-    live.current = { active, clock, notes, raw }
+    live.current = { active, clock, notes, others, raw }
   })
   const keyTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
 
@@ -144,6 +163,7 @@ export function useMatching({ notes, clock, subscribe, active, raw = true }: Use
       const pressed = new Map<number, KeyMark>()
       for (const ev of events) {
         if (ev.kind !== 'on' || ev.velocity <= 0) continue
+        if (isOtherHandKey(live.current.notes, live.current.others, ev.note, at)) continue
         const result = matcher.current.press(ev.note, at)
         if (result.kind === 'hit') {
           marks.set(result.id, 'hit')
@@ -220,6 +240,7 @@ export function useMatching({ notes, clock, subscribe, active, raw = true }: Use
 
   const wrong = useCallback(
     (pitch: number, atS: number) => {
+      if (isOtherHandKey(live.current.notes, live.current.others, pitch, atS)) return
       matcher.current.markWrong(pitch, atS)
       markKeys(new Map([[pitch, 'wrong' as KeyMark]]))
       publish()

@@ -5,6 +5,15 @@ import { stepUpAfterRun, type RunSummary } from '../../../shared/tempo'
 /** What the song is doing now. */
 export type Activity = 'idle' | 'starting' | 'listen' | 'watch' | 'learn' | 'paused' | 'finished'
 
+/**
+ * Where Watch and Learn begin: the first note Bar must play, minus the lead-in, so a silent opening of the
+ * other hand is skipped. `fallback` is used when there are no such notes.
+ */
+export function practiceStartS(notes: readonly { startS: number }[], leadInS: number, fallback: number): number {
+  if (notes.length === 0) return fallback
+  return Math.min(...notes.map((n) => n.startS)) - leadInS
+}
+
 export type EngineStart = { kind: 'wait'; waitMs: number } | { kind: 'now'; fromMs: number }
 
 // Where the engine song starts, given the clock position in seconds.

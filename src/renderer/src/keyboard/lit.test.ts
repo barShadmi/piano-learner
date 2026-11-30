@@ -20,4 +20,15 @@ describe('mergeLit', () => {
     expect(lit.get(72)).toBe('pressed')
     expect(lit.size).toBe(1)
   })
+
+  it('lights nothing for the faded hand, and still lights the other hand', () => {
+    const lit = mergeLit(new Set(), new Map([[60, 'right' as const], [48, 'left' as const]]), 'left')
+    expect(lit.get(60)).toBe('right')
+    expect(lit.has(48)).toBe(false)
+  })
+
+  it('still shows a key Bar presses on a faded hand pitch', () => {
+    const lit = mergeLit(new Set([48]), new Map([[48, 'left' as const]]), 'left')
+    expect(lit.get(48)).toBe('pressed')
+  })
 })

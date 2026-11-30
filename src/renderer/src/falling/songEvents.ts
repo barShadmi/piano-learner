@@ -1,6 +1,7 @@
 // Turns the timed notes of a song into the note on / note off events the native engine plays.
 // Pure TypeScript. No sound happens here.
 import { MAX_SONG_EVENTS, MAX_SONG_TIME_MS, type SongEvent } from '../../../shared/audio'
+import { filterNotes, type HandChoice } from '../../../shared/hands'
 import type { TimedNotes } from './songTime'
 
 /** The velocity of a note that does not say its own. */
@@ -63,13 +64,17 @@ function piecesFor(timed: TimedNotes, velocityDefault: number, speed: number): {
  * At the same moment a note off comes before a note on.
  * `speed` is the tempo as a fraction (0.5 = half speed): event times are divided by it. `cut` is also true
  * when slowing the song down pushed its last notes past the engine's time limit.
+ * `hands` keeps only that hand's notes (default both).
  */
 export function songEventsPlan(
   timed: TimedNotes,
   velocityDefault: number = DEFAULT_VELOCITY,
-  speed: number = 1
+  speed: number = 1,
+  hands: HandChoice = 'both'
 ): SongEventPlan {
-  const made = piecesFor(timed, velocityDefault, speed > 0 ? speed : 1)
+  // Only the hands the engine plays (see engineHands in shared/hands). The other hand's notes make no event.
+  const played = hands === 'both' ? timed : { ...timed, notes: filterNotes(timed.notes, hands) }
+  const made = piecesFor(played, velocityDefault, speed > 0 ? speed : 1)
   let pieces = made.pieces
   // Each note is two events. Only whole notes are kept, so the engine's limit is never passed.
   const most = Math.floor(MAX_SONG_EVENTS / 2)

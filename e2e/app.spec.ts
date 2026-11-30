@@ -184,9 +184,9 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     await expect(window.locator('[data-note]')).toHaveCount(88)
     await expect(window.getByText('No keys down.')).toBeVisible()
 
-    // Keyboard only: the Tempo control (Slower, Faster, the step-up box) comes before the way back in the
-    // header, so Back is the 4th Tab stop.
-    for (let i = 0; i < 4; i++) await window.keyboard.press('Tab')
+    // Keyboard only: the Tempo control (Slower, Faster, the step-up box) and the Hands button come before the
+    // way back in the header, so Back is the 5th Tab stop.
+    for (let i = 0; i < 5; i++) await window.keyboard.press('Tab')
     const back = window.getByRole('link', { name: 'Back to your songs' })
     await expect(back).toBeFocused()
     await expect(back).toHaveClass(/button-secondary/)
@@ -787,6 +787,139 @@ test('Tempo: a good Learn run steps up the tempo', async () => {
     await expect(finishedLine).toBeVisible({ timeout: 30_000 })
     await expect(stepLine).toBeVisible({ timeout: 10_000 })
     await expect(tempoValue).toHaveText('Tempo 70%')
+  } finally {
+    await app.close()
+  }
+})
+
+// Hands: Right makes Learn wait only for the right hand. The sample (100 bpm) has 8 right-hand notes, the first F♯5 (78)
+// at song time 9.6 s (beat 16) and the last at 18.0 s (beat 30). A left-hand note sounds at each of those times, so
+// that is the key that is not asked. With Right chosen the song starts 2 s before the first right-hand note,
+// not 2 s before the left hand's opening, so the first wait comes after about 2 s.
+test('Hands: Right asks only for the right hand in Learn, a left-hand key is not wrong, and the choice is remembered', async () => {
+  test.setTimeout(120_000)
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+
+    const handsButton = window.getByRole('button', { name: /^Hands: / })
+    await expect(window.getByRole('button', { name: 'Hands: Both', exact: true })).toBeVisible()
+    const box = await handsButton.boundingBox()
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+
+    const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
+    const matchLine = window.getByRole('status').filter({ hasText: /Hit \d+|Finished/ })
+    const learnButton = window.getByRole('button', { name: 'Learn (wait for you)', exact: true })
+    const readWait = async (): Promise<string | undefined> =>
+      (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
+
+    // With both hands, Learn goes through the left hand's opening. At the step where the right hand's F#5 comes in,
+    // the line names the left-hand key too: more keys than the one key Right asks for below.
+    await learnButton.click()
+    let bothStep: string | undefined
+    for (let stop = 0; stop < 120 && bothStep === undefined; stop++) {
+      await expect.poll(async () => (await readWait()) !== undefined, { timeout: 20_000 }).toBe(true)
+      const text = await readWait()
+      if (text === undefined) continue
+      if (pitchesOf(text).includes(78)) {
+        bothStep = text
+        break
+      }
+      await pressKeys(app, pitchesOf(text))
+      await expect.poll(async () => (await readWait()) !== text, { timeout: 10_000 }).toBe(true)
+    }
+    expect(bothStep).toBeDefined()
+    const bothCount = pitchesOf(bothStep ?? '').length
+    expect(bothCount).toBeGreaterThan(1)
+    await window.getByRole('button', { name: 'Restart song' }).click()
+    await expect(waitLine).toHaveCount(0)
+
+    // Keyboard only: Enter opens the menu, Tab reaches the checked choice, and the arrow key picks Right hand.
+    await handsButton.focus()
+    await window.keyboard.press('Enter')
+    await expect(handsButton).toHaveAttribute('aria-expanded', 'true')
+    await expect(window.getByRole('radiogroup', { name: 'Practise' })).toBeVisible()
+    // With both hands there is no other hand to choose about.
+    await expect(window.getByRole('radiogroup', { name: 'Other hand in Listen' })).toHaveCount(0)
+    await window.keyboard.press('Tab')
+    await expect(window.getByRole('radio', { name: 'Both hands' })).toBeFocused()
+    await window.keyboard.press('ArrowRight')
+    await expect(window.getByRole('radio', { name: 'Right hand' })).toBeChecked()
+    await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
+    // Only one hand is chosen, so the other-hand choice is shown.
+    await expect(window.getByRole('radiogroup', { name: 'Other hand in Listen' })).toBeVisible()
+
+    const shots = process.env['HANDS_SHOTS']
+    await window.evaluate(() => {
+      document.documentElement.dataset.theme = 'light'
+    })
+    if (shots) await window.screenshot({ path: path.join(shots, 'hands-light.png') })
+
+    // Escape closes the panel and gives the focus back to the button.
+    await window.keyboard.press('Escape')
+    await expect(window.getByRole('radiogroup', { name: 'Practise' })).toHaveCount(0)
+    await expect(handsButton).toBeFocused()
+
+    await learnButton.click()
+    await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
+    // The song starts 2 s before the first right-hand note and waits there: one note (fewer than with Both), a right-hand note.
+    await expect(waitLine).toHaveText('Waiting for you: F#5.', { timeout: 6_000 })
+    expect(pitchesOf('Waiting for you: F#5.').length).toBeLessThan(bothCount)
+
+    await window.evaluate(() => {
+      document.documentElement.dataset.theme = 'dark'
+    })
+    if (shots) await window.screenshot({ path: path.join(shots, 'hands-dark.png') })
+
+    // A left-hand key that is sounding now and not asked of Bar is not a wrong key.
+    await pressKeys(app, [50])
+    await window.waitForTimeout(500)
+    await expect(matchLine).toHaveText(/Wrong keys 0$/)
+
+    // A key that neither hand has is a wrong key.
+    await pressKeys(app, [100])
+    await expect(matchLine).toHaveText('Hit 0 · Missed 0 · Wrong keys 1', { timeout: 3000 })
+    await expect(waitLine).toHaveText('Waiting for you: F#5.')
+
+    // The right-hand key moves the song on to the next right-hand note (E5).
+    await pressKeys(app, [78])
+    await expect(matchLine).toHaveText('Hit 1 · Missed 0 · Wrong keys 1', { timeout: 3000 })
+    await expect(waitLine).toHaveText('Waiting for you: E5.', { timeout: 5000 })
+
+    // A second run to the end. At each stop a left-hand key sounding then is pressed first (not asked, not wrong),
+    // then the right-hand key. It ends with all 8 right-hand notes hit and no wrong key.
+    await window.getByRole('button', { name: 'Restart song' }).click()
+    const sample = JSON.parse(
+      fs.readFileSync(path.join(__dirname, '..', 'src', 'shared', 'song', 'samples', 'canon-opening.json'), 'utf8')
+    ) as { notes: Array<{ pitch: number; hand: string; start: number }> }
+    const rightStarts = sample.notes.filter((n) => n.hand === 'right').map((n) => n.start)
+    expect(rightStarts).toHaveLength(8)
+    await learnButton.click()
+    for (const start of rightStarts) {
+      await expect(waitLine).toBeVisible({ timeout: 20_000 })
+      const text = (await waitLine.first().textContent()) ?? ''
+      const rightKeys = pitchesOf(text)
+      expect(rightKeys).toHaveLength(1)
+      const left = sample.notes.find((n) => n.hand === 'left' && n.start === start)
+      expect(left).toBeDefined()
+      await pressKeys(app, [left!.pitch])
+      await window.waitForTimeout(250)
+      await expect(matchLine).toHaveText(/Wrong keys 0$/)
+      await expect(waitLine).toHaveText(text)
+      await pressKeys(app, rightKeys)
+      await expect.poll(async () => (await waitLine.count()) === 0 || (await waitLine.first().textContent()) !== text, { timeout: 10_000 }).toBe(true)
+    }
+    await expect(matchLine).toHaveText('Finished: hit 8 of 8 notes.', { timeout: 20_000 })
+
+    // Leaving Play and opening the song again remembers Hands: Right.
+    await window.getByRole('link', { name: 'Back to your songs' }).click()
+    await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
   } finally {
     await app.close()
   }

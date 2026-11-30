@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MidiEvent } from '../../../shared/audio'
 import type { MatchNote } from '../../../shared/matching'
-import { matchStatusText, useMatching, type Matching } from './useMatching'
+import { isOtherHandKey, matchStatusText, useMatching, type Matching } from './useMatching'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -24,9 +24,20 @@ const cur = (): Matching => holder.value!
 const on = (note: number, velocity = 80): MidiEvent => ({ kind: 'on', note, velocity, timeUs: 0 })
 const off = (note: number): MidiEvent => ({ kind: 'off', note, velocity: 0, timeUs: 0 })
 
-function Harness({ active, notes, raw }: { active: boolean; notes: readonly MatchNote[]; raw?: boolean }) {
+function Harness({
+  active,
+  notes,
+  raw,
+  others
+}: {
+  active: boolean
+  notes: readonly MatchNote[]
+  raw?: boolean
+  others?: readonly MatchNote[]
+}) {
   const matching = useMatching({
     notes,
+    others,
     clock: { nowSeconds: () => nowS },
     subscribe: (cb) => {
       listeners.push(cb)
@@ -43,9 +54,9 @@ function Harness({ active, notes, raw }: { active: boolean; notes: readonly Matc
   return null
 }
 
-async function show(active = true, notes: readonly MatchNote[] = NOTES, raw?: boolean) {
+async function show(active = true, notes: readonly MatchNote[] = NOTES, raw?: boolean, others?: readonly MatchNote[]) {
   await act(async () => {
-    root.render(<Harness active={active} notes={notes} raw={raw} />)
+    root.render(<Harness active={active} notes={notes} raw={raw} others={others} />)
   })
 }
 
@@ -313,5 +324,92 @@ describe('matchStatusText', () => {
     expect(matchStatusText({ ...base, total: 1, hit: 1, missed: 0, waiting: 0 }, true)).toBe(
       'Finished: hit 1 of 1 note.'
     )
+  })
+})
+
+// One hand practised: the notes of the other hand are not asked, and its keys are not wrong keys.
+const RIGHT_ONLY: MatchNote[] = [{ id: 'r', pitch: 60, startS: 1, durationS: 0.5, hand: 'right' }]
+const LEFT_OTHER: MatchNote[] = [
+  { id: 'l', pitch: 48, startS: 1, durationS: 0.5, hand: 'left' },
+  { id: 'u', pitch: 60, startS: 3, durationS: 0.5, hand: 'left' }
+]
+
+describe('isOtherHandKey', () => {
+  it('is true when only the other hand has the pitch within the matcher window of the press', () => {
+    expect(isOtherHandKey(RIGHT_ONLY, LEFT_OTHER, 48, 1.2)).toBe(true)
+    expect(isOtherHandKey(RIGHT_ONLY, LEFT_OTHER, 48, 1.3)).toBe(true)
+  })
+
+  it('is false when the other hand has no such pitch, or it is too far in time', () => {
+    expect(isOtherHandKey(RIGHT_ONLY, LEFT_OTHER, 50, 1)).toBe(false)
+    expect(isOtherHandKey(RIGHT_ONLY, LEFT_OTHER, 48, 1.6)).toBe(false)
+    expect(isOtherHandKey(RIGHT_ONLY, LEFT_OTHER, 48, 0.6)).toBe(false)
+  })
+
+  it('is false when the practised hand has the pitch at that time too (a shared pitch is matched normally)', () => {
+    const shared: MatchNote[] = [{ id: 'x', pitch: 60, startS: 3.1, durationS: 0.5, hand: 'right' }]
+    expect(isOtherHandKey(shared, LEFT_OTHER, 60, 3)).toBe(false)
+    expect(isOtherHandKey(RIGHT_ONLY, LEFT_OTHER, 60, 3)).toBe(true)
+  })
+
+  it('is false when there are no notes of the other hand', () => {
+    expect(isOtherHandKey(RIGHT_ONLY, [], 48, 1)).toBe(false)
+  })
+})
+
+describe('useMatching with one hand practised', () => {
+  it('a key only the other hand has at that time is not wrong and not a hit in Watch', async () => {
+    await show(true, RIGHT_ONLY, undefined, LEFT_OTHER)
+    nowS = 1
+    await send(on(48))
+    await advance(500)
+    expect(cur().summary.wrong).toBe(0)
+    expect(cur().summary.hit).toBe(0)
+    expect(cur().keyMarks.size).toBe(0)
+    expect(cur().marks.get('l')).toBeUndefined()
+  })
+
+  it('a key neither hand has is still a wrong key', async () => {
+    await show(true, RIGHT_ONLY, undefined, LEFT_OTHER)
+    nowS = 1
+    await send(on(50))
+    await advance(500)
+    expect(cur().summary.wrong).toBe(1)
+    expect(cur().keyMarks.get(50)).toBe('wrong')
+  })
+
+  it('the practised hand notes still hit, and the total counts them only', async () => {
+    await show(true, RIGHT_ONLY, undefined, LEFT_OTHER)
+    nowS = 1
+    await send(on(60))
+    await advance(500)
+    expect(cur().summary.total).toBe(1)
+    expect(cur().summary.hit).toBe(1)
+  })
+
+  it('wrong() ignores a key only the other hand has (Learn)', async () => {
+    await show(true, RIGHT_ONLY, false, LEFT_OTHER)
+    await act(async () => cur().wrong(48, 1))
+    expect(cur().summary.wrong).toBe(0)
+    expect(cur().keyMarks.size).toBe(0)
+    await act(async () => cur().wrong(50, 1))
+    expect(cur().summary.wrong).toBe(1)
+  })
+
+  it('a new set of notes restarted by the caller counts only the new notes', async () => {
+    await show(true, NOTES)
+    expect(cur().summary.total).toBe(3)
+    await show(true, RIGHT_ONLY, undefined, LEFT_OTHER)
+    await act(async () => cur().restart(0))
+    expect(cur().summary.total).toBe(1)
+  })
+
+  it('restarting at the practice start keeps every practised note waiting, so none shows Missed', async () => {
+    await show(true, RIGHT_ONLY, undefined, LEFT_OTHER)
+    await act(async () => cur().restart(1 - 2))
+    expect(cur().summary.total).toBe(1)
+    nowS = 1 - 2 + 0.5
+    await advance(500)
+    expect(cur().summary.missed).toBe(0)
   })
 })

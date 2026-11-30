@@ -35,6 +35,8 @@ const WHITE_KEYS = 52
 // The hit check and missed cross: line width and how faded a missed note is (no tokens for these).
 const MARK_LINE_PX = 2
 const MISSED_ALPHA = 0.55
+// A note of the hand Bar does not practise: drawn this faint, with no label, stripe or mark (no token for an alpha).
+const FADED_ALPHA = 0.4
 
 // Where each pitch sits, in white-key units. Built once; the draw loop only reads it.
 const PITCH_X = new Float64Array(128)
@@ -58,6 +60,7 @@ type Slot = {
   version: number
   black: number
   mark: NoteMark | undefined
+  faded: boolean
 }
 
 type Theme = {
@@ -86,6 +89,8 @@ type Props = {
   onEnd: () => void
   /** Hit and missed marks to draw on the notes (Watch matching). Read in the draw loop. */
   marks?: NoteMarks
+  /** The hand Bar does not practise: its notes are drawn faded and without a label. Undefined draws every note in full. */
+  fadedHand?: Hand
 }
 
 function cssValue(name: string): string {
@@ -149,13 +154,13 @@ function maxVisible(timed: TimedNotes): number {
   return most
 }
 
-export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, marks }: Props) {
+export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, marks, fadedHand }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(false)
   // The newest callbacks, read by the loop without restarting it.
-  const callbacks = useRef({ onSounding, onEnd, endS, marks })
+  const callbacks = useRef({ onSounding, onEnd, endS, marks, fadedHand })
   useEffect(() => {
-    callbacks.current = { onSounding, onEnd, endS, marks }
+    callbacks.current = { onSounding, onEnd, endS, marks, fadedHand }
   })
 
   useEffect(() => {
@@ -260,7 +265,8 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
             h: -1,
             version: -1,
             black: 0,
-            mark: undefined
+            mark: undefined,
+            faded: false
           })
         }
       }
@@ -273,6 +279,9 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       let dirty = true
       let lastNowS = Number.NaN
       let lastMarksVersion = -1
+      let lastFadedHand: Hand | undefined
+      // How many notes drawn in the last frame are faded (shown in data-faded for the tests).
+      let fadedShown = 0
 
       const drawLines = (): void => {
         const unit = width / WHITE_KEYS
@@ -324,20 +333,24 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       })
 
       // Draw one note's rectangle (and its label) into its slot. Only when something about it changed.
-      const restyle = (s: Slot, n: NoteTiming, w: number, h: number, mark: NoteMark | undefined): void => {
+      const restyle = (s: Slot, n: NoteTiming, w: number, h: number, mark: NoteMark | undefined, faded: boolean): void => {
         const t = theme!
         s.w = w
         s.h = h
         s.version = themeVersion
         s.mark = mark
+        s.faded = faded
         const colour = n.hand === 'right' ? t.right : t.left
         const r = Math.max(0, Math.min(t.radius, w / 2, h / 2))
         s.g.clear()
         s.g.roundRect(0, 0, w, h, r).fill(colour).stroke({ width: 1, color: t.edge, alignment: 1 })
         const choice = chooseLabel(n.hand, n.finger, w, h, t.labels)
         const textColour = n.hand === 'right' ? t.rightText : t.leftText
-        s.label.visible = choice.kind === 'label'
-        if (choice.kind === 'stripe') {
+        s.label.visible = choice.kind === 'label' && !faded
+        // A faded note (not asked of Bar) is a plain faint block: the label, stripe and mark go too, so colour is never the only sign.
+        if (faded) {
+          s.label.text = ''
+        } else if (choice.kind === 'stripe') {
           // No room for text: a full-height stripe on the hand's own edge (right hand right, left hand left).
           // It sits half a stripe in from the edge, so the note's own colour shows on both sides of it.
           const sw = Math.min(t.labels.inset, w / 3)
@@ -350,7 +363,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
           s.label.x = w / 2
           s.label.y = h - t.labels.inset
         }
-        if (mark !== undefined) {
+        if (mark !== undefined && !faded) {
           // A check (hit) or a cross (missed) at the top of the note, below any label. Shape, not colour, tells them apart.
           const reserve = choice.kind === 'label' ? choice.size + t.labels.inset : 0
           const size = Math.min(t.labels.md, w - t.labels.inset, h - reserve - 2 * t.labels.inset)
@@ -366,7 +379,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
           }
         }
         // A missed note is muted. The cross, not the fade, is what says it.
-        s.box.alpha = mark === 'missed' ? MISSED_ALPHA : 1
+        s.box.alpha = faded ? FADED_ALPHA : mark === 'missed' ? MISSED_ALPHA : 1
       }
 
       let frames = 0
@@ -385,6 +398,8 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         const to = Math.max(from, visibleTo(timed, nowS, LOOKAHEAD_S))
         ensurePool(to - from)
         for (let i = 0; i < poolSize; i++) slots[i].seen = false
+        const fadeHand = callbacks.current.fadedHand
+        fadedShown = 0
 
         const unit = width / WHITE_KEYS
         const pps = height / LOOKAHEAD_S
@@ -396,13 +411,15 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
           const w = PITCH_W[n.pitch] * unit
           const h = (n.endS - n.startS) * pps
           const mark = callbacks.current.marks?.get(n.id)
-          if (s.note !== n || s.w !== w || s.h !== h || s.version !== themeVersion || s.mark !== mark) {
+          const faded = n.hand === fadeHand
+          if (faded) fadedShown++
+          if (s.note !== n || s.w !== w || s.h !== h || s.version !== themeVersion || s.mark !== mark || s.faded !== faded) {
             if (s.note !== n || s.black !== PITCH_BLACK[n.pitch]) {
               s.black = PITCH_BLACK[n.pitch]
               ;(s.black ? blackLayer : whiteLayer).addChild(s.box)
             }
             s.note = n
-            restyle(s, n, w, h, mark)
+            restyle(s, n, w, h, mark, faded)
           }
           s.box.x = PITCH_X[n.pitch] * unit
           s.box.y = height - (n.startS - nowS) * pps - h
@@ -426,6 +443,11 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
           lastMarksVersion = marksVersion
           dirty = true
         }
+        // A change of the faded hand redraws the notes even when the song is not moving.
+        if (callbacks.current.fadedHand !== lastFadedHand) {
+          lastFadedHand = callbacks.current.fadedHand
+          dirty = true
+        }
         if (nowS !== lastNowS || dirty) {
           lastNowS = nowS
           dirty = false
@@ -443,6 +465,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         if (t - lastStat >= 500) {
           lastStat = t
           wrap.setAttribute('data-frames', String(frames))
+          wrap.setAttribute('data-faded', String(fadedShown))
           const old = ringAt
           const dt = t - ringT[old]
           wrap.setAttribute('data-fps', String(dt > 0 ? Math.round(((frames - ringF[old]) / dt) * 1000) : 0))
@@ -470,7 +493,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
   }, [timed, clock])
 
   return (
-    <div className={styles.wrap} ref={wrapRef} data-frames="0" data-fps="0">
+    <div className={styles.wrap} ref={wrapRef} data-frames="0" data-fps="0" data-faded="0">
       {failed ? (
         <p className={styles.failed}>
           The falling notes could not start on this PC. Restart the app. You can still play and hear the piano.

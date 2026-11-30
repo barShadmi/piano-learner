@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { MidiEvent, MidiStatusReply } from '../../../shared/audio'
+import { engineHands, filterNotes, loadHands, practised, saveHands, type HandsSetting } from '../../../shared/hands'
 import { matchNotesFor } from '../../../shared/matching'
 import { stepsFor } from '../../../shared/waitForKey'
 import { faster, loadTempo, saveTempo, slower, speedOf, TEMPO_STEPS, type TempoStorage } from '../../../shared/tempo'
@@ -15,7 +16,8 @@ import { applyEvents, keysDownLine, type KeysState } from '../keyboard/keysDown'
 import Keyboard from '../keyboard/Keyboard'
 import SheetView from '../sheet/SheetView'
 import styles from './Play.module.css'
-import { engineStart, leadInEnd, nextTempoAfterRun, playView, soundIsRunning, SOUND_OFF, stepUpText, waitingText, type Activity, type Mode } from './playState'
+import { engineStart, leadInEnd, nextTempoAfterRun, playView, practiceStartS, soundIsRunning, SOUND_OFF, stepUpText, waitingText, type Activity, type Mode } from './playState'
+import HandsMenu from './HandsMenu'
 import { pianoLine } from './soundText'
 import { matchStatusText, useMatching } from './useMatching'
 import { useWaitForKey } from './useWaitForKey'
@@ -124,12 +126,21 @@ function PlaySong({ song }: { song: Song }) {
   const changedByHand = useRef(false)
   // "Nice run. Next time: 70%." after a step-up, until the next run or tempo change.
   const [stepNote, setStepNote] = useState<string | undefined>(undefined)
-  const plan = useMemo(() => songEventsPlan(timed, DEFAULT_VELOCITY, speed), [timed, speed])
+  // Which hand Bar practises, and whether the other hand is heard in Listen. Remembered per song.
+  const [hands, setHands] = useState<HandsSetting>(() => loadHands(tempoStorage(), song.id))
+  const playedHands = engineHands(hands.choice, hands.other)
+  const plan = useMemo(() => songEventsPlan(timed, DEFAULT_VELOCITY, speed, playedHands), [timed, speed, playedHands])
   const songEvents = plan.events
   const startS = timed.notes.length > 0 ? timed.notes[0].startS - LEAD_IN_S : 0
   const endS = useMemo(() => songLengthSeconds(song), [song])
-  const matchNotes = useMemo(() => matchNotesFor(song, timed), [song, timed])
+  const allMatchNotes = useMemo(() => matchNotesFor(song, timed), [song, timed])
+  // Watch and Learn ask only for the practised hand's notes. The other hand's notes still fall, faded.
+  const matchNotes = useMemo(() => filterNotes(allMatchNotes, hands.choice), [allMatchNotes, hands.choice])
+  const otherNotes = useMemo(() => allMatchNotes.filter((n) => !practised(n.hand, hands.choice)), [allMatchNotes, hands.choice])
+  const fadedHand: Hand | undefined = hands.choice === 'right' ? 'left' : hands.choice === 'left' ? 'right' : undefined
   const waitSteps = useMemo(() => stepsFor(matchNotes), [matchNotes])
+  // Watch and Learn begin at the first note Bar must play. With both hands this is startS.
+  const practiceStart = practiceStartS(matchNotes, LEAD_IN_S, startS)
 
   // undefined until the first answer from the main process.
   const [piano, setPiano] = useState<MidiStatusReply | undefined>(undefined)
@@ -139,7 +150,7 @@ function PlaySong({ song }: { song: Song }) {
   const [shown, setShown] = useState<'falling' | 'sheet'>('falling')
   const [clock] = useState(() => {
     const c = new SongClock()
-    c.seek(startS)
+    c.seek(practiceStart)
     return c
   })
 
@@ -158,7 +169,7 @@ function PlaySong({ song }: { song: Song }) {
     (callback: (events: readonly MidiEvent[]) => void) => window.pianoLearner.midi.onEvents(callback),
     []
   )
-  const matching = useMatching({ notes: matchNotes, clock, subscribe: subscribeMidi, active: activity === 'watch' || activity === 'learn',
+  const matching = useMatching({ notes: matchNotes, others: otherNotes, clock, subscribe: subscribeMidi, active: activity === 'watch' || activity === 'learn',
     // Learn does not match raw key presses: the waiter decides which keys are right (see useWaitForKey).
     raw: activity !== 'learn'
   })
@@ -276,8 +287,10 @@ function PlaySong({ song }: { song: Song }) {
     if (activity === 'listen') return
     changedByHand.current = false
     setStepNote(undefined)
+    // Listen plays the other hand too, so it starts from the beginning of the song, not the practice start.
+    if (activity === 'idle') clock.seek(startS)
     startListening(speed, songEvents)
-  }, [activity, speed, songEvents, startListening])
+  }, [activity, clock, startS, speed, songEvents, startListening])
 
   const watch = useCallback(() => {
     if (activity === 'watch' && heard === undefined) return
@@ -286,7 +299,7 @@ function PlaySong({ song }: { song: Song }) {
     setActivity('watch')
     setMode('watch')
     // After the end, Watch begins again from the lead-in.
-    if (clock.nowSeconds() >= endS) clock.seek(startS)
+    if (clock.nowSeconds() >= endS || clock.nowSeconds() < practiceStart) clock.seek(practiceStart)
     // A new Watch starts the counting again. Resuming a paused Watch carries on.
     if (!(activity === 'paused' && mode === 'watch')) {
       restartMatching(clock.nowSeconds())
@@ -295,14 +308,14 @@ function PlaySong({ song }: { song: Song }) {
     }
     restartWaiter(clock.nowSeconds())
     clock.play(speed)
-  }, [activity, heard, mode, clock, speed, startS, endS, stopListening, restartMatching, restartWaiter])
+  }, [activity, heard, mode, clock, speed, practiceStart, endS, stopListening, restartMatching, restartWaiter])
   const learn = useCallback(() => {
     if (activity === 'learn') return
     // Like Watch: no engine song. The song moves, and stops at each note until its keys are pressed.
     stopListening()
     setActivity('learn')
     setMode('learn')
-    if (clock.nowSeconds() >= endS) clock.seek(startS)
+    if (clock.nowSeconds() >= endS || clock.nowSeconds() < practiceStart) clock.seek(practiceStart)
     // A new Learn starts again. Resuming a paused Learn waits at the same step.
     const resuming = activity === 'paused' && mode === 'learn'
     if (!resuming) {
@@ -316,7 +329,7 @@ function PlaySong({ song }: { song: Song }) {
     // Resuming at a step that is still waiting: the clock stays stopped until the step is done.
     if (resuming && waitForKey.holding) clock.setSpeed(speed)
     else clock.play(speed)
-  }, [activity, mode, clock, speed, startS, endS, stopListening, restartMatching, restartWaiter, waitForKey.holding])
+  }, [activity, mode, clock, speed, practiceStart, endS, stopListening, restartMatching, restartWaiter, waitForKey.holding])
   const view = playView({ activity, reason: heard, mode })
   const pause = useCallback(() => {
     if (view.pauseDisabled) return
@@ -327,21 +340,21 @@ function PlaySong({ song }: { song: Song }) {
   const backToStart = useCallback(() => {
     clock.pause()
     stopListening()
-    clock.seek(startS)
-    restartMatching(startS)
-    restartWaiter(startS)
+    clock.seek(practiceStart)
+    restartMatching(practiceStart)
+    restartWaiter(practiceStart)
     changedByHand.current = false
     setStepNote(undefined)
     setActivity('idle')
-  }, [clock, startS, stopListening, restartMatching, restartWaiter])
+  }, [clock, practiceStart, stopListening, restartMatching, restartWaiter])
   const onEnd = useCallback(() => {
     clock.pause()
     stopListening()
     // Watch and Learn: every note nobody played is now missed. The end-of-song line uses these numbers.
     if (activity === 'watch' || activity === 'learn') finishMatching()
-    restartWaiter(startS)
+    restartWaiter(practiceStart)
     setActivity('finished')
-  }, [activity, clock, startS, stopListening, finishMatching, restartWaiter])
+  }, [activity, clock, practiceStart, stopListening, finishMatching, restartWaiter])
 
   // Remember the tempo and the box for this song, and use them from now on.
   const keepTempo = useCallback(
@@ -365,14 +378,56 @@ function PlaySong({ song }: { song: Song }) {
         // Hold the clock where it is until the engine answers, then both go on at the new speed.
         clock.pause()
         stopListening()
-        startListening(spd, songEventsPlan(timed, DEFAULT_VELOCITY, spd).events)
+        startListening(spd, songEventsPlan(timed, DEFAULT_VELOCITY, spd, playedHands).events)
       } else {
         // Also when paused (a Learn step that waits for a key): the next play() uses the new speed.
         clock.setSpeed(spd)
       }
     },
-    [tempo, activity, clock, timed, keepTempo, stopListening, startListening]
+    [tempo, activity, clock, timed, playedHands, keepTempo, stopListening, startListening]
   )
+
+  // Bar picks the hand to practise, or whether the other hand is heard in Listen. Remembered for this song.
+  // A new hand starts the run again, like Restart song. In Listen the engine song starts again from the same place.
+  const changeHands = useCallback(
+    (next: HandsSetting) => {
+      if (next.choice === hands.choice && next.other === hands.other) return
+      setHands(next)
+      saveHands(tempoStorage(), song.id, next)
+      if (next.choice === hands.choice) {
+        // Only the other hand's sound changed: it matters in Listen alone.
+        if (activity === 'listen' || activity === 'starting') {
+          clock.pause()
+          stopListening()
+          startListening(speedRef.current, songEventsPlan(timed, DEFAULT_VELOCITY, speedRef.current, engineHands(next.choice, next.other)).events)
+        }
+        return
+      }
+      changedByHand.current = false
+      setStepNote(undefined)
+      if (activity === 'listen' || activity === 'starting') {
+        clock.pause()
+        stopListening()
+        startListening(speedRef.current, songEventsPlan(timed, DEFAULT_VELOCITY, speedRef.current, engineHands(next.choice, next.other)).events)
+      } else {
+        clock.pause()
+        stopListening()
+        clock.seek(practiceStartS(filterNotes(allMatchNotes, next.choice), LEAD_IN_S, startS))
+        setActivity('idle')
+      }
+    },
+    [hands, activity, clock, song.id, timed, allMatchNotes, startS, stopListening, startListening]
+  )
+
+  // The practised notes changed: the matcher and the waiter start again from the clock, with the new notes.
+  // This runs after the render, so both hooks already hold the new notes. Marks and counts are wiped.
+  const lastNotes = useRef(matchNotes)
+  useEffect(() => {
+    if (lastNotes.current === matchNotes) return
+    lastNotes.current = matchNotes
+    restartMatching(clock.nowSeconds())
+    restartWaiter(clock.nowSeconds())
+  }, [matchNotes, clock, restartMatching, restartWaiter])
 
   // A Watch or Learn run reached the end: when it went well, the next run is one step faster.
   const stepChecked = useRef(false)
@@ -458,7 +513,7 @@ function PlaySong({ song }: { song: Song }) {
   // The song is stopped at a note and names the keys it waits for. This line then replaces "Playing: it waits for you."
   const learnWaiting = waitForKey.holding && activity === 'learn'
   const connected = piano?.ok === true && piano.status.connected
-  const lit = useMemo(() => mergeLit(keys.down, songLit), [keys.down, songLit])
+  const lit = useMemo(() => mergeLit(keys.down, songLit, fadedHand), [keys.down, songLit, fadedHand])
 
   return (
     <>
@@ -494,6 +549,7 @@ function PlaySong({ song }: { song: Song }) {
             Step up when it goes well
           </label>
         </div>
+        <HandsMenu hands={hands} onChange={changeHands} belowId="play-legend" />
       </Header>
       <div className={styles.infoLine}>
         <p className={styles.compact}>
@@ -599,15 +655,16 @@ function PlaySong({ song }: { song: Song }) {
 
       <div className={styles.bottom}>
         <div className={styles.stage}>
-          <p className={styles.legend}>
+          <p className={styles.legend} id="play-legend">
             {shown === 'sheet'
-              ? 'Top staff = right hand · Bottom staff = left hand'
+              ? `Top staff = right hand · Bottom staff = left hand${hands.choice === 'both' ? '' : ` · Practising: ${hands.choice} hand`}`
               : 'Blue = right hand (R, or a stripe on the right edge) · Orange = left hand (L, or a stripe on the left edge)'}
+            {fadedHand !== undefined && shown !== 'sheet' ? ` · Faded = ${fadedHand} hand` : ''}
           </p>
           {shown === 'sheet' ? (
             <SheetView song={song} clock={clock} />
           ) : (
-            <FallingNotes timed={timed} clock={clock} onSounding={setSongLit} endS={endS} onEnd={onEnd} marks={matching.marks} />
+            <FallingNotes timed={timed} clock={clock} onSounding={setSongLit} endS={endS} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
           )}
           <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} />
         </div>

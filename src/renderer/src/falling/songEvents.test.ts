@@ -139,3 +139,23 @@ describe("songEventsPlan events", () => {
     expect(slow.events.length).toBe(2)
   })
 })
+
+describe('songEventsPlan hands', () => {
+  const both = timed([
+    note({ id: 'r', pitch: 72, hand: 'right', startS: 0, endS: 1 }),
+    note({ id: 'l', pitch: 48, hand: 'left', startS: 0, endS: 1 })
+  ])
+
+  it('plays both hands by default and when asked for both', () => {
+    expect(songEventsPlan(both).events.map((e) => e.note).sort()).toEqual([48, 48, 72, 72])
+    expect(songEventsPlan(both, 80, 1, 'both').events).toHaveLength(4)
+  })
+
+  it('plays only the right hand notes when asked for the right hand', () => {
+    expect(songEventsPlan(both, 80, 1, 'right').events.map((e) => e.note)).toEqual([72, 72])
+  })
+
+  it('plays only the left hand notes when asked for the left hand', () => {
+    expect(songEventsPlan(both, 80, 1, 'left').events.map((e) => e.note)).toEqual([48, 48])
+  })
+})
