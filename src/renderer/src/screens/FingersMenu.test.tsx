@@ -101,12 +101,41 @@ describe('FingersMenu', () => {
     expect(host.textContent).toContain('Left hand D3')
   })
 
-  it('offers 1 to 5 and says "(printed)" only for a finger read from the sheet', async () => {
+  it('offers 1 to 5 and says "(from the music)" only for a finger read from the sheet', async () => {
     await open()
     const printed = [...select('Right hand D4, note 1, finger').options].map((o) => o.textContent)
-    expect(printed).toEqual(['1 (printed)', '2', '3', '4', '5'])
+    expect(printed).toEqual(['1 (from the music)', '2', '3', '4', '5'])
     const auto = [...select('Left hand D3, note 2, finger').options].map((o) => o.textContent)
     expect(auto).toEqual(['1', '2', '3', '4', '5'])
+  })
+
+  it('shows a hint line that says what the numbers mean', async () => {
+    await open()
+    expect(host.textContent).toContain('Finger numbers: 1 thumb, 2 index, 3 middle, 4 ring, 5 little. Changes follow on the keys.')
+  })
+
+  it('shows a visible, disabled "No finger" choice when a note has no finger', async () => {
+    const bare: Note[] = [{ id: 'n1', pitch: 60, start: 0, duration: 1, hand: 'right' }]
+    await render(bare)
+    await open()
+    const s = select('Right hand C4, note 1, finger')
+    expect(s.value).toBe('')
+    const first = s.options[0]
+    expect(first.textContent).toBe('No finger')
+    expect(first.disabled).toBe(true)
+    expect(first.hidden).toBe(false)
+  })
+
+  it('stays open when focus moves from a control to the panel itself, which a click on its text does', async () => {
+    await open()
+    // The panel itself can take focus, so a click on its hint or labels moves focus into the panel, not out of it.
+    expect(panel()!.getAttribute('tabindex')).toBe('-1')
+    const hint = host.querySelector('p')!
+    await act(async () => {
+      hint.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      select('Right hand D4, note 1, finger').dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: panel() }))
+    })
+    expect(panel()).not.toBeNull()
   })
 
   it('moves between bars with previous and next, and the first bar cannot go back', async () => {
@@ -178,6 +207,11 @@ describe('FingersMenu', () => {
     })
     expect(panel()).toBeNull()
     expect(document.activeElement).toBe(trigger())
+  })
+
+  it('can take focus itself, so a click on its text (no control) does not close it', async () => {
+    await open()
+    expect(panel()!.getAttribute('tabindex')).toBe('-1')
   })
 
   it('closes when focus moves out, and stays open when it moves between its own controls', async () => {

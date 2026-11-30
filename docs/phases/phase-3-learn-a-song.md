@@ -15,6 +15,6 @@ Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to buil
 - [x] Layouts: falling notes, sheet, or both (B)
 
 ## Gate
-- [ ] Review board passed (no Blocking item left)
+- [x] Review board passed (no Blocking item left)
 - [ ] Bar: Finish the beginner lessons
 - [ ] Bar: Learn the first 8 bars of Canon in D in wait-for-key mode with fingers shown and a score at the end

@@ -157,6 +157,28 @@ describe('Keyboard', () => {
     expect(text).toContain('Middle C')
   })
 
+  describe('hidden zone sentence', () => {
+    it('is read as the description of the keyboard, from the zones', async () => {
+      await show(new Map(), undefined, undefined, undefined, { right: { low: 60, high: 67 }, left: { low: 36, high: 42 } })
+      const board = host.querySelector('[role="img"]')!
+      const id = board.getAttribute('aria-describedby')
+      expect(id).toBeTruthy()
+      expect(document.getElementById(id!)?.textContent).toBe('Right hand plays from C4 to G4. Left hand plays from C2 to F♯2.')
+    })
+
+    it('is visually hidden, not removed, so a screen reader still has it', async () => {
+      await show(new Map(), undefined, undefined, undefined, { right: { low: 60, high: 67 } })
+      const sentence = document.getElementById(host.querySelector('[role="img"]')!.getAttribute('aria-describedby')!)!
+      expect(sentence.textContent).toBe('Right hand plays from C4 to G4.')
+      expect(sentence.className).toContain('visuallyHidden')
+    })
+
+    it('is left out when there are no zones', async () => {
+      await show()
+      expect(host.querySelector('[role="img"]')!.hasAttribute('aria-describedby')).toBe(false)
+    })
+  })
+
   describe('finger numbers', () => {
     it('shows the hand letter and the finger on a lit key', async () => {
       await show(

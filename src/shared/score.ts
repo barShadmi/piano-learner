@@ -1,6 +1,7 @@
 // Score for a finished Watch or Learn run: how many notes Bar played right and on time, and
-// his best run per song and mode. Pure: no DOM, no Node APIs.
+// his best run per song, mode and hands choice. Pure: no DOM, no Node APIs.
 
+import type { HandChoice } from './hands'
 import type { MatchSummary } from './matching'
 
 /** Only Watch and Learn are scored. Listen has no score. */
@@ -34,7 +35,7 @@ export interface ScoreStorage {
 }
 
 const MODES: readonly ScoreMode[] = ['watch', 'learn']
-const LABEL: Record<ScoreMode, string> = { watch: 'Watch', learn: 'Learn' }
+const LABEL: Record<ScoreMode, string> = { watch: 'Play along', learn: 'Learn' }
 
 function percent(part: number, whole: number): number {
   return Math.round((100 * part) / whole)
@@ -75,10 +76,11 @@ export function scoreText(score: RunScore): string {
 }
 
 /**
- * True when run a is better than run b: more right notes, then a higher timing percent (a missing
- * one counts as 0), then fewer wrong keys. A tie is not better.
+ * True when run a is better than run b: a higher tempo, then more right notes, then a higher timing
+ * percent (a missing one counts as 0), then fewer wrong keys. A tie is not better.
  */
 export function isBetter(a: RunScore, b: RunScore): boolean {
+  if (a.tempoPercent !== b.tempoPercent) return a.tempoPercent > b.tempoPercent
   if (a.pitchPercent !== b.pitchPercent) return a.pitchPercent > b.pitchPercent
   const timingA = a.timingPercent ?? 0
   const timingB = b.timingPercent ?? 0
@@ -86,7 +88,8 @@ export function isBetter(a: RunScore, b: RunScore): boolean {
   return a.wrong < b.wrong
 }
 
-const keyFor = (songId: string, mode: ScoreMode): string => `score:${songId}:${mode}`
+// The old key score:<songId>:<mode> is no longer read.
+const keyFor = (songId: string, mode: ScoreMode, hands: HandChoice): string => `score:${songId}:${mode}:${hands}`
 
 function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0
@@ -108,10 +111,10 @@ function isStoredScore(value: unknown): value is RunScore {
   return true
 }
 
-/** The best saved run of a song in a mode. Missing or bad data gives undefined. */
-export function loadBest(storage: ScoreStorage, songId: string, mode: ScoreMode): RunScore | undefined {
+/** The best saved run of a song in a mode with a hands choice. Missing or bad data gives undefined. */
+export function loadBest(storage: ScoreStorage, songId: string, mode: ScoreMode, hands: HandChoice): RunScore | undefined {
   try {
-    const raw = storage.getItem(keyFor(songId, mode))
+    const raw = storage.getItem(keyFor(songId, mode, hands))
     if (raw === null) return undefined
     const parsed: unknown = JSON.parse(raw)
     if (!isStoredScore(parsed) || parsed.mode !== mode) return undefined
@@ -133,8 +136,8 @@ export function loadBest(storage: ScoreStorage, songId: string, mode: ScoreMode)
   }
 }
 
-/** Save the best run of a song in the run's mode. Storage errors are ignored. */
-export function saveBest(storage: ScoreStorage, songId: string, score: RunScore): void {
+/** Save the best run of a song in the run's mode and hands choice. Storage errors are ignored. */
+export function saveBest(storage: ScoreStorage, songId: string, score: RunScore, hands: HandChoice): void {
   try {
     const stored: RunScore = {
       mode: score.mode,
@@ -148,15 +151,17 @@ export function saveBest(storage: ScoreStorage, songId: string, score: RunScore)
       tempoPercent: score.tempoPercent
     }
     if (score.timingPercent !== undefined) stored.timingPercent = score.timingPercent
-    storage.setItem(keyFor(songId, score.mode), JSON.stringify(stored))
+    storage.setItem(keyFor(songId, score.mode, hands), JSON.stringify(stored))
   } catch {
     // Saving is a convenience; the app works without it.
   }
 }
 
 /** The line that shows a best run. isNew says it beat the old best. */
-export function bestText(best: RunScore, isNew: boolean): string {
+export function bestText(best: RunScore, isNew: boolean, hands: HandChoice): string {
   const timing = best.mode === 'watch' ? `, ${best.timingPercent ?? 0}% on time` : ''
-  const body = `${best.pitchPercent}% right${timing}, at ${best.tempoPercent}%.`
-  return isNew ? `New best! ${body}` : `Best ${LABEL[best.mode]} run: ${body}`
+  const body = `${best.pitchPercent}% right${timing}, at ${best.tempoPercent}% speed.`
+  const only = hands === 'both' ? '' : `${hands} hand only`
+  if (isNew) return `New best${only === '' ? '' : ` (${only})`}! ${body}`
+  return `Best ${LABEL[best.mode]} run${only === '' ? '' : `, ${only}`}: ${body}`
 }

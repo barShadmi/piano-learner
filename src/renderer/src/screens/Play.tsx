@@ -7,7 +7,7 @@ import { clearFingers, loadFingers, saveFingers, setFinger, type FingerMap } fro
 import { clampLoop, inSection, loadLoop, loopSpan, saveLoop, type LoopSetting } from '../../../shared/loop'
 import { matchNotesFor } from '../../../shared/matching'
 import { stepsFor } from '../../../shared/waitForKey'
-import { faster, loadTempo, saveTempo, slower, speedOf, TEMPO_STEPS, type TempoStorage } from '../../../shared/tempo'
+import { faster, hasSavedTempo, loadTempo, saveTempo, slower, speedOf, TEMPO_STEPS, type TempoStorage } from '../../../shared/tempo'
 import { validateSong, type Finger, type Hand, type Song } from '../../../shared/song'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import { SongClock } from '../falling/clock'
@@ -18,10 +18,10 @@ import { measureStartSeconds, songLengthSeconds, songNotesInSeconds } from '../f
 import { mergeLit } from '../keyboard/lit'
 import { applyEvents, keysDownLine, type KeysState } from '../keyboard/keysDown'
 import Keyboard from '../keyboard/Keyboard'
-import { handZones, zoneText } from '../keyboard/zones'
+import { handZones } from '../keyboard/zones'
 import SheetView from '../sheet/SheetView'
 import styles from './Play.module.css'
-import { engineStart, leadInEnd, loopLeadStartS, loopLegend, nextTempoAfterRun, playView, practiceStartS, soundIsRunning, SOUND_OFF, stepUpText, waitingText, type Activity, type Mode } from './playState'
+import { engineStart, FIRST_TIME_LINE, firstTimeShown, keysPressed, leadInEnd, loopLeadStartS, loopLegend, noPianoText, nextTempoAfterRun, playView, practiceStartS, soundIsRunning, SOUND_OFF, stepUpText, waitingText, type Activity, type Mode } from './playState'
 import FingersMenu from './FingersMenu'
 import HandsMenu from './HandsMenu'
 import LoopMenu from './LoopMenu'
@@ -50,6 +50,16 @@ function tempoStorage(): TempoStorage {
     return window.localStorage
   } catch {
     return { getItem: () => null, setItem: () => undefined }
+  }
+}
+
+// Whether Bar has saved a tempo or a hands choice for this song. Hands are stored under hands:<songId> (shared/hands.ts).
+function hasSavedSetting(songId: string): boolean {
+  if (hasSavedTempo(tempoStorage(), songId)) return true
+  try {
+    return tempoStorage().getItem(`hands:${songId}`) !== null
+  } catch {
+    return false
   }
 }
 
@@ -141,13 +151,18 @@ function PlaySong({ song }: { song: Song }) {
   const speedRef = useRef(speed)
   // True when Bar changed the tempo during this run: the run then never steps the tempo up.
   const changedByHand = useRef(false)
-  // "Nice run. Next time: 70%." after a step-up, until the next run or tempo change.
+  // "Nice run. Next time: 70% speed." after a step-up, until the next run or tempo change.
   const [stepNote, setStepNote] = useState<string | undefined>(undefined)
   // The score of the Watch or Learn run that just reached the end of the song, and the best line that goes with it.
-  const [result, setResult] = useState<{ score: RunScore; best: RunScore; isNew: boolean } | undefined>(undefined)
+  const [result, setResult] = useState<{ score: RunScore; best: RunScore; isNew: boolean; hands: HandChoice } | undefined>(undefined)
   const scoreChecked = useRef(false)
   // Which hand Bar practises, and whether the other hand is heard in Listen. Remembered per song.
   const [hands, setHands] = useState<HandsSetting>(() => loadHands(tempoStorage(), song.id))
+  // The first-time line: shown until the song has a saved setting or Bar has started a run (see firstTimeShown).
+  const [savedSetting, setSavedSetting] = useState(() => hasSavedSetting(song.id))
+  const [started, setStarted] = useState(false)
+  // Learn or Play along was pressed with no piano connected: nothing started, and the status says why.
+  const [blocked, setBlocked] = useState<'watch' | 'learn' | undefined>(undefined)
   const playedHands = engineHands(hands.choice, hands.other)
   const startS = timed.notes.length > 0 ? timed.notes[0].startS - LEAD_IN_S : 0
   const endS = useMemo(() => songLengthSeconds(song), [song])
@@ -198,6 +213,7 @@ function PlaySong({ song }: { song: Song }) {
 
   // undefined until the first answer from the main process.
   const [piano, setPiano] = useState<MidiStatusReply | undefined>(undefined)
+  const pianoConnected = piano?.ok === true && piano.status.connected
   const [keys, setKeys] = useState<KeysState>(NOTHING_DOWN)
   const [songLit, setSongLit] = useState<ReadonlyMap<number, Hand>>(NO_SONG_LIT)
   const [songFingers, setSongFingers] = useState<ReadonlyMap<number, Finger>>(NO_SONG_FINGERS)
@@ -359,6 +375,8 @@ function PlaySong({ song }: { song: Song }) {
   const listen = useCallback(() => {
     // Already listening: nothing to do.
     if (activity === 'listen') return
+    setStarted(true)
+    setBlocked(undefined)
     changedByHand.current = false
     setStepNote(undefined)
     if (!(activity === 'paused' && mode === 'listen')) setPass(1)
@@ -370,6 +388,13 @@ function PlaySong({ song }: { song: Song }) {
 
   const watch = useCallback(() => {
     if (activity === 'watch' && heard === undefined) return
+    // Play along needs the piano to hear the keys. Without it nothing starts.
+    if (!pianoConnected) {
+      setBlocked('watch')
+      return
+    }
+    setBlocked(undefined)
+    setStarted(true)
     // Watch only: this always silences a Listen that is on or waiting to begin. The notes keep moving.
     stopListening()
     setActivity('watch')
@@ -385,9 +410,16 @@ function PlaySong({ song }: { song: Song }) {
     }
     restartWaiter(clock.nowSeconds())
     clock.play(speed)
-  }, [activity, heard, mode, clock, speed, practiceStart, endLimit, stopListening, restartMatching, restartWaiter])
+  }, [activity, heard, mode, clock, speed, practiceStart, endLimit, stopListening, restartMatching, restartWaiter, pianoConnected])
   const learn = useCallback(() => {
     if (activity === 'learn') return
+    // Learn waits for the keys, so it needs the piano. Without it nothing starts.
+    if (!pianoConnected) {
+      setBlocked('learn')
+      return
+    }
+    setBlocked(undefined)
+    setStarted(true)
     // Like Watch: no engine song. The song moves, and stops at each note until its keys are pressed.
     stopListening()
     setActivity('learn')
@@ -407,7 +439,7 @@ function PlaySong({ song }: { song: Song }) {
     // Resuming at a step that is still waiting: the clock stays stopped until the step is done.
     if (resuming && waitForKey.holding) clock.setSpeed(speed)
     else clock.play(speed)
-  }, [activity, mode, clock, speed, practiceStart, endLimit, stopListening, restartMatching, restartWaiter, waitForKey.holding])
+  }, [activity, mode, clock, speed, practiceStart, endLimit, stopListening, restartMatching, restartWaiter, waitForKey.holding, pianoConnected])
   const view = playView({ activity, reason: heard, mode })
   const pause = useCallback(() => {
     if (view.pauseDisabled) return
@@ -432,6 +464,7 @@ function PlaySong({ song }: { song: Song }) {
       speedRef.current = speedOf(next.percent)
       setTempo(next)
       saveTempo(tempoStorage(), song.id, next)
+      setSavedSetting(true)
     },
     [song.id]
   )
@@ -504,19 +537,21 @@ function PlaySong({ song }: { song: Song }) {
     // Once per run: score it from the matcher's own counts, compare with the best of this song and mode, keep the better.
     if ((activity === 'watch' || activity === 'learn') && !scoreChecked.current) {
       scoreChecked.current = true
-      const score = scoreRun(readSummary(), activity, latest.current.tempo.percent)
+      // A run where no key was pressed is not scored: it is not saved as a 0% best.
+      const summary = readSummary()
+      const score = keysPressed(summary) ? scoreRun(summary, activity, latest.current.tempo.percent) : undefined
       if (score === undefined) {
         setResult(undefined)
       } else {
-        const old = loadBest(tempoStorage(), song.id, activity)
+        const old = loadBest(tempoStorage(), song.id, activity, hands.choice)
         const isNew = old === undefined || isBetter(score, old)
-        if (isNew) saveBest(tempoStorage(), song.id, score)
-        setResult({ score, best: isNew ? score : old, isNew })
+        if (isNew) saveBest(tempoStorage(), song.id, score, hands.choice)
+        setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice })
       }
     }
     restartWaiter(practiceStart)
     setActivity('finished')
-  }, [activity, clock, practiceStart, song.id, stopListening, finishMatching, readSummary, restartWaiter, endPassIfReached])
+  }, [activity, clock, practiceStart, song.id, hands.choice, stopListening, finishMatching, readSummary, restartWaiter, endPassIfReached])
 
   // While the loop is on and the song moves, look for the end of the section 40 times a second.
   const loopWatching = looping && (activity === 'watch' || activity === 'learn' || activity === 'listen')
@@ -554,6 +589,7 @@ function PlaySong({ song }: { song: Song }) {
       if (next.choice === hands.choice && next.other === hands.other) return
       setHands(next)
       saveHands(tempoStorage(), song.id, next)
+      setSavedSetting(true)
       if (next.choice === hands.choice) {
         // Only the other hand's sound changed: it matters in Listen alone.
         if (activity === 'listen' || activity === 'starting') {
@@ -746,10 +782,10 @@ function PlaySong({ song }: { song: Song }) {
   // In a loop the line starts with the pass number. Listen counts no notes, so it shows the pass number alone.
   // The score shows only at the end of a whole run (not a loop pass), for the mode that ran.
   const shownResult = activity === 'finished' && !looping && result !== undefined && result.score.mode === mode ? result : undefined
-  const listenPass = looping && mode === 'listen' && activity !== 'idle' && activity !== 'paused' ? `Pass ${pass}` : ''
+  const listenPass = looping && mode === 'listen' && activity !== 'idle' && activity !== 'paused' ? `Round ${pass}` : ''
   // The song is stopped at a note and names the keys it waits for. This line then replaces "Playing: it waits for you."
   const learnWaiting = waitForKey.holding && activity === 'learn'
-  const connected = piano?.ok === true && piano.status.connected
+  const connected = pianoConnected
   const lit = useMemo(() => mergeLit(keys.down, songLit, fadedHand), [keys.down, songLit, fadedHand])
 
   return (
@@ -807,8 +843,10 @@ function PlaySong({ song }: { song: Song }) {
           ) : null}
           <span role="status">{stepNote ?? ''}</span>
         </p>
-        <p className={styles.hint} id="play-hint">
-          Listen: with sound. Watch: notes only. Learn: waits for you.
+        <p className={styles.hint}>
+          <span id="play-hint-listen">Listen: hear the song.</span>{' '}
+          <span id="play-hint-play-along">Play along: you play with the song, silent.</span>{' '}
+          <span id="play-hint-learn">Learn: waits for each key.</span>
         </p>
       </div>
 
@@ -817,7 +855,7 @@ function PlaySong({ song }: { song: Song }) {
           type="button"
           className={view.listenClass}
           aria-pressed={view.listenPressed}
-          aria-describedby="play-hint"
+          aria-describedby="play-hint-listen"
           onClick={listen}
         >
           <Dot on={view.listenPressed} />
@@ -827,17 +865,17 @@ function PlaySong({ song }: { song: Song }) {
           type="button"
           className={view.watchClass}
           aria-pressed={view.watchPressed}
-          aria-describedby="play-hint"
+          aria-describedby="play-hint-play-along"
           onClick={watch}
         >
           <Dot on={view.watchPressed} />
-          Watch (no sound)
+          Play along (song silent)
         </button>
         <button
           type="button"
           className={view.learnClass}
           aria-pressed={view.learnPressed}
-          aria-describedby="play-hint"
+          aria-describedby="play-hint-learn"
           onClick={learn}
         >
           <Dot on={view.learnPressed} />
@@ -857,21 +895,31 @@ function PlaySong({ song }: { song: Song }) {
       </div>
       <div className={styles.soundLine}>
         <p className={shownResult !== undefined ? styles.visuallyHidden : learnWaiting ? styles.waitLine : styles.soundReason} role="status">
-          {learnWaiting ? waitingText(waitForKey.waitingFor) : shownResult !== undefined ? SONG_FINISHED : view.status}
+          {learnWaiting
+            ? waitingText(waitForKey.waitingFor)
+            : shownResult !== undefined
+              ? null
+              : blocked !== undefined && !pianoConnected
+                ? noPianoText(blocked)
+                : firstTimeShown({ savedSetting, started })
+                  ? FIRST_TIME_LINE
+                  : view.status}
         </p>
-        <div className={shownResult !== undefined ? `${styles.matchBlock} ${styles.scoreBlock}` : styles.matchBlock}>
-          <p className={shownResult !== undefined ? styles.scoreLine : styles.matchLine} role="status">
+        {/* One status message: the finish sentence, the score and the best are read out together, once. The running
+            counts are inside it too, but aria-live off keeps them from being read out every half second. */}
+        <div role="status" className={shownResult !== undefined ? `${styles.matchBlock} ${styles.scoreBlock}` : styles.matchBlock}>
+          {shownResult !== undefined ? <span className={styles.visuallyHidden}>{SONG_FINISHED}</span> : null}
+          <p
+            className={shownResult !== undefined ? styles.scoreLine : styles.matchLine}
+            aria-live={showMatch && shownResult === undefined ? 'off' : undefined}
+          >
             {shownResult !== undefined
               ? scoreText(shownResult.score)
               : showMatch
                 ? matchStatusText(matching.summary, activity === 'finished', looping ? pass : undefined)
                 : listenPass}
           </p>
-          {shownResult !== undefined ? (
-            <p className={styles.scoreLine} role="status">
-              {bestText(shownResult.best, shownResult.isNew)}
-            </p>
-          ) : null}
+          {shownResult !== undefined ? <p className={styles.scoreLine}>{bestText(shownResult.best, shownResult.isNew, shownResult.hands)}</p> : null}
         </div>
         {view.soundLink ? (
           <a href="#/sound" className="button button-secondary">
@@ -883,7 +931,7 @@ function PlaySong({ song }: { song: Song }) {
             [
               ['falling', 'Falling notes'],
               ['sheet', 'Sheet'],
-              ['both', 'Both']
+              ['both', 'Notes + sheet']
             ] as const
           ).map(([value, label]) => (
             <label key={value} className={styles.viewOption}>
@@ -908,7 +956,7 @@ function PlaySong({ song }: { song: Song }) {
         <div className={styles.stage}>
           <p className={styles.legend} id="play-legend">
             {layout === 'sheet'
-              ? `Top staff = right hand · Bottom staff = left hand${hands.choice === 'both' ? '' : ` · Practising: ${hands.choice} hand`}`
+              ? `Top staff = right hand · Bottom staff = left hand${hands.choice === 'both' ? '' : ` · Practicing: ${hands.choice} hand`}`
               : layout === 'both'
                 ? 'Blue = right hand (R, or right-edge stripe) · Orange = left hand (L, or left-edge stripe) · Sheet above: top staff = right, bottom = left'
                 : 'Blue = right hand (R, or a stripe on the right edge) · Orange = left hand (L, or a stripe on the left edge)'}
@@ -928,7 +976,6 @@ function PlaySong({ song }: { song: Song }) {
             </div>
           ) : null}
           <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} fingers={songFingers} zones={zones} />
-          <p className={styles.visuallyHidden} data-zone-text>{zoneText(zones)}</p>
         </div>
         <p className={styles.keysDown}>{keysDownLine(keys)}</p>
       </div>

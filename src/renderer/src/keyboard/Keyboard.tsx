@@ -1,8 +1,8 @@
-import { memo } from 'react'
+import { memo, useId } from 'react'
 import styles from './Keyboard.module.css'
 import type { Finger } from '../../../shared/song'
 import { keyboardLayout, noteName, type KeyLayout } from './layout'
-import type { HandZones } from './zones'
+import { zoneText, type HandZones } from './zones'
 
 // How a key is lit. 'pressed' is what Bar plays; 'right' and 'left' are for the song's hands (task 9).
 export type KeyLit = 'pressed' | 'right' | 'left'
@@ -80,9 +80,12 @@ export default function Keyboard({
   /** The range each hand plays in this song: a thin labelled band along the top of the keys. */
   zones?: HandZones
 }) {
+  // The zones as one sentence for a screen reader. The keyboard is a picture, so it points at this sentence.
+  const sentence = zones ? zoneText(zones) : ''
+  const sentenceId = useId()
   return (
     <div className={styles.keyboard}>
-      <div className={styles.board} role="img" aria-label="Piano keyboard">
+      <div className={styles.board} role="img" aria-label="Piano keyboard" aria-describedby={sentence ? sentenceId : undefined}>
         {DRAW_ORDER.map((k) => (
           <KeyView key={k.note} k={k} lit={lit.get(k.note)} feedback={feedback?.get(k.note)} finger={fingers?.get(k.note)} />
         ))}
@@ -108,6 +111,11 @@ export default function Keyboard({
           </div>
         ) : null}
       </div>
+      {sentence ? (
+        <p id={sentenceId} className={styles.visuallyHidden}>
+          {sentence}
+        </p>
+      ) : null}
       <div className={styles.labels}>
         {C_LABELS.map((k) => (
           <span key={k.note} className={styles.cLabel} style={{ left: percent(k.x + 0.5) }}>

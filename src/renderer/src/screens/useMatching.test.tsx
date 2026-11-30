@@ -322,21 +322,21 @@ describe('matchStatusText', () => {
   const base = { total: 42, hit: 12, onTime: 10, early: 1, late: 1, missed: 2, wrong: 3, waiting: 28 }
 
   it('says hit, missed and wrong keys while playing', () => {
-    expect(matchStatusText(base, false)).toBe('Hit 12 · Missed 2 · Wrong keys 3')
+    expect(matchStatusText(base, false)).toBe('Right 12 · Missed 2 · Wrong keys 3')
   })
 
   it('says how many notes were hit when the song is over', () => {
-    expect(matchStatusText({ ...base, hit: 38, missed: 4, waiting: 0 }, true)).toBe('Finished: hit 38 of 42 notes.')
+    expect(matchStatusText({ ...base, hit: 38, missed: 4, waiting: 0 }, true)).toBe('Finished: 38 of 42 notes right.')
   })
 
   it('starts with the pass number while looping, and has no Finished line then', () => {
-    expect(matchStatusText(base, false, 3)).toBe('Pass 3 · Hit 12 · Missed 2 · Wrong keys 3')
-    expect(matchStatusText({ ...base, waiting: 0 }, true, 3)).toBe('Pass 3 · Hit 12 · Missed 2 · Wrong keys 3')
+    expect(matchStatusText(base, false, 3)).toBe('Round 3 · Right 12 · Missed 2 · Wrong keys 3')
+    expect(matchStatusText({ ...base, waiting: 0 }, true, 3)).toBe('Round 3 · Right 12 · Missed 2 · Wrong keys 3')
   })
 
   it('uses the singular for one note', () => {
     expect(matchStatusText({ ...base, total: 1, hit: 1, missed: 0, waiting: 0 }, true)).toBe(
-      'Finished: hit 1 of 1 note.'
+      'Finished: 1 of 1 note right.'
     )
   })
 })

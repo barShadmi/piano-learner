@@ -110,7 +110,8 @@ export default function FingersMenu({
         </span>
       </button>
       {open ? (
-        <div id="play-fingers-panel" role="group" aria-label="Fingers" className={styles.handsPanel} style={{ top }}>
+        <div id="play-fingers-panel" role="group" aria-label="Fingers" tabIndex={-1} className={styles.handsPanel} style={{ top }}>
+          <p className={styles.panelHint}>Finger numbers: 1 thumb, 2 index, 3 middle, 4 ring, 5 little. Changes follow on the keys.</p>
           <div className={styles.loopStepper}>
             <button
               type="button"
@@ -148,11 +149,15 @@ export default function FingersMenu({
                     value={n.finger ?? ''}
                     onChange={(e) => onChange(n.id, Number(e.target.value) as Finger)}
                   >
-                    {n.finger === undefined ? <option value="" disabled hidden /> : null}
+                    {n.finger === undefined ? (
+                      <option value="" disabled>
+                        No finger
+                      </option>
+                    ) : null}
                     {FINGERS.map((f) => (
                       <option key={f} value={f}>
                         {f}
-                        {f === n.finger && n.fingerSource === 'printed' ? ' (printed)' : ''}
+                        {f === n.finger && n.fingerSource === 'printed' ? ' (from the music)' : ''}
                       </option>
                     ))}
                   </select>

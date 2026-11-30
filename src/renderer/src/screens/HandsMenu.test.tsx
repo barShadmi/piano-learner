@@ -47,9 +47,14 @@ describe('HandsMenu', () => {
     expect(panel()!.getAttribute('aria-label')).toBe('Hands')
     const groups = [...host.querySelectorAll('[role="radiogroup"]')]
     expect(groups.map((g) => document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent)).toEqual([
-      'Practise',
+      'Practice',
       'Other hand in Listen'
     ])
+  })
+
+  it('can take focus itself, so a click on its text (no control) does not close it', async () => {
+    await open()
+    expect(panel()!.getAttribute('tabindex')).toBe('-1')
   })
 
   it('closes when focus moves out of the menu (Tab past the last choice)', async () => {
@@ -88,8 +93,8 @@ describe('HandsMenu', () => {
       )
     await render('both')
     await open()
-    expect(labels()).toEqual(['Practise'])
+    expect(labels()).toEqual(['Practice'])
     await render('left')
-    expect(labels()).toEqual(['Practise', 'Other hand in Listen'])
+    expect(labels()).toEqual(['Practice', 'Other hand in Listen'])
   })
 })

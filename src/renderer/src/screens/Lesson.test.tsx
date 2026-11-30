@@ -152,7 +152,7 @@ describe('a lesson', () => {
     expect(host.textContent).toContain('Middle C is the C in the middle of the piano.')
     expect(keyState(60)).toBe('right')
     expect(host.textContent).toContain('You will play it with the thumb of your right hand.')
-    expect(host.textContent).toContain('Lit keys: C4 (middle C)')
+    expect(host.textContent).toContain('Keys to play: C4 (middle C)')
     expect(host.querySelector('[role="img"][aria-label="Piano keyboard"]')).not.toBeNull()
     // A step with nothing to play: Next is open and there is no status or Skip.
     expect(isBlocked(button('Next'))).toBe(false)

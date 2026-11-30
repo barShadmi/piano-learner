@@ -70,6 +70,20 @@ describe('LoopMenu', () => {
     expect(button('Whole song')).toBeDefined()
   })
 
+  it('shows a hint line that says a bar is one measure', async () => {
+    await open()
+    expect(host.textContent).toContain('Repeats these bars. A bar is one measure.')
+  })
+
+  it('names the switch with its visible text, with no aria-label override', async () => {
+    await open()
+    const sw = host.querySelector('input[type="checkbox"]') as HTMLInputElement
+    expect(sw.hasAttribute('aria-label')).toBe(false)
+    expect(sw.labels?.[0].textContent?.trim()).toBe('Loop off')
+    await render({ on: true, fromBar: 1, toBar: 8 })
+    expect((host.querySelector('input[type="checkbox"]') as HTMLInputElement).labels?.[0].textContent?.trim()).toBe('Loop on')
+  })
+
   it('turns the loop on with the switch', async () => {
     await open()
     await click(host.querySelector('input[type="checkbox"]') as HTMLElement)
@@ -123,6 +137,11 @@ describe('LoopMenu', () => {
     })
     expect(panel()).toBeNull()
     expect(document.activeElement).toBe(trigger())
+  })
+
+  it('can take focus itself, so a click on its text (no control) does not close it', async () => {
+    await open()
+    expect(panel()!.getAttribute('tabindex')).toBe('-1')
   })
 
   it('closes when focus moves out, stays open when it moves inside', async () => {
