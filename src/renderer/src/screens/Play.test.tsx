@@ -17,8 +17,14 @@ vi.mock('../falling/FallingNotes', () => ({
   }
 }))
 // The sheet needs a real browser to draw; a marker stands in for it.
+const sheet = vi.hoisted(() => ({
+  props: undefined as undefined | { fadedHand?: 'right' | 'left'; onSystemHeight?: (px: number) => void }
+}))
 vi.mock('../sheet/SheetView', () => ({
-  default: () => <div data-mock="sheet" />
+  default: (props: NonNullable<typeof sheet.props>) => {
+    sheet.props = props
+    return <div data-mock="sheet" />
+  }
 }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -908,5 +914,96 @@ describe('Play: changing settings while a run is going (A5)', () => {
     expect(text()).toContain('Waiting for you: F#5.')
     await press(78)
     await until(() => text().includes('Waiting for you: E5.'))
+  })
+})
+
+describe('Play: the taller-window hint and the sheet strip (B5)', () => {
+  const HINT = 'Notes + sheet works best in a taller window.'
+  const setHeight = async (px: number): Promise<void> => {
+    await act(async () => {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: px })
+      window.dispatchEvent(new Event('resize'))
+    })
+  }
+  const radio = (label: string): HTMLInputElement =>
+    [...host.querySelectorAll<HTMLInputElement>('[role="radiogroup"][aria-label="Show"] input')].find((r) => r.parentElement?.textContent === label)!
+
+  beforeEach(() => {
+    sheet.props = undefined
+  })
+  afterEach(() => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 })
+  })
+
+  it('shows the one-line hint under the sheet in Notes + sheet when the window is under 800 px tall', async () => {
+    await setHeight(700)
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    const hint = [...host.querySelectorAll('p')].find((p) => p.textContent === HINT)
+    expect(hint).toBeDefined()
+    expect(host.querySelector('[data-mock="sheet"]')!.compareDocumentPosition(hint!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('has no hint in a tall window, nor in the other layouts', async () => {
+    await setHeight(900)
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    expect(text()).not.toContain(HINT)
+    await setHeight(700)
+    expect(text()).toContain(HINT)
+    await click(radio('Sheet'))
+    expect(text()).not.toContain(HINT)
+    await click(radio('Falling notes'))
+    expect(text()).not.toContain(HINT)
+  })
+
+  it('shows the hint at 799 px and not at 800 px', async () => {
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await setHeight(799)
+    await showPlay()
+    expect(text()).toContain(HINT)
+    await setHeight(800)
+    expect(text()).not.toContain(HINT)
+  })
+
+  it('tells the sheet which hand to fade', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    expect(sheet.props?.fadedHand).toBe('left')
+  })
+
+  it('gives the sheet strip the height of one system as its least height', async () => {
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    await act(async () => sheet.props!.onSystemHeight!(150))
+    const strip = host.querySelector('[data-mock="sheet"]')!.parentElement!
+    expect(strip.style.getPropertyValue('--sheet-system')).toBe('150px')
+  })
+})
+
+describe('Play: why a button is off (B6)', () => {
+  const why = (b: HTMLElement): [string | null, string | null] => [b.getAttribute('title'), b.getAttribute('aria-description')]
+
+  it('Pause says nothing is playing while idle, and has no title once something plays', async () => {
+    await showPlay()
+    expect(why(buttonNamed('Pause'))).toEqual(['Nothing is playing', 'Nothing is playing'])
+    await click(buttonNamed(/Play along \(song silent\)$/))
+    await run(500)
+    expect(why(buttonNamed('Pause'))).toEqual([null, null])
+  })
+
+  it('the tempo + says it is at the top, the - says it is at the bottom, and neither speaks in between', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    await showPlay()
+    expect(why(buttonNamed('Faster'))).toEqual(['Tempo is already at the top', 'Tempo is already at the top'])
+    expect(why(buttonNamed('Slower'))).toEqual([null, null])
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    localStorage.clear()
+    seed('tempo', { percent: 25, auto: false })
+    await showPlay()
+    expect(why(buttonNamed('Slower'))).toEqual(['Tempo is already at the bottom', 'Tempo is already at the bottom'])
+    expect(why(buttonNamed('Faster'))).toEqual([null, null])
   })
 })

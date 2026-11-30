@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay'
 import { songToMusicXml } from '../../../shared/song/toMusicXml'
-import type { Song } from '../../../shared/song/types'
+import type { Hand, Song } from '../../../shared/song/types'
 import type { SongClock } from '../falling/clock'
+import { useLatest } from '../useLatest'
+import { fadeStaff, systemHeightPx, type SheetMeasureList, type SheetPages } from './sheetFade'
 import { beatAtSeconds, planCursor, stepAtBeat } from './cursorSteps'
 import styles from './SheetView.module.css'
 
@@ -18,10 +20,25 @@ const readToken = (name: string): string => getComputedStyle(document.documentEl
 const prefersReducedMotion = (): boolean =>
   typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export default function SheetView({ song, clock }: { song: Song; clock: SongClock }) {
+// OSMD draws one unit as this many pixels at zoom 1.
+const OSMD_UNIT_PX = 10
+
+type Props = {
+  song: Song
+  clock: SongClock
+  /** The hand Bar does not practise: its staff is drawn faded. Undefined draws both staves in full. */
+  fadedHand?: Hand
+  /** Called after each drawing with the height in pixels of the tallest system (one grand staff with its notes). */
+  onSystemHeight?: (px: number) => void
+}
+
+export default function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('drawing')
+  const latest = useLatest({ onSystemHeight })
+  // Fades one staff of the current drawing. Set when a drawing is ready, so a change of hands does not draw again.
+  const fadeRef = useRef<((hand: Hand | undefined) => void) | undefined>(undefined)
   // Changes when the width or the theme changes, so the music is drawn again.
   const [layoutKey, setLayoutKey] = useState('')
 
@@ -82,6 +99,12 @@ export default function SheetView({ song, clock }: { song: Song; clock: SongCloc
         await instance.load(xml)
         if (cancelled) return
         instance.render()
+        const sheet = instance.GraphicSheet as unknown as (SheetPages & { MeasureList: SheetMeasureList }) | undefined
+        if (sheet) {
+          fadeRef.current = (hand) => fadeStaff(host, sheet.MeasureList, hand)
+          const px = systemHeightPx(sheet, OSMD_UNIT_PX * (instance.zoom || 1))
+          if (px !== undefined) latest.current.onSystemHeight?.(px)
+        }
         const cursor = instance.cursor
         cursor.show()
         setStatus('ready')
@@ -120,6 +143,7 @@ export default function SheetView({ song, clock }: { song: Song; clock: SongCloc
 
     return () => {
       cancelled = true
+      fadeRef.current = undefined
       cancelAnimationFrame(raf)
       // clear() leaves the cursor picture on the page, so it is removed first. Otherwise every redraw adds one more.
       try {
@@ -134,7 +158,12 @@ export default function SheetView({ song, clock }: { song: Song; clock: SongCloc
       }
       host.replaceChildren()
     }
-  }, [song, clock, layoutKey])
+  }, [song, clock, layoutKey, latest])
+
+  // The other hand's staff is faded. It runs again when a drawing is ready, because a new drawing has no marks.
+  useEffect(() => {
+    if (status === 'ready') fadeRef.current?.(fadedHand)
+  }, [fadedHand, status])
 
   return (
     <div

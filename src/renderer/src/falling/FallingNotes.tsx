@@ -8,6 +8,7 @@ import { keyboardLayout } from '../keyboard/layout'
 import type { Finger, Hand } from '../../../shared/song/types'
 import type { SongClock } from './clock'
 import { parseHex, pickTextColour } from './colors'
+import { dashedRectSegments } from './dashes'
 import { chooseLabel, type LabelSizes } from './label'
 import type { NoteMark, NoteMarks } from './noteMarks'
 import { SoundingTracker } from './sounding'
@@ -35,8 +36,11 @@ const WHITE_KEYS = 52
 // The hit check and missed cross: line width and how faded a missed note is (no tokens for these).
 const MARK_LINE_PX = 2
 const MISSED_ALPHA = 0.55
-// A note of the hand Bar does not practise: drawn this faint, with no label, stripe or mark (no token for an alpha).
+// A note of the hand Bar does not practise: its fill is this faint, with a dashed edge and no label, stripe or mark
+// (no token for an alpha or a dash length).
 const FADED_ALPHA = 0.4
+const DASH_PX = 4
+const DASH_GAP_PX = 3
 
 // Where each pitch sits, in white-key units. Built once; the draw loop only reads it.
 const PITCH_X = new Float64Array(128)
@@ -280,6 +284,8 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       let lastNowS = Number.NaN
       let lastMarksVersion = -1
       let lastFadedHand: Hand | undefined
+      // Set when the faded hand changes, so the lit keys are worked out again even if the sounding notes did not change.
+      let reemit = false
       // How many notes drawn in the last frame are faded (shown in data-faded for the tests).
       let fadedShown = 0
 
@@ -343,7 +349,15 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         const colour = n.hand === 'right' ? t.right : t.left
         const r = Math.max(0, Math.min(t.radius, w / 2, h / 2))
         s.g.clear()
-        s.g.roundRect(0, 0, w, h, r).fill(colour).stroke({ width: 1, color: t.edge, alignment: 1 })
+        if (faded) {
+          // A faded note: a faint fill and a dashed edge in its hand's colour. The dashes are a shape cue (the left zone on the
+          // keyboard is dashed too), so the fade is not shown by lightness alone.
+          s.g.roundRect(0, 0, w, h, r).fill({ color: colour, alpha: FADED_ALPHA })
+          for (const [x1, y1, x2, y2] of dashedRectSegments(w, h, DASH_PX, DASH_GAP_PX)) s.g.moveTo(x1, y1).lineTo(x2, y2)
+          s.g.stroke({ width: 1, color: colour })
+        } else {
+          s.g.roundRect(0, 0, w, h, r).fill(colour).stroke({ width: 1, color: t.edge, alignment: 1 })
+        }
         const choice = chooseLabel(n.hand, n.finger, w, h, t.labels)
         const textColour = n.hand === 'right' ? t.rightText : t.leftText
         s.label.visible = choice.kind === 'label' && !faded
@@ -379,7 +393,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
           }
         }
         // A missed note is muted. The cross, not the fade, is what says it.
-        s.box.alpha = faded ? FADED_ALPHA : mark === 'missed' ? MISSED_ALPHA : 1
+        s.box.alpha = !faded && mark === 'missed' ? MISSED_ALPHA : 1
       }
 
       let frames = 0
@@ -447,11 +461,16 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         if (callbacks.current.fadedHand !== lastFadedHand) {
           lastFadedHand = callbacks.current.fadedHand
           dirty = true
+          reemit = true
         }
         if (nowS !== lastNowS || dirty) {
           lastNowS = nowS
           dirty = false
-          if (tracker.update(nowS)) callbacks.current.onSounding(tracker.byPitch(), tracker.fingerByPitch())
+          if (tracker.update(nowS) || reemit) {
+            reemit = false
+            const fh = callbacks.current.fadedHand
+            callbacks.current.onSounding(tracker.byPitch(fh), tracker.fingerByPitch(fh))
+          }
           if (nowS < callbacks.current.endS) {
             ended = false
           } else if (clock.isPlaying && !ended) {

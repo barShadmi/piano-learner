@@ -11,6 +11,8 @@ function Dot({ on }: { on: boolean }) {
   ) : null
 }
 
+const NOTHING_PLAYING = 'Nothing is playing'
+
 // The row of song buttons: the three modes, Pause and Restart song.
 export default function SongStrip({
   view,
@@ -59,7 +61,14 @@ export default function SongStrip({
         <Dot on={view.learnPressed} />
         Learn (wait for you)
       </button>
-      <button type="button" className="button button-secondary" aria-disabled={view.pauseDisabled} onClick={onPause}>
+      <button
+        type="button"
+        className="button button-secondary"
+        aria-disabled={view.pauseDisabled}
+        title={view.pauseDisabled ? NOTHING_PLAYING : undefined}
+        aria-description={view.pauseDisabled ? NOTHING_PLAYING : undefined}
+        onClick={onPause}
+      >
         Pause
       </button>
       <button type="button" className="button button-secondary" onClick={onRestart}>

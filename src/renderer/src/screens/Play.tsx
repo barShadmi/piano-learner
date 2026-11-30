@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { MidiStatusReply } from '../../../shared/audio'
 import type { PlayLayout } from '../../../shared/layout'
 import { validateSong, type Finger, type Hand, type Song } from '../../../shared/song'
@@ -8,6 +8,7 @@ import { mergeLit } from '../keyboard/lit'
 import { applyEvents, keysDownLine, type KeysState } from '../keyboard/keysDown'
 import Keyboard from '../keyboard/Keyboard'
 import SheetView from '../sheet/SheetView'
+import { useWindowHeight } from '../useWindowHeight'
 import styles from './Play.module.css'
 import { FIRST_TIME_LINE, firstTimeShown, loopLegend, noPianoText, waitingText } from './playState'
 import PlayControls from './PlayControls'
@@ -21,6 +22,9 @@ import { matchStatusText } from './useMatching'
 
 // Nothing is down and the pedal is up. One object, so setting it again changes nothing.
 const NOTHING_DOWN: KeysState = { down: new Set(), pedal: false }
+
+// Under this window height the sheet strip cannot show a whole system and the falling notes too: a hint says so.
+const SHORT_WINDOW_PX = 800
 
 const NO_SONG_LIT: ReadonlyMap<number, Hand> = new Map()
 const NO_SONG_FINGERS: ReadonlyMap<number, Finger> = new Map()
@@ -108,6 +112,9 @@ function PlaySong({ song }: { song: Song }) {
     setSongLit(byPitch)
     setSongFingers(fingers)
   }, [])
+  // The height of one system of the sheet (set by the sheet after it draws). The strip in Notes + sheet is at least this tall.
+  const [systemPx, setSystemPx] = useState<number | undefined>(undefined)
+  const shortWindow = useWindowHeight() < SHORT_WINDOW_PX
   const fallingShown = layout !== 'sheet'
   const sheetShown = layout !== 'falling'
 
@@ -270,12 +277,17 @@ function PlaySong({ song }: { song: Song }) {
             </p>
             <p className={styles.keysDown}>{activity === 'finished' ? '' : keysDownLine(keys)}</p>
           </div>
-                    {layout === 'both' ? (
-            <div className={styles.bothSheet}>
-              <SheetView song={song} clock={clock} />
+          {layout === 'both' ? (
+            <div
+              className={styles.bothSheet}
+              data-hint={shortWindow ? '' : undefined}
+              style={systemPx === undefined ? undefined : ({ '--sheet-system': `${Math.ceil(systemPx)}px` } as CSSProperties)}
+            >
+              <SheetView song={song} clock={clock} fadedHand={fadedHand} onSystemHeight={setSystemPx} />
+              {shortWindow ? <p className={styles.sheetHint}>Notes + sheet works best in a taller window.</p> : null}
             </div>
           ) : sheetShown ? (
-            <SheetView song={song} clock={clock} />
+            <SheetView song={song} clock={clock} fadedHand={fadedHand} />
           ) : null}
           {fallingShown ? (
             <div className={layout === 'both' ? styles.bothFalling : styles.onlyFalling}>

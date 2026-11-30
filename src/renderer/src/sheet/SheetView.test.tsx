@@ -15,7 +15,10 @@ const fake = vi.hoisted(() => ({
   loadError: undefined as Error | undefined,
   options: undefined as unknown,
   rules: undefined as unknown,
-  cursorEl: undefined as unknown as HTMLElement
+  cursorEl: undefined as unknown as HTMLElement,
+  // What the fake drawing reports: the system heights (in OSMD units) and one SVG element per staff to fade.
+  systemHeights: [14.5],
+  staffEls: [] as Element[]
 }))
 
 vi.mock('opensheetmusicdisplay', () => {
@@ -37,7 +40,7 @@ vi.mock('opensheetmusicdisplay', () => {
   class OpenSheetMusicDisplay {
     cursor = new FakeCursor()
     EngravingRules = { PageTopMargin: 5, PageTopMarginNarrow: 5 }
-    constructor(_host: HTMLElement, options: unknown) {
+    constructor(private readonly drawn: HTMLElement, options: unknown) {
       fake.options = options
       fake.rules = this.EngravingRules
       fake.log.push('new')
@@ -46,8 +49,20 @@ vi.mock('opensheetmusicdisplay', () => {
       fake.log.push(`load:${xml.startsWith('<?xml') ? 'xml' : 'other'}`)
       return fake.loadError ? Promise.reject(fake.loadError) : Promise.resolve()
     }
+    zoom = 1
+    get GraphicSheet() {
+      const notes = (el: Element) => [{ getSVGGElement: () => el }]
+      return {
+        MusicPages: [{ MusicSystems: fake.systemHeights.map((height) => ({ PositionAndShape: { Size: { height } } })) }],
+        MeasureList: [
+          fake.staffEls.map((el) => ({ staffEntries: [{ graphicalVoiceEntries: [{ notes: notes(el) }] }] }))
+        ]
+      }
+    }
     render() {
       fake.log.push('render')
+      // The real drawing puts its SVG into the host.
+      for (const el of fake.staffEls) this.drawn.append(el)
     }
     clear() {
       fake.log.push('clear')
@@ -88,9 +103,9 @@ async function frame() {
   })
 }
 
-async function show(s: Song = song) {
+async function show(s: Song = song, extra: { fadedHand?: 'right' | 'left'; onSystemHeight?: (px: number) => void } = {}) {
   await act(async () => {
-    root.render(<SheetView song={s} clock={clock} />)
+    root.render(<SheetView song={s} clock={clock} {...extra} />)
   })
   // Let the dynamic import and the load promise finish.
   await act(async () => {
@@ -101,6 +116,8 @@ async function show(s: Song = song) {
 beforeEach(() => {
   fake.log = []
   fake.loadError = undefined
+  fake.systemHeights = [14.5]
+  fake.staffEls = []
   fake.cursorEl = document.createElement('img')
   frames = []
   now = 0
@@ -259,5 +276,28 @@ describe('SheetView', () => {
     clock.seek(1)
     await frame()
     expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('tells how tall one system is, in pixels, once the music is drawn', async () => {
+    fake.systemHeights = [13, 14.5]
+    const heights: number[] = []
+    await show(song, { onSystemHeight: (px) => heights.push(px) })
+    expect(heights).toEqual([145])
+  })
+
+  it('fades the staff of the other hand, and moves the fade without drawing the music again', async () => {
+    const right = document.createElement('div')
+    const left = document.createElement('div')
+    fake.staffEls = [right, left]
+    await show(song, { fadedHand: 'left' })
+    expect(left.hasAttribute('data-faded')).toBe(true)
+    expect(right.hasAttribute('data-faded')).toBe(false)
+    fake.log = []
+    await show(song, { fadedHand: 'right' })
+    expect(right.hasAttribute('data-faded')).toBe(true)
+    expect(left.hasAttribute('data-faded')).toBe(false)
+    expect(fake.log).not.toContain('render')
+    await show(song, {})
+    expect(right.hasAttribute('data-faded')).toBe(false)
   })
 })

@@ -136,9 +136,10 @@
   margin: 0 auto;
 }
 
-/* The area above the keyboard. Alone, the falling notes or the sheet fill all of it. In Both the sheet takes the top
-   2 parts and the falling notes the lower 3 parts of what is left. The falling notes never get less than 120 px
-   (the nearest scale step is 128); the sheet shrinks first and scrolls inside its box. */
+/* The area above the keyboard. Alone, the falling notes or the sheet fill all of it. In Both the sheet strip starts at one
+   grand-staff system (its height is measured by the sheet, in --sheet-system) and the falling notes at 128 px, and the
+   rest is shared 1 to 3. When the window is too short for both, the sheet shrinks first and scrolls inside its box:
+   the falling notes never get less than 128 px. */
 .onlyFalling,
 .bothSheet,
 .bothFalling {
@@ -152,18 +153,33 @@
   position: relative;
 }
 
+/* The system, the room under the music inside the sheet box, and (in a short window) the hint line. */
 .bothSheet {
-  flex: 2 1 0;
+  --sheet-hint: 0px;
+  flex: 1 1 calc(var(--sheet-system, 0px) + var(--space-3) + var(--sheet-hint));
+}
+
+.bothSheet[data-hint] {
+  --sheet-hint: calc(var(--text-sm) * var(--leading));
 }
 
 .bothFalling {
   position: relative;
-  flex: 3 1 0;
+  flex: 3 0 calc(var(--space-8) * 2);
   min-height: calc(var(--space-8) * 2);
 }
 
 .bothSheet > [data-sheet] {
   min-height: 0;
+}
+
+/* One quiet line under the sheet in a short window. */
+.sheetHint {
+  flex: none;
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading);
+  color: var(--text-muted);
 }
 
 .legend {

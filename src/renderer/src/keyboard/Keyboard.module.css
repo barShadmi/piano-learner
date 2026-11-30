@@ -60,24 +60,25 @@
   top: 0;
   z-index: 2;
   box-sizing: border-box;
-  height: var(--space-3);
+  height: var(--space-4);
   display: flex;
   align-items: center;
   pointer-events: none;
 }
 
 .rowTwo {
-  top: var(--space-3);
+  top: var(--space-4);
 }
 
 .zoneRight {
   border: 2px solid var(--hand-right);
-  background: var(--hand-right-soft);
+  /* The hand colour at 30% over the key, so the band reads on a light key in both themes (the soft token vanished on dark). */
+  background: color-mix(in srgb, var(--hand-right) 30%, transparent);
 }
 
 .zoneLeft {
   border: 2px dashed var(--hand-left);
-  background: var(--hand-left-soft);
+  background: color-mix(in srgb, var(--hand-left) 30%, transparent);
 }
 
 .zoneLabel {

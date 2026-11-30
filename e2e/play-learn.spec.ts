@@ -283,6 +283,52 @@ test('Layouts: Both shows the sheet above the falling notes, Learn works in it, 
       if (shots) await window.screenshot({ path: path.join(shots, `layout-both-${theme}.png`) })
     }
 
+    // The sheet strip is at least one grand-staff system tall when the window allows it; the falling notes keep 128 px and the
+    // keyboard stays. Under 800 px tall a one-line hint sits under the strip and the strip scrolls. Screenshots in LAYOUT_SHOTS.
+    const HINT = 'Notes + sheet works best in a taller window.'
+    for (const [w, h] of [
+      [1280, 800],
+      [1024, 640]
+    ] as const) {
+      await window.setViewportSize({ width: w, height: h })
+      let sizes = { strip: 0, system: 0, falling: 0, keyBottom: 0, scrolls: false, inner: 0 }
+      await expect
+        .poll(
+          async () => {
+            sizes = await window.evaluate(() => {
+              const sheet = document.querySelector('[data-sheet]') as HTMLElement
+              const strip = sheet.parentElement as HTMLElement
+              return {
+                strip: strip.getBoundingClientRect().height,
+                system: parseFloat(getComputedStyle(strip).getPropertyValue('--sheet-system')),
+                falling: document.querySelector('[data-frames]')!.getBoundingClientRect().height,
+                keyBottom: document.querySelector('[data-note="60"]')!.getBoundingClientRect().bottom,
+                scrolls: sheet.scrollHeight > sheet.clientHeight + 1,
+                inner: self.innerHeight
+              }
+            })
+            return sizes.inner === h && sizes.system > 0
+          },
+          { timeout: 10_000 }
+        )
+        .toBe(true)
+      expect(sizes.falling).toBeGreaterThanOrEqual(128)
+      expect(sizes.keyBottom).toBeLessThanOrEqual(h)
+      expect(sizes.scrolls).toBe(true)
+      if (h >= 800) {
+        expect(sizes.strip).toBeGreaterThanOrEqual(sizes.system)
+        await expect(window.getByText(HINT)).toHaveCount(0)
+      } else {
+        await expect(window.getByText(HINT)).toBeVisible()
+      }
+      for (const theme of ['light', 'dark'] as const) {
+        await window.evaluate((t) => {
+          document.documentElement.dataset.theme = t
+        }, theme)
+        if (shots) await window.screenshot({ path: path.join(shots, `layout-both-${w}x${h}-${theme}.png`) })
+      }
+    }
+
     // Back to the songs, then open the song again: Both is still chosen.
     await window.getByRole('link', { name: 'Back to your songs' }).click()
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
@@ -1237,6 +1283,25 @@ test('Zones: the keyboard shows where each hand plays and the finger on the lit 
         document.documentElement.dataset.theme = t
       }, theme)
       if (shots) await window.screenshot({ path: path.join(shots, `zones-${theme}.png`) })
+      // The chip letters are at least 12 px and fit inside their chip. The R band is filled with its hand colour at about 30%
+      // over the key (the L band keeps its dashed edge, the R band its solid one: colour is not the only signal).
+      const chip = await window.locator('[data-zone="right"] > span').evaluate((el) => {
+        const cs = getComputedStyle(el)
+        const band = getComputedStyle(el.parentElement!)
+        return {
+          size: parseFloat(cs.fontSize),
+          clipped: el.scrollHeight > el.clientHeight,
+          fill: band.backgroundColor,
+          rightEdge: band.borderTopStyle,
+          leftEdge: getComputedStyle(document.querySelector('[data-zone="left"]')!).borderTopStyle
+        }
+      })
+      expect(chip.size).toBeGreaterThanOrEqual(12)
+      expect(chip.clipped).toBe(false)
+      expect([chip.rightEdge, chip.leftEdge]).toEqual(['solid', 'dashed'])
+      const alpha = Number(/\/\s*([\d.]+)\)/.exec(chip.fill)?.[1] ?? /rgba\([^)]*,\s*([\d.]+)\)/.exec(chip.fill)?.[1] ?? 1)
+      expect(alpha).toBeGreaterThanOrEqual(0.25)
+      expect(alpha).toBeLessThanOrEqual(0.4)
     }
 
     // Restart, then Hands: Right, by keyboard as in the Hands test. The left-hand zone goes; the right-hand zone stays.

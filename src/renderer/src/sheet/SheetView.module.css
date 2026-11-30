@@ -35,6 +35,12 @@
   stroke: var(--text);
 }
 
+/* The staff of the hand Bar does not practise: its notes are lighter. The staves are separate, so no other cue is needed.
+   0.5 keeps them readable in light and dark. */
+.host svg [data-faded] {
+  opacity: 0.5;
+}
+
 .message {
   margin: 0;
   padding: var(--space-5);
