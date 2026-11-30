@@ -20,6 +20,9 @@
   --hand-left: #c2410c;
   --hand-right-soft: #dbe7fb;
   --hand-left-soft: #fbe3d2;
+  /* Hand zone fills on the keyboard: the hand colour at 30%, so the band reads over a key. */
+  --hand-right-zone: rgba(29, 78, 216, 0.3);
+  --hand-left-zone: rgba(194, 65, 12, 0.3);
 
   /* Feedback */
   --correct: #15803d;
@@ -84,6 +87,8 @@
   --hand-left: #ff9f5a;
   --hand-right-soft: #1e2a44;
   --hand-left-soft: #3a2818;
+  --hand-right-zone: rgba(110, 168, 255, 0.3);
+  --hand-left-zone: rgba(255, 159, 90, 0.3);
 
   --correct: #4ade80;
   --correct-soft: #17331f;

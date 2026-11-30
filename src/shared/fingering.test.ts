@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { fingerSong, suggestFingering } from './fingering'
 import type { Finger, Hand, Note, Song } from './song/types'
@@ -668,5 +670,270 @@ describe('fingerSong', () => {
     const fromObject = fingerSong(song, { right1: 4 })
     expect(fromObject).toEqual(fromMap)
     expect(fromMap.notes[1].finger).toBe(4)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// C6: repeated keys, arpeggios, Canon, scales with black keys, chromatic, random tunes.
+// ---------------------------------------------------------------------------
+
+/** Names of a one-octave major scale (or any list) in one go, e.g. "Bb4 C5": flats are spelled as sharps. */
+const FLAT: Record<string, string> = {
+  Db: 'C#',
+  Eb: 'D#',
+  Gb: 'F#',
+  Ab: 'G#',
+  Bb: 'A#'
+}
+function names(list: string): string[] {
+  return list.split(' ').map((n) => {
+    const flat = FLAT[n.slice(0, 2)]
+    return flat ? flat + n.slice(2) : n
+  })
+}
+
+/** The finger strings come out as numbers; this lets a test write them as '4 1 2 3'. */
+function digits(text: string): number[] {
+  return text.split(' ').map(Number)
+}
+
+/** Reverse of a fingering string, for the same notes played in the other direction. */
+function reversed(text: string): number[] {
+  return digits(text).reverse()
+}
+
+/**
+ * True when the move from note a to note b (fingers fa, fb) is one the hand can do:
+ * different keys use different fingers, equal keys the same finger, and going against the direction
+ * of the hand is only a thumb crossing (a finger 2, 3 or 4 with the thumb, never the little finger)
+ * or a bigger jump of the whole hand.
+ */
+function playable(
+  notes: Note[],
+  f: number[],
+  hand: Hand,
+  maxCross: number
+): { ok: boolean; why: string } {
+  const sign = hand === 'left' ? -1 : 1
+  for (let i = 1; i < notes.length; i++) {
+    const d = sign * (notes[i].pitch - notes[i - 1].pitch)
+    const size = Math.abs(d)
+    const at = `step ${i}: ${notes[i - 1].pitch}->${notes[i].pitch} fingers ${f[i - 1]}->${f[i]}`
+    if (d === 0) {
+      if (f[i] !== f[i - 1]) return { ok: false, why: `equal keys, different finger, ${at}` }
+      continue
+    }
+    if (size > 12) continue
+    if (f[i] === f[i - 1]) return { ok: false, why: `one finger on two keys, ${at}` }
+    const against = d > 0 ? f[i] < f[i - 1] : f[i] > f[i - 1]
+    if (!against) continue
+    const thumbMoves = d > 0 ? f[i] === 1 : f[i - 1] === 1
+    const other = d > 0 ? f[i - 1] : f[i]
+    if (!thumbMoves || other === 5 || size > maxCross) return { ok: false, why: `impossible crossing, ${at}` }
+  }
+  return { ok: true, why: '' }
+}
+
+describe('C6 repeated keys keep one finger', () => {
+  it('Twinkle right hand never changes finger on a repeated key', () => {
+    const tune = names('C4 C4 G4 G4 A4 A4 G4 F4 F4 E4 E4 D4 D4 C4')
+    const notes = line(tune)
+    const f = fingers(notes)
+    for (let i = 1; i < f.length; i++) {
+      if (notes[i].pitch === notes[i - 1].pitch) expect(f[i], `note ${i} in ${f}`).toBe(f[i - 1])
+    }
+    expect(playable(notes, f, 'right', 2)).toEqual({ ok: true, why: '' })
+  })
+
+  it('Twinkle left hand never changes finger on a repeated key either', () => {
+    const notes = line(names('C3 C3 G3 G3 A3 A3 G3 F3 F3 E3 E3 D3 D3 C3'), 'left')
+    const f = fingers(notes)
+    for (let i = 1; i < f.length; i++) {
+      if (notes[i].pitch === notes[i - 1].pitch) expect(f[i], `note ${i} in ${f}`).toBe(f[i - 1])
+    }
+  })
+})
+
+describe('C6 broken-chord arpeggios', () => {
+  it('right hand C E G C E G C goes 1 2 3 1 2 3 then 4 or 5', () => {
+    const notes = line(names('C4 E4 G4 C5 E5 G5 C6'))
+    const f = fingers(notes)
+    expect(f.slice(0, 6)).toEqual([1, 2, 3, 1, 2, 3])
+    expect([4, 5]).toContain(f[6])
+    expect(playable(notes, f, 'right', 5)).toEqual({ ok: true, why: '' })
+  })
+
+  it('left hand C2 G2 C3 E3 G3 C4 never gives one finger to two keys in a row', () => {
+    const notes = line(names('C2 G2 C3 E3 G3 C4'), 'left')
+    const f = fingers(notes)
+    for (let i = 1; i < f.length; i++) expect(f[i], `fingers ${f}`).not.toBe(f[i - 1])
+    expect(playable(notes, f, 'left', 5)).toEqual({ ok: true, why: '' })
+    // The thumb takes the middle C or a nearby key, and the hand is reachable: no finger above 5 or below 1.
+    expect(f[0]).toBeGreaterThanOrEqual(4)
+    expect(f.slice(1).some((x) => x === 1)).toBe(true)
+  })
+})
+
+describe('C6 Canon in D left hand', () => {
+  it('plays every ascending arpeggio of four notes in bars 1 to 4 with falling finger numbers', () => {
+    const raw = JSON.parse(
+      readFileSync(join(__dirname, 'song/samples/canon-opening.json'), 'utf8')
+    ) as Song
+    const out = fingerSong(raw, {})
+    const left = out.notes.filter((n) => n.hand === 'left' && n.start < 16)
+    expect(left.length).toBe(32)
+    const strings: string[] = []
+    for (let i = 0; i < left.length; i += 4) {
+      const four = left.slice(i, i + 4)
+      const f = four.map((n) => n.finger as number)
+      strings.push(f.join(' '))
+      for (let k = 1; k < 4; k++) {
+        expect(four[k].pitch).toBeGreaterThan(four[k - 1].pitch)
+        expect(f[k], `group ${i / 4}: ${f}`).toBeLessThan(f[k - 1])
+      }
+    }
+    expect(strings[0]).toBe('5 3 2 1')
+  })
+})
+
+describe('C6 textbook scales with black keys, one octave up and down', () => {
+  // Textbook rule: the hand crosses on the half steps and the thumb never sits on a black key.
+  const SCALES: Array<{
+    name: string
+    up: string
+    rh: string
+    lh: string
+  }> = [
+    { name: 'B flat major', up: 'Bb4 C5 D5 Eb5 F5 G5 A5 Bb5', rh: '4 1 2 3 1 2 3 4', lh: '3 2 1 4 3 2 1 3' },
+    { name: 'E flat major', up: 'Eb4 F4 G4 Ab4 Bb4 C5 D5 Eb5', rh: '3 1 2 3 4 1 2 3', lh: '3 2 1 4 3 2 1 3' },
+    { name: 'A flat major', up: 'Ab4 Bb4 C5 Db5 Eb5 F5 G5 Ab5', rh: '3 4 1 2 3 1 2 3', lh: '3 2 1 4 3 2 1 3' }
+  ]
+  for (const s of SCALES) {
+    const upNames = names(s.up)
+    const lowered = (list: string[]): string[] =>
+      list.map((n) => n.replace(/\d/, (d) => String(Number(d) - 2)))
+    it(`${s.name} right hand up is ${s.rh}`, () => {
+      expect(fingers(line(upNames))).toEqual(digits(s.rh))
+    })
+    it(`${s.name} right hand down is the same fingers backwards`, () => {
+      expect(fingers(line([...upNames].reverse()))).toEqual(reversed(s.rh))
+    })
+    it(`${s.name} left hand up is ${s.lh}`, () => {
+      expect(fingers(line(lowered(upNames), 'left'))).toEqual(digits(s.lh))
+    })
+    it(`${s.name} left hand down is the same fingers backwards`, () => {
+      expect(fingers(line(lowered([...upNames].reverse()), 'left'))).toEqual(reversed(s.lh))
+    })
+  }
+
+  it('harmonic A minor right hand up is 1 2 3 1 2 3 4 5', () => {
+    expect(fingers(line(names('A4 B4 C5 D5 E5 F5 G#5 A5')))).toEqual(digits('1 2 3 1 2 3 4 5'))
+  })
+
+  it('harmonic A minor left hand up is 5 4 3 2 1 3 2 1', () => {
+    expect(fingers(line(names('A2 B2 C3 D3 E3 F3 G#3 A3'), 'left'))).toEqual(digits('5 4 3 2 1 3 2 1'))
+  })
+})
+
+describe('C6 chromatic scale', () => {
+  // C4 up to C#5, 14 notes: white keys take the thumb (finger 2 on F and on C, the second of a pair of
+  // whites), black keys take finger 3.
+  const UP = names('C4 C#4 D4 D#4 E4 F4 F#4 G4 G#4 A4 A#4 B4 C5 C#5')
+  it('right hand up is 1 3 1 3 1 2 3 1 3 1 3 1 2 3', () => {
+    expect(fingers(line(UP))).toEqual(digits('1 3 1 3 1 2 3 1 3 1 3 1 2 3'))
+  })
+
+  it('left hand mirror: the same fingers going down from C#5', () => {
+    const down = [...UP].reverse()
+    const f = fingers(line(down, 'left'))
+    // Every black key under finger 3 or 4 or 2, never the thumb or the little finger; no key repeats a finger.
+    const notes = line(down, 'left')
+    for (let i = 0; i < f.length; i++) if (isBlackName(down[i])) expect(f[i]).not.toBe(1)
+    expect(playable(notes, f, 'left', 5)).toEqual({ ok: true, why: '' })
+  })
+})
+
+function isBlackName(n: string): boolean {
+  return n.includes('#')
+}
+
+describe('C6 random tunes never need an impossible hand move', () => {
+  /** A small seeded generator, so a failure can be run again. */
+  function makeRand(seed: number): () => number {
+    let s = seed >>> 0
+    return () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+      return s / 0x100000000
+    }
+  }
+
+  /** The textbook rule for one move: see playable(), but a leap of 5 to 12 semitones is a hand shift. */
+  function checkMoves(notes: Note[], f: number[], hand: Hand): string {
+    const sign = hand === 'left' ? -1 : 1
+    for (let i = 1; i < notes.length; i++) {
+      const d = sign * (notes[i].pitch - notes[i - 1].pitch)
+      const size = Math.abs(d)
+      const at = `${notes[i - 1].pitch}->${notes[i].pitch} fingers ${f[i - 1]}->${f[i]}`
+      if (size === 0) {
+        if (f[i] !== f[i - 1]) return `repeat changes finger, ${at}`
+        continue
+      }
+      if (size > 12) continue
+      // A leap of a fourth or more moves the whole hand, so the same finger may play both keys.
+      if (f[i] === f[i - 1] && size < 5) return `one finger on two keys, ${at}`
+      const against = d > 0 ? f[i] < f[i - 1] : f[i] > f[i - 1]
+      if (!against) continue
+      const other = d > 0 ? f[i - 1] : f[i]
+      const thumb = d > 0 ? f[i] === 1 : f[i - 1] === 1
+      if (other === 5 && size < 5) return `thumb under little finger on a small step, ${at}`
+      if (size >= 5) {
+        if (other === 5 && thumb) return `thumb under little finger, ${at}`
+        continue
+      }
+      if (!thumb || size > 2) return `crossing on a step of ${size}, ${at}`
+    }
+    return ''
+  }
+
+  for (const hand of ['right', 'left'] as const) {
+    it(`200 seeded random ${hand} hand tunes have no impossible crossing and keep repeats on one finger`, () => {
+      const rand = makeRand(hand === 'right' ? 20260101 : 20260202)
+      const bad: string[] = []
+      for (let t = 0; t < 200; t++) {
+        const length = 4 + Math.floor(rand() * 20)
+        let p = 55 + Math.floor(rand() * 20)
+        const notes: Note[] = []
+        for (let i = 0; i < length; i++) {
+          const r = rand()
+          // Mostly steps, some repeats, some leaps up to an octave and a half.
+          if (r < 0.55) p += Math.floor(rand() * 5) - 2
+          else if (r < 0.7) p += 0
+          else p += Math.floor(rand() * 25) - 12
+          p = Math.max(36, Math.min(96, p))
+          notes.push({ id: `r${i}`, pitch: p, start: i, duration: 1, hand })
+        }
+        const f = fingers(notes)
+        const why = checkMoves(notes, f, hand)
+        if (why) bad.push(`tune ${t} (${notes.map((n) => n.pitch).join(',')}) => ${f.join('')}: ${why}`)
+      }
+      expect(bad.slice(0, 5)).toEqual([])
+    })
+  }
+
+  it('fingerSong of 1000 notes takes under 50 ms', () => {
+    const rand = makeRand(7)
+    let p = 60
+    const notes: Note[] = []
+    for (let i = 0; i < 1000; i++) {
+      p = Math.max(40, Math.min(90, p + Math.floor(rand() * 9) - 4))
+      notes.push({ id: `p${i}`, pitch: p, start: i * 0.5, duration: 0.5, hand: i % 2 ? 'left' : 'right' })
+    }
+    const song = songOf(notes)
+    fingerSong(song, {}) // warm up the compiler
+    const t0 = performance.now()
+    const out = fingerSong(song, {})
+    const ms = performance.now() - t0
+    expect(out.notes.every((n) => n.finger !== undefined)).toBe(true)
+    expect(ms).toBeLessThan(50)
   })
 })

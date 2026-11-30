@@ -28,25 +28,30 @@ export class SoundingTracker {
     return !same
   }
 
-  /** The sounding pitches and their hands as of the last update. Allocates: call it only after a change. */
-  byPitch(): Map<number, Hand> {
+  /**
+   * The sounding pitches and their hands as of the last update. Allocates: call it only after a change.
+   * When two hands share a pitch, the hand that is not faded wins, so the key stays lit; otherwise the first note wins.
+   */
+  byPitch(fadedHand?: Hand): Map<number, Hand> {
     const map = new Map<number, Hand>()
     for (const n of this.current) {
-      // If two notes share a pitch, the first one wins.
-      if (!map.has(n.pitch)) map.set(n.pitch, n.hand)
+      const have = map.get(n.pitch)
+      if (have === undefined || (have === fadedHand && n.hand !== fadedHand)) map.set(n.pitch, n.hand)
     }
     return map
   }
 
-  /** The finger of each sounding pitch that has one. Allocates: call it only after a change. */
-  fingerByPitch(): Map<number, Finger> {
+  /**
+   * The finger of each sounding pitch that has one: the first note of the pitch that has a finger.
+   * Notes of the faded hand are skipped when the other hand sounds the pitch. Allocates: call it only after a change.
+   */
+  fingerByPitch(fadedHand?: Hand): Map<number, Finger> {
     const map = new Map<number, Finger>()
-    const seen = new Set<number>()
+    const shown = this.byPitch(fadedHand)
     for (const n of this.current) {
-      // Same rule as byPitch: the first note of a pitch decides. If it has no finger, the pitch is left out.
-      if (seen.has(n.pitch)) continue
-      seen.add(n.pitch)
-      if (n.finger !== undefined) map.set(n.pitch, n.finger)
+      if (n.finger === undefined || map.has(n.pitch)) continue
+      if (n.hand !== shown.get(n.pitch)) continue
+      map.set(n.pitch, n.finger)
     }
     return map
   }

@@ -54,7 +54,7 @@ export interface PlayView {
   soundLink: boolean
 }
 
-// `mode` is the mode that ran last; it only matters while paused.
+// `mode` is the mode that ran last; it matters while paused and after the song has finished (that button stays lit).
 export function playView(state: { activity: Activity; reason?: string; mode?: Mode }): PlayView {
   const { activity, reason, mode } = state
   const playing = activity === 'listen' || activity === 'watch' || activity === 'learn'
@@ -66,9 +66,9 @@ export function playView(state: { activity: Activity; reason?: string; mode?: Mo
   else if (activity === 'learn') status = 'Playing: it waits for you.'
   else if (activity === 'paused') status = 'Paused.'
   else if (activity === 'finished') status = 'Song finished. Press Listen to hear it again.'
-  const listenPressed = activity === 'listen' || activity === 'starting' || (activity === 'paused' && mode === 'listen')
-  const watchPressed = activity === 'watch' || (activity === 'paused' && mode === 'watch')
-  const learnPressed = activity === 'learn' || (activity === 'paused' && mode === 'learn')
+  const listenPressed = activity === 'listen' || activity === 'starting' || ((activity === 'paused' || activity === 'finished') && mode === 'listen')
+  const watchPressed = activity === 'watch' || ((activity === 'paused' || activity === 'finished') && mode === 'watch')
+  const learnPressed = activity === 'learn' || ((activity === 'paused' || activity === 'finished') && mode === 'learn')
   const anyPressed = listenPressed || watchPressed || learnPressed
   return {
     status,

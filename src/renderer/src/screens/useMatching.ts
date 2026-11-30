@@ -10,6 +10,7 @@ import {
   type MatchSummary
 } from '../../../shared/matching'
 import { isOtherHandKey } from '../../../shared/practice'
+import { slipTimes } from '../../../shared/slips'
 import { useLatest } from '../useLatest'
 import { NoteMarks } from '../falling/noteMarks'
 
@@ -32,6 +33,8 @@ export interface UseMatchingOptions {
   active: boolean
   /** Whether key presses are matched here (default true). Learn turns it off and credits the notes itself. */
   raw?: boolean
+  /** The hit window (hitWindowS), default 0.3 s. Read when a matcher is made, so a change shows from the next restart. */
+  windowS?: number
 }
 
 export interface Matching {
@@ -48,6 +51,8 @@ export interface Matching {
   finish: () => void
   /** The counts right now, read from the matcher itself (`summary` is published a little later). */
   readSummary: () => MatchSummary
+  /** The times of the slips of the run so far (missed and late notes, wrong keys), read from the matcher itself. */
+  readSlipTimes: () => number[]
   /**
    * Learn: these keys were already held when the song reached their note, so the note counts as hit at its
    * start time. A note that already has a result is left alone, and no wrong key is ever counted.
@@ -72,10 +77,10 @@ function sameSummary(a: MatchSummary, b: MatchSummary): boolean {
   )
 }
 
-/** "Right 12 · Missed 2 · Wrong keys 3", or the end-of-song line. While looping (`pass` given) it starts with "Round 3 · " and never says Finished. */
-export function matchStatusText(summary: MatchSummary, finished: boolean, pass?: number): string {
-  if (pass !== undefined) {
-    return `Round ${pass} · Right ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
+/** "Right 12 · Missed 2 · Wrong keys 3", or the end-of-song line. While looping (`round` given) it starts with "Round 3 · " and never says Finished. */
+export function matchStatusText(summary: MatchSummary, finished: boolean, round?: number): string {
+  if (round !== undefined) {
+    return `Round ${round} · Right ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
   }
   if (finished) {
     return `Finished: ${summary.hit} of ${summary.total} ${summary.total === 1 ? 'note' : 'notes'} right.`
@@ -85,9 +90,9 @@ export function matchStatusText(summary: MatchSummary, finished: boolean, pass?:
 
 const NO_OTHERS: readonly MatchNote[] = []
 
-export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, active, raw = true }: UseMatchingOptions): Matching {
+export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, active, raw = true, windowS = DEFAULT_WINDOW_S }: UseMatchingOptions): Matching {
   const [marks] = useState(() => new NoteMarks())
-  const [first] = useState(() => createMatcher(notes))
+  const [first] = useState(() => createMatcher(notes, { windowS }))
   const matcher = useRef<Matcher>(first)
   const [summary, setSummary] = useState<MatchSummary>(() => first.summary())
   const [keyMarks, setKeyMarks] = useState<ReadonlyMap<number, KeyMark>>(() => new Map())
@@ -95,7 +100,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
   const seqCounter = useRef(0)
 
   // The newest values, read by the listener and the timers without restarting them.
-  const live = useLatest({ active, clock, notes, others, raw })
+  const live = useLatest({ active, clock, notes, others, raw, windowS })
   const keyTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
 
   const publish = useCallback(() => {
@@ -152,7 +157,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
       const pressed = new Map<number, KeyMark>()
       for (const ev of events) {
         if (ev.kind !== 'on' || ev.velocity <= 0) continue
-        if (isOtherHandKey(live.current.notes, live.current.others, ev.note, at)) continue
+        if (isOtherHandKey(live.current.notes, live.current.others, ev.note, at, live.current.windowS)) continue
         const result = matcher.current.press(ev.note, at)
         if (result.kind === 'hit') {
           marks.set(result.id, 'hit')
@@ -187,7 +192,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
 
   const restart = useCallback(
     (fromS: number) => {
-      matcher.current = createMatcher(live.current.notes.filter((n) => n.startS >= fromS - DEFAULT_WINDOW_S))
+      matcher.current = createMatcher(live.current.notes.filter((n) => n.startS >= fromS - live.current.windowS), { windowS: live.current.windowS })
       marks.clear()
       for (const t of keyTimers.current.values()) clearTimeout(t)
       keyTimers.current.clear()
@@ -229,7 +234,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
 
   const wrong = useCallback(
     (pitch: number, atS: number) => {
-      if (isOtherHandKey(live.current.notes, live.current.others, pitch, atS)) return
+      if (isOtherHandKey(live.current.notes, live.current.others, pitch, atS, live.current.windowS)) return
       matcher.current.markWrong(pitch, atS)
       markKeys(new Map([[pitch, 'wrong' as KeyMark]]))
       publish()
@@ -245,6 +250,10 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
   )
 
   const readSummary = useCallback(() => matcher.current.summary(), [])
+  const readSlipTimes = useCallback(
+    () => slipTimes(matcher.current.results(), new Map(live.current.notes.map((n) => [n.id, n.startS])), matcher.current.wrongPresses()),
+    [live]
+  )
 
-  return { summary, marks, keyMarks, keySeq, restart, finish, readSummary, credit, wrong, rightKey }
+  return { summary, marks, keyMarks, keySeq, restart, finish, readSummary, readSlipTimes, credit, wrong, rightKey }
 }

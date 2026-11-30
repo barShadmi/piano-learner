@@ -341,3 +341,45 @@ describe('waiter early presses and expects', () => {
     expect(w.expects(60)).toBe(false)
   })
 })
+
+describe('waiter early allowance', () => {
+  it('counts a press up to earlyS before the step, 0.3 s by default', () => {
+    const w = createWaiter(stepsFor([n('a', 60, 2)]))
+    w.reset(0)
+    expect(w.press(60, 1.69)).toBe(false)
+    expect(w.press(60, 1.7)).toBe(true)
+  })
+
+  it('uses a smaller earlyS when given (fast songs)', () => {
+    const w = createWaiter(stepsFor([n('a', 60, 2)]), { earlyS: 0.15 })
+    w.reset(0)
+    expect(w.press(60, 1.8)).toBe(false)
+    expect(w.press(60, 1.85)).toBe(true)
+  })
+
+  it('setEarlyS changes the allowance without losing the place', () => {
+    const w = createWaiter(stepsFor([n('a', 60, 2), n('b', 62, 4)]))
+    w.reset(0)
+    w.setEarlyS(0.1)
+    expect(w.press(60, 1.85)).toBe(false)
+    expect(w.press(60, 1.9)).toBe(true)
+    expect(w.progress().step).toBe(1)
+  })
+})
+
+describe('nextStartS', () => {
+  it('is the start of the step the song waits for, and undefined when none is left', () => {
+    const w = createWaiter([
+      { startS: 1, pitches: [60] },
+      { startS: 3, pitches: [62] }
+    ])
+    expect(w.nextStartS()).toBe(1)
+    w.holdAt(1, new Set())
+    w.press(60, 1)
+    expect(w.nextStartS()).toBe(3)
+    w.reset(2)
+    expect(w.nextStartS()).toBe(3)
+    w.holdAt(3, new Set([62]))
+    expect(w.nextStartS()).toBeUndefined()
+  })
+})

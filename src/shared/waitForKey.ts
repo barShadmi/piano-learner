@@ -10,6 +10,8 @@ export interface Step {
 }
 
 export interface Waiter {
+  /** Changes the early allowance (a tempo change moves the hit window) without losing the place. */
+  setEarlyS(seconds: number): void
   /** Starts again from the first step at or after fromS (minus 0.05 s). Nothing is pressed. */
   reset(fromS: number): void
   /**
@@ -28,6 +30,8 @@ export interface Waiter {
   /** Pitches of the step still to press, or [] when the song is not holding. */
   waitingFor(): readonly number[]
   done(): boolean
+  /** Start time of the step the song waits for next, or undefined when no step is left. */
+  nextStartS(): number | undefined
   /** step = index of the current step (equals total when done). */
   progress(): { step: number; total: number }
 }
@@ -38,8 +42,6 @@ const CHORD_WINDOW_S = 0.05
 export const WAIT_KEEP_S = CHORD_WINDOW_S
 // Absorbs floating point noise, so a note at exactly 0.05 s later still joins the chord.
 const EPS = 1e-9
-// A key pressed this early before its step still counts for it: the same as the matcher window.
-const EARLY_S = DEFAULT_WINDOW_S
 
 // Same rules as the matcher: a pitch on the 88 keys and finite times.
 function validPitch(pitch: number): boolean {
@@ -69,7 +71,13 @@ export function stepsFor(notes: readonly MatchNote[]): Step[] {
   return steps.map((s) => ({ startS: s.startS, pitches: s.pitches }))
 }
 
-export function createWaiter(input: readonly Step[]): Waiter {
+export interface WaiterOptions {
+  /** A key this early before its step still counts: the same as the matcher window (hitWindowS). Default 0.3 s. */
+  earlyS?: number
+}
+
+export function createWaiter(input: readonly Step[], opts: WaiterOptions = {}): Waiter {
+  let earlyS = opts.earlyS ?? DEFAULT_WINDOW_S
   const steps = input.slice().sort((a, b) => a.startS - b.startS)
   const pitchSets = steps.map((s) => new Set(s.pitches))
 
@@ -143,7 +151,7 @@ export function createWaiter(input: readonly Step[]): Waiter {
 
   function press(pitch: number, atS: number = lastNow): boolean {
     if (cur >= steps.length) return false
-    if (!(atS >= steps[cur].startS - EARLY_S - EPS)) return false
+    if (!(atS >= steps[cur].startS - earlyS - EPS)) return false
     if (!pitchSets[cur].has(pitch) || pressed.has(pitch)) return false
     pressed.add(pitch)
     if (allPressed()) {
@@ -166,11 +174,19 @@ export function createWaiter(input: readonly Step[]): Waiter {
     return cur >= steps.length
   }
 
+  function nextStartS(): number | undefined {
+    return cur < steps.length ? steps[cur].startS : undefined
+  }
+
   function progress(): { step: number; total: number } {
     return { step: cur, total: steps.length }
   }
 
   reset(-Infinity)
 
-  return { reset, holdAt, press, expects, waitingFor, done, progress }
+  function setEarlyS(seconds: number): void {
+    earlyS = seconds
+  }
+
+  return { setEarlyS, reset, holdAt, press, expects, waitingFor, done, nextStartS, progress }
 }

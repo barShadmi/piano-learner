@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { LESSONS, isLessonId, lessonById, matchPlay, nextLessonId } from './lessons'
+import { LESSONS, isLessonId, lessonById, matchPlay, nextLessonId, wrongKeyHint } from './lessons'
 
 describe('lesson list', () => {
-  it('has the four beginner lessons in order', () => {
+  it('has the beginner lessons in order, new ones added at the end so saved ids stay right', () => {
     expect(LESSONS.map((l) => l.id)).toEqual([
       'middle-c',
       'finger-numbers',
       'five-finger-position',
-      'two-staffs'
+      'two-staffs',
+      'beats'
     ])
   })
 
@@ -113,10 +114,11 @@ describe('nextLessonId', () => {
     expect(nextLessonId('middle-c')).toBe('finger-numbers')
     expect(nextLessonId('finger-numbers')).toBe('five-finger-position')
     expect(nextLessonId('five-finger-position')).toBe('two-staffs')
+    expect(nextLessonId('two-staffs')).toBe('beats')
   })
 
   it('gives undefined after the last lesson and for an unknown id', () => {
-    expect(nextLessonId('two-staffs')).toBeUndefined()
+    expect(nextLessonId('beats')).toBeUndefined()
     expect(nextLessonId('nope')).toBeUndefined()
   })
 })
@@ -218,5 +220,88 @@ describe('matchPlay with no notes', () => {
         total: 0
       })
     }
+  })
+})
+
+describe('C7 lesson content', () => {
+  const allText = (): string =>
+    LESSONS.flatMap((l) => [l.title, l.summary, ...l.steps.flatMap((s) => [s.title, ...s.text])]).join(' ')
+
+  it('starts with a hand shape and posture step that needs no key', () => {
+    const step = lessonById('middle-c')!.steps[0]
+    expect(step.play).toBeUndefined()
+    const text = step.text.join(' ').toLowerCase()
+    for (const word of ['sit tall', 'curved', 'wrists', 'thumb']) expect(text).toContain(word)
+  })
+
+  it('says which key middle C is, in plain words', () => {
+    const find = lessonById('middle-c')!.steps.find((s) => s.id === 'find')!
+    expect(find.text.join(' ')).toContain('just left of the two black keys')
+    expect(find.wholeKeyboard).toBe(true)
+  })
+
+  it('warns when another C is pressed on the middle C step', () => {
+    const step = lessonById('middle-c')!.steps.find((s) => s.id === 'play')!
+    expect(wrongKeyHint(step, [72])).toBe('That is a C, but not the middle one. Find the C in the middle.')
+    expect(wrongKeyHint(step, [48, 62])).toBeUndefined()
+    expect(wrongKeyHint(step, [72, 60])).toBeUndefined()
+    expect(wrongKeyHint(step, [])).toBeUndefined()
+  })
+
+  it('explains the clefs and lines and spaces with a staff', () => {
+    const steps = lessonById('two-staffs')!.steps
+    const text = steps.flatMap((s) => s.text).join(' ').toLowerCase()
+    for (const word of ['treble clef', 'bass clef', 'line', 'space']) expect(text).toContain(word)
+    const clef = steps.find((s) => s.id === 'clefs')!
+    expect(clef.staff?.notes.some((n) => n.hand === 'right')).toBe(true)
+    expect(clef.staff?.notes.some((n) => n.hand === 'left')).toBe(true)
+    expect(steps.find((s) => s.id === 'line-or-space')?.staff).toBeDefined()
+  })
+
+  it('teaches note lengths in a beats lesson, with a counted play step', () => {
+    const lesson = lessonById('beats')!
+    const text = lesson.steps.flatMap((s) => s.text).join(' ').toLowerCase()
+    for (const word of ['quarter note', '1 beat', 'half note', '2 beats', 'whole note', '4 beats', 'clap', 'count']) {
+      expect(text).toContain(word)
+    }
+    expect(lesson.steps.some((s) => s.staff)).toBe(true)
+    const count = lesson.steps.find((s) => s.id === 'count')!
+    expect(count.play).toEqual({ kind: 'in-order', notes: [60, 60, 60, 60] })
+  })
+
+  it('ends the last lesson with a Practice Canon in D link to the sample song', () => {
+    expect(LESSONS[LESSONS.length - 1].practice).toEqual({ label: 'Practice Canon in D', href: '#/play' })
+    expect(LESSONS.slice(0, -1).every((l) => l.practice === undefined)).toBe(true)
+  })
+
+  it('never names the score site', () => {
+    expect(allText().toLowerCase()).not.toContain('musescore')
+  })
+})
+
+describe('wrongKeyHint in-order', () => {
+  const step = { id: 's', title: 't', text: ['x'], play: { kind: 'in-order' as const, notes: [60, 62, 64] } }
+  const MESSAGE = 'That was not the key. Start again from the first key.'
+
+  it('says so after a wrong key', () => {
+    expect(wrongKeyHint(step, [60, 67])).toBe(MESSAGE)
+    expect(wrongKeyHint(step, [61])).toBe(MESSAGE)
+  })
+
+  it('says so when the first key is pressed twice', () => {
+    expect(wrongKeyHint(step, [60, 60])).toBe(MESSAGE)
+  })
+
+  it('is quiet while Bar plays the right keys, and once the step is done', () => {
+    expect(wrongKeyHint(step, [])).toBeUndefined()
+    expect(wrongKeyHint(step, [60, 62])).toBeUndefined()
+    expect(wrongKeyHint(step, [67, 60, 62])).toBeUndefined()
+    expect(wrongKeyHint(step, [60, 62, 64])).toBeUndefined()
+  })
+
+  it('says nothing for steps that ignore other keys', () => {
+    const anyOf = { id: 's', title: 't', text: ['x'], play: { kind: 'any-of' as const, notes: [60] } }
+    expect(wrongKeyHint(anyOf, [62])).toBeUndefined()
+    expect(wrongKeyHint({ id: 's', title: 't', text: ['x'] }, [62])).toBeUndefined()
   })
 })

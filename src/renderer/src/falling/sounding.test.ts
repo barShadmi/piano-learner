@@ -45,6 +45,19 @@ describe('SoundingTracker', () => {
     expect(map.size).toBe(2)
   })
 
+  it('keeps the key lit when both hands sound one pitch and the first note is the faded hand', () => {
+    const t = new SoundingTracker(
+      timed([
+        [60, 1, 2, 'left'],
+        [60, 1, 3, 'right']
+      ])
+    )
+    t.update(1.5)
+    expect(t.byPitch('left').get(60)).toBe('right')
+    expect(t.byPitch('right').get(60)).toBe('left')
+    expect(t.byPitch().get(60)).toBe('left') // no faded hand: the first note wins as before
+  })
+
   it('reports a change after a seek back', () => {
     const t = new SoundingTracker(song)
     t.update(1.5)
@@ -105,7 +118,7 @@ describe('SoundingTracker', () => {
       expect(t.fingerByPitch().get(60)).toBe(2)
     })
 
-    it('leaves a pitch out when its first note has no finger, like byPitch', () => {
+    it('shows a later finger for a pitch when its first note has no finger', () => {
       const t = new SoundingTracker(
         fingered([
           [60, 1, 2, 'right'],
@@ -114,7 +127,19 @@ describe('SoundingTracker', () => {
       )
       t.update(1.5)
       expect(t.byPitch().get(60)).toBe('right')
-      expect(t.fingerByPitch().has(60)).toBe(false)
+      expect(t.fingerByPitch().get(60)).toBe(4)
+    })
+
+    it('does not show the finger of the faded hand on a shared pitch', () => {
+      const t = new SoundingTracker(
+        fingered([
+          [60, 1, 2, 'left', 5],
+          [60, 1, 3, 'right', 2]
+        ])
+      )
+      t.update(1.5)
+      expect(t.fingerByPitch('left').get(60)).toBe(2)
+      expect(t.fingerByPitch('right').get(60)).toBe(5)
     })
 
     it('skips pitches outside 21..108', () => {

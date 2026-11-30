@@ -528,3 +528,11 @@ describe('songToMusicXml: onsets', () => {
     expect(onsets).toEqual([0, 3, 4, 5])
   })
 })
+
+describe('songToMusicXml: barStarts', () => {
+  it('lists where each written bar starts, in beats, one per measure of the document', () => {
+    const { barStarts, xml } = run(makeSong([note(60, 1, 1)]))
+    expect(barStarts).toEqual([0, 4])
+    expect([...xml.matchAll(/<measure number=/g)]).toHaveLength(barStarts.length)
+  })
+})

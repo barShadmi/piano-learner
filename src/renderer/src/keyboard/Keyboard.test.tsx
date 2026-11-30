@@ -29,10 +29,11 @@ async function show(
   feedback?: ReadonlyMap<number, 'hit' | 'wrong'>,
   feedbackSeq?: ReadonlyMap<number, number>,
   fingers?: ReadonlyMap<number, 1 | 2 | 3 | 4 | 5>,
-  zones?: HandZones
+  zones?: HandZones,
+  range?: readonly [number, number]
 ) {
   await act(async () => {
-    root.render(<Keyboard lit={lit} feedback={feedback} feedbackSeq={feedbackSeq} fingers={fingers} zones={zones} />)
+    root.render(<Keyboard lit={lit} feedback={feedback} feedbackSeq={feedbackSeq} fingers={fingers} zones={zones} range={range} />)
   })
 }
 
@@ -44,6 +45,40 @@ const mark = (note: number) => host.querySelector<HTMLElement>(`[data-mark-note=
 const key = (note: number) => host.querySelector<HTMLElement>(`[data-note="${note}"]`)
 
 describe('Keyboard', () => {
+  describe('visible range', () => {
+    it('draws only the keys in the range, snapped out to white keys', async () => {
+      // 61 is C#4 (black), 66 is F#4 (black): the range grows to C4 .. G4.
+      await show(new Map(), undefined, undefined, undefined, undefined, [61, 66])
+      const notes = [...host.querySelectorAll('[data-note]')].map((k) => Number(k.getAttribute('data-note')))
+      expect(Math.min(...notes)).toBe(60)
+      expect(Math.max(...notes)).toBe(67)
+      expect(host.querySelectorAll('[data-black="false"]').length).toBe(5)
+    })
+
+    it('spreads the visible white keys over the board: each is 1 / visible white keys wide', async () => {
+      await show(new Map(), undefined, undefined, undefined, undefined, [60, 71])
+      expect(key(60)!.style.left).toBe('0%')
+      expect(parseFloat(key(60)!.style.width)).toBeCloseTo(100 / 7, 3)
+      expect(parseFloat(key(62)!.style.left)).toBeCloseTo(100 / 7, 3)
+      const board = host.querySelector<HTMLElement>('[role="img"]')!.parentElement!
+      expect(board.style.getPropertyValue('--white-keys')).toBe('7')
+    })
+
+    it('labels the C keys in the range and still lights keys inside it', async () => {
+      await show(new Map([[64, 'right' as const]]), undefined, undefined, undefined, undefined, [48, 71])
+      const labels = [...host.querySelectorAll('span')].map((s) => s.textContent ?? '')
+      expect(labels.some((t) => t.startsWith('C3'))).toBe(true)
+      expect(labels.some((t) => t.startsWith('C4'))).toBe(true)
+      expect(labels.some((t) => t.startsWith('C2'))).toBe(false)
+      expect(key(64)!.getAttribute('data-state')).toBe('right')
+    })
+
+    it('draws all 88 keys with no range', async () => {
+      await show()
+      expect(host.querySelectorAll('[data-note]').length).toBe(88)
+    })
+  })
+
   it('renders 88 keys, 52 white and 36 black', async () => {
     await show()
     const keys = host.querySelectorAll('[data-note]')

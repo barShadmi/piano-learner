@@ -7,8 +7,10 @@ import HandsMenu from './HandsMenu'
 import LoopMenu from './LoopMenu'
 import styles from './Play.module.css'
 
-// The song's own controls in the header row: the tempo with its step-up box, then the Hands, Loop and Fingers menus.
-// The tempo sits here because this row is already 44 px high: it costs the falling notes nothing.
+const AT_TOP = 'Tempo is already at the top'
+const AT_BOTTOM = 'Tempo is already at the bottom'
+
+// The Practice group: the tempo with its step-up box, then the Hands, Loop and Fingers menus, side by side.
 export default function PlayControls({
   tempo,
   onTempo,
@@ -36,14 +38,18 @@ export default function PlayControls({
   onFinger: (noteId: string, finger: Finger) => void
   onResetBar: (noteIds: string[]) => void
 }) {
+  const atBottom = tempo.percent <= TEMPO_STEPS[0]
+  const atTop = tempo.percent >= TEMPO_STEPS[TEMPO_STEPS.length - 1]
   return (
-    <>
+    <div role="group" aria-label="Practice" className={styles.practice}>
       <div role="group" aria-label="Tempo" className={styles.tempo}>
         <button
           type="button"
           className={`button button-secondary ${styles.tempoStep}`}
           aria-label="Slower"
-          aria-disabled={tempo.percent <= TEMPO_STEPS[0]}
+          aria-disabled={atBottom}
+          title={atBottom ? AT_BOTTOM : undefined}
+          aria-description={atBottom ? AT_BOTTOM : undefined}
           onClick={() => onTempo(slower(tempo.percent))}
         >
           −
@@ -55,7 +61,9 @@ export default function PlayControls({
           type="button"
           className={`button button-secondary ${styles.tempoStep}`}
           aria-label="Faster"
-          aria-disabled={tempo.percent >= TEMPO_STEPS[TEMPO_STEPS.length - 1]}
+          aria-disabled={atTop}
+          title={atTop ? AT_TOP : undefined}
+          aria-description={atTop ? AT_TOP : undefined}
           onClick={() => onTempo(faster(tempo.percent))}
         >
           +
@@ -72,6 +80,6 @@ export default function PlayControls({
       <HandsMenu hands={hands} onChange={onHands} belowId="play-legend" />
       <LoopMenu loop={loop} barCount={barCount} onChange={onLoop} belowId="play-legend" />
       <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} belowId="play-legend" />
-    </>
+    </div>
   )
 }

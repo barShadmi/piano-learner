@@ -217,6 +217,17 @@ describe('useMatching', () => {
     expect(cur().readSummary()).toMatchObject({ hit: 1, missed: 2 })
   })
 
+  it('readSlipTimes gives the start of each missed note and the time of each wrong key', async () => {
+    await show()
+    nowS = 1
+    await send(on(60))
+    nowS = 2.05
+    await send(on(70))
+    act(() => cur().finish())
+    // Note a was hit on time; b and c are missed; the wrong key 70 was pressed at 2.05.
+    expect(cur().readSlipTimes()).toEqual([2, 3, 2.05])
+  })
+
   it('restart in the middle of the song leaves out the notes that are already past', async () => {
     await show()
     await act(async () => cur().restart(2.5))
@@ -329,7 +340,7 @@ describe('matchStatusText', () => {
     expect(matchStatusText({ ...base, hit: 38, missed: 4, waiting: 0 }, true)).toBe('Finished: 38 of 42 notes right.')
   })
 
-  it('starts with the pass number while looping, and has no Finished line then', () => {
+  it('starts with the round number while looping, and has no Finished line then', () => {
     expect(matchStatusText(base, false, 3)).toBe('Round 3 · Right 12 · Missed 2 · Wrong keys 3')
     expect(matchStatusText({ ...base, waiting: 0 }, true, 3)).toBe('Round 3 · Right 12 · Missed 2 · Wrong keys 3')
   })

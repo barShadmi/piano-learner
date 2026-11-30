@@ -118,4 +118,71 @@ describe('SongClock', () => {
     state.t += 4000
     expect(clock.nowSeconds()).toBeCloseTo(2, 10)
   })
+  describe('ceiling', () => {
+    it('stops at the ceiling even when a frame comes late', () => {
+      const { clock, state } = fakeClock()
+      clock.play()
+      clock.setCeiling(1)
+      state.t += 400
+      expect(clock.nowSeconds()).toBeCloseTo(0.4, 10)
+      state.t += 5000
+      expect(clock.nowSeconds()).toBe(1)
+      state.t += 5000
+      expect(clock.nowSeconds()).toBe(1)
+    })
+
+    it('continues from the ceiling, not from the lost time, when it is raised', () => {
+      const { clock, state } = fakeClock()
+      clock.play()
+      clock.setCeiling(1)
+      state.t += 5000
+      expect(clock.nowSeconds()).toBe(1)
+      clock.setCeiling(3)
+      expect(clock.nowSeconds()).toBe(1)
+      state.t += 500
+      expect(clock.nowSeconds()).toBeCloseTo(1.5, 10)
+      state.t += 5000
+      expect(clock.nowSeconds()).toBe(3)
+    })
+
+    it('runs freely again when the ceiling is cleared', () => {
+      const { clock, state } = fakeClock()
+      clock.play()
+      clock.setCeiling(1)
+      state.t += 2000
+      expect(clock.nowSeconds()).toBe(1)
+      clock.setCeiling(undefined)
+      state.t += 2000
+      expect(clock.nowSeconds()).toBeCloseTo(3, 10)
+    })
+
+    it('respects the speed, and a pause at the ceiling stays there', () => {
+      const { clock, state } = fakeClock()
+      clock.play(0.5)
+      clock.setCeiling(1)
+      state.t += 1000
+      expect(clock.nowSeconds()).toBeCloseTo(0.5, 10)
+      state.t += 3000
+      clock.pause()
+      expect(clock.nowSeconds()).toBe(1)
+    })
+
+    it('a seek drops the ceiling (the jump is a new place)', () => {
+      const { clock, state } = fakeClock()
+      clock.play()
+      clock.setCeiling(1)
+      clock.seek(5)
+      expect(clock.nowSeconds()).toBe(5)
+      state.t += 1000
+      expect(clock.nowSeconds()).toBeCloseTo(6, 10)
+    })
+
+    it('a ceiling set behind the position pulls the clock back to it', () => {
+      const { clock, state } = fakeClock()
+      clock.play()
+      state.t += 3000
+      clock.setCeiling(1)
+      expect(clock.nowSeconds()).toBe(1)
+    })
+  })
 })

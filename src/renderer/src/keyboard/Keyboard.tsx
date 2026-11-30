@@ -1,7 +1,8 @@
-import { memo, useId } from 'react'
+import { memo, useId, type CSSProperties } from 'react'
 import styles from './Keyboard.module.css'
 import type { Finger } from '../../../shared/song'
 import { keyboardLayout, noteName, type KeyLayout } from './layout'
+import { snapToWhite } from './range'
 import { zoneText, type HandZones } from './zones'
 
 // How a key is lit. 'pressed' is what Bar plays; 'right' and 'left' are for the song's hands (task 9).
@@ -20,10 +21,19 @@ const DRAW_ORDER = [...LAYOUT.filter((k) => !k.black), ...LAYOUT.filter((k) => k
 const BY_NOTE = new Map(LAYOUT.map((k) => [k.note, k] as const))
 const C_LABELS = LAYOUT.filter((k) => !k.black && k.note % 12 === 0)
 
-const percent = (value: number) => `${(value / WHITE_KEYS) * 100}%`
+// What a drawn range needs: its keys, where its first white key starts, and how many white keys it has.
+function viewOf(range: readonly [number, number] | undefined): { keys: KeyLayout[]; x0: number; whites: number } {
+  if (!range) return { keys: DRAW_ORDER, x0: 0, whites: WHITE_KEYS }
+  const [low, high] = snapToWhite(range[0], range[1])
+  const keys = DRAW_ORDER.filter((k) => k.note >= low && k.note <= high)
+  return { keys, x0: BY_NOTE.get(low)!.x, whites: keys.filter((k) => !k.black).length }
+}
+
+// Turns a position in white-key units into a percentage of the drawn board.
+type Place = { left: (x: number) => string; width: (w: number) => string }
 
 // One key. Memoised so a new batch of events only redraws keys whose state changed.
-const KeyView = memo(function KeyView({ k, lit, feedback, finger }: { k: KeyLayout; lit: KeyLit | undefined; feedback: KeyFeedback | undefined; finger: Finger | undefined }) {
+const KeyView = memo(function KeyView({ k, lit, feedback, finger, at }: { k: KeyLayout; lit: KeyLit | undefined; feedback: KeyFeedback | undefined; finger: Finger | undefined; at: Place }) {
   const state = lit ?? 'idle'
   const hand = lit === 'right' || lit === 'left' ? lit : undefined
   const classes = [styles.key, k.black ? styles.black : styles.white]
@@ -34,7 +44,7 @@ const KeyView = memo(function KeyView({ k, lit, feedback, finger }: { k: KeyLayo
       data-black={k.black}
       data-state={state}
       data-feedback={feedback}
-      style={{ left: percent(k.x), width: percent(k.width) }}
+      style={{ left: at.left(k.x), width: at.width(k.width) }}
     >
       {hand ? <span className={styles.bar} data-bar /> : null}
       {hand ? <span className={styles.letter}>{hand === 'right' ? 'R' : 'L'}{finger ?? ''}</span> : null}
@@ -45,7 +55,7 @@ const KeyView = memo(function KeyView({ k, lit, feedback, finger }: { k: KeyLayo
 
 // A band over the top of the keys from the lowest to the highest key a hand plays. The right hand is the top row;
 // the left hand is the second row when the right hand has a band too, so overlapping ranges never hide each other.
-function ZoneBand({ hand, zones }: { hand: 'right' | 'left'; zones: HandZones }) {
+function ZoneBand({ hand, zones, at }: { hand: 'right' | 'left'; zones: HandZones; at: Place }) {
   const zone = zones[hand]
   const low = zone ? BY_NOTE.get(zone.low) : undefined
   const high = zone ? BY_NOTE.get(zone.high) : undefined
@@ -57,7 +67,7 @@ function ZoneBand({ hand, zones }: { hand: 'right' | 'left'; zones: HandZones })
       data-zone={hand}
       data-row={row}
       aria-hidden="true"
-      style={{ left: percent(low.x), width: percent(high.x + high.width - low.x) }}
+      style={{ left: at.left(low.x), width: at.width(high.x + high.width - low.x) }}
     >
       <span className={styles.zoneLabel}>{hand === 'right' ? 'R' : 'L'}</span>
     </div>
@@ -69,7 +79,8 @@ export default function Keyboard({
   feedback,
   feedbackSeq,
   fingers,
-  zones
+  zones,
+  range
 }: {
   lit: ReadonlyMap<number, KeyLit>
   feedback?: ReadonlyMap<number, KeyFeedback>
@@ -79,22 +90,31 @@ export default function Keyboard({
   fingers?: ReadonlyMap<number, Finger>
   /** The range each hand plays in this song: a thin labelled band along the top of the keys. */
   zones?: HandZones
+  /** Draw only the keys from the first to the last note (MIDI numbers, widened to white keys), at the full
+   *  keyboard's key size. Without it all 88 keys are drawn. */
+  range?: readonly [number, number]
 }) {
+  const { keys, x0, whites } = viewOf(range)
+  const at: Place = {
+    left: (x) => `${((x - x0) / whites) * 100}%`,
+    width: (w) => `${(w / whites) * 100}%`
+  }
+  const inRange = (note: number): boolean => keys.some((k) => k.note === note)
   // The zones as one sentence for a screen reader. The keyboard is a picture, so it points at this sentence.
   const sentence = zones ? zoneText(zones) : ''
   const sentenceId = useId()
   return (
-    <div className={styles.keyboard}>
+    <div className={styles.keyboard} style={range ? ({ '--white-keys': whites } as CSSProperties) : undefined}>
       <div className={styles.board} role="img" aria-label="Piano keyboard" aria-describedby={sentence ? sentenceId : undefined}>
-        {DRAW_ORDER.map((k) => (
-          <KeyView key={k.note} k={k} lit={lit.get(k.note)} feedback={feedback?.get(k.note)} finger={fingers?.get(k.note)} />
+        {keys.map((k) => (
+          <KeyView key={k.note} k={k} at={at} lit={lit.get(k.note)} feedback={feedback?.get(k.note)} finger={fingers?.get(k.note)} />
         ))}
-        {zones ? (['right', 'left'] as const).map((hand) => <ZoneBand key={hand} hand={hand} zones={zones} />) : null}
+        {zones ? (['right', 'left'] as const).map((hand) => <ZoneBand key={hand} hand={hand} zones={zones} at={at} />) : null}
         {feedback ? (
           <div className={styles.feedbackLayer} data-feedback-layer>
             {[...feedback].map(([note, mark]) => {
               const k = BY_NOTE.get(note)
-              if (!k) return null
+              if (!k || !inRange(note)) return null
               return (
                 <span
                   key={`${note}-${feedbackSeq?.get(note) ?? 0}`}
@@ -102,7 +122,7 @@ export default function Keyboard({
                   data-mark={mark}
                   data-mark-note={note}
                   aria-hidden="true"
-                  style={{ left: percent(k.x + k.width / 2) }}
+                  style={{ left: at.left(k.x + k.width / 2) }}
                 >
                   {mark === 'hit' ? '✓' : '✗'}
                 </span>
@@ -117,8 +137,8 @@ export default function Keyboard({
         </p>
       ) : null}
       <div className={styles.labels}>
-        {C_LABELS.map((k) => (
-          <span key={k.note} className={styles.cLabel} style={{ left: percent(k.x + 0.5) }}>
+        {C_LABELS.filter((k) => inRange(k.note)).map((k) => (
+          <span key={k.note} className={styles.cLabel} style={{ left: at.left(k.x + 0.5) }}>
             {noteName(k.note)}
             {k.note === 60 ? <span className={styles.middle}>Middle C</span> : null}
           </span>

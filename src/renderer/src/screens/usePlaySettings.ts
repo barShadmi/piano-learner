@@ -5,7 +5,7 @@ import { engineHands, filterNotes, hasSavedHands, loadHands, practised, saveHand
 import { fingerSong } from '../../../shared/fingering'
 import { clearFingers, loadFingers, saveFingers, setFinger, type FingerMap } from '../../../shared/fingers'
 import { inSection, loadLoop, loopSpan, saveLoop, type LoopSetting } from '../../../shared/loop'
-import { matchNotesFor } from '../../../shared/matching'
+import { hitWindowS, matchNotesFor } from '../../../shared/matching'
 import { stepsFor } from '../../../shared/waitForKey'
 import { hasSavedTempo, loadTempo, saveTempo, speedOf } from '../../../shared/tempo'
 import type { Finger, Hand, Song } from '../../../shared/song'
@@ -43,6 +43,9 @@ export function usePlaySettings(song: Song) {
   const speed = speedOf(tempo.percent)
   // The newest speed, for timers and answers that arrive after a tempo change but before the next render.
   const speedRef = useRef(speed)
+  // The hit window for this song at this speed: half a beat (the beat is longer when slower), at most 0.3 s, at least 0.1 s.
+  const bpm = song.tempos[0]?.bpm
+  const windowS = hitWindowS(bpm !== undefined && bpm > 0 ? 60 / bpm / speed : undefined)
   // Which hand Bar practises, and whether the other hand is heard in Listen. Remembered per song.
   const [hands, setHands] = useState<HandsSetting>(() => loadHands(appStorage(), song.id))
   // The first-time line: shown until the song has a saved setting or Bar has started a run (see firstTimeShown).
@@ -142,7 +145,7 @@ export function usePlaySettings(song: Song) {
   )
 
   return {
-    fingered, timed, tempo, speed, speedRef, hands, loop, layout, savedSetting, playedHands,
+    fingered, timed, tempo, speed, speedRef, windowS, hands, loop, layout, savedSetting, playedHands,
     startS, endS, barCount, measureStarts, looping, span, endLimit, engineTimed, shownTimed, plan,
     allMatchNotes, matchNotes, otherNotes, fadedHand, zones, waitSteps, beginFor, practiceStart,
     listenStartFor, listenStart,

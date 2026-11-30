@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest'
 import type { MatchSummary } from './matching'
 import {
   bestText,
+  cleanLine,
+  compactCounts,
+  finishAnnouncement,
   isBetter,
+  meetsBestBar,
+  nextStepText,
+  scoreParts,
   loadBest,
   saveBest,
   scoreRun,
-  scoreText,
   type RunScore,
   type ScoreStorage
 } from './score'
@@ -122,33 +127,47 @@ describe('scoreRun', () => {
   })
 })
 
-describe('scoreText', () => {
-  it('gives the Watch sentence with early and late counts', () => {
-    const run = scoreRun(watchSummary(), 'watch', 70)
-    expect(scoreText(run as RunScore)).toBe(
-      'Finished. Right notes: 12 of 14 (86%). On time: 10 of 12 (83%). Early 1, late 1. Wrong keys: 1.'
+describe('finishAnnouncement', () => {
+  it('reads the finish, percent, counts, timing, best and next step as one message', () => {
+    const run = scoreRun(learnSummary({ wrong: 0 }), 'learn', 100)!
+    expect(finishAnnouncement(run, run, true, 'right', undefined)).toBe(
+      'Song finished. 100%. Right notes: 14 of 14. Wrong keys: 0. Clean run. Learn waits for you, so timing is not scored. ' +
+        'New best (right hand only)! 100% right, at 100% speed. Try the left hand.'
     )
   })
 
-  it('gives the Learn sentence without any timing', () => {
-    const run = scoreRun(learnSummary(), 'learn', 100)
-    expect(scoreText(run as RunScore)).toBe(
-      'Finished. Right notes: 14 of 14 (100%). Wrong keys: 2. Learn waits for you, so timing is not scored.'
+  it('adds the step-up message to the same announcement', () => {
+    const run = scoreRun(learnSummary({ wrong: 0 }), 'learn', 50)!
+    expect(finishAnnouncement(run, run, false, 'both', 'Nice run. Next time: 60% speed.')).toMatch(
+      /Try 60% speed\. Nice run\. Next time: 60% speed\.$/
     )
   })
+})
 
-  it('says none played instead of the on-time count when no note was hit', () => {
-    const run = scoreRun(watchSummary({ hit: 0, onTime: 0, early: 0, late: 0, missed: 14, wrong: 1 }), 'watch', 70)
-    expect(scoreText(run as RunScore)).toBe(
-      'Finished. Right notes: 0 of 14 (0%). On time: none played. Wrong keys: 1.'
-    )
+describe('best run needs 80% right', () => {
+  it('compares counts: 8 of 10 qualifies, 7 of 10 does not, 159 of 200 does not', () => {
+    expect(meetsBestBar(score({ total: 10, hit: 8, pitchPercent: 80 }))).toBe(true)
+    expect(meetsBestBar(score({ total: 10, hit: 7, pitchPercent: 70 }))).toBe(false)
+    expect(meetsBestBar(score({ total: 200, hit: 159, pitchPercent: 80 }))).toBe(false)
+    expect(meetsBestBar(score({ total: 200, hit: 160, pitchPercent: 80 }))).toBe(true)
   })
 
-  it('writes a one-note run with the same words', () => {
-    const run = scoreRun(watchSummary({ total: 1, hit: 1, onTime: 1, early: 0, late: 0, missed: 0, wrong: 0 }), 'watch', 100)
-    expect(scoreText(run as RunScore)).toBe(
-      'Finished. Right notes: 1 of 1 (100%). On time: 1 of 1 (100%). Early 0, late 0. Wrong keys: 0.'
-    )
+  it('a run under 80% is never better, even at a higher tempo', () => {
+    expect(isBetter(score({ total: 10, hit: 7, pitchPercent: 70, tempoPercent: 100 }), score({ tempoPercent: 50 }))).toBe(false)
+  })
+
+  it('a run of 80% or more replaces a stored best that is under 80%', () => {
+    expect(isBetter(score({ tempoPercent: 50 }), score({ total: 10, hit: 3, pitchPercent: 30, tempoPercent: 100 }))).toBe(true)
+  })
+
+  it('says there is no best yet when there is none', () => {
+    expect(bestText(undefined, false, 'both')).toBe('Best run: none yet (needs 80% right).')
+  })
+
+  it('finishAnnouncement says it too, and the compact line has no New best', () => {
+    const run = score({ total: 10, hit: 5, pitchPercent: 50 })
+    expect(finishAnnouncement(run, undefined, false, 'both', undefined)).toContain('Best run: none yet (needs 80% right).')
+    expect(compactCounts(run, false)).not.toContain('New best')
   })
 })
 
@@ -349,5 +368,158 @@ describe('best per hands', () => {
     const run = score({ mode: 'learn', pitchPercent: 100, timingPercent: undefined, tempoPercent: 70 })
     expect(bestText(run, false, 'right')).toBe('Best Learn run, right hand only: 100% right, at 70% speed.')
     expect(bestText(run, false, 'left')).toBe('Best Learn run, left hand only: 100% right, at 70% speed.')
+  })
+})
+
+describe('cleanLine (C4)', () => {
+  const clean = score({ mode: 'learn', wrong: 0 })
+  it('says Clean run at 0 wrong keys and nothing otherwise', () => {
+    expect(cleanLine(clean, 'Try the left hand.')).toBe('Clean run.')
+    expect(cleanLine(score({ wrong: 1 }), 'Try the left hand.')).toBe('')
+  })
+
+  it('does not say it twice when the next step already starts with it', () => {
+    expect(cleanLine(clean, 'Clean run. Once more at 50% speed to step up.')).toBe('')
+  })
+
+  it('a clean run with missed notes is still a clean run (no wrong key)', () => {
+    expect(cleanLine(score({ wrong: 0, hit: 9, total: 14 }), 'x')).toBe('Clean run.')
+  })
+})
+
+describe('the finish message with slips (C4)', () => {
+  it('names the bars with the most slips after the counts', () => {
+    const run = scoreRun(watchSummary({ wrong: 1 }), 'watch', 100)!
+    const text = finishAnnouncement(run, undefined, false, 'both', undefined, 1, { fromBar: 3, toBar: 4 })
+    expect(text).toContain('Wrong keys: 1. Most slips in bars 3 and 4.')
+    expect(text).not.toContain('Clean run.')
+  })
+
+  it('says Clean run once when the once-more note already says it', () => {
+    const run = scoreRun(learnSummary({ wrong: 0 }), 'learn', 50)!
+    const text = finishAnnouncement(run, run, false, 'both', undefined, 1)
+    expect(text.match(/Clean run\./g)).toHaveLength(1)
+  })
+})
+
+describe('a perfect Learn round keeps its count (C4)', () => {
+  it('shows Right notes: 72 of 72 with no wrong keys', () => {
+    const run = scoreRun(learnSummary({ total: 72, hit: 72, onTime: 72, wrong: 0 }), 'learn', 100)!
+    expect(scoreParts(run).counts).toBe('Right notes: 72 of 72. Wrong keys: 0.')
+    expect(finishAnnouncement(run, run, false, 'both', undefined)).toContain('Right notes: 72 of 72. Wrong keys: 0. Clean run.')
+  })
+})
+
+describe('scoreParts', () => {
+  it('splits a Learn score into the big percent, the counts and the timing note', () => {
+    const run = scoreRun(learnSummary({ wrong: 0 }), 'learn', 100)!
+    expect(scoreParts(run)).toEqual({
+      percent: '100%',
+      counts: 'Right notes: 14 of 14. Wrong keys: 0.',
+      timing: 'Learn waits for you, so timing is not scored.'
+    })
+  })
+
+  it('gives the on-time note for Play along, and says so when no note was played', () => {
+    const run = scoreRun(watchSummary(), 'watch', 100)!
+    expect(scoreParts(run).timing).toBe('On time: 10 of 12 (83%). Early 1, late 1.')
+    expect(scoreParts(run).counts).toBe('Right notes: 12 of 14. Wrong keys: 1.')
+    const none = scoreRun(watchSummary({ hit: 0, onTime: 0, early: 0, late: 0 }), 'watch', 100)!
+    expect(scoreParts(none).timing).toBe('On time: none played.')
+    expect(scoreParts(none).percent).toBe('0%')
+  })
+})
+
+describe('nextStepText after one clean round', () => {
+  const learn = (over: Partial<RunScore> = {}): RunScore =>
+    score({ mode: 'learn', total: 100, hit: 100, pitchPercent: 100, wrong: 0, onTime: 100, timingPercent: undefined, tempoPercent: 50, ...over })
+  const watch = (over: Partial<RunScore> = {}): RunScore =>
+    score({ mode: 'watch', total: 100, hit: 100, pitchPercent: 100, wrong: 0, onTime: 90, timingPercent: 90, tempoPercent: 50, ...over })
+
+  it('asks for one more clean run when the streak is 1', () => {
+    expect(nextStepText(learn(), 'both', 1)).toBe('Clean run. Once more at 50% speed to step up.')
+    expect(nextStepText(watch({ tempoPercent: 70 }), 'both', 1)).toBe('Clean run. Once more at 70% speed to step up.')
+  })
+
+  it('names the faster step when the streak is 2', () => {
+    expect(nextStepText(learn(), 'both', 2)).toBe('Try 60% speed.')
+  })
+
+  it('does not ask for one more at full speed, there is no step up', () => {
+    expect(nextStepText(learn({ tempoPercent: 100 }), 'right', 1)).toBe('Try the left hand.')
+  })
+
+  it('a poor Play along run (under 60% right) names the slower step', () => {
+    expect(nextStepText(watch({ hit: 59, pitchPercent: 59, tempoPercent: 70 }), 'both')).toBe('Try 60% speed next.')
+    expect(nextStepText(watch({ hit: 60, pitchPercent: 60, tempoPercent: 70 }), 'both')).toBe('Try again a bit slower, or loop the hardest bars.')
+  })
+
+  it('a poor Play along run at 25% keeps the plain advice', () => {
+    expect(nextStepText(watch({ hit: 30, pitchPercent: 30, tempoPercent: 25 }), 'both')).toBe('Try again, or loop the hardest bars.')
+  })
+
+  it('a poor Learn run keeps the old advice', () => {
+    expect(nextStepText(learn({ hit: 30, pitchPercent: 30, tempoPercent: 70 }), 'both')).toBe('Try again a bit slower, or loop the hardest bars.')
+  })
+})
+
+describe('nextStepText', () => {
+  // A Learn run of 100 notes: all right unless told otherwise.
+  const learn = (over: Partial<RunScore> = {}): RunScore =>
+    score({ mode: 'learn', total: 100, hit: 100, pitchPercent: 100, wrong: 0, onTime: 100, timingPercent: undefined, tempoPercent: 50, ...over })
+  const watch = (over: Partial<RunScore> = {}): RunScore =>
+    score({ mode: 'watch', total: 100, hit: 100, pitchPercent: 100, wrong: 0, onTime: 90, timingPercent: 90, tempoPercent: 50, ...over })
+
+  it('suggests the next faster tempo step after a good run below full speed', () => {
+    expect(nextStepText(learn({ tempoPercent: 50 }), 'both')).toBe('Try 60% speed.')
+    expect(nextStepText(learn({ tempoPercent: 90 }), 'right')).toBe('Try 100% speed.')
+    expect(nextStepText(watch({ tempoPercent: 70 }), 'both')).toBe('Try 80% speed.')
+  })
+
+  it('agrees with the step-up rule: 90% right and few wrong keys already counts as good', () => {
+    expect(nextStepText(learn({ hit: 90, pitchPercent: 90, tempoPercent: 50 }), 'both')).toBe('Try 60% speed.')
+    expect(nextStepText(learn({ hit: 90, pitchPercent: 90, wrong: 11, tempoPercent: 50 }), 'both')).toBe(
+      'Try again a bit slower, or loop the hardest bars.'
+    )
+  })
+
+  it('compares the counts, not the rounded percents', () => {
+    // 199 of 200 rounds to 100% but is not perfect: no hand advice at full speed.
+    const almost = learn({ total: 200, hit: 199, pitchPercent: 100, tempoPercent: 100 })
+    expect(nextStepText(almost, 'right')).toBe('Nice. Play it once more to lock it in.')
+    // 179 of 200 is 89.5%, which rounds to 90% but is under 90%.
+    const under = learn({ total: 200, hit: 179, pitchPercent: 90, tempoPercent: 70 })
+    expect(nextStepText(under, 'both')).toBe('Try again a bit slower, or loop the hardest bars.')
+  })
+
+  it('names the other hand after a perfect one-hand run at full speed, and nothing new for both hands', () => {
+    expect(nextStepText(learn({ tempoPercent: 100 }), 'right')).toBe('Try the left hand.')
+    expect(nextStepText(learn({ tempoPercent: 100 }), 'left')).toBe('Try the right hand.')
+    expect(nextStepText(learn({ tempoPercent: 100 }), 'both')).toBe('Play it once more to lock it in.')
+  })
+
+  it('says to go slower or loop under 90% right, and drops "slower" at the slowest tempo', () => {
+    expect(nextStepText(learn({ hit: 50, pitchPercent: 50, tempoPercent: 70 }), 'both')).toBe(
+      'Try again a bit slower, or loop the hardest bars.'
+    )
+    expect(nextStepText(learn({ hit: 50, pitchPercent: 50, tempoPercent: 25 }), 'both')).toBe(
+      'Try again, or loop the hardest bars.'
+    )
+  })
+
+  it('does not say faster after a Play along run with many wrong keys, and agrees with the tempo step-up on timing', () => {
+    expect(nextStepText(watch({ wrong: 11 }), 'both')).toBe('Try again a bit slower, or loop the hardest bars.')
+    // Play along also needs 70% of the hit notes on time to be clean (C2), like the step-up rule.
+    expect(nextStepText(watch({ onTime: 60, timingPercent: 60 }), 'both')).toBe('Try again a bit slower, or loop the hardest bars.')
+    expect(nextStepText(watch({ onTime: 70, timingPercent: 70 }), 'both')).toBe('Try 60% speed.')
+  })
+
+  it('says to play once more for a good run that is not perfect at full speed', () => {
+    expect(nextStepText(learn({ hit: 95, pitchPercent: 95, tempoPercent: 100 }), 'both')).toBe('Nice. Play it once more to lock it in.')
+  })
+
+  it('writes the counts in one short line, with timing for Play along and a star for a new best', () => {
+    expect(compactCounts(learn({ hit: 8, total: 8, wrong: 0 }), false)).toBe('Right 8 of 8 · Wrong 0')
+    expect(compactCounts(watch({ hit: 8, total: 8, wrong: 1, onTime: 5 }), true)).toBe('Right 8 of 8 · Wrong 1 · On time 5 of 8 · ★ New best')
   })
 })

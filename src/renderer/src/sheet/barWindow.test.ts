@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { barAtBeat, barWindow, firstStepOfBar, LONG_SONG_BARS } from './barWindow'
+
+describe('barWindow', () => {
+  it('draws everything (no window) for a song of up to 24 bars', () => {
+    expect(LONG_SONG_BARS).toBe(24)
+    expect(barWindow(0, 24)).toBeUndefined()
+    expect(barWindow(23, 24)).toBeUndefined()
+    expect(barWindow(0, 1)).toBeUndefined()
+  })
+
+  it('gives a window for a song of 25 bars or more', () => {
+    expect(barWindow(0, 25)).toBeDefined()
+  })
+
+  it('starts at the first bar, with 16 bars, at the beginning of a long song', () => {
+    expect(barWindow(0, 40)).toEqual({ from: 0, to: 15 })
+  })
+
+  it('keeps 4 bars behind and moves in steps of 8 bars', () => {
+    expect(barWindow(20, 40)).toEqual({ from: 12, to: 31 })
+  })
+
+  it('is the same window for every bar of one step, so the music is not drawn again on every bar', () => {
+    const first = barWindow(16, 40)
+    for (let bar = 16; bar < 24; bar++) expect(barWindow(bar, 40)).toEqual(first)
+    expect(barWindow(24, 40)).not.toEqual(first)
+  })
+
+  it('stops at the last bar', () => {
+    expect(barWindow(39, 40)).toEqual({ from: 28, to: 39 })
+  })
+
+  it('always holds the bar, at least 8 bars ahead of it where the song has them, and never more than 20 bars', () => {
+    const total = 100
+    for (let bar = 0; bar < total; bar++) {
+      const w = barWindow(bar, total)!
+      expect(w.from).toBeLessThanOrEqual(bar)
+      expect(w.to).toBeGreaterThanOrEqual(Math.min(total - 1, bar + 8))
+      expect(w.to - w.from + 1).toBeLessThanOrEqual(20)
+    }
+  })
+
+  it('treats a bar outside the song as the nearest bar', () => {
+    expect(barWindow(-3, 40)).toEqual(barWindow(0, 40))
+    expect(barWindow(500, 40)).toEqual(barWindow(39, 40))
+  })
+})
+
+describe('barAtBeat', () => {
+  const starts = [0, 4, 8, 12]
+  it('finds the bar that holds the beat', () => {
+    expect(barAtBeat(starts, 0)).toBe(0)
+    expect(barAtBeat(starts, 3.99)).toBe(0)
+    expect(barAtBeat(starts, 4)).toBe(1)
+    expect(barAtBeat(starts, 100)).toBe(3)
+  })
+  it('is the first bar before the song starts and for an empty list', () => {
+    expect(barAtBeat(starts, -2)).toBe(0)
+    expect(barAtBeat([], 5)).toBe(0)
+  })
+})
+
+describe('firstStepOfBar', () => {
+  const onsets = [0, 1, 2, 4, 5, 8]
+  it('counts the onsets before the bar start: the cursor step the bar begins on', () => {
+    expect(firstStepOfBar(onsets, 0)).toBe(0)
+    expect(firstStepOfBar(onsets, 4)).toBe(3)
+    expect(firstStepOfBar(onsets, 8)).toBe(5)
+  })
+  it('keeps the last step when the bar starts after every onset', () => {
+    expect(firstStepOfBar(onsets, 20)).toBe(5)
+    expect(firstStepOfBar([], 4)).toBe(0)
+  })
+})

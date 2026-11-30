@@ -87,9 +87,15 @@
 .progress {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin: 0;
   font-size: var(--text-lg);
+}
+
+/* Help after a wrong key. It is words, so colour is never the only signal. */
+.hint {
+  font-weight: 600;
 }
 
 .check {
@@ -116,4 +122,33 @@
   margin: 0;
   font-size: var(--text-md);
   color: var(--text-muted);
+}
+
+/* The words and the picture (staff and keyboard). One column on a narrow window; side by side from 900 px, so the
+   buttons stay on screen on a 1280x800 window. A step that shows the whole keyboard puts it under the words. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.info,
+.visual {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-6);
+    align-items: start;
+  }
+
+  .body[data-whole='true'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -223,7 +223,7 @@ export default function Sound() {
           {pianoBadge}
         </p>
         <p className={styles.statusLine} role="status">
-          {pianoLine(piano)}
+          {pianoLine(piano, true)}
         </p>
         {help ? <p className={styles.note}>{help}</p> : null}
         {localLine ? (

@@ -14,6 +14,9 @@ export class SongClock {
   private anchorSong = 0
   /** Real time in milliseconds when the clock was last anchored. */
   private anchorReal = 0
+  /** The clock never reads past this song second (the next waiting step). Undefined: no limit. */
+  private ceiling: number | undefined
+
 
   constructor(options: SongClockOptions = {}) {
     this.now = options.now ?? (() => performance.now())
@@ -31,7 +34,28 @@ export class SongClock {
   /** The song position in seconds right now. */
   nowSeconds(): number {
     if (!this.playing) return this.anchorSong
-    return this.anchorSong + ((this.now() - this.anchorReal) / 1000) * this.rate
+    const real = this.now()
+    const at = this.anchorSong + ((real - this.anchorReal) / 1000) * this.rate
+    if (this.ceiling !== undefined && at >= this.ceiling) {
+      // Stuck at the ceiling: the time past it is dropped, so raising the ceiling goes on from here without a jump.
+      this.anchorSong = this.ceiling
+      this.anchorReal = real
+      return this.ceiling
+    }
+    return at
+  }
+
+  /**
+   * The clock cannot run past this second between two frames (wait-for-key sets it to the next waiting step).
+   * Undefined removes the limit. A seek also removes it, because a jump is a new place.
+   */
+  setCeiling(seconds: number | undefined): void {
+    this.ceiling = seconds
+    if (seconds !== undefined) {
+      // Read once so a position already past the new ceiling is pulled back to it.
+      if (this.playing) this.nowSeconds()
+      else if (this.anchorSong > seconds) this.anchorSong = seconds
+    }
   }
 
   /** Start (or keep) playing. With a speed, the position is kept and the new speed is used. */
@@ -60,6 +84,7 @@ export class SongClock {
 
   /** Move to a position in seconds. Keeps playing if it was playing. */
   seek(seconds: number): void {
+    this.ceiling = undefined
     this.anchorSong = seconds
     this.anchorReal = this.now()
   }

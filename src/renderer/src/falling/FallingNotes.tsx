@@ -8,7 +8,9 @@ import { keyboardLayout } from '../keyboard/layout'
 import type { Finger, Hand } from '../../../shared/song/types'
 import type { SongClock } from './clock'
 import { parseHex, pickTextColour } from './colors'
+import { dashedRectSegments } from './dashes'
 import { chooseLabel, type LabelSizes } from './label'
+import { markBox } from './markBox'
 import type { NoteMark, NoteMarks } from './noteMarks'
 import { SoundingTracker } from './sounding'
 import type { NoteTiming, TimedNotes } from '../../../shared/timedNotes'
@@ -35,8 +37,11 @@ const WHITE_KEYS = 52
 // The hit check and missed cross: line width and how faded a missed note is (no tokens for these).
 const MARK_LINE_PX = 2
 const MISSED_ALPHA = 0.55
-// A note of the hand Bar does not practise: drawn this faint, with no label, stripe or mark (no token for an alpha).
+// A note of the hand Bar does not practise: its fill is this faint, with a dashed edge and no label, stripe or mark
+// (no token for an alpha or a dash length).
 const FADED_ALPHA = 0.4
+const DASH_PX = 4
+const DASH_GAP_PX = 3
 
 // Where each pitch sits, in white-key units. Built once; the draw loop only reads it.
 const PITCH_X = new Float64Array(128)
@@ -162,6 +167,13 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
   useEffect(() => {
     callbacks.current = { onSounding, onEnd, endS, marks, fadedHand }
   })
+  // The newest notes. The Pixi app is made once per mount; a change of notes only rebuilds the tracker and the pool.
+  const timedRef = useRef(timed)
+  const rebuildRef = useRef<((next: TimedNotes) => void) | undefined>(undefined)
+  useEffect(() => {
+    timedRef.current = timed
+    rebuildRef.current?.(timed)
+  }, [timed])
 
   useEffect(() => {
     const wrap = wrapRef.current
@@ -235,12 +247,13 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       const blackLayer = new Container()
       app.stage.addChild(lines, whiteLayer, blackLayer)
 
-      const tracker = new SoundingTracker(timed)
-      const notes = timed.notes
+      // The notes drawn now. A change of notes goes through rebuild (below), never through a new app.
+      let timed = timedRef.current
+      let tracker = new SoundingTracker(timed)
+      let notes = timed.notes
       let poolSize = 0
       let slots: Slot[] = []
-      const ensurePool = (n: number): void => {
-        if (n <= poolSize) return
+      const buildPool = (n: number): void => {
         for (const s of slots) s.box.destroy({ children: true })
         poolSize = n
         slots = []
@@ -270,7 +283,10 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
           })
         }
       }
-      ensurePool(maxVisible(timed))
+      const ensurePool = (n: number): void => {
+        if (n > poolSize) buildPool(n)
+      }
+      buildPool(maxVisible(timed))
 
       let width = Math.max(1, wrap.clientWidth)
       let height = Math.max(1, wrap.clientHeight)
@@ -280,6 +296,8 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       let lastNowS = Number.NaN
       let lastMarksVersion = -1
       let lastFadedHand: Hand | undefined
+      // Set when the faded hand changes, so the lit keys are worked out again even if the sounding notes did not change.
+      let reemit = false
       // How many notes drawn in the last frame are faded (shown in data-faded for the tests).
       let fadedShown = 0
 
@@ -293,6 +311,21 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         lines.fill({ color: theme!.line, alpha: 0.5 })
         linesDirty = false
       }
+
+      // New notes: a new tracker and pool, and everything is drawn and reported again. The app stays.
+      const rebuild = (next: TimedNotes): void => {
+        if (next === timed) return
+        timed = next
+        notes = next.notes
+        tracker = new SoundingTracker(next)
+        buildPool(maxVisible(next))
+        lastNowS = Number.NaN
+        dirty = true
+        reemit = true
+      }
+      rebuildRef.current = rebuild
+      // The notes may have changed while the app was starting.
+      rebuild(timedRef.current)
 
       const resize = (): void => {
         width = Math.max(1, wrap.clientWidth)
@@ -343,7 +376,15 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         const colour = n.hand === 'right' ? t.right : t.left
         const r = Math.max(0, Math.min(t.radius, w / 2, h / 2))
         s.g.clear()
-        s.g.roundRect(0, 0, w, h, r).fill(colour).stroke({ width: 1, color: t.edge, alignment: 1 })
+        if (faded) {
+          // A faded note: a faint fill and a dashed edge in its hand's colour. The dashes are a shape cue (the left zone on the
+          // keyboard is dashed too), so the fade is not shown by lightness alone.
+          s.g.roundRect(0, 0, w, h, r).fill({ color: colour, alpha: FADED_ALPHA })
+          for (const [x1, y1, x2, y2] of dashedRectSegments(w, h, DASH_PX, DASH_GAP_PX)) s.g.moveTo(x1, y1).lineTo(x2, y2)
+          s.g.stroke({ width: 1, color: colour })
+        } else {
+          s.g.roundRect(0, 0, w, h, r).fill(colour).stroke({ width: 1, color: t.edge, alignment: 1 })
+        }
         const choice = chooseLabel(n.hand, n.finger, w, h, t.labels)
         const textColour = n.hand === 'right' ? t.rightText : t.leftText
         s.label.visible = choice.kind === 'label' && !faded
@@ -366,10 +407,12 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         if (mark !== undefined && !faded) {
           // A check (hit) or a cross (missed) at the top of the note, below any label. Shape, not colour, tells them apart.
           const reserve = choice.kind === 'label' ? choice.size + t.labels.inset : 0
-          const size = Math.min(t.labels.md, w - t.labels.inset, h - reserve - 2 * t.labels.inset)
-          if (size >= t.markMin) {
+          // A short note shrinks the mark and its padding (markBox), so it still shows one when it has no room for a label.
+          const box = markBox(w, h, reserve, t.labels, t.markMin)
+          if (box !== undefined) {
+            const { size, pad } = box
             const x0 = (w - size) / 2
-            const y0 = t.labels.inset
+            const y0 = pad
             if (mark === 'hit') {
               s.g.moveTo(x0, y0 + size * 0.55).lineTo(x0 + size * 0.4, y0 + size).lineTo(x0 + size, y0)
             } else {
@@ -379,7 +422,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
           }
         }
         // A missed note is muted. The cross, not the fade, is what says it.
-        s.box.alpha = faded ? FADED_ALPHA : mark === 'missed' ? MISSED_ALPHA : 1
+        s.box.alpha = !faded && mark === 'missed' ? MISSED_ALPHA : 1
       }
 
       let frames = 0
@@ -447,11 +490,16 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         if (callbacks.current.fadedHand !== lastFadedHand) {
           lastFadedHand = callbacks.current.fadedHand
           dirty = true
+          reemit = true
         }
         if (nowS !== lastNowS || dirty) {
           lastNowS = nowS
           dirty = false
-          if (tracker.update(nowS)) callbacks.current.onSounding(tracker.byPitch(), tracker.fingerByPitch())
+          if (tracker.update(nowS) || reemit) {
+            reemit = false
+            const fh = callbacks.current.fadedHand
+            callbacks.current.onSounding(tracker.byPitch(fh), tracker.fingerByPitch(fh))
+          }
           if (nowS < callbacks.current.endS) {
             ended = false
           } else if (clock.isPlaying && !ended) {
@@ -477,6 +525,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       raf = requestAnimationFrame(frame)
 
       cleanup = () => {
+        rebuildRef.current = undefined
         cancelAnimationFrame(raf)
         resizeObserver.disconnect()
         themeObserver.disconnect()
@@ -490,7 +539,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       cancelled = true
       cleanup?.()
     }
-  }, [timed, clock])
+  }, [clock])
 
   return (
     <div className={styles.wrap} ref={wrapRef} data-frames="0" data-fps="0" data-faded="0">

@@ -12,6 +12,11 @@ import { WAIT_KEEP_S } from './waitForKey'
  */
 export const LEARN_RESTART_OFFSET_S = DEFAULT_WINDOW_S - WAIT_KEEP_S
 
+/** The same offset for a matcher with another window (see hitWindowS). */
+export function learnRestartOffsetS(windowS: number): number {
+  return windowS - WAIT_KEEP_S
+}
+
 export type Mode = 'listen' | 'watch' | 'learn'
 
 /**
@@ -23,11 +28,11 @@ export function practiceStartS(notes: readonly { startS: number }[], leadInS: nu
   return Math.min(...notes.map((n) => n.startS)) - leadInS
 }
 
-/** A loop pass starts this long before its first bar, so the notes of the bar fall in. */
+/** A loop round starts this long before its first bar, so the notes of the bar fall in. */
 export const LOOP_LEAD_S = 1
 
 /**
- * Where a pass of the loop begins on the clock. A section that starts with the song uses the normal lead-in
+ * Where a round of the loop begins on the clock. A section that starts with the song uses the normal lead-in
  * before its first practised note (`notes` are the section's notes, `fallbackS` is used when there are none).
  * Any other section begins LOOP_LEAD_S before its first bar.
  */
@@ -54,14 +59,21 @@ export function nextTempoAfterRun(run: {
   changedByHand: boolean
   mode: Mode | undefined
   summary: RunSummary
+  /** Clean rounds in a row including this one. Missing means enough (no count kept). */
+  streak?: number
 }): number | undefined {
   if (run.mode !== 'watch' && run.mode !== 'learn') return undefined
   if (run.changedByHand) return undefined
-  return stepUpAfterRun(run.percent, run.summary, run.auto)
+  return stepUpAfterRun(run.percent, run.summary, run.auto, run.mode, run.streak)
 }
 
-export function stepUpText(percent: number, unit: 'run' | 'pass' = 'run'): string {
-  return `Nice ${unit === 'pass' ? 'round' : 'run'}. Next time: ${percent}% speed.`
+/** The note after the first of two clean rounds. */
+export function onceMoreText(percent: number): string {
+  return `Clean run. Once more at ${percent}% speed to step up.`
+}
+
+export function stepUpText(percent: number, unit: 'run' | 'round' = 'run'): string {
+  return `Nice ${unit}. Next time: ${percent}% speed.`
 }
 
 /**
@@ -73,9 +85,10 @@ export function isOtherHandKey(
   practisedNotes: readonly MatchNote[],
   others: readonly MatchNote[],
   pitch: number,
-  atS: number
+  atS: number,
+  windowS: number = DEFAULT_WINDOW_S
 ): boolean {
-  const near = (n: MatchNote): boolean => n.pitch === pitch && Math.abs(n.startS - atS) <= DEFAULT_WINDOW_S + 1e-9
+  const near = (n: MatchNote): boolean => n.pitch === pitch && Math.abs(n.startS - atS) <= windowS + 1e-9
   return others.some(near) && !practisedNotes.some(near)
 }
 

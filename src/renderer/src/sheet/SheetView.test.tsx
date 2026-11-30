@@ -15,7 +15,13 @@ const fake = vi.hoisted(() => ({
   loadError: undefined as Error | undefined,
   options: undefined as unknown,
   rules: undefined as unknown,
-  cursorEl: undefined as unknown as HTMLElement
+  cursorEl: undefined as unknown as HTMLElement,
+  // What the fake drawing reports: the system heights (in OSMD units) and one SVG element per staff to fade.
+  systemHeights: [14.5],
+  // The song step the fake cursor is on, and the first step of the drawing. Like OSMD, a render() leaves the cursor where it was.
+  cursorAt: 0,
+  windowBase: 0,
+  staffEls: [] as Element[]
 }))
 
 vi.mock('opensheetmusicdisplay', () => {
@@ -26,9 +32,11 @@ vi.mock('opensheetmusicdisplay', () => {
     }
     next() {
       fake.log.push('next')
+      fake.cursorAt++
     }
     reset() {
       fake.log.push('reset')
+      fake.cursorAt = fake.windowBase
     }
     Dispose() {
       fake.log.push('dispose-cursor')
@@ -37,7 +45,7 @@ vi.mock('opensheetmusicdisplay', () => {
   class OpenSheetMusicDisplay {
     cursor = new FakeCursor()
     EngravingRules = { PageTopMargin: 5, PageTopMarginNarrow: 5 }
-    constructor(_host: HTMLElement, options: unknown) {
+    constructor(private readonly drawn: HTMLElement, options: unknown) {
       fake.options = options
       fake.rules = this.EngravingRules
       fake.log.push('new')
@@ -46,8 +54,25 @@ vi.mock('opensheetmusicdisplay', () => {
       fake.log.push(`load:${xml.startsWith('<?xml') ? 'xml' : 'other'}`)
       return fake.loadError ? Promise.reject(fake.loadError) : Promise.resolve()
     }
+    zoom = 1
+    setOptions(o: { drawFromMeasureNumber?: number; drawUpToMeasureNumber?: number }) {
+      fake.log.push(`options:${o.drawFromMeasureNumber}-${o.drawUpToMeasureNumber}`)
+      // One onset per bar in the long test song.
+      fake.windowBase = (o.drawFromMeasureNumber ?? 1) - 1
+    }
+    get GraphicSheet() {
+      const notes = (el: Element) => [{ getSVGGElement: () => el }]
+      return {
+        MusicPages: [{ MusicSystems: fake.systemHeights.map((height) => ({ PositionAndShape: { Size: { height } } })) }],
+        MeasureList: [
+          fake.staffEls.map((el) => ({ staffEntries: [{ graphicalVoiceEntries: [{ notes: notes(el) }] }] }))
+        ]
+      }
+    }
     render() {
       fake.log.push('render')
+      // The real drawing puts its SVG into the host.
+      for (const el of fake.staffEls) this.drawn.append(el)
     }
     clear() {
       fake.log.push('clear')
@@ -88,9 +113,9 @@ async function frame() {
   })
 }
 
-async function show(s: Song = song) {
+async function show(s: Song = song, extra: { fadedHand?: 'right' | 'left'; onSystemHeight?: (px: number) => void } = {}) {
   await act(async () => {
-    root.render(<SheetView song={s} clock={clock} />)
+    root.render(<SheetView song={s} clock={clock} {...extra} />)
   })
   // Let the dynamic import and the load promise finish.
   await act(async () => {
@@ -101,6 +126,10 @@ async function show(s: Song = song) {
 beforeEach(() => {
   fake.log = []
   fake.loadError = undefined
+  fake.systemHeights = [14.5]
+  fake.cursorAt = 0
+  fake.windowBase = 0
+  fake.staffEls = []
   fake.cursorEl = document.createElement('img')
   frames = []
   now = 0
@@ -259,5 +288,100 @@ describe('SheetView', () => {
     clock.seek(1)
     await frame()
     expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('tells how tall one system is, in pixels, once the music is drawn', async () => {
+    fake.systemHeights = [13, 14.5]
+    const heights: number[] = []
+    await show(song, { onSystemHeight: (px) => heights.push(px) })
+    expect(heights).toEqual([145])
+  })
+
+  it('fades the staff of the other hand, and moves the fade without drawing the music again', async () => {
+    const right = document.createElement('div')
+    const left = document.createElement('div')
+    fake.staffEls = [right, left]
+    await show(song, { fadedHand: 'left' })
+    expect(left.hasAttribute('data-faded')).toBe(true)
+    expect(right.hasAttribute('data-faded')).toBe(false)
+    fake.log = []
+    await show(song, { fadedHand: 'right' })
+    expect(right.hasAttribute('data-faded')).toBe(true)
+    expect(left.hasAttribute('data-faded')).toBe(false)
+    expect(fake.log).not.toContain('render')
+    await show(song, {})
+    expect(right.hasAttribute('data-faded')).toBe(false)
+  })
+  describe('a long song', () => {
+    // 40 bars of 4 beats at 60 bpm, one note per bar: bar b starts at second 4 * b and is cursor step b.
+    const long: Song = {
+      ...song,
+      id: 'long',
+      measures: Array.from({ length: 40 }, (_, i) => ({ index: i, start: i * 4, timeSignature: { beats: 4, beatUnit: 4 } })),
+      notes: Array.from({ length: 40 }, (_, i) => ({ id: `l${i}`, pitch: 60, start: i * 4, duration: 4, hand: 'right' as const }))
+    } as Song
+
+    it('draws only the bars around the cursor, and loads the whole song once', async () => {
+      await show(long)
+      expect(fake.log).toEqual(['new', 'load:xml', 'options:1-16', 'render', 'reset', 'show'])
+    })
+
+    it('opens in the middle of a long song with the cursor on the clock position, not on the first step', async () => {
+      clock.seek(4 * 20) // bar 20: the window is bars 12 to 31
+      await show(long)
+      expect(fake.log.slice(0, 5)).toEqual(['new', 'load:xml', 'options:13-32', 'render', 'reset'])
+      await frame()
+      expect(fake.cursorAt).toBe(20)
+    })
+
+    it('does not let OSMD put the cursor back where it was before a render', async () => {
+      await show(long)
+      expect((fake.rules as { RestoreCursorAfterRerender?: boolean }).RestoreCursorAfterRerender).toBe(false)
+    })
+
+    it('draws a short song whole, with no window asked for', async () => {
+      await show()
+      expect(fake.log.some((l) => l.startsWith('options:'))).toBe(false)
+    })
+
+    it('stays on the same drawing while the cursor moves inside the window', async () => {
+      await show(long)
+      fake.log = []
+      clock.seek(4 * 7) // bar 7: the same window of 8 bars
+      await frame()
+      expect(fake.log).toEqual(Array(7).fill('next'))
+    })
+
+    it('draws the next window when the cursor leaves it, and puts the cursor on its step again', async () => {
+      await show(long)
+      fake.log = []
+      clock.seek(4 * 20) // bar 20: the window is bars 12 to 31 (measures 13 to 32)
+      await frame()
+      // Step 12 is the first step of the new window, so the cursor goes on 8 steps.
+      expect(fake.log).toEqual(['options:13-32', 'render', 'reset', 'show', ...Array(8).fill('next')])
+    })
+
+    it('draws the earlier window again after a seek back, without loading the song again', async () => {
+      await show(long)
+      clock.seek(4 * 30)
+      await frame()
+      fake.log = []
+      clock.seek(4 * 2)
+      await frame()
+      expect(fake.log.filter((l) => l === 'load:xml')).toHaveLength(0)
+      expect(fake.log.slice(0, 4)).toEqual(['options:1-16', 'render', 'reset', 'show'])
+      expect(fake.log.filter((l) => l === 'next')).toHaveLength(2)
+    })
+
+    it('keeps the faded hand after the window is drawn again', async () => {
+      const right = document.createElement('div')
+      const left = document.createElement('div')
+      fake.staffEls = [right, left]
+      await show(long, { fadedHand: 'left' })
+      left.removeAttribute('data-faded')
+      clock.seek(4 * 20)
+      await frame()
+      expect(left.hasAttribute('data-faded')).toBe(true)
+    })
   })
 })

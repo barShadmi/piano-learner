@@ -3,14 +3,16 @@
    at 30vh of the window keeps the height at 30vh or less; the keyboard is
    then narrower and centred. */
 .keyboard {
-  width: min(100%, calc(30vh * 52 / 5.5));
+  /* A drawn range (--white-keys, set by the Keyboard) keeps the same proportions: its height is still 5.5 white-key
+     widths and at most 30vh, so a few keys are drawn bigger than on the full keyboard. */
+  width: min(100%, calc(30vh * var(--white-keys, 52) / 5.5));
   margin: 0 auto;
 }
 
 .board {
   position: relative;
   width: 100%;
-  aspect-ratio: 52 / 5.5;
+  aspect-ratio: var(--white-keys, 52) / 5.5;
 }
 
 .key {
@@ -60,24 +62,24 @@
   top: 0;
   z-index: 2;
   box-sizing: border-box;
-  height: var(--space-3);
+  height: var(--space-4);
   display: flex;
   align-items: center;
   pointer-events: none;
 }
 
 .rowTwo {
-  top: var(--space-3);
+  top: var(--space-4);
 }
 
 .zoneRight {
   border: 2px solid var(--hand-right);
-  background: var(--hand-right-soft);
+  background: var(--hand-right-zone);
 }
 
 .zoneLeft {
   border: 2px dashed var(--hand-left);
-  background: var(--hand-left-soft);
+  background: var(--hand-left-zone);
 }
 
 .zoneLabel {

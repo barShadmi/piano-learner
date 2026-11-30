@@ -94,18 +94,18 @@ describe('FingersMenu', () => {
     expect(host.textContent).toContain('Bar 1')
     const names = [...host.querySelectorAll('select')].map((s) => s.getAttribute('aria-label'))
     // Same start: right hand first.
-    expect(names).toEqual(['Right hand D4, note 1, finger', 'Left hand D3, note 2, finger'])
-    expect(select('Right hand D4, note 1, finger').value).toBe('1')
-    expect(select('Left hand D3, note 2, finger').value).toBe('5')
-    expect(host.textContent).toContain('Right hand D4')
-    expect(host.textContent).toContain('Left hand D3')
+    expect(names).toEqual(['Right hand, bar 1, note 1, D4, finger', 'Left hand, bar 1, note 2, D3, finger'])
+    expect(select('Right hand, bar 1, note 1, D4, finger').value).toBe('1')
+    expect(select('Left hand, bar 1, note 2, D3, finger').value).toBe('5')
+    expect(host.textContent).toContain('Bar 1, note 1: D4')
+    expect(host.textContent).toContain('Bar 1, note 2: D3')
   })
 
   it('offers 1 to 5 and says "(from the music)" only for a finger read from the sheet', async () => {
     await open()
-    const printed = [...select('Right hand D4, note 1, finger').options].map((o) => o.textContent)
+    const printed = [...select('Right hand, bar 1, note 1, D4, finger').options].map((o) => o.textContent)
     expect(printed).toEqual(['1 (from the music)', '2', '3', '4', '5'])
-    const auto = [...select('Left hand D3, note 2, finger').options].map((o) => o.textContent)
+    const auto = [...select('Left hand, bar 1, note 2, D3, finger').options].map((o) => o.textContent)
     expect(auto).toEqual(['1', '2', '3', '4', '5'])
   })
 
@@ -118,7 +118,7 @@ describe('FingersMenu', () => {
     const bare: Note[] = [{ id: 'n1', pitch: 60, start: 0, duration: 1, hand: 'right' }]
     await render(bare)
     await open()
-    const s = select('Right hand C4, note 1, finger')
+    const s = select('Right hand, bar 1, note 1, C4, finger')
     expect(s.value).toBe('')
     const first = s.options[0]
     expect(first.textContent).toBe('No finger')
@@ -133,7 +133,7 @@ describe('FingersMenu', () => {
     const hint = host.querySelector('p')!
     await act(async () => {
       hint.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
-      select('Right hand D4, note 1, finger').dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: panel() }))
+      select('Right hand, bar 1, note 1, D4, finger').dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: panel() }))
     })
     expect(panel()).not.toBeNull()
   })
@@ -144,8 +144,8 @@ describe('FingersMenu', () => {
     expect(host.textContent).toContain('Bar 1')
     await press('Next bar')
     expect(host.textContent).toContain('Bar 2')
-    expect(select('Right hand E4, note 1, finger').value).toBe('2')
-    expect(host.querySelector('select[aria-label="Right hand D4, note 1, finger"]')).toBeNull()
+    expect(select('Right hand, bar 2, note 1, E4, finger').value).toBe('2')
+    expect(host.querySelector('select[aria-label="Right hand, bar 1, note 1, D4, finger"]')).toBeNull()
     await press('Next bar')
     await press('Next bar')
     expect(host.textContent).toContain('Bar 3')
@@ -153,7 +153,7 @@ describe('FingersMenu', () => {
 
   it('calls onChange with the note id and the new finger', async () => {
     await open()
-    const s = select('Left hand D3, note 2, finger')
+    const s = select('Left hand, bar 1, note 2, D3, finger')
     await act(async () => {
       s.value = '2'
       s.dispatchEvent(new Event('change', { bubbles: true }))
@@ -187,16 +187,15 @@ describe('FingersMenu', () => {
     expect(host.textContent).not.toContain('Same finger twice')
   })
 
-  it('gives each row a name that starts with its visible text and says which note it is, so same-name rows differ', async () => {
+  it('labels each row "Bar 1, note 2: A3" with the hand as a small prefix, and the select keeps the full name', async () => {
     const twice = [note('x1', 57, 0, 'left', 3), note('x2', 57, 2, 'left', 2)]
     await render(twice)
     await open()
     const names = [...host.querySelectorAll('select')].map((s) => s.getAttribute('aria-label'))
-    expect(names).toEqual(['Left hand A3, note 1, finger', 'Left hand A3, note 2, finger'])
-    for (const row of host.querySelectorAll('li')) {
-      const visible = row.querySelector('span')?.textContent ?? ''
-      expect(row.querySelector('select')?.getAttribute('aria-label')?.startsWith(visible)).toBe(true)
-    }
+    expect(names).toEqual(['Left hand, bar 1, note 1, A3, finger', 'Left hand, bar 1, note 2, A3, finger'])
+    const rows = [...host.querySelectorAll('li')]
+    expect(rows.map((r) => r.querySelector('[data-hand]')?.textContent)).toEqual(['Left hand', 'Left hand'])
+    expect(rows.map((r) => r.querySelector('[data-place]')?.textContent)).toEqual(['Bar 1, note 1: A3', 'Bar 1, note 2: A3'])
   })
 
   it('closes on Escape from inside the panel and puts focus back on the button', async () => {

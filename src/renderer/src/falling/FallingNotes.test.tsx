@@ -1,0 +1,174 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { TimedNotes } from '../../../shared/timedNotes'
+import FallingNotes from './FallingNotes'
+import { SongClock } from './clock'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+// A fake Pixi: it only counts what the view makes and destroys.
+const pixi = vi.hoisted(() => ({ apps: 0, destroyed: 0, containers: 0, containersDestroyed: 0 }))
+vi.mock('pixi.js/unsafe-eval', () => ({}))
+vi.mock('pixi.js', () => {
+  class Node {
+    children: unknown[] = []
+    visible = true
+    x = 0
+    y = 0
+    alpha = 1
+    addChild(...c: unknown[]) {
+      this.children.push(...c)
+    }
+    destroy() {}
+  }
+  class Container extends Node {
+    constructor() {
+      super()
+      pixi.containers++
+    }
+    destroy() {
+      pixi.containersDestroyed++
+    }
+  }
+  class Graphics extends Node {
+    clear() {
+      return this
+    }
+    rect() {
+      return this
+    }
+    roundRect() {
+      return this
+    }
+    fill() {
+      return this
+    }
+    stroke() {
+      return this
+    }
+    moveTo() {
+      return this
+    }
+    lineTo() {
+      return this
+    }
+  }
+  class BitmapText extends Node {
+    width = 8
+    text = ''
+    tint = 0
+    style = { fontSize: 0 }
+    anchor = { set() {} }
+  }
+  class Application {
+    canvas = document.createElement('canvas')
+    stage = new Node()
+    renderer = { resolution: 1, resize() {} }
+    async init() {
+      pixi.apps++
+    }
+    render() {}
+    destroy() {
+      pixi.destroyed++
+    }
+  }
+  return { Application, BitmapFont: { install() {} }, BitmapText, Container, Graphics }
+})
+
+const timedOf = (starts: number[]): TimedNotes => ({
+  notes: starts.map((s, i) => ({ id: `n${i}`, pitch: 60 + i, hand: 'right' as const, startS: s, endS: s + 1 })),
+  maxDurationS: 1
+})
+
+let root: Root
+let host: HTMLElement
+let clock: SongClock
+const onSounding = vi.fn()
+
+async function show(timed: TimedNotes, c: SongClock = clock) {
+  await act(async () => {
+    root.render(<FallingNotes timed={timed} clock={c} onSounding={onSounding} endS={100} onEnd={() => {}} />)
+  })
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0))
+  })
+}
+
+beforeEach(() => {
+  pixi.apps = 0
+  pixi.destroyed = 0
+  pixi.containers = 0
+  pixi.containersDestroyed = 0
+  onSounding.mockClear()
+  const s = document.documentElement.style
+  for (const [k, v] of Object.entries({
+    '--hand-right': '#ff0000',
+    '--hand-left': '#0000ff',
+    '--surface': '#ffffff',
+    '--text': '#000000',
+    '--border': '#cccccc',
+    '--radius-1': '4px',
+    '--font-sans': 'sans-serif',
+    '--text-md': '16px',
+    '--text-sm': '12px',
+    '--space-1': '4px',
+    '--space-2': '8px'
+  })) {
+    s.setProperty(k, v)
+  }
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('matchMedia', () => ({ addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('requestAnimationFrame', () => 1)
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  clock = new SongClock()
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  vi.unstubAllGlobals()
+})
+
+describe('FallingNotes', () => {
+  it('creates the Pixi app once and keeps it when the notes change', async () => {
+    await show(timedOf([0, 1, 2]))
+    expect(pixi.apps).toBe(1)
+    await show(timedOf([0, 1, 2, 3, 4]))
+    await show(timedOf([5]))
+    expect(pixi.apps).toBe(1)
+    expect(pixi.destroyed).toBe(0)
+  })
+
+  it('makes a fresh pool of note objects when the notes change, and frees the old one', async () => {
+    await show(timedOf([0, 1, 2]))
+    const made = pixi.containers
+    expect(pixi.containersDestroyed).toBe(0)
+    await show(timedOf([0, 1, 2, 3]))
+    expect(pixi.containers).toBeGreaterThan(made)
+    expect(pixi.containersDestroyed).toBeGreaterThan(0)
+  })
+
+  it('does not rebuild anything for the same notes', async () => {
+    const timed = timedOf([0, 1, 2])
+    await show(timed)
+    const made = pixi.containers
+    await show(timed)
+    expect(pixi.containers).toBe(made)
+  })
+
+  it('destroys the app when it is closed, and makes a new one for a new clock', async () => {
+    const timed = timedOf([0, 1])
+    await show(timed)
+    await show(timed, new SongClock())
+    expect(pixi.apps).toBe(2)
+    expect(pixi.destroyed).toBe(1)
+    act(() => root.unmount())
+    expect(pixi.destroyed).toBe(2)
+    root = createRoot(host)
+  })
+})

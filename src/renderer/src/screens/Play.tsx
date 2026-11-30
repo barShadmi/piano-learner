@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { MidiStatusReply } from '../../../shared/audio'
 import type { PlayLayout } from '../../../shared/layout'
 import { validateSong, type Finger, type Hand, type Song } from '../../../shared/song'
@@ -8,10 +8,13 @@ import { mergeLit } from '../keyboard/lit'
 import { applyEvents, keysDownLine, type KeysState } from '../keyboard/keysDown'
 import Keyboard from '../keyboard/Keyboard'
 import SheetView from '../sheet/SheetView'
+import { useWindowHeight } from '../useWindowHeight'
 import styles from './Play.module.css'
 import { FIRST_TIME_LINE, firstTimeShown, loopLegend, noPianoText, waitingText } from './playState'
 import PlayControls from './PlayControls'
-import ScoreBlock from './ScoreBlock'
+import { finishAnnouncement } from '../../../shared/score'
+import { loopTheseBarsShown } from '../../../shared/slips'
+import ScoreBlock, { ResultCard, ResultRow } from './ScoreBlock'
 import SongStrip from './SongStrip'
 import { pianoLine } from './soundText'
 import { usePlayRun } from './usePlayRun'
@@ -20,6 +23,9 @@ import { matchStatusText } from './useMatching'
 
 // Nothing is down and the pedal is up. One object, so setting it again changes nothing.
 const NOTHING_DOWN: KeysState = { down: new Set(), pedal: false }
+
+// Under this window height the sheet strip cannot show a whole system and the falling notes too: a hint says so.
+const SHORT_WINDOW_PX = 800
 
 const NO_SONG_LIT: ReadonlyMap<number, Hand> = new Map()
 const NO_SONG_FINGERS: ReadonlyMap<number, Finger> = new Map()
@@ -73,19 +79,20 @@ export default function Play({ songId }: { songId?: string }) {
   )
 }
 
-// The title, the song's own controls (the tempo, once the song is loaded) and the way back.
-// The tempo sits here because this row is already 44 px high: it costs the falling notes nothing.
-function Header({ title, loaded = false, children }: { title: string; loaded?: boolean; children?: ReactNode }) {
+// The title line (a quiet way back, then the full title, which wraps) and, under it, the song's own controls.
+function Header({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className={styles.header}>
-      <h1 className={styles.title} id="play-title" title={loaded ? title : undefined}>
-        {title}
-      </h1>
+    <>
+      <div className={styles.titleLine}>
+        <a href="#/" className={`button ${styles.back}`}>
+          Back to your songs
+        </a>
+        <h1 className={`${styles.title} ${title.length > 60 ? styles.titleLong : ''}`} id="play-title">
+          {title}
+        </h1>
+      </div>
       {children}
-      <a href="#/" className={`button button-secondary ${styles.back}`}>
-        Back to your songs
-      </a>
-    </div>
+    </>
   )
 }
 
@@ -106,11 +113,14 @@ function PlaySong({ song }: { song: Song }) {
     setSongLit(byPitch)
     setSongFingers(fingers)
   }, [])
+  // The height of one system of the sheet (set by the sheet after it draws). The strip in Notes + sheet is at least this tall.
+  const [systemPx, setSystemPx] = useState<number | undefined>(undefined)
+  const shortWindow = useWindowHeight() < SHORT_WINDOW_PX
   const fallingShown = layout !== 'sheet'
   const sheetShown = layout !== 'falling'
 
   const run = usePlayRun({ song, settings, keysDown: keys.down, pianoConnected })
-  const { clock, activity, view, matching, waitForKey, stepNote, started, blocked, pass, shownResult, showMatch, listenPass, learnWaiting, onEnd } = run
+  const { clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, showMatch, listenRound, learnWaiting, onEnd } = run
 
   // Check the piano now, and again every 2 seconds. When the piano is not connected, every key and the pedal go up.
   const askPiano = useCallback(() => {
@@ -159,11 +169,14 @@ function PlaySong({ song }: { song: Song }) {
   }, [layout, clock, endS, onEnd])
 
   const connected = pianoConnected
+  // "Loop these bars": only when there are slips and the loop is not already exactly on them.
+  const slipBarsShown = shownResult !== undefined && loopTheseBarsShown(shownResult.slips, loop, barCount) ? shownResult.slips : undefined
+  const onLoopBars = slipBarsShown === undefined ? undefined : () => run.loopTheseBars(slipBarsShown)
   const lit = useMemo(() => mergeLit(keys.down, songLit, fadedHand), [keys.down, songLit, fadedHand])
 
   return (
     <>
-      <Header title={song.title} loaded>
+      <Header title={song.title}>
         <PlayControls
           tempo={tempo}
           onTempo={run.changeTempo}
@@ -179,7 +192,13 @@ function PlaySong({ song }: { song: Song }) {
           onResetBar={resetBarFingers}
         />
       </Header>
-      <div className={styles.infoLine}>
+      <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.backToStart} />
+      <div className={styles.hintLine}>
+        <p className={styles.hint}>
+          <span id="play-hint-listen">Listen: hear the song.</span>{' '}
+          <span id="play-hint-play-along">Play along: song silent, you play.</span>{' '}
+          <span id="play-hint-learn">Learn: waits for you.</span>
+        </p>
         <p className={styles.compact}>
           <span role="status">{connected ? 'Piano connected.' : pianoLine(piano)}</span>
           <span className={styles.sep} aria-hidden="true">
@@ -194,32 +213,27 @@ function PlaySong({ song }: { song: Song }) {
               ·
             </span>
           ) : null}
-          <span role="status">{stepNote ?? ''}</span>
-        </p>
-        <p className={styles.hint}>
-          <span id="play-hint-listen">Listen: hear the song.</span>{' '}
-          <span id="play-hint-play-along">Play along: you play with the song, silent.</span>{' '}
-          <span id="play-hint-learn">Learn: waits for each key.</span>
+          <span role={shownResult !== undefined ? undefined : 'status'}>
+            {stepNote ?? ''}
+          </span>
         </p>
       </div>
-
-      <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.backToStart} />
       <div className={styles.soundLine}>
         <p className={shownResult !== undefined ? styles.visuallyHidden : learnWaiting ? styles.waitLine : styles.soundReason} role="status">
           {learnWaiting
             ? waitingText(waitForKey.waitingFor)
             : shownResult !== undefined
-              ? null
+              ? finishAnnouncement(shownResult.score, shownResult.best, shownResult.isNew, shownResult.hands, stepNote, shownResult.streak, shownResult.slips)
               : blocked !== undefined && !pianoConnected
                 ? noPianoText(blocked)
                 : firstTimeShown({ savedSetting, started })
                   ? FIRST_TIME_LINE
                   : view.status}
         </p>
+        {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} onLoopBars={onLoopBars} /> : null}
         <ScoreBlock
-          result={shownResult}
-          line={showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? pass : undefined) : listenPass}
-          liveOff={showMatch}
+          hidden={shownResult !== undefined}
+          line={showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? round : undefined) : listenRound}
         />
         {view.soundLink ? (
           <a href="#/sound" className="button button-secondary">
@@ -254,30 +268,38 @@ function PlaySong({ song }: { song: Song }) {
 
       <div className={styles.bottom}>
         <div className={styles.stage}>
-          <p className={styles.legend} id="play-legend">
-            {layout === 'sheet'
-              ? `Top staff = right hand · Bottom staff = left hand${hands.choice === 'both' ? '' : ` · Practicing: ${hands.choice} hand`}`
-              : layout === 'both'
-                ? 'Blue = right hand (R, or right-edge stripe) · Orange = left hand (L, or left-edge stripe) · Sheet above: top staff = right, bottom = left'
-                : 'Blue = right hand (R, or a stripe on the right edge) · Orange = left hand (L, or a stripe on the left edge)'}
-            {fadedHand !== undefined && fallingShown ? ` · Faded = ${fadedHand} hand` : ''}
-            {looping ? ` · ${loopLegend(loop)}` : ''}
-          </p>
+          <div className={styles.legendLine}>
+            <p className={styles.legend} id="play-legend">
+              {layout === 'sheet'
+                ? `Top staff = right hand · Bottom staff = left hand${hands.choice === 'both' ? '' : ` · Practicing: ${hands.choice} hand`}`
+                : layout === 'both'
+                  ? 'Blue = right hand (R, or right-edge stripe) · Orange = left hand (L, or left-edge stripe) · Sheet above: top staff = right, bottom = left'
+                  : 'Blue = right hand (R, right-edge stripe) · Orange = left hand (L, left-edge stripe)'}
+              {fadedHand !== undefined && fallingShown ? ` · Faded = ${fadedHand} hand` : ''}
+              {looping ? ` · ${loopLegend(loop)}` : ''}
+            </p>
+            <p className={styles.keysDown}>{activity === 'finished' ? '' : keysDownLine(keys)}</p>
+          </div>
           {layout === 'both' ? (
-            <div className={styles.bothSheet}>
-              <SheetView song={song} clock={clock} />
+            <div
+              className={styles.bothSheet}
+              data-hint={shortWindow ? '' : undefined}
+              style={systemPx === undefined ? undefined : ({ '--sheet-system': `${Math.ceil(systemPx)}px` } as CSSProperties)}
+            >
+              <SheetView song={song} clock={clock} fadedHand={fadedHand} onSystemHeight={setSystemPx} />
+              {shortWindow ? <p className={styles.sheetHint}>Notes + sheet works best in a taller window.</p> : null}
             </div>
           ) : sheetShown ? (
-            <SheetView song={song} clock={clock} />
+            <SheetView song={song} clock={clock} fadedHand={fadedHand} />
           ) : null}
           {fallingShown ? (
             <div className={layout === 'both' ? styles.bothFalling : styles.onlyFalling}>
+              {shownResult !== undefined && layout === 'falling' ? <ResultCard result={shownResult} onLoopBars={onLoopBars} /> : null}
               <FallingNotes timed={shownTimed} clock={clock} onSounding={onSounding} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
             </div>
           ) : null}
           <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} fingers={songFingers} zones={zones} />
         </div>
-        <p className={styles.keysDown}>{keysDownLine(keys)}</p>
       </div>
     </>
   )

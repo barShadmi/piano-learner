@@ -5,6 +5,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MidiEvent } from '../../../shared/audio'
+import { noteName } from '../../../shared/noteName'
 import Play from './Play'
 
 const falling = vi.hoisted(() => ({
@@ -17,8 +18,14 @@ vi.mock('../falling/FallingNotes', () => ({
   }
 }))
 // The sheet needs a real browser to draw; a marker stands in for it.
+const sheet = vi.hoisted(() => ({
+  props: undefined as undefined | { fadedHand?: 'right' | 'left'; onSystemHeight?: (px: number) => void }
+}))
 vi.mock('../sheet/SheetView', () => ({
-  default: () => <div data-mock="sheet" />
+  default: (props: NonNullable<typeof sheet.props>) => {
+    sheet.props = props
+    return <div data-mock="sheet" />
+  }
 }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -105,7 +112,7 @@ const press = async (...notes: number[]): Promise<void> => {
     })
   }
 }
-const pass = (): number | undefined => {
+const round = (): number | undefined => {
   const m = /Round (\d+) ·/.exec(text())
   return m ? Number(m[1]) : undefined
 }
@@ -116,86 +123,86 @@ describe('Play with a loop: Watch', () => {
     seed('loop', { on: true, fromBar: 2, toBar: 2 })
     seed('tempo', { percent: 60, auto: false })
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
-    expect(pass()).toBe(1)
+    await click(buttonNamed(/Play along$/))
+    expect(round()).toBe(1)
     // The section is 2.4 s of song and the lead-in 1 s: 3.4 s at 60 percent is 5667 ms. The timer ticks every 25 ms.
     await run(5650)
-    expect(pass()).toBe(1)
+    expect(round()).toBe(1)
     await run(20, 20)
     // The clock is past the end, the timer has not looked yet: the frame loop gets there first, twice.
     await act(async () => {
       falling.props!.onEnd()
       falling.props!.onEnd()
     })
-    expect(pass()).toBe(2)
+    expect(round()).toBe(2)
     await run(200)
-    expect(pass()).toBe(2)
-    // The next pass ends once too.
-    await until(() => pass() === 3)
+    expect(round()).toBe(2)
+    // The next round ends once too.
+    await until(() => round() === 3)
     await run(300)
-    expect(pass()).toBe(3)
+    expect(round()).toBe(3)
   })
 
-  it('starts each pass with empty counts and no Finished line', async () => {
+  it('starts each round with empty counts and no Finished line', async () => {
     seed('loop', { on: true, fromBar: 8, toBar: 8 })
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
-    await until(() => pass() === 2)
+    await click(buttonNamed(/Play along$/))
+    await until(() => round() === 2)
     expect(text()).toContain('Round 2 · Right 0 · Missed 0 · Wrong keys 0')
     expect(text()).not.toContain('Finished')
     expect(text()).not.toContain('Song finished')
-    // The end of the song itself is a pass end, not the end of the run.
+    // The end of the song itself is a round end, not the end of the run.
     await act(async () => falling.props!.onEnd())
     expect(text()).not.toContain('Song finished')
   })
 
   it('without a loop the end of the song still finishes the run, and a run with no key pressed shows no score', async () => {
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('Song finished')
     expect(text()).not.toContain('Right notes')
-    expect(pass()).toBeUndefined()
+    expect(round()).toBeUndefined()
   })
 
-  it('Pause and Restart song work in a loop, and Restart song goes back to pass 1 at the section start', async () => {
+  it('Pause and Restart song work in a loop, and Restart song goes back to round 1 at the section start', async () => {
     seed('loop', { on: true, fromBar: 8, toBar: 8 })
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
-    await until(() => pass() === 2)
+    await click(buttonNamed(/Play along$/))
+    await until(() => round() === 2)
     await click(buttonNamed('Pause'))
     expect(text()).toContain('Paused.')
-    const before = pass()
+    const before = round()
     await run(5000)
-    expect(pass()).toBe(before)
+    expect(round()).toBe(before)
     await click(buttonNamed('Restart song'))
-    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('false')
-    await click(buttonNamed(/Play along \(song silent\)$/))
-    expect(pass()).toBe(1)
+    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('false')
+    await click(buttonNamed(/Play along$/))
+    expect(round()).toBe(1)
   })
 })
 
 describe('Play with a loop: Learn', () => {
   const right = { choice: 'right', other: 'hear' }
 
-  it('waits only at steps of the section, ends the pass when its last step is done, and starts the next pass at its first step', async () => {
+  it('waits only at steps of the section, ends the round when its last step is done, and starts the next round at its first step', async () => {
     seed('hands', right)
     seed('loop', { on: true, fromBar: 5, toBar: 6 })
     await showPlay()
     await click(buttonNamed(/^Learn/))
     await until(() => text().includes('Waiting for you: F#5.'))
-    expect(pass()).toBe(1)
+    expect(round()).toBe(1)
     await press(78)
     await until(() => text().includes('Waiting for you: E5.'))
     await press(76)
     await until(() => text().includes('Waiting for you: D5.'))
     await press(74)
     await until(() => text().includes('Waiting for you: C#5.'))
-    expect(pass()).toBe(1)
+    expect(round()).toBe(1)
     expect(text()).toContain('Round 1 · Right 3 · Missed 0 · Wrong keys 0')
     await press(73)
-    // The last step of the section is done: the next pass is there at once, waiting at the first step again.
-    await until(() => pass() === 2)
+    // The last step of the section is done: the next round is there at once, waiting at the first step again.
+    await until(() => round() === 2)
     expect(text()).not.toContain('Finished')
     await until(() => text().includes('Waiting for you: F#5.'))
     expect(text()).toContain('Round 2 · Right 0 · Missed 0 · Wrong keys 0')
@@ -213,7 +220,7 @@ describe('Play with a loop: Learn', () => {
     expect(text()).toContain('F#5')
   })
 
-  it('a good pass steps the tempo up for the next pass', async () => {
+  it('two good rounds in a row step the tempo up for the next round', async () => {
     seed('hands', right)
     seed('loop', { on: true, fromBar: 5, toBar: 5 })
     seed('tempo', { percent: 70, auto: true })
@@ -223,13 +230,21 @@ describe('Play with a loop: Learn', () => {
       await until(() => text().includes(`Waiting for you: ${name}.`))
       await press(key)
     }
-    await until(() => pass() === 2)
+    await until(() => round() === 2)
+    // The first clean round only says to repeat it: two in a row step the tempo up.
+    expect(text()).not.toContain('Nice round')
+    expect(text()).toContain('Tempo 70%')
+    for (const [name, key] of [['F#5', 78], ['E5', 76]] as const) {
+      await until(() => text().includes(`Waiting for you: ${name}.`))
+      await press(key)
+    }
+    await until(() => round() === 3)
     expect(text()).toContain('Nice round. Next time: 80% speed.')
     expect(text()).toContain('Tempo 80%')
     expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toEqual({ percent: 80, auto: true })
   })
 
-  it('a tempo changed by hand during a pass keeps that pass from stepping up, the next pass may', async () => {
+  it('a tempo changed by hand during a round keeps that round from stepping up, two clean rounds after it may', async () => {
     seed('hands', right)
     seed('loop', { on: true, fromBar: 5, toBar: 5 })
     seed('tempo', { percent: 70, auto: true })
@@ -240,15 +255,22 @@ describe('Play with a loop: Learn', () => {
     await press(78)
     await until(() => text().includes('Waiting for you: E5.'))
     await press(76)
-    await until(() => pass() === 2)
+    await until(() => round() === 2)
     expect(text()).not.toContain('Nice round')
     expect(text()).toContain('Tempo 60%')
-    // The next pass is good on its own.
+    // The next round is clean on its own, but one clean round is not enough.
     await until(() => text().includes('Waiting for you: F#5.'))
     await press(78)
     await until(() => text().includes('Waiting for you: E5.'))
     await press(76)
-    await until(() => pass() === 3)
+    await until(() => round() === 3)
+    expect(text()).not.toContain('Nice round')
+    // ... and a second good round in a row steps up.
+    await until(() => text().includes('Waiting for you: F#5.'))
+    await press(78)
+    await until(() => text().includes('Waiting for you: E5.'))
+    await press(76)
+    await until(() => round() === 4)
     expect(text()).toContain('Nice round. Next time: 70% speed.')
   })
 })
@@ -280,28 +302,43 @@ describe('Play with a loop: changing the loop', () => {
   it('turning the loop off while running keeps the song going from where it is', async () => {
     seed('loop', { on: true, fromBar: 1, toBar: 1 })
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await run(1000)
     await openMenu()
     await click(host.querySelector('input[role="switch"]') as HTMLElement)
     expect(loopSaved()).toEqual({ on: false, fromBar: 1, toBar: 1 })
     await run(5000)
-    expect(pass()).toBeUndefined()
+    expect(round()).toBeUndefined()
     expect(text()).toContain('You play along. The song is silent.')
-    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('a new range restarts a running song at the section start, with pass 1 and empty counts', async () => {
+  it('turning the loop off while Learn waits keeps the place: the song does not jump back to its start', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    seed('loop', { on: true, fromBar: 5, toBar: 6 })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await until(() => text().includes('Waiting for you: F#5.'))
+    await press(78)
+    await until(() => text().includes('Waiting for you: E5.'))
+    await openMenu()
+    await click(host.querySelector('input[role="switch"]') as HTMLElement)
+    expect(loopSaved()).toEqual({ on: false, fromBar: 5, toBar: 6 })
+    await run(1000)
+    expect(text()).toContain('Waiting for you: E5.')
+  })
+
+  it('a new range restarts a running song at the section start, with round 1 and empty counts', async () => {
     seed('loop', { on: true, fromBar: 8, toBar: 8 })
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
-    await until(() => pass() === 2)
+    await click(buttonNamed(/Play along$/))
+    await until(() => round() === 2)
     await openMenu()
     await click(buttonNamed('From bar: previous'))
     expect(loopSaved()).toEqual({ on: true, fromBar: 7, toBar: 8 })
-    expect(pass()).toBe(1)
+    expect(round()).toBe(1)
     expect(text()).toContain('Round 1 · Right 0 · Missed 0 · Wrong keys 0')
-    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('a new range while idle stays idle', async () => {
@@ -311,8 +348,8 @@ describe('Play with a loop: changing the loop', () => {
     await click(buttonNamed('To bar: next'))
     expect(loopSaved()).toEqual({ on: true, fromBar: 3, toBar: 5 })
     await run(1000)
-    expect(pass()).toBeUndefined()
-    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('false')
+    expect(round()).toBeUndefined()
+    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('false')
     expect(buttonNamed('Pause').getAttribute('aria-disabled')).toBe('true')
   })
 
@@ -332,18 +369,18 @@ describe('Play with a loop: changing the loop', () => {
 })
 
 describe('Play with a loop: edge cases', () => {
-  it('Learn started after the last practised step of the section still ends the pass at the section end', async () => {
+  it('Learn started after the last practised step of the section still ends the round at the section end', async () => {
     seed('hands', { choice: 'right', other: 'hear' })
     seed('loop', { on: true, fromBar: 5, toBar: 7 })
     seed('tempo', { percent: 100, auto: true })
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     // The last right-hand note of bar 7 starts at 15.6 s; the section ends at 16.8 s. Watch begins at 8.6 s.
     await run(7500)
-    expect(pass()).toBe(1)
+    expect(round()).toBe(1)
     await click(buttonNamed('Pause'))
     await click(buttonNamed(/^Learn/))
-    await until(() => pass() === 2, 5000)
+    await until(() => round() === 2, 5000)
   })
 
   it('turning the loop off in Listen starts the engine song again with the whole song, not the section', async () => {
@@ -419,73 +456,191 @@ describe('Play: the score at the end of a run', () => {
   const worse = { mode: 'watch', total: 20, hit: 0, pitchPercent: 0, onTime: 0, early: 0, late: 0, wrong: 3, tempoPercent: 100 }
   const perfect = { ...worse, hit: 20, pitchPercent: 100, onTime: 20, timingPercent: 100 }
 
-  it('shows the Watch score and a new best, and saves it', async () => {
+  it('shows the Watch score, says there is no best yet under 80% right, and saves nothing', async () => {
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
-    expect(text()).toMatch(/Finished\. Right notes: 0 of \d+ \(0%\)\. On time: none played\. Wrong keys: 1\./)
-    expect(text()).toContain('New best! 0% right, 0% on time, at 100% speed.')
+    expect(text()).toMatch(/Right notes: 0 of \d+\. Wrong keys: 1\./)
+    expect(text()).toContain('On time: none played.')
+    expect(text()).toContain('Best run: none yet (needs 80% right).')
+    expect(text()).not.toContain('New best')
     expect(text()).not.toContain('Finished: hit')
-    expect(storedBest('watch')).toMatchObject({ mode: 'watch', hit: 0, pitchPercent: 0 })
+    expect(storedBest('watch')).toBeNull()
+  })
+
+  it('shows the big percent, the counts, a next step, and lights the button that was used', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await endAfterWrongKey()
+    const big = host.querySelector('[data-score-percent]')
+    expect(big?.textContent).toBe('0%')
+    expect(text()).toContain('Right notes: 0 of')
+    expect(text()).toContain('Try 90% speed next.')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed('Listen').getAttribute('aria-pressed')).toBe('false')
+    expect(buttonNamed(/^Learn/).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  // Learn through the whole song: press every key it waits for. Names from the falling notes' pitches.
+  const learnWholeSong = async (): Promise<void> => {
+    const notes = falling.props!.timed.notes as unknown as Array<{ pitch: number }>
+    const byName = new Map(notes.map((n) => [noteName(n.pitch), n.pitch]))
+    const allRight = (): boolean => text().includes(`Right ${notes.length} ·`)
+    for (let i = 0; i < 400 && !allRight(); i++) {
+      await until(() => text().includes('Waiting for you:') || allRight(), 60_000)
+      const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
+      if (!m) break
+      const names = m[1].split(/, | and /)
+      await press(...names.map((nm) => byName.get(nm)!))
+    }
+    // The stand-in falling notes end the song when asked, like the real ones at the last note.
+    await act(async () => falling.props!.onEnd())
+  }
+
+  it('a Learn run with every note right is a new best and is saved', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    expect(text()).toContain('New best!')
+    expect(storedBest('learn')).toMatchObject({ mode: 'learn', pitchPercent: 100 })
+  })
+
+  it('a Learn run with every note right says Clean run, keeps its count and offers no loop button', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    const total = falling.props!.timed.notes.length
+    expect(text()).toContain(`Right notes: ${total} of ${total}. Wrong keys: 0.`)
+    expect(text()).toContain('Clean run.')
+    expect(text()).not.toContain('Most slips')
+    expect(buttonNamed('Loop these bars')).toBeUndefined()
+  })
+
+  it('names the bars with the most slips and a Loop these bars button sets the loop to them and starts again', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await endAfterWrongKey()
+    const slips = /Most slips in bars? (\d+)(?: and (\d+))?\./.exec(text())
+    expect(slips, text()).not.toBeNull()
+    expect(text()).not.toContain('Clean run.')
+    const button = buttonNamed('Loop these bars')
+    expect(button).toBeDefined()
+    await click(button)
+    const from = Number(slips![1])
+    const to = Number(slips![2] ?? slips![1])
+    expect(loopSaved()).toEqual({ on: true, fromBar: from, toBar: to })
+    // A new Play along round starts in the loop: the result is gone and the round counter runs.
+    expect(host.querySelector('[data-result-card]')).toBeNull()
+    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
+    await until(() => round() === 1)
+    expect(buttonNamed('Loop these bars')).toBeUndefined()
+  })
+
+  it('the first clean Learn run below full speed asks for one more instead of stepping up', async () => {
+    seed('tempo', { percent: 50, auto: true })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    expect(text()).toContain('Clean run. Once more at 50% speed to step up.')
+    expect(text()).toContain('Tempo 50%')
+  })
+
+  it('clears the finished result when the tempo is changed, so the advice is never stale', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await endAfterWrongKey()
+    expect(host.querySelector('[data-result-card]')).not.toBeNull()
+    await click(buttonNamed('Slower'))
+    expect(host.querySelector('[data-result-card]')).toBeNull()
+    expect(text()).not.toContain('Right notes: ')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('has one status message for the finish, and the card and the row are aria-hidden pictures of it', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await endAfterWrongKey()
+    const card = host.querySelector('[data-result-card]')!
+    expect(card.getAttribute('aria-hidden')).toBe('true')
+    const statuses = [...host.querySelectorAll('[role="status"]')].filter((el) => /Right notes: /.test(el.textContent ?? ''))
+    expect(statuses).toHaveLength(1)
+    expect(statuses[0].textContent).toMatch(/^Song finished\. 0%\. Right notes: 0 of \d+\. Wrong keys: 1\./)
+    expect(statuses[0].textContent).toContain('Try 90% speed next.')
+  })
+
+  it('shows no stale keys-down text after the run has finished', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await act(async () => {
+      for (const l of midiListeners) l([{ kind: 'on', note: 61, velocity: 80, timeUs: 0 } as MidiEvent])
+    })
+    expect(text()).toContain('Keys down: ')
+    await act(async () => falling.props!.onEnd())
+    expect(text()).not.toContain('Keys down')
+    expect(text()).not.toContain('No keys down')
   })
 
   it('shows the old best and keeps it when the run is not better', async () => {
     localStorage.setItem(`score:${SONG}:watch:both`, JSON.stringify(perfect))
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
     expect(text()).toContain('Best Play along run: 100% right, 100% on time, at 100% speed.')
     expect(text()).not.toContain('New best!')
     expect(storedBest('watch')).toEqual(perfect)
   })
 
-  it('counts a run once even when the end is seen twice', async () => {
+  it('scores a run once even when the end is seen twice', async () => {
     localStorage.setItem(`score:${SONG}:watch:both`, JSON.stringify(worse))
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await press(100)
     await act(async () => {
       falling.props!.onEnd()
       falling.props!.onEnd()
     })
-    expect(text()).toContain('New best!')
-    expect(text()).not.toContain('Best Play along run:')
+    // The run is under 80% right: the stored best stays and is shown, once.
+    expect(text()).toContain('Best Play along run: 0% right, 0% on time, at 100% speed.')
+    expect(text()).not.toContain('New best')
+    expect(storedBest('watch')).toEqual(worse)
   })
 
   it('Learn shows only the right-notes score and says timing is not scored', async () => {
     await showPlay()
     await click(buttonNamed(/^Learn/))
     await endAfterWrongKey()
-    expect(text()).toMatch(/Finished\. Right notes: 0 of \d+ \(0%\)\. Wrong keys: 1\. Learn waits for you, so timing is not scored\./)
-    expect(text()).toContain('New best! 0% right, at 100% speed.')
+    expect(text()).toMatch(/Right notes: 0 of \d+\. Wrong keys: 1\./)
+    expect(text()).toContain('Learn waits for you, so timing is not scored.')
+    expect(text()).toContain('Best run: none yet (needs 80% right).')
     expect(text()).not.toContain('On time')
-    expect(storedBest('learn')).toMatchObject({ mode: 'learn' })
+    expect(storedBest('learn')).toBeNull()
   })
 
-  it('keeps the best per hands choice: a right-hand run is saved apart and says right hand only', async () => {
+  it('keeps the best per hands choice: a right-hand run does not touch the best of both hands', async () => {
     seed('hands', { choice: 'right', other: 'hear' })
     localStorage.setItem(`score:${SONG}:watch:both`, JSON.stringify(perfect))
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
-    expect(text()).toContain('New best (right hand only)! 0% right, 0% on time, at 100% speed.')
-    expect(storedBest('watch', 'right')).toMatchObject({ mode: 'watch', hit: 0 })
+    // A run under 80% right takes no best slot, in any hands choice.
+    expect(text()).toContain('Best run: none yet (needs 80% right).')
+    expect(storedBest('watch', 'right')).toBeNull()
     expect(storedBest('watch')).toEqual(perfect)
   })
 
   it('ignores a best saved under the old key without hands', async () => {
     localStorage.setItem(`score:${SONG}:watch`, JSON.stringify(perfect))
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
-    expect(text()).toContain('New best! 0% right')
+    expect(text()).toContain('Best run: none yet (needs 80% right).')
   })
 
   it('a slower run does not replace a faster best, even with more right notes', async () => {
     localStorage.setItem(`score:${SONG}:watch:both`, JSON.stringify({ ...worse, tempoPercent: 100 }))
     seed('tempo', { percent: 70, auto: false })
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
     expect(text()).toContain('Best Play along run: 0% right, 0% on time, at 100% speed.')
     expect(text()).not.toContain('New best!')
@@ -501,32 +656,32 @@ describe('Play: the score at the end of a run', () => {
     expect(storedBest('learn')).toBeNull()
   })
 
-  it('a loop pass shows and saves no score', async () => {
+  it('a loop round shows and saves no score', async () => {
     seed('loop', { on: true, fromBar: 8, toBar: 8 })
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
-    await until(() => pass() === 2)
+    await click(buttonNamed(/Play along$/))
+    await until(() => round() === 2)
     expect(text()).not.toContain('Right notes')
     expect(storedBest('watch')).toBeNull()
   })
 
   it('Restart song, a new run and turning the loop on clear the score lines', async () => {
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await press(100)
     await act(async () => falling.props!.onEnd())
-    expect(text()).toContain('New best!')
+    expect(text()).toContain('Best run: none yet')
     await click(buttonNamed('Restart song'))
     expect(text()).not.toContain('Right notes')
-    expect(text()).not.toContain('best')
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    expect(text()).not.toContain('Best run')
+    await click(buttonNamed(/Play along$/))
     await press(100)
     await act(async () => falling.props!.onEnd())
-    expect(text()).toContain('Best Play along run:')
+    expect(text()).toContain('Best run: none yet')
     await click(buttonNamed(/^Loop: /))
     await click(host.querySelector('input[role="switch"]') as HTMLElement)
     expect(text()).not.toContain('Right notes')
-    expect(text()).not.toContain('best')
+    expect(text()).not.toContain('Best run')
     await click(buttonNamed(/^Learn/))
     expect(text()).not.toContain('Best Play along run')
   })
@@ -552,26 +707,50 @@ describe('Play: one status message at the end of a run (S5)', () => {
 
   it('the running counts line is plain text, not announced every time it changes', async () => {
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await run(1000)
     const counts = paragraphWith(/^Right \d+ · Missed \d+ · Wrong keys \d+$/)
     expect(counts).toBeDefined()
     expect(isAnnounced(counts!)).toBe(false)
+    // Not a nested aria-live off inside a status region: the counts are outside every live region.
+    expect(counts!.closest('[role="status"]')).toBeNull()
+    expect(counts!.closest('[aria-live]')).toBeNull()
+  })
+
+  it('the Listen round line is outside every status region too', async () => {
+    seed('loop', { on: true, fromBar: 2, toBar: 2 })
+    await showPlay()
+    await click(buttonNamed(/^Listen$/))
+    await run(500)
+    const line = paragraphWith(/^Round \d+$/)
+    expect(line).toBeDefined()
+    expect(line!.closest('[role="status"], [aria-live]')).toBeNull()
+  })
+
+  it('after a finished run the step-up note is not a second status, the one finish status says it', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await press(100)
+    await act(async () => falling.props!.onEnd())
+    const live = [...host.querySelectorAll<HTMLElement>('[role="status"], [aria-live="polite"], [aria-live="assertive"]')]
+    const sayingNext = live.filter((el) => /Try 90% speed next\./.test(el.textContent ?? ''))
+    expect(sayingNext).toHaveLength(1)
+    expect(host.querySelector('[aria-live="off"]')).toBeNull()
   })
 
   it('the finish sentence, the score and the best are one status message', async () => {
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await press(100)
     await act(async () => falling.props!.onEnd())
     const finished = [...host.querySelectorAll<HTMLElement>('[role="status"]')].filter((el) =>
-      /Song finished\.|Right notes/.test(el.textContent ?? '')
+      /Song finished\./.test(el.textContent ?? '')
     )
     expect(finished).toHaveLength(1)
     const message = finished[0].textContent ?? ''
     expect(message).toContain('Song finished.')
-    expect(message).toContain('Finished. Right notes: 0 of')
-    expect(message).toContain('New best! 0% right, 0% on time, at 100% speed.')
+    expect(message).toContain('Right notes: 0 of')
+    expect(message).toContain('Best run: none yet (needs 80% right).')
   })
 })
 
@@ -623,7 +802,7 @@ describe('Play: layouts', () => {
 
   it('writes the legend for each layout', async () => {
     await showPlay()
-    expect(legend()).toBe('Blue = right hand (R, or a stripe on the right edge) · Orange = left hand (L, or a stripe on the left edge)')
+    expect(legend()).toBe('Blue = right hand (R, right-edge stripe) · Orange = left hand (L, left-edge stripe)')
     await choose('Notes + sheet')
     expect(legend()).toBe('Blue = right hand (R, or right-edge stripe) · Orange = left hand (L, or left-edge stripe) · Sheet above: top staff = right, bottom = left')
     await choose('Sheet')
@@ -653,7 +832,7 @@ describe('Play: layouts', () => {
   it('in Both only the falling notes end the song', async () => {
     localStorage.setItem(`layout:${SONG}`, 'both')
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await run(40_000)
     expect(text()).not.toContain('Song finished')
     await act(async () => falling.props!.onEnd())
@@ -663,30 +842,69 @@ describe('Play: layouts', () => {
   it('in Sheet the end timer still ends the song', async () => {
     localStorage.setItem(`layout:${SONG}`, 'sheet')
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await until(() => text().includes('Song finished'), 60_000)
+  })
+})
+
+describe('Play header and hint (B1, B2)', () => {
+  const practice = (): HTMLElement => host.querySelector<HTMLElement>('[role="group"][aria-label="Practice"]')!
+  const before = (a: Element, b: Element): boolean => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  it('groups Tempo, Step up, Hands, Loop and Fingers in one Practice group', async () => {
+    await showPlay()
+    const group = practice()
+    expect(group).not.toBeNull()
+    expect(group.querySelector('[role="group"][aria-label="Tempo"]')).not.toBeNull()
+    expect(group.querySelector('input[type="checkbox"]')).not.toBeNull()
+    for (const name of [/^Hands/, /^Loop/, /^Fingers/]) {
+      expect([...group.querySelectorAll('button')].some((b) => name.test(b.textContent ?? ''))).toBe(true)
+    }
+    expect(group.querySelector('a')).toBeNull()
+  })
+
+  it('shows the whole title with no cut-off tooltip, after a quiet Back link on the same line', async () => {
+    await showPlay()
+    const h1 = host.querySelector('h1')!
+    expect(h1.textContent).not.toBe('')
+    expect(h1.hasAttribute('title')).toBe(false)
+    const back = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Back to your songs')!
+    expect(back.classList.contains('button-secondary')).toBe(false)
+    expect(before(back, h1)).toBe(true)
+    expect(before(h1, practice())).toBe(true)
+  })
+
+  it('puts the hint right after the mode buttons and before the status line', async () => {
+    await showPlay()
+    const strip = buttonNamed(/^Listen$/).parentElement!
+    const hint = host.querySelector('#play-hint-listen')!.parentElement!
+    expect(strip.nextElementSibling).toBe(hint.parentElement)
+    expect(hint.parentElement!.nextElementSibling?.querySelector('[role="status"]')).not.toBeNull()
   })
 })
 
 describe('Play mode buttons: words', () => {
   it('names the silent mode Play along, and each mode button describes only its own sentence', async () => {
     await showPlay()
-    expect(buttonNamed(/^Play along \(song silent\)$/)).toBeDefined()
+    expect(buttonNamed(/Play along$/)).toBeDefined()
+    expect(buttonNamed(/song silent/)).toBeUndefined()
     expect(buttonNamed(/Watch \(no sound\)/)).toBeUndefined()
+    // The short name keeps the whole idea in its title and its description.
+    expect(buttonNamed(/Play along$/).getAttribute('title')).toBe('Play along: the song is silent, you play it.')
     const describedBy = (name: RegExp): string => {
       const ids = (buttonNamed(name).getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
       expect(ids).toHaveLength(1)
       return document.getElementById(ids[0])?.textContent ?? ''
     }
     expect(describedBy(/^Listen$/)).toBe('Listen: hear the song.')
-    expect(describedBy(/^Play along \(song silent\)$/)).toBe('Play along: you play with the song, silent.')
-    expect(describedBy(/^Learn \(wait for you\)$/)).toBe('Learn: waits for each key.')
-    expect(text()).toContain('Listen: hear the song. Play along: you play with the song, silent. Learn: waits for each key.')
+    expect(describedBy(/Play along$/)).toBe('Play along: song silent, you play.')
+    expect(describedBy(/^Learn \(wait for you\)$/)).toBe('Learn: waits for you.')
+    expect(text()).toContain('Listen: hear the song. Play along: song silent, you play. Learn: waits for you.')
   })
 
   it('says You play along. The song is silent. while Play along runs', async () => {
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     expect(text()).toContain('You play along. The song is silent.')
   })
 })
@@ -730,8 +948,8 @@ describe('Play: a first open and no piano', () => {
   it('does not start Play along with no piano and says to connect the piano first', async () => {
     noPiano()
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
-    expect(pressedOf(/Play along \(song silent\)$/)).toBe('false')
+    await click(buttonNamed(/Play along$/))
+    expect(pressedOf(/Play along$/)).toBe('false')
     expect(text()).toContain('Connect your piano and switch it on, then press Play along.')
     expect(text()).not.toContain('You play along. The song is silent.')
   })
@@ -748,10 +966,10 @@ describe('Play: a first open and no piano', () => {
 
   it('a Play along run with no key pressed saves no score and shows no score line', async () => {
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await act(async () => falling.props!.onEnd())
     expect(localStorage.getItem(`score:${SONG}:watch:both`)).toBeNull()
-    expect(text()).not.toContain('Finished. Right notes')
+    expect(text()).not.toContain('Right notes: ')
     expect(text()).not.toContain('New best!')
   })
 })
@@ -800,12 +1018,12 @@ describe('Play: changing settings while a run is going (A5)', () => {
   it('changeHands while Play along runs goes back to the start, idle, with the new hand', async () => {
     seed('tempo', { percent: 100, auto: false })
     await showPlay()
-    await click(buttonNamed(/Play along \(song silent\)$/))
+    await click(buttonNamed(/Play along$/))
     await run(500)
-    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
     await chooseHands('Left hand')
     expect(buttonNamed(/^Hands: Left/)).toBeDefined()
-    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('false')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('false')
     expect(playCalls).toHaveLength(0)
     expect(JSON.parse(localStorage.getItem(`hands:${SONG}`)!)).toMatchObject({ choice: 'left' })
   })
@@ -822,5 +1040,96 @@ describe('Play: changing settings while a run is going (A5)', () => {
     expect(text()).toContain('Waiting for you: F#5.')
     await press(78)
     await until(() => text().includes('Waiting for you: E5.'))
+  })
+})
+
+describe('Play: the taller-window hint and the sheet strip (B5)', () => {
+  const HINT = 'Notes + sheet works best in a taller window.'
+  const setHeight = async (px: number): Promise<void> => {
+    await act(async () => {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: px })
+      window.dispatchEvent(new Event('resize'))
+    })
+  }
+  const radio = (label: string): HTMLInputElement =>
+    [...host.querySelectorAll<HTMLInputElement>('[role="radiogroup"][aria-label="Show"] input')].find((r) => r.parentElement?.textContent === label)!
+
+  beforeEach(() => {
+    sheet.props = undefined
+  })
+  afterEach(() => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 })
+  })
+
+  it('shows the one-line hint under the sheet in Notes + sheet when the window is under 800 px tall', async () => {
+    await setHeight(700)
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    const hint = [...host.querySelectorAll('p')].find((p) => p.textContent === HINT)
+    expect(hint).toBeDefined()
+    expect(host.querySelector('[data-mock="sheet"]')!.compareDocumentPosition(hint!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('has no hint in a tall window, nor in the other layouts', async () => {
+    await setHeight(900)
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    expect(text()).not.toContain(HINT)
+    await setHeight(700)
+    expect(text()).toContain(HINT)
+    await click(radio('Sheet'))
+    expect(text()).not.toContain(HINT)
+    await click(radio('Falling notes'))
+    expect(text()).not.toContain(HINT)
+  })
+
+  it('shows the hint at 799 px and not at 800 px', async () => {
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await setHeight(799)
+    await showPlay()
+    expect(text()).toContain(HINT)
+    await setHeight(800)
+    expect(text()).not.toContain(HINT)
+  })
+
+  it('tells the sheet which hand to fade', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    expect(sheet.props?.fadedHand).toBe('left')
+  })
+
+  it('gives the sheet strip the height of one system as its least height', async () => {
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    await act(async () => sheet.props!.onSystemHeight!(150))
+    const strip = host.querySelector('[data-mock="sheet"]')!.parentElement!
+    expect(strip.style.getPropertyValue('--sheet-system')).toBe('150px')
+  })
+})
+
+describe('Play: why a button is off (B6)', () => {
+  const why = (b: HTMLElement): [string | null, string | null] => [b.getAttribute('title'), b.getAttribute('aria-description')]
+
+  it('Pause says nothing is playing while idle, and has no title once something plays', async () => {
+    await showPlay()
+    expect(why(buttonNamed('Pause'))).toEqual(['Nothing is playing', 'Nothing is playing'])
+    await click(buttonNamed(/Play along$/))
+    await run(500)
+    expect(why(buttonNamed('Pause'))).toEqual([null, null])
+  })
+
+  it('the tempo + says it is at the top, the - says it is at the bottom, and neither speaks in between', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    await showPlay()
+    expect(why(buttonNamed('Faster'))).toEqual(['Tempo is already at the top', 'Tempo is already at the top'])
+    expect(why(buttonNamed('Slower'))).toEqual([null, null])
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    localStorage.clear()
+    seed('tempo', { percent: 25, auto: false })
+    await showPlay()
+    expect(why(buttonNamed('Slower'))).toEqual(['Tempo is already at the bottom', 'Tempo is already at the bottom'])
+    expect(why(buttonNamed('Faster'))).toEqual([null, null])
   })
 })

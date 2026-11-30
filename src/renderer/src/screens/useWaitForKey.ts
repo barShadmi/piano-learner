@@ -15,6 +15,8 @@ export interface WaitClock {
   play(speed?: number): void
   pause(): void
   seek(seconds: number): void
+  /** The clock cannot read past this second between two ticks. Undefined removes the limit. Optional so a simple clock still fits. */
+  setCeiling?(seconds: number | undefined): void
 }
 
 export interface UseWaitForKeyOptions {
@@ -29,6 +31,8 @@ export interface UseWaitForKeyOptions {
   onStepDone?: (pitches: readonly number[], atS: number) => void
   /** Called for every key-down while active: ok is true when the pitch belongs to the current step; counts is true when it is also close enough to the step to count (not more than 0.3 s early). */
   onKey?: (pitch: number, ok: boolean, atS: number, counts: boolean) => void
+  /** The hit window now (hitWindowS): a key counts from this long before its step. Default 0.3 s. */
+  windowS?: number
 }
 
 export interface WaitForKey {
@@ -57,17 +61,17 @@ function same(a: Shown, b: Shown): boolean {
   )
 }
 
-// The waiter counts a key from this long before its step (the same as the matcher window).
-const EARLY_S = DEFAULT_WINDOW_S
-
-export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onStepDone, onKey }: UseWaitForKeyOptions): WaitForKey {
-  const waiter = useMemo(() => createWaiter(steps), [steps])
+export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onStepDone, onKey, windowS = DEFAULT_WINDOW_S }: UseWaitForKeyOptions): WaitForKey {
+  const waiter = useMemo(() => createWaiter(steps, { earlyS: windowS }), [steps]) // eslint-disable-line react-hooks/exhaustive-deps -- windowS changes go through setEarlyS, so the place is kept
+  useEffect(() => {
+    waiter.setEarlyS(windowS)
+  }, [waiter, windowS])
   const [shown, setShown] = useState<Shown>(NOT_HOLDING)
   // True from the moment the clock was stopped at a step until that step is done.
   const holding = useRef(false)
 
   // The newest values, read by the listener and the timer without restarting them.
-  const live = useLatest({ active, clock, keysDown, onStepDone, onKey })
+  const live = useLatest({ active, clock, keysDown, onStepDone, onKey, windowS })
 
   const publish = useCallback(
     (next: Shown) => {
@@ -78,6 +82,22 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
   const publishWaiter = useCallback(() => {
     publish({ holding: holding.current, waitingFor: holding.current ? waiter.waitingFor() : [] })
   }, [publish, waiter])
+
+  // The clock may not run past the next step that is waiting, even when a frame or a tick comes late.
+  // The ceiling follows Learn: set while it is active, removed when it stops or the waiter is replaced.
+  // A waiter made while the song is playing (the steps changed, e.g. the loop was turned off) starts at the clock, so its
+  // first step is not behind the clock and the ceiling never pulls the song back.
+  const startedAt = useRef<typeof waiter | undefined>(undefined)
+  useEffect(() => {
+    if (active) {
+      if (startedAt.current !== waiter) {
+        startedAt.current = waiter
+        waiter.reset(clock.nowSeconds())
+      }
+      clock.setCeiling?.(waiter.nextStartS())
+    }
+    return () => clock.setCeiling?.(undefined)
+  }, [active, waiter, clock])
 
   // The song reaches a step: stop the clock at the step start.
   useEffect(() => {
@@ -90,6 +110,7 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
       const passedTo = waiter.progress().step
       for (let i = before; i < passedTo; i++) live.current.onStepDone?.(steps[i].pitches, steps[i].startS)
       if (at === undefined) {
+        c.setCeiling?.(waiter.nextStartS())
         // The step was done by keys already down, or by a press: the song goes on.
         if (holding.current) {
           holding.current = false
@@ -103,6 +124,7 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
         c.pause()
         c.seek(at)
       }
+      c.setCeiling?.(at)
       holding.current = true
       publishWaiter()
     }, TICK_MS)
@@ -117,10 +139,10 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
         if (ev.kind !== 'on' || ev.velocity <= 0) continue
         const at = live.current.clock.nowSeconds()
         const index = waiter.progress().step
-        // A key is right only when it belongs to the step and is not too early to count (see EARLY_S).
+        // A key is right only when it belongs to the step and is not too early to count (the window).
         const step = steps[index]
         const ok = waiter.expects(ev.note)
-        const counts = ok && step !== undefined && at >= step.startS - EARLY_S
+        const counts = ok && step !== undefined && at >= step.startS - live.current.windowS
         live.current.onKey?.(ev.note, ok, at, counts)
         if (waiter.press(ev.note, at)) {
           live.current.onStepDone?.(steps[index].pitches, steps[index].startS)
@@ -131,6 +153,7 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
           }
         }
       }
+      live.current.clock.setCeiling?.(waiter.nextStartS())
       publishWaiter()
     })
   }, [subscribe, waiter, steps, publishWaiter, live])
@@ -139,9 +162,10 @@ export function useWaitForKey({ steps, clock, subscribe, keysDown, active, onSte
     (fromS: number) => {
       waiter.reset(fromS)
       holding.current = false
+      if (active) clock.setCeiling?.(waiter.nextStartS())
       publish(NOT_HOLDING)
     },
-    [waiter, publish]
+    [waiter, publish, active, clock]
   )
 
   const isDone = useCallback(() => waiter.done(), [waiter])

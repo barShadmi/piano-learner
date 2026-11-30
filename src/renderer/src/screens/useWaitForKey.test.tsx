@@ -14,6 +14,7 @@ const STEPS: Step[] = [
   { startS: 3, pitches: [60] }
 ]
 
+let stepsNow: Step[] = STEPS
 let root: Root
 let host: HTMLElement
 let realMs: number
@@ -32,7 +33,7 @@ const keyLog: Array<{ pitch: number; ok: boolean; counts: boolean }> = []
 function Harness({ active, down }: { active: boolean; down: ReadonlySet<number> }) {
   renders++
   const wait = useWaitForKey({
-    steps: STEPS,
+    steps: stepsNow,
     clock,
     subscribe: (cb) => {
       listeners.push(cb)
@@ -80,6 +81,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   realMs = 0
   renders = 0
+  stepsNow = STEPS
   passed.length = 0
   keyLog.length = 0
   clock = new SongClock({ now: () => realMs })
@@ -318,5 +320,54 @@ describe('useWaitForKey keeps the tempo', () => {
     await send(on(62), on(66))
     expect(clock.isPlaying).toBe(true)
     expect(clock.speed).toBe(0.4)
+  })
+})
+
+describe('useWaitForKey ceiling', () => {
+  it('a frame that comes late cannot read past the next waiting step', async () => {
+    await show()
+    realMs += 5000 // no 15 ms tick ran in between
+    expect(clock.nowSeconds()).toBe(1)
+  })
+
+  it('after the step is done the ceiling moves to the next step', async () => {
+    await show()
+    await advance(1200)
+    await send(on(62), on(66))
+    realMs += 5000
+    expect(clock.nowSeconds()).toBe(3)
+  })
+
+  it('is gone when Learn is not active', async () => {
+    await show()
+    await show(false)
+    realMs += 5000
+    expect(clock.nowSeconds()).toBeCloseTo(5, 3)
+  })
+
+  it('is set again from the new place after a restart', async () => {
+    await show()
+    await act(async () => {
+      clock.seek(2)
+      cur().restart(2)
+    })
+    realMs += 5000
+    expect(clock.nowSeconds()).toBe(3)
+  })
+
+  it('new steps while the clock is playing (loop turned off) never move the clock back', async () => {
+    stepsNow = [{ startS: 20, pitches: [60] }, { startS: 35, pitches: [62] }]
+    await show()
+    await act(async () => {
+      clock.seek(29.7)
+    })
+    // The whole song now: its first step is far behind the clock.
+    stepsNow = [{ startS: 1, pitches: [60] }, ...stepsNow]
+    await show()
+    expect(clock.nowSeconds()).toBeCloseTo(29.7, 3)
+    await advance(100)
+    expect(clock.nowSeconds()).toBeGreaterThanOrEqual(29.7)
+    realMs += 20000
+    expect(clock.nowSeconds()).toBe(35)
   })
 })

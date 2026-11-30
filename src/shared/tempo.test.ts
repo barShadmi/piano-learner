@@ -6,6 +6,7 @@ import {
   faster,
   loadTempo,
   nearestTempo,
+  roundWasClean,
   saveTempo,
   slower,
   speedOf,
@@ -278,5 +279,64 @@ describe('hasSavedTempo', () => {
 
   it('is false when storage throws', () => {
     expect(hasSavedTempo(brokenStorage, 'song-1')).toBe(false)
+  })
+})
+
+describe('roundWasClean', () => {
+  const sum = (over: Partial<{ total: number; hit: number; wrong: number; onTime: number }> = {}) => ({
+    total: 10,
+    hit: 10,
+    wrong: 0,
+    onTime: 10,
+    ...over
+  })
+
+  it('is a good Learn round: timing is not looked at', () => {
+    expect(roundWasClean(sum({ onTime: 0 }), 'learn')).toBe(true)
+    expect(roundWasClean(sum({ hit: 8 }), 'learn')).toBe(false)
+  })
+
+  it('needs at least 70% of the hit notes on time in Play along', () => {
+    expect(roundWasClean(sum({ onTime: 7 }), 'watch')).toBe(true)
+    expect(roundWasClean(sum({ onTime: 6 }), 'watch')).toBe(false)
+    // 70% of 20 hit notes is 14; compare counts: 13 is under.
+    expect(roundWasClean(sum({ total: 20, hit: 20, onTime: 14 }), 'watch')).toBe(true)
+    expect(roundWasClean(sum({ total: 20, hit: 20, onTime: 13 }), 'watch')).toBe(false)
+  })
+
+  it('is not clean in Play along when the summary has no on-time count', () => {
+    expect(roundWasClean({ total: 10, hit: 10, wrong: 0 }, 'watch')).toBe(false)
+  })
+
+  it('allows no wrong key at all, in a short section or a long one', () => {
+    expect(roundWasClean(sum({ total: 4, hit: 4, onTime: 4, wrong: 1 }), 'learn')).toBe(false)
+    expect(roundWasClean(sum({ total: 4, hit: 4, onTime: 4, wrong: 0 }), 'learn')).toBe(true)
+    expect(roundWasClean(sum({ total: 5, hit: 5, onTime: 5, wrong: 1 }), 'learn')).toBe(false)
+    expect(roundWasClean(sum({ total: 20, hit: 20, onTime: 20, wrong: 1 }), 'watch')).toBe(false)
+  })
+
+  it('is false when wentWell is false', () => {
+    expect(roundWasClean(sum({ total: 0, hit: 0, onTime: 0 }), 'learn')).toBe(false)
+  })
+})
+
+describe('stepUpAfterRun after two clean rounds', () => {
+  const good = { total: 10, hit: 10, wrong: 0, onTime: 10 }
+
+  it('does not step up on the first clean round', () => {
+    expect(stepUpAfterRun(60, good, true, 'learn', 1)).toBeUndefined()
+  })
+
+  it('steps up on the second clean round in a row', () => {
+    expect(stepUpAfterRun(60, good, true, 'learn', 2)).toBe(70)
+    expect(stepUpAfterRun(60, good, true, 'watch', 3)).toBe(70)
+  })
+
+  it('does not step up on a Play along round with poor timing, however long the streak', () => {
+    expect(stepUpAfterRun(60, { ...good, onTime: 6 }, true, 'watch', 5)).toBeUndefined()
+  })
+
+  it('does not step up on a 4-note loop with one wrong key', () => {
+    expect(stepUpAfterRun(60, { total: 4, hit: 4, wrong: 1, onTime: 4 }, true, 'learn', 2)).toBeUndefined()
   })
 })
