@@ -755,3 +755,72 @@ describe('Play: a first open and no piano', () => {
     expect(text()).not.toContain('New best!')
   })
 })
+
+describe('Play: changing settings while a run is going (A5)', () => {
+  const lastTime = (events: unknown): number => Math.max(...(events as Array<{ timeMs: number }>).map((e) => e.timeMs))
+  const chooseHands = async (label: string): Promise<void> => {
+    await click(buttonNamed(/^Hands: /))
+    const radio = [...host.querySelectorAll<HTMLInputElement>('input[name="play-hands"]')].find((r) => r.parentElement?.textContent === label)!
+    await click(radio)
+  }
+
+  it('changeTempo while Listen runs starts the engine song again at the new speed', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    await run(2300)
+    expect(playCalls).toHaveLength(1)
+    const stopsBefore = stopCalls
+    await click(buttonNamed('Slower'))
+    await run(2500)
+    expect(text()).toContain('Tempo 90%')
+    expect(playCalls).toHaveLength(2)
+    expect(stopCalls).toBeGreaterThan(stopsBefore)
+    expect(lastTime(playCalls[1][0])).toBeGreaterThan(lastTime(playCalls[0][0]))
+    expect(text()).toContain('Playing with sound.')
+  })
+
+  it('changeHands while Listen runs starts the engine song again without the muted hand, and keeps Listen on', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    await run(2300)
+    expect(playCalls).toHaveLength(1)
+    const heard = (playCalls[0][0] as unknown[]).length
+    await click(buttonNamed(/^Hands: /))
+    await click([...host.querySelectorAll<HTMLInputElement>('input[name="play-other-hand"]')].find((r) => r.parentElement?.textContent === 'Mute it')!)
+    await run(2500)
+    expect(playCalls).toHaveLength(2)
+    expect((playCalls[1][0] as unknown[]).length).toBeGreaterThan(0)
+    expect((playCalls[1][0] as unknown[]).length).toBeLessThan(heard)
+    expect(buttonNamed(/Listen$/).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('changeHands while Play along runs goes back to the start, idle, with the new hand', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    await showPlay()
+    await click(buttonNamed(/Play along \(song silent\)$/))
+    await run(500)
+    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('true')
+    await chooseHands('Left hand')
+    expect(buttonNamed(/^Hands: Left/)).toBeDefined()
+    expect(buttonNamed(/Play along \(song silent\)$/).getAttribute('aria-pressed')).toBe('false')
+    expect(playCalls).toHaveLength(0)
+    expect(JSON.parse(localStorage.getItem(`hands:${SONG}`)!)).toMatchObject({ choice: 'left' })
+  })
+
+  it('Pause then resume in Learn waits at the same step until its key is pressed', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await until(() => text().includes('Waiting for you: F#5.'))
+    await click(buttonNamed('Pause'))
+    expect(buttonNamed(/Learn \(wait for you\)$/).getAttribute('aria-pressed')).toBe('true')
+    await click(buttonNamed(/Learn \(wait for you\)$/))
+    await run(1500)
+    expect(text()).toContain('Waiting for you: F#5.')
+    await press(78)
+    await until(() => text().includes('Waiting for you: E5.'))
+  })
+})
