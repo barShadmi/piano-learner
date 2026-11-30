@@ -12,7 +12,7 @@ Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to buil
 - [x] Auto fingering in the Python helper, editable (B+, hard)
 - [x] Hand zones and finger numbers on the keyboard and falling notes (B)
 - [x] Score per run for pitch and timing (B)
-- [ ] Layouts: falling notes, sheet, or both (B)
+- [x] Layouts: falling notes, sheet, or both (B)
 
 ## Gate
 - [ ] Review board passed (no Blocking item left)

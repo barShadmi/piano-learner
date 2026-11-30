@@ -91,6 +91,34 @@
   margin: 0 auto;
 }
 
+/* The area above the keyboard. Alone, the falling notes or the sheet fill all of it. In Both the sheet takes the top
+   2 parts and the falling notes the lower 3 parts of what is left. The falling notes never get less than 120 px
+   (the nearest scale step is 128); the sheet shrinks first and scrolls inside its box. */
+.onlyFalling,
+.bothSheet,
+.bothFalling {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.onlyFalling {
+  flex: 1;
+}
+
+.bothSheet {
+  flex: 2 1 0;
+}
+
+.bothFalling {
+  flex: 3 1 0;
+  min-height: calc(var(--space-8) * 2);
+}
+
+.bothSheet > [data-sheet] {
+  min-height: 0;
+}
+
 .legend {
   margin: 0 0 var(--space-1);
   font-size: var(--text-sm);
