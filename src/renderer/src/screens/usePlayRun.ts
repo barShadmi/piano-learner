@@ -11,25 +11,11 @@ import { correction } from '../falling/follow'
 import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
 import { keysPressed, leadInEnd, playView, soundIsRunning, SOUND_OFF, type Activity } from './playState'
 import { engineStart, learnRestartOffsetS, nextTempoAfterRun, onceMoreText, stepUpText, type Mode } from '../../../shared/practice'
-import { isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunScore, type ScoreMode } from '../../../shared/score'
+import { isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunResult, type ScoreMode } from '../../../shared/score'
 import { slipBars, type SlipBars } from '../../../shared/slips'
 import { useMatching } from './useMatching'
 import { useWaitForKey } from './useWaitForKey'
 import type { PlaySettings } from './usePlaySettings'
-
-interface Result {
-  score: RunScore
-  /** The best run to show: undefined when there is none yet (a run under 80% right never takes the slot). */
-  best: RunScore | undefined
-  isNew: boolean
-  hands: HandChoice
-  /** Clean rounds in a row including this run, for the next-step line. */
-  streak: number
-  /** True when the other hand already has a best run (80% or more) in this mode: the next step is both hands together. */
-  otherHandDone: boolean
-  /** The bar or two bars with the most slips; undefined when no note was missed and no key was wrong. */
-  slips: SlipBars | undefined
-}
 
 // One run of the song on the Play screen: the clock, the engine song, the matcher and the waiter, the three ways
 // to start (Listen, Play along, Learn), the loop rounds, the end of the song and what Bar changes while it goes.
@@ -64,7 +50,7 @@ export function usePlayRun({
   // "Nice run. Next time: 70% speed." after a step-up, until the next run or tempo change.
   const [stepNote, setStepNote] = useState<string | undefined>(undefined)
   // The score of the Watch or Learn run that just reached the end of the song, and the best line that goes with it.
-  const [result, setResult] = useState<Result | undefined>(undefined)
+  const [result, setResult] = useState<RunResult | undefined>(undefined)
   const scoreChecked = useRef(false)
   const [started, setStarted] = useState(false)
   // Learn or Play along was pressed with no piano connected: nothing started, and the status says why.
@@ -409,8 +395,8 @@ export function usePlayRun({
       // The other hand's best in this mode: when it is done, the next step after a full-speed run is both hands together.
       const otherChoice: HandChoice | undefined = hands.choice === 'right' ? 'left' : hands.choice === 'left' ? 'right' : undefined
       const otherBest = otherChoice === undefined ? undefined : loadBest(appStorage(), song.id, activity, otherChoice)
-      const otherHandDone = otherBest !== undefined && meetsBestBar(otherBest)
-      setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, streak, otherHandDone, slips })
+      const otherHandDone = otherBest !== undefined && otherBest.tempoPercent === 100 && meetsBestBar(otherBest)
+      setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, streak, otherHandDone, auto: now.tempo.auto, slips })
     }
     const next = nextTempoAfterRun({
       percent: now.tempo.percent,
@@ -517,12 +503,12 @@ export function usePlayRun({
       const next = clampLoop(raw, barCount)
       if (next.on === loop.on && next.fromBar === loop.fromBar && next.toBar === loop.toBar) return
       keepLoop(next)
+      // A loop change restarts the count of clean rounds, and the run that follows is a new one.
+      cleanStreak.current = 0
+      changedByHand.current = false
+      setStepNote(undefined)
       const running = activity === 'listen' || activity === 'starting' || activity === 'watch' || activity === 'learn'
       if (!next.on) {
-        // A loop change restarts the count of clean rounds, and the run that follows is a new one.
-        cleanStreak.current = 0
-        changedByHand.current = false
-        setStepNote(undefined)
         if (activity === 'idle') clock.seek(beginFor(hands.choice, next))
         if (activity === 'listen' || activity === 'starting') {
           // The engine song holds only the section: start it again from here with the whole song.
@@ -532,9 +518,6 @@ export function usePlayRun({
       }
       const section = loopSpan(next, measureStarts, endS)
       setRound(1)
-      changedByHand.current = false
-      cleanStreak.current = 0
-      setStepNote(undefined)
       if (activity === 'listen' || activity === 'starting') {
         const sectionTimed = { ...timed, notes: inSection(timed.notes, section) }
         restartListen(speedRef.current, songEventsPlan(sectionTimed, DEFAULT_VELOCITY, speedRef.current, playedHands).events, listenStartFor(section))

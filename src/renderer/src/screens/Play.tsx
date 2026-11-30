@@ -175,10 +175,10 @@ function PlaySong({ song }: { song: Song }) {
   // In the sheet layouts the result row already says the next step. When the step note is the same sentence (the
   // once-more note), it is shown there only, not again in the status row. The announcement still says it once.
   const stepNoteShown =
-    shownResult !== undefined && layout !== 'falling' && stepNote === nextStepText(shownResult.score, shownResult.hands, shownResult.streak, shownResult.otherHandDone)
+    shownResult !== undefined && layout !== 'falling' && stepNote === nextStepText(shownResult.score, shownResult.hands, shownResult.streak, shownResult.otherHandDone, shownResult.auto)
       ? undefined
       : stepNote
-  const lit = useMemo(() => mergeLit(keys.down, songLit, fadedHand), [keys.down, songLit, fadedHand])
+  const lit = useMemo(() => mergeLit(keys.down, activity === 'finished' ? NO_SONG_LIT : songLit, fadedHand), [keys.down, songLit, fadedHand, activity])
 
   return (
     <>
@@ -229,7 +229,7 @@ function PlaySong({ song }: { song: Song }) {
           {learnWaiting
             ? waitingText(waitForKey.waitingFor)
             : shownResult !== undefined
-              ? finishAnnouncement(shownResult.score, shownResult.best, shownResult.isNew, shownResult.hands, stepNote, shownResult.streak, shownResult.slips, shownResult.otherHandDone)
+              ? finishAnnouncement(shownResult.score, shownResult.best, shownResult.isNew, shownResult.hands, stepNote, shownResult.streak, shownResult.slips, shownResult.otherHandDone, shownResult.auto)
               : blocked !== undefined && !pianoConnected
                 ? noPianoText(blocked)
                 : firstTimeShown({ savedSetting, started })
