@@ -767,7 +767,7 @@ test('Tempo: a good Learn run steps up the tempo', async () => {
     const slowerButton = window.getByRole('button', { name: 'Slower', exact: true })
     const learnButton = window.getByRole('button', { name: 'Learn (wait for you)', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
-    const finishedLine = window.getByRole('status').filter({ hasText: /^Finished: hit 72 of 72 notes\.$/ })
+    const finishedLine = window.getByRole('status').filter({ hasText: /^Finished\. Right notes: 72 of 72 \(100%\)\./ })
     const stepLine = window.getByRole('status').filter({ hasText: /^Nice run\. Next time: 70%\.$/ })
 
     // Slower four times: 100% to 60%.
@@ -798,6 +798,81 @@ test('Tempo: a good Learn run steps up the tempo', async () => {
     await expect(finishedLine).toBeVisible({ timeout: 30_000 })
     await expect(stepLine).toBeVisible({ timeout: 10_000 })
     await expect(tempoValue).toHaveText('Tempo 70%')
+  } finally {
+    await app.close()
+  }
+})
+
+// Score: Right hand only is 8 notes, so the run is short. Bar plays all 8 right, and the finished line gives the score.
+// The first run is the best, so it says New best. Leaving and running to the end again gives the same score: the
+// best line keeps the old best and never says New best again.
+test('Score: a finished Learn run says how many notes were right, remembers the best, and says New best only once', async () => {
+  test.setTimeout(180_000)
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+
+    // Hands: Right, chosen from the menu (the radio does not close the menu; Escape does).
+    const handsButton = window.getByRole('button', { name: /^Hands: / })
+    await handsButton.click()
+    await window.getByRole('radio', { name: 'Right hand' }).click()
+    await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
+    await window.keyboard.press('Escape')
+    await expect(window.getByRole('radiogroup', { name: 'Practise' })).toHaveCount(0)
+
+    const learnButton = window.getByRole('button', { name: 'Learn (wait for you)', exact: true })
+    const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
+    const finishedLine = window.getByRole('status').filter({ hasText: /^Finished\. / })
+    const bestLine = window.getByRole('status').filter({ hasText: /^(New best! |Best Learn run: )/ })
+    const finishedText =
+      'Finished. Right notes: 8 of 8 (100%). Wrong keys: 0. Learn waits for you, so timing is not scored.'
+
+    // Learn, then press each right-hand key as its stop names it, until the run ends.
+    const playRunToEnd = async (): Promise<void> => {
+      await learnButton.click()
+      await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
+      const waiting = async (): Promise<string | undefined> =>
+        (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
+      for (let stop = 0; stop < 40 && (await finishedLine.count()) === 0; stop++) {
+        await expect
+          .poll(async () => (await finishedLine.count()) > 0 || (await waiting()) !== undefined, { timeout: 30_000 })
+          .toBe(true)
+        const text = await waiting()
+        if (text === undefined) break
+        await pressKeys(app, pitchesOf(text))
+        await expect
+          .poll(async () => (await finishedLine.count()) > 0 || (await waiting()) !== text, { timeout: 10_000 })
+          .toBe(true)
+      }
+      await expect(finishedLine).toBeVisible({ timeout: 30_000 })
+    }
+
+    await playRunToEnd()
+    // The first run is the best so far: the score says so, at 100% (the default tempo).
+    await expect(finishedLine).toHaveText(finishedText)
+    await expect(bestLine).toHaveText(/^New best! 100% right, at 100%\.$/)
+
+    const shots = process.env['SCORE_SHOTS']
+    for (const theme of ['light', 'dark'] as const) {
+      await window.evaluate((t) => {
+        document.documentElement.dataset.theme = t
+      }, theme)
+      if (shots) await window.screenshot({ path: path.join(shots, `score-${theme}.png`) })
+    }
+
+    // Leave, open the song again, and run to the end: the same score, now only the best line.
+    await window.getByRole('link', { name: 'Back to your songs' }).click()
+    await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
+    await playRunToEnd()
+    await expect(finishedLine).toHaveText(finishedText)
+    await expect(bestLine).toHaveText(/^Best Learn run: 100% right, at 100%\.$/)
+    await expect(window.getByText('New best')).toHaveCount(0)
   } finally {
     await app.close()
   }
@@ -923,7 +998,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
       await pressKeys(app, rightKeys)
       await expect.poll(async () => (await waitLine.count()) === 0 || (await waitLine.first().textContent()) !== text, { timeout: 10_000 }).toBe(true)
     }
-    await expect(matchLine).toHaveText('Finished: hit 8 of 8 notes.', { timeout: 20_000 })
+    await expect(matchLine).toHaveText(/^Finished\. Right notes: 8 of 8 \(100%\)\./, { timeout: 20_000 })
 
     // Leaving Play and opening the song again remembers Hands: Right.
     await window.getByRole('link', { name: 'Back to your songs' }).click()

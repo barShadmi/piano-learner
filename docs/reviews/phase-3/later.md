@@ -37,3 +37,11 @@
 - The zone letters ("R", "L") are small (about 9 px caps), so they are hard to read at a glance on a small window.
 - `fingerByPitch` leaves a pitch out when the first note of that pitch has no finger, so a later finger for the same pitch is not shown.
 - The zones show the whole song, or the loop section when the loop is on, not just the notes near the playhead.
+
+## From task 9 (score per run)
+- The score ignores tempo: the best line only shows the tempo it was played at (`at 70%`), and a faster run does not beat a slower one.
+- Watch is the only mode with timing. Learn shows only the right-note score and the words "Learn waits for you, so timing is not scored."
+- "Press Listen to hear it again" is hidden while a score shows, so the score block has the room.
+- No score for loop passes: while a loop is on, only the pass line shows (Hit, Missed, Wrong keys).
+- Scores are not yet a history list. The best run per song and mode is kept, but the list of every run belongs to the phase 6 progress screen.
+- After a finished run no mode button looks pressed (`playState.ts` lights none in the finished state), so Listen looks selected on the finished screen. Pre-existing from before task 9.

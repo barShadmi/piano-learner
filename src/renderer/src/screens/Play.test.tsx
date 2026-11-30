@@ -150,7 +150,7 @@ describe('Play with a loop: Watch', () => {
     await click(buttonNamed(/Watch \(no sound\)$/))
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('Song finished')
-    expect(text()).toContain('Finished: hit 0 of')
+    expect(text()).toMatch(/Finished\. Right notes: 0 of \d+ \(0%\)\./)
     expect(pass()).toBeUndefined()
   })
 
@@ -392,5 +392,91 @@ describe('Play with hand zones and finger numbers', () => {
       falling.props!.onSounding(new Map([[72, 'right']]), new Map([[72, 3]]))
     })
     expect(host.querySelector('[data-note="72"]')?.textContent).toBe('R3')
+  })
+})
+
+describe('Play: the score at the end of a run', () => {
+  const storedBest = (mode: string): unknown => JSON.parse(localStorage.getItem(`score:${SONG}:${mode}`) ?? 'null')
+  const worse = { mode: 'watch', total: 20, hit: 0, pitchPercent: 0, onTime: 0, early: 0, late: 0, wrong: 3, tempoPercent: 100 }
+  const perfect = { ...worse, hit: 20, pitchPercent: 100, onTime: 20, timingPercent: 100 }
+
+  it('shows the Watch score and a new best, and saves it', async () => {
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    await act(async () => falling.props!.onEnd())
+    expect(text()).toMatch(/Finished\. Right notes: 0 of \d+ \(0%\)\. On time: none played\. Wrong keys: 0\./)
+    expect(text()).toContain('New best! 0% right, 0% on time, at 100%.')
+    expect(text()).not.toContain('Finished: hit')
+    expect(storedBest('watch')).toMatchObject({ mode: 'watch', hit: 0, pitchPercent: 0 })
+  })
+
+  it('shows the old best and keeps it when the run is not better', async () => {
+    localStorage.setItem(`score:${SONG}:watch`, JSON.stringify(perfect))
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    await act(async () => falling.props!.onEnd())
+    expect(text()).toContain('Best Watch run: 100% right, 100% on time, at 100%.')
+    expect(text()).not.toContain('New best!')
+    expect(storedBest('watch')).toEqual(perfect)
+  })
+
+  it('counts a run once even when the end is seen twice', async () => {
+    localStorage.setItem(`score:${SONG}:watch`, JSON.stringify(worse))
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    await act(async () => {
+      falling.props!.onEnd()
+      falling.props!.onEnd()
+    })
+    expect(text()).toContain('New best!')
+    expect(text()).not.toContain('Best Watch run:')
+  })
+
+  it('Learn shows only the right-notes score and says timing is not scored', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await act(async () => falling.props!.onEnd())
+    expect(text()).toMatch(/Finished\. Right notes: 0 of \d+ \(0%\)\. Wrong keys: 0\. Learn waits for you, so timing is not scored\./)
+    expect(text()).toContain('New best! 0% right, at 100%.')
+    expect(text()).not.toContain('On time')
+    expect(storedBest('learn')).toMatchObject({ mode: 'learn' })
+  })
+
+  it('Listen shows and saves no score', async () => {
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    await act(async () => falling.props!.onEnd())
+    expect(text()).not.toContain('Right notes')
+    expect(text()).not.toContain('best')
+    expect(storedBest('watch')).toBeNull()
+    expect(storedBest('learn')).toBeNull()
+  })
+
+  it('a loop pass shows and saves no score', async () => {
+    seed('loop', { on: true, fromBar: 8, toBar: 8 })
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    await until(() => pass() === 2)
+    expect(text()).not.toContain('Right notes')
+    expect(storedBest('watch')).toBeNull()
+  })
+
+  it('Restart song, a new run and turning the loop on clear the score lines', async () => {
+    await showPlay()
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    await act(async () => falling.props!.onEnd())
+    expect(text()).toContain('New best!')
+    await click(buttonNamed('Restart song'))
+    expect(text()).not.toContain('Right notes')
+    expect(text()).not.toContain('best')
+    await click(buttonNamed(/Watch \(no sound\)$/))
+    await act(async () => falling.props!.onEnd())
+    expect(text()).toContain('Best Watch run:')
+    await click(buttonNamed(/^Loop: /))
+    await click(host.querySelector('input[role="switch"]') as HTMLElement)
+    expect(text()).not.toContain('Right notes')
+    expect(text()).not.toContain('best')
+    await click(buttonNamed(/^Learn/))
+    expect(text()).not.toContain('Best Watch run')
   })
 })
