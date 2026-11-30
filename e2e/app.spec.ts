@@ -384,7 +384,7 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
       expect((await label.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
     }
 
-    await group.getByRole('radio', { name: 'Sheet' }).click()
+    await group.getByRole('radio', { name: 'Sheet', exact: true }).click()
     await expect(window.locator('[data-frames]')).toHaveCount(0)
     await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
     // Note heads are drawn, and the loading message is gone.
@@ -472,13 +472,13 @@ test('Layouts: Both shows the sheet above the falling notes, Learn works in it, 
 
     // The Show radios are in the order Falling notes, Sheet, Both.
     const group = window.getByRole('radiogroup', { name: 'Show' })
-    expect((await group.locator('label').allTextContents()).map((t) => t.trim())).toEqual(['Falling notes', 'Sheet', 'Both'])
+    expect((await group.locator('label').allTextContents()).map((t) => t.trim())).toEqual(['Falling notes', 'Sheet', 'Notes + sheet'])
 
     // From Falling notes, two arrow keys reach Both.
     await group.getByRole('radio', { name: 'Falling notes' }).focus()
     await window.keyboard.press('ArrowRight')
     await window.keyboard.press('ArrowRight')
-    await expect(group.getByRole('radio', { name: 'Both' })).toBeChecked()
+    await expect(group.getByRole('radio', { name: 'Notes + sheet' })).toBeChecked()
 
     // The sheet and the falling notes are both drawn, and only one falling-notes canvas exists.
     await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
@@ -518,7 +518,7 @@ test('Layouts: Both shows the sheet above the falling notes, Learn works in it, 
     await window.getByRole('link', { name: 'Back to your songs' }).click()
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
-    await expect(window.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Both' })).toBeChecked()
+    await expect(window.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Notes + sheet' })).toBeChecked()
   } finally {
     await app.close()
   }
@@ -1144,10 +1144,11 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     await window.keyboard.press('Enter')
     await expect(loopButton).toHaveAttribute('aria-expanded', 'true')
     await window.keyboard.press('Tab')
-    const loopSwitch = window.getByRole('switch', { name: 'Loop', exact: true })
+    // The switch is named by its visible text: "Loop off" now, "Loop on" once it is turned on.
+    const loopSwitch = window.getByRole('switch', { name: 'Loop off', exact: true })
     await expect(loopSwitch).toBeFocused()
     await window.keyboard.press('Space')
-    await expect(loopSwitch).toBeChecked()
+    await expect(window.getByRole('switch', { name: 'Loop on', exact: true })).toBeChecked()
 
     // From bar is already bar 1. To bar starts at bar 8 (the whole song), so its minus button is pressed six times to reach bar 2.
     const fromGroup = window.getByRole('group', { name: 'From bar', exact: true })
@@ -1169,9 +1170,13 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     })
     if (shots) await window.screenshot({ path: path.join(shots, 'loop-light.png') })
 
+    // A click on the hint (no control in it) keeps the menu open.
+    await window.getByText('Repeats these bars. A bar is one measure.').click()
+    await expect(window.getByRole('switch', { name: 'Loop on', exact: true })).toBeVisible()
+
     // Escape closes the menu and gives the focus back to the button.
     await window.keyboard.press('Escape')
-    await expect(loopSwitch).toHaveCount(0)
+    await expect(window.getByRole('switch')).toHaveCount(0)
     const loopNamed = window.getByRole('button', { name: 'Loop: 1–2 (bars 1 to 2)', exact: true })
     await expect(loopNamed).toBeFocused()
     await expect(loopNamed).toContainText('Loop: 1–2')
@@ -1260,6 +1265,10 @@ test('Fingers: the panel opens from the keyboard, shows a finger on each note of
     await expect(first).toBeVisible()
     const initial = await first.inputValue()
     expect(['1', '2', '3', '4', '5']).toContain(initial)
+    // The hint says what the numbers mean, and a click on it keeps the panel open.
+    await expect(window.getByText('Finger numbers: 1 thumb, 2 index, 3 middle, 4 ring, 5 little. Changes follow on the keys.')).toBeVisible()
+    await window.getByText('Finger numbers: 1 thumb').click()
+    await expect(first).toBeVisible()
 
     // Escape closes the panel and gives the focus back to the button.
     await window.keyboard.press('Escape')
@@ -1332,8 +1341,8 @@ test('Zones: the keyboard shows where each hand plays and the finger on the lit 
     expect(Math.abs((await leftEdgeOf('[data-zone="right"]')) - (await leftEdgeOf('[data-note="69"]')))).toBeLessThanOrEqual(2)
     expect(Math.abs((await leftEdgeOf('[data-zone="left"]')) - (await leftEdgeOf('[data-note="38"]')))).toBeLessThanOrEqual(2)
 
-    // The hidden sentence says where each hand plays.
-    await expect(window.locator('[data-zone-text]')).toHaveText(
+    // The one sentence that says where each hand plays is the keyboard's description.
+    await expect(window.getByRole('img', { name: 'Piano keyboard' })).toHaveAccessibleDescription(
       'Right hand plays from A4 to F♯5. Left hand plays from D2 to F♯4.'
     )
 
@@ -1371,7 +1380,7 @@ test('Zones: the keyboard shows where each hand plays and the finger on the lit 
     await window.keyboard.press('Escape')
     await expect(leftZone).toHaveCount(0)
     await expect(rightZone).toHaveCount(1)
-    await expect(window.locator('[data-zone-text]')).toHaveText('Right hand plays from A4 to F♯5.')
+    await expect(window.getByRole('img', { name: 'Piano keyboard' })).toHaveAccessibleDescription('Right hand plays from A4 to F♯5.')
   } finally {
     await app.close()
   }

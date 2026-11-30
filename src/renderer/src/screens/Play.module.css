@@ -389,6 +389,13 @@
   align-self: flex-start;
 }
 
+/* One line of help inside a menu panel (Fingers, Loop). Panels are popovers, so it takes no row of the Play screen. */
+.panelHint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
 /* The Fingers panel: a bar chooser, one row per note of the bar, and a reset button. Same panel as Hands. */
 /* One grid for the whole list: the name column is as wide as the longest name, so every select starts in one line.
    Each row spans the grid and takes its columns (subgrid). */

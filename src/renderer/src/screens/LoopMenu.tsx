@@ -117,13 +117,13 @@ export default function LoopMenu({
         </span>
       </button>
       {open ? (
-        <div id="play-loop-panel" role="group" aria-label="Loop" className={styles.handsPanel} style={{ top }}>
+        <div id="play-loop-panel" role="group" aria-label="Loop" tabIndex={-1} className={styles.handsPanel} style={{ top }}>
+          <p className={styles.panelHint}>Repeats these bars. A bar is one measure.</p>
           <label className={styles.loopSwitch}>
             <input
               type="checkbox"
               role="switch"
               checked={loop.on}
-              aria-label="Loop"
               onChange={(e) => onChange({ ...loop, on: e.target.checked })}
             />
             Loop {loop.on ? 'on' : 'off'}

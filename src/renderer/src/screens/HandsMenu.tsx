@@ -110,7 +110,7 @@ export default function HandsMenu({
         </span>
       </button>
       {open ? (
-        <div id="play-hands-panel" role="group" aria-label="Hands" className={styles.handsPanel} style={{ top }}>
+        <div id="play-hands-panel" role="group" aria-label="Hands" tabIndex={-1} className={styles.handsPanel} style={{ top }}>
           <div className={styles.handsRow}>
             <span className={styles.handsLabel} id="play-hands-label">
               Practice

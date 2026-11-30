@@ -18,7 +18,7 @@ import { measureStartSeconds, songLengthSeconds, songNotesInSeconds } from '../f
 import { mergeLit } from '../keyboard/lit'
 import { applyEvents, keysDownLine, type KeysState } from '../keyboard/keysDown'
 import Keyboard from '../keyboard/Keyboard'
-import { handZones, zoneText } from '../keyboard/zones'
+import { handZones } from '../keyboard/zones'
 import SheetView from '../sheet/SheetView'
 import styles from './Play.module.css'
 import { engineStart, FIRST_TIME_LINE, firstTimeShown, keysPressed, leadInEnd, loopLeadStartS, loopLegend, noPianoText, nextTempoAfterRun, playView, practiceStartS, soundIsRunning, SOUND_OFF, stepUpText, waitingText, type Activity, type Mode } from './playState'
@@ -929,7 +929,7 @@ function PlaySong({ song }: { song: Song }) {
             [
               ['falling', 'Falling notes'],
               ['sheet', 'Sheet'],
-              ['both', 'Both']
+              ['both', 'Notes + sheet']
             ] as const
           ).map(([value, label]) => (
             <label key={value} className={styles.viewOption}>
@@ -974,7 +974,6 @@ function PlaySong({ song }: { song: Song }) {
             </div>
           ) : null}
           <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} fingers={songFingers} zones={zones} />
-          <p className={styles.visuallyHidden} data-zone-text>{zoneText(zones)}</p>
         </div>
         <p className={styles.keysDown}>{keysDownLine(keys)}</p>
       </div>

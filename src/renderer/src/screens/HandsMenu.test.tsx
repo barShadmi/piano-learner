@@ -52,6 +52,11 @@ describe('HandsMenu', () => {
     ])
   })
 
+  it('can take focus itself, so a click on its text (no control) does not close it', async () => {
+    await open()
+    expect(panel()!.getAttribute('tabindex')).toBe('-1')
+  })
+
   it('closes when focus moves out of the menu (Tab past the last choice)', async () => {
     await open()
     const last = [...host.querySelectorAll('input')].pop()!

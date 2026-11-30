@@ -375,7 +375,11 @@ describe('Play with a loop: edge cases', () => {
 })
 
 describe('Play with hand zones and finger numbers', () => {
-  const zoneLine = (): string => host.querySelector('[data-zone-text]')?.textContent ?? ''
+  // The one zone sentence is the keyboard's description (aria-describedby on the keyboard picture).
+  const zoneLine = (): string => {
+    const id = host.querySelector('[role="img"][aria-label="Piano keyboard"]')?.getAttribute('aria-describedby')
+    return id ? (document.getElementById(id)?.textContent ?? '') : ''
+  }
 
   it('names the range of each hand under the keyboard and draws both bands', async () => {
     await showPlay()
@@ -537,9 +541,9 @@ describe('Play: layouts', () => {
   const saved = (): string | null => localStorage.getItem(`layout:${SONG}`)
   const legend = (): string => host.querySelector('#play-legend')?.textContent ?? ''
 
-  it('offers Falling notes, Sheet and Both in that order, starting on the falling notes', async () => {
+  it('offers Falling notes, Sheet and Notes + sheet in that order, starting on the falling notes', async () => {
     await showPlay()
-    expect(radios().map((r) => r.parentElement?.textContent)).toEqual(['Falling notes', 'Sheet', 'Both'])
+    expect(radios().map((r) => r.parentElement?.textContent)).toEqual(['Falling notes', 'Sheet', 'Notes + sheet'])
     expect(radios().map((r) => r.checked)).toEqual([true, false, false])
     expect([count('falling'), count('sheet')]).toEqual([1, 0])
   })
@@ -556,11 +560,11 @@ describe('Play: layouts', () => {
 
   it('shows one canvas area and one sheet at a time when switching', async () => {
     await showPlay()
-    await choose('Both')
+    await choose('Notes + sheet')
     expect([count('falling'), count('sheet')]).toEqual([1, 1])
     await choose('Sheet')
     expect([count('falling'), count('sheet')]).toEqual([0, 1])
-    await choose('Both')
+    await choose('Notes + sheet')
     expect([count('falling'), count('sheet')]).toEqual([1, 1])
     await choose('Falling notes')
     expect([count('falling'), count('sheet')]).toEqual([1, 0])
@@ -568,7 +572,7 @@ describe('Play: layouts', () => {
 
   it('puts the sheet above the falling notes in Both', async () => {
     await showPlay()
-    await choose('Both')
+    await choose('Notes + sheet')
     const sheet = host.querySelector('[data-mock="sheet"]')!
     const fallingArea = host.querySelector('[data-mock="falling"]')!
     expect(sheet.compareDocumentPosition(fallingArea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -577,7 +581,7 @@ describe('Play: layouts', () => {
   it('writes the legend for each layout', async () => {
     await showPlay()
     expect(legend()).toBe('Blue = right hand (R, or a stripe on the right edge) · Orange = left hand (L, or a stripe on the left edge)')
-    await choose('Both')
+    await choose('Notes + sheet')
     expect(legend()).toBe('Blue = right hand (R, or right-edge stripe) · Orange = left hand (L, or left-edge stripe) · Sheet above: top staff = right, bottom = left')
     await choose('Sheet')
     expect(legend()).toBe('Top staff = right hand · Bottom staff = left hand')
@@ -597,7 +601,7 @@ describe('Play: layouts', () => {
     await act(async () => {
       falling.props!.onSounding(new Map([[72, 'right']]), new Map([[72, 3]]))
     })
-    await choose('Both')
+    await choose('Notes + sheet')
     expect(host.querySelector('[data-note="72"]')?.textContent).toBe('R3')
     await choose('Sheet')
     expect(host.querySelector('[data-note="72"]')?.textContent).not.toBe('R3')
