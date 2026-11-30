@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { HandChoice, HandsSetting, OtherHand } from '../../../shared/hands'
 import styles from './Play.module.css'
+import { usePanelPlacement } from './usePanelPlacement'
 
 const HAND_OPTIONS: ReadonlyArray<readonly [HandChoice, string]> = [
   ['both', 'Both hands'],
@@ -61,16 +62,10 @@ export default function HandsMenu({
   belowId?: string
 }) {
   const [open, setOpen] = useState(false)
-  const [top, setTop] = useState<number | undefined>(undefined)
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
 
-  useLayoutEffect(() => {
-    if (!open) return
-    const below = belowId === undefined ? null : document.getElementById(belowId)
-    const bottom = (below ?? button.current)?.getBoundingClientRect().bottom
-    setTop(bottom === undefined ? undefined : bottom + 4)
-  }, [open, belowId])
+  const placement = usePanelPlacement(open, button, belowId)
 
   useEffect(() => {
     if (!open) return
@@ -110,7 +105,7 @@ export default function HandsMenu({
         </span>
       </button>
       {open ? (
-        <div id="play-hands-panel" role="group" aria-label="Hands" tabIndex={-1} className={styles.handsPanel} style={{ top }}>
+        <div id="play-hands-panel" role="group" aria-label="Hands" tabIndex={-1} className={styles.handsPanel} style={placement}>
           <div className={styles.handsRow}>
             <span className={styles.handsLabel} id="play-hands-label">
               Practice

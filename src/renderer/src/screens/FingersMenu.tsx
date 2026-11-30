@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { noteName } from '../../../shared/noteName'
 import type { Finger, Measure, Note } from '../../../shared/song'
 import styles from './Play.module.css'
+import { usePanelPlacement } from './usePanelPlacement'
 
 const FINGERS: readonly Finger[] = [1, 2, 3, 4, 5]
 const SAME_TIME = 1e-6
@@ -56,16 +57,10 @@ export default function FingersMenu({
 }) {
   const [open, setOpen] = useState(false)
   const [bar, setBar] = useState(1)
-  const [top, setTop] = useState<number | undefined>(undefined)
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
 
-  useLayoutEffect(() => {
-    if (!open) return
-    const below = belowId === undefined ? null : document.getElementById(belowId)
-    const bottom = (below ?? button.current)?.getBoundingClientRect().bottom
-    setTop(bottom === undefined ? undefined : bottom + 4)
-  }, [open, belowId])
+  const placement = usePanelPlacement(open, button, belowId)
 
   useEffect(() => {
     if (!open) return
@@ -110,7 +105,7 @@ export default function FingersMenu({
         </span>
       </button>
       {open ? (
-        <div id="play-fingers-panel" role="group" aria-label="Fingers" tabIndex={-1} className={styles.handsPanel} style={{ top }}>
+        <div id="play-fingers-panel" role="group" aria-label="Fingers" tabIndex={-1} className={styles.handsPanel} style={placement}>
           <p className={styles.panelHint}>Finger numbers: 1 thumb, 2 index, 3 middle, 4 ring, 5 little. Changes follow on the keys.</p>
           <div className={styles.loopStepper}>
             <button
@@ -138,14 +133,20 @@ export default function FingersMenu({
           <ul className={styles.fingersList}>
             {inBar.length === 0 ? <li className={styles.fingersNote}>No notes in this bar.</li> : null}
             {inBar.map((n, index) => {
-              // The visible name, then the note's place in the bar, so two rows with the same name are told apart.
-              const name = `${n.hand === 'right' ? 'Right' : 'Left'} hand ${noteName(n.pitch)}`
+              // The visible label is the hand (small) over the place in the bar, so two rows with the same note are told apart.
+              const hand = n.hand === 'right' ? 'Right hand' : 'Left hand'
+              const pitch = noteName(n.pitch)
               return (
                 <li key={n.id} className={styles.fingersRow}>
-                  <span className={styles.fingersName}>{name}</span>
+                  <span className={styles.fingersName}>
+                    <span className={styles.fingersHand} data-hand>
+                      {hand}
+                    </span>
+                    <span data-place>{`Bar ${shownBar}, note ${index + 1}: ${pitch}`}</span>
+                  </span>
                   <select
                     className={styles.fingersSelect}
-                    aria-label={`${name}, note ${index + 1}, finger`}
+                    aria-label={`${hand}, bar ${shownBar}, note ${index + 1}, ${pitch}, finger`}
                     value={n.finger ?? ''}
                     onChange={(e) => onChange(n.id, Number(e.target.value) as Finger)}
                   >

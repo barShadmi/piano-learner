@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { defaultLoop, type LoopSetting } from '../../../shared/loop'
 import { loopAriaLabel, loopLabel } from './playState'
 import styles from './Play.module.css'
+import { usePanelPlacement } from './usePanelPlacement'
 
 // One row of the panel: the name, then minus, "Bar 5" and plus. The buttons are 44 px and keyboard operable.
 // At the end of the song a button does nothing and says so with aria-disabled (it stays focusable).
@@ -66,16 +67,10 @@ export default function LoopMenu({
   belowId?: string
 }) {
   const [open, setOpen] = useState(false)
-  const [top, setTop] = useState<number | undefined>(undefined)
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
 
-  useLayoutEffect(() => {
-    if (!open) return
-    const below = belowId === undefined ? null : document.getElementById(belowId)
-    const bottom = (below ?? button.current)?.getBoundingClientRect().bottom
-    setTop(bottom === undefined ? undefined : bottom + 4)
-  }, [open, belowId])
+  const placement = usePanelPlacement(open, button, belowId)
 
   useEffect(() => {
     if (!open) return
@@ -117,7 +112,7 @@ export default function LoopMenu({
         </span>
       </button>
       {open ? (
-        <div id="play-loop-panel" role="group" aria-label="Loop" tabIndex={-1} className={styles.handsPanel} style={{ top }}>
+        <div id="play-loop-panel" role="group" aria-label="Loop" tabIndex={-1} className={styles.handsPanel} style={placement}>
           <p className={styles.panelHint}>Repeats these bars. A bar is one measure.</p>
           <label className={styles.loopSwitch}>
             <input

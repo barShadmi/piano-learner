@@ -1110,7 +1110,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
   }
 })
 
-// Fingers: bar 1 of the sample is left-hand notes only, and its first note is D3 (pitch 50), so the first row is "Left hand D3, note 1".
+// Fingers: bar 1 of the sample is left-hand notes only, and its first note is D3 (pitch 50), so the first row reads "Bar 1, note 1: D3" under "Left hand".
 test('Fingers: the panel opens from the keyboard, shows a finger on each note of bar 1, a changed finger is remembered', async () => {
   test.setTimeout(120_000)
   const app = await launch()
@@ -1131,7 +1131,7 @@ test('Fingers: the panel opens from the keyboard, shows a finger on each note of
     await fingersButton.focus()
     await window.keyboard.press('Enter')
     await expect(fingersButton).toHaveAttribute('aria-expanded', 'true')
-    const firstName = 'Left hand D3, note 1, finger'
+    const firstName = 'Left hand, bar 1, note 1, D3, finger'
     const first = window.getByRole('combobox', { name: firstName, exact: true })
     await expect(first).toBeVisible()
     const initial = await first.inputValue()
@@ -1226,7 +1226,7 @@ test('Zones: the keyboard shows where each hand plays and the finger on the lit 
     expect(letter).toMatch(/^L[1-5]$/)
     // The falling-note label is drawn on a canvas, so read the finger from the Fingers panel for that note.
     await window.getByRole('button', { name: 'Fingers', exact: true }).click()
-    const panelFinger = window.getByRole('combobox', { name: 'Left hand D3, note 1, finger', exact: true })
+    const panelFinger = window.getByRole('combobox', { name: 'Left hand, bar 1, note 1, D3, finger', exact: true })
     await expect(panelFinger).toHaveValue(letter.slice(1))
     await window.keyboard.press('Escape')
     await expect(panelFinger).toHaveCount(0)
@@ -1368,5 +1368,73 @@ test('at the smallest window the falling notes area is at least 240 px tall', as
   } finally {
     await app.close()
     fs.rmSync(fixtures, { recursive: true, force: true })
+  }
+})
+
+// The Fingers, Hands and Loop panels sit under their own button, never wider than 360 px, and end above the keyboard
+// (so the keys and the zone chips stay visible). A window resize moves them with it. Screenshots: FINGERS_SHOTS, HANDS_SHOTS, LOOP_SHOTS.
+test('Menu panels stay above the keyboard and under their button at 1280x800 and 1024x640, and follow a resize', async () => {
+  test.setTimeout(180_000)
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    const setSize = async (w: number, h: number): Promise<void> => {
+      await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(size[0], size[1]), [w, h])
+      await expect.poll(() => window.evaluate(() => globalThis.innerWidth)).toBe(w)
+      await expect.poll(() => window.evaluate(() => globalThis.innerHeight)).toBe(h)
+    }
+    const menus = [
+      { button: /^Fingers$/, panel: 'play-fingers-panel', shots: process.env['FINGERS_SHOTS'], name: 'fingers' },
+      { button: /^Hands: /, panel: 'play-hands-panel', shots: process.env['HANDS_SHOTS'], name: 'hands' },
+      { button: /^Loop: /, panel: 'play-loop-panel', shots: process.env['LOOP_SHOTS'], name: 'loop' }
+    ]
+    const check = async (menu: (typeof menus)[number], w: number, h: number): Promise<void> => {
+      const button = window.getByRole('button', { name: menu.button })
+      const b = (await button.boundingBox())!
+      const panel = window.locator(`#${menu.panel}`)
+      const p = (await panel.boundingBox())!
+      const k = (await window.getByRole('img', { name: 'Piano keyboard' }).boundingBox())!
+      expect(p.y + p.height).toBeLessThanOrEqual(k.y)
+      expect(p.y).toBeGreaterThanOrEqual(b.y + b.height)
+      expect(p.width).toBeLessThanOrEqual(360 + 1)
+      expect(p.x).toBeGreaterThanOrEqual(0)
+      expect(p.x + p.width).toBeLessThanOrEqual(w)
+      // Under its own button: it starts at the button's left edge, or ends at its right edge when it would not fit.
+      const underButton = Math.abs(p.x - b.x) <= 1 || Math.abs(p.x + p.width - (b.x + b.width)) <= 1 || p.x + p.width >= w - 24 - 1
+      expect(underButton).toBe(true)
+      void h
+    }
+    for (const [w, h] of [
+      [1280, 800],
+      [1024, 640]
+    ] as const) {
+      await setSize(w, h)
+      for (const menu of menus) {
+        await window.getByRole('button', { name: menu.button }).click()
+        await expect(window.locator(`#${menu.panel}`)).toBeVisible()
+        await check(menu, w, h)
+        if (menu.shots) {
+          for (const theme of ['light', 'dark']) {
+            await window.evaluate((t) => {
+              document.documentElement.dataset.theme = t
+            }, theme)
+            await window.screenshot({ path: path.join(menu.shots, `${menu.name}-${w}x${h}-${theme}.png`) })
+          }
+        }
+        await window.keyboard.press('Escape')
+        await expect(window.locator(`#${menu.panel}`)).toHaveCount(0)
+      }
+    }
+    // Resize with a panel open: it is measured again and still ends above the keyboard.
+    await setSize(1280, 800)
+    await window.getByRole('button', { name: 'Fingers', exact: true }).click()
+    await check(menus[0], 1280, 800)
+    await setSize(1024, 640)
+    await check(menus[0], 1024, 640)
+  } finally {
+    await app.close()
   }
 })
