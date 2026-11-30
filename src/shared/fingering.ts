@@ -45,8 +45,13 @@ export const COST = {
    * way (the thumb takes the white key), so a little dearer than the pair above.
    */
   chromaticTwoThree: 0.3,
-  /** Right hand: B flat with a finger other than 4. */
+  /**
+   * Right hand: B flat with a finger other than 4, but only inside a long stepwise run (a scale that goes
+   * past a five-finger position). Inside a five-note position the natural fingers win (G A Bb C D is 1 2 3 1 2).
+   */
   rightBflatNotFour: 2.5,
+  /** Right hand: B flat on finger 4 in a short run, where the hand sits in a position (D E F G A Bb is 1 2 3 1 2 3). */
+  shortRunBflatFour: 1,
   /** Finger 5 on a black key. (Finger 4 on a black key is fine: B flat is played with 4 in every flat scale.) */
   blackKey: 1,
   /**
@@ -92,6 +97,15 @@ export const COST = {
   chordShift: 0.25
 }
 
+/** Largest span of a one-direction stepwise run that still counts as inside a five-finger position. */
+const POSITION_RUN_SPAN = 8
+/**
+ * Neighbouring fingers other than the thumb cannot be spread farther than this, in semitones:
+ * fingers 3 and 4, and 4 and 5, a major third; fingers 2 and 3 a fourth (a broken chord 5 3 2 1 does that).
+ */
+function maxNeighbourSpan(low: number): number {
+  return low === 2 ? 5 : 4
+}
 /** Largest step, in semitones, that is still one hand position (an octave). */
 const MAX_STEP = 12
 /** Largest step a thumb-under or finger-over crossing may cover. */
@@ -117,6 +131,10 @@ interface Group {
   m: number[]
   start: number
   end: number
+  /** Pitch range, in semitones, of the longest one-direction stepwise run through this group (0 for a chord). */
+  runSpan: number
+  /** Pitch range, in semitones, of the whole stepwise stretch around this group (Infinity for a chord). */
+  stretchSpan: number
 }
 
 interface Choice {
@@ -138,16 +156,25 @@ function idealGap(semitones: number): number {
 }
 
 /** Cost of going from mirrored pitch a on finger fa to mirrored pitch b on finger fb. */
-function stepCost(a: number, fa: Finger, b: number, fb: Finger, sign: number): number {
+function stepCost(
+  a: number,
+  fa: Finger,
+  b: number,
+  fb: Finger,
+  sign: number,
+  position = false
+): number {
   let cost = rawStepCost(a, fa, b, fb, sign)
   const size = Math.abs(b - a)
-  if (size === 1 && fa + fb === 5 && (fa === 2 || fa === 3)) {
+  if (!position && size === 1 && fa + fb === 5 && (fa === 2 || fa === 3)) {
     const blackSide = fa === 3 ? a : b
     if (isBlack(sign * blackSide) && !isBlack(sign * (a + b - blackSide))) cost += COST.chromaticTwoThree
   }
   if (size > 0 && size <= MAX_CROSS_STEP) {
-    if (fa === 1 && isBlack(sign * a)) cost += COST.blackThumbStep
-    if (fb === 1 && isBlack(sign * b)) cost += COST.blackThumbStep
+    if (!position) {
+      if (fa === 1 && isBlack(sign * a)) cost += COST.blackThumbStep
+      if (fb === 1 && isBlack(sign * b)) cost += COST.blackThumbStep
+    }
   }
   // A leap of a fourth or more is a hand shift: any two different fingers may follow each other for a small
   // price, except the thumb going under the little finger.
@@ -171,6 +198,9 @@ function rawStepCost(a: number, fa: Finger, b: number, fb: Finger, sign: number)
   const along = (fb - fa) * dir
   if (along > 0) {
     const gap = idealGap(size)
+    // Neighbouring fingers other than the thumb cannot be spread over a big interval.
+    const low = Math.min(fa, fb)
+    if (along === 1 && low >= 2 && size > maxNeighbourSpan(low)) return COST.impossible
     return along > gap ? (along - gap) * COST.gapTooWide : (gap - along) * COST.gapTooNarrow
   }
   if (along === 0) return COST.sameFinger
@@ -194,9 +224,13 @@ function rawStepCost(a: number, fa: Finger, b: number, fb: Finger, sign: number)
   )
 }
 
-function noteCost(pitch: number, finger: Finger, sign: number): number {
-  // Right hand: B flat is played with finger 4 (F, B flat, E flat, A flat, D flat major all do).
-  const bflatPenalty = sign === 1 && pitch % 12 === 10 && finger !== 4 ? COST.rightBflatNotFour : 0
+function noteCost(pitch: number, finger: Finger, sign: number, runSpan: number): number {
+  // Right hand: B flat in a long scale run is played with finger 4 (B flat, E flat, A flat major all do).
+  let bflatPenalty = 0
+  if (sign === 1 && pitch % 12 === 10) {
+    if (runSpan > POSITION_RUN_SPAN) bflatPenalty = finger !== 4 ? COST.rightBflatNotFour : 0
+    else if (finger === 4) bflatPenalty = COST.shortRunBflatFour
+  }
   if (!isBlack(pitch)) return 0
   if (finger === 1) return COST.blackThumb + bflatPenalty
   return (finger === 5 ? COST.blackKey : 0) + bflatPenalty
@@ -242,11 +276,49 @@ function groupNotes(notes: Note[], mirror: boolean): Group[] {
         same: [[note]],
         m: [sign * note.pitch],
         start: note.start,
-        end: note.start + note.duration
+        end: note.start + note.duration,
+        runSpan: 0,
+        stretchSpan: Infinity
       })
     }
   }
+  measureRuns(groups)
   return groups
+}
+
+/** Fill in runSpan and stretchSpan: how far the stepwise line around each single note reaches. */
+function measureRuns(groups: Group[]): void {
+  const single = (g: Group): boolean => g.notes.length === 1
+  const stepwise = (a: Group, b: Group): boolean => {
+    if (!single(a) || !single(b) || b.start - a.end > REST_GAP) return false
+    const size = Math.abs(b.m[0] - a.m[0])
+    return size >= 1 && size <= MAX_CROSS_STEP
+  }
+  // Stretches: maximal chains of stepwise neighbours. Runs: the same chains cut where the direction turns.
+  let from = 0
+  while (from < groups.length) {
+    let to = from
+    while (to + 1 < groups.length && stepwise(groups[to], groups[to + 1])) to++
+    if (single(groups[from])) {
+      const pitches = groups.slice(from, to + 1).map((g) => g.m[0])
+      const stretch = Math.max(...pitches) - Math.min(...pitches)
+      let runFrom = from
+      for (let i = from; i <= to; i++) {
+        const turns =
+          i > from &&
+          i < to &&
+          Math.sign(groups[i].m[0] - groups[i - 1].m[0]) !== Math.sign(groups[i + 1].m[0] - groups[i].m[0])
+        if (turns || i === to) {
+          const run = groups.slice(runFrom, i + 1).map((g) => g.m[0])
+          const span = Math.max(...run) - Math.min(...run)
+          for (let k = runFrom; k <= i; k++) groups[k].runSpan = Math.max(groups[k].runSpan, span)
+          runFrom = i
+        }
+      }
+      for (let k = from; k <= to; k++) groups[k].stretchSpan = stretch
+    }
+    from = to + 1
+  }
 }
 
 /** The finger wanted for a slot: the first valid fixed finger of the notes in it. */
@@ -277,7 +349,7 @@ function choicesFor(group: Group, sign: number, fixed?: Map<string, Finger>): Ch
   return usable.map((fingers) => {
     let own = 0
     for (let i = 0; i < n; i++) {
-      own += noteCost(group.notes[i].pitch, fingers[i], sign)
+      own += noteCost(group.notes[i].pitch, fingers[i], sign, group.runSpan)
       if (i > 0) own += stepCost(group.m[i - 1], fingers[i - 1], group.m[i], fingers[i], sign)
       if (i > 1) {
         own +=
@@ -369,7 +441,8 @@ export function suggestFingering(
                 choices[g - 1][p].fingers[pi],
                 cur.m[ci],
                 choices[g][c].fingers[ci],
-                sign
+                sign,
+                prev.stretchSpan <= POSITION_RUN_SPAN && cur.stretchSpan <= POSITION_RUN_SPAN
               )
         const total = prevCost[p] + move
         if (total < best) {

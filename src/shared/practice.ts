@@ -2,7 +2,7 @@
 // No React and no renderer imports, so they can be tested alone.
 import { filterNotes, type HandChoice } from './hands'
 import { inSection, loopSpan, type LoopSetting } from './loop'
-import { DEFAULT_WINDOW_S, type MatchNote } from './matching'
+import { DEFAULT_WINDOW_S, hitWindowS, type MatchNote } from './matching'
 import { stepUpAfterRun, type RunSummary } from './tempo'
 import { WAIT_KEEP_S } from './waitForKey'
 
@@ -11,6 +11,14 @@ import { WAIT_KEEP_S } from './waitForKey'
  * time on by the difference makes both start from the same note, so none shows Missed.
  */
 export const LEARN_RESTART_OFFSET_S = DEFAULT_WINDOW_S - WAIT_KEEP_S
+
+/**
+ * The hit window for a song at this written tempo (bpm). The matcher measures song seconds, so the beat is 60 / bpm
+ * whatever speed Bar plays at (the clock already slows the song down). No tempo gives DEFAULT_WINDOW_S.
+ */
+export function songWindowS(bpm: number | undefined): number {
+  return hitWindowS(bpm !== undefined && bpm > 0 ? 60 / bpm : undefined)
+}
 
 /** The same offset for a matcher with another window (see hitWindowS). */
 export function learnRestartOffsetS(windowS: number): number {
@@ -59,8 +67,8 @@ export function nextTempoAfterRun(run: {
   changedByHand: boolean
   mode: Mode | undefined
   summary: RunSummary
-  /** Clean rounds in a row including this one. Missing means enough (no count kept). */
-  streak?: number
+  /** Clean rounds in a row including this one. */
+  streak: number
 }): number | undefined {
   if (run.mode !== 'watch' && run.mode !== 'learn') return undefined
   if (run.changedByHand) return undefined
@@ -68,12 +76,13 @@ export function nextTempoAfterRun(run: {
 }
 
 /** The note after the first of two clean rounds. */
-export function onceMoreText(percent: number): string {
-  return `Clean run. Once more at ${percent}% speed to step up.`
+export function onceMoreText(percent: number, unit: 'run' | 'round' = 'run'): string {
+  return `Clean ${unit}. Once more at ${percent}% speed to step up.`
 }
 
 export function stepUpText(percent: number, unit: 'run' | 'round' = 'run'): string {
-  return `Nice ${unit}. Next time: ${percent}% speed.`
+  // A loop round starts the next one at once, so it is "Now"; a finished run is "Next time".
+  return unit === 'round' ? `Nice round. Now ${percent}% speed.` : `Nice run. Next time: ${percent}% speed.`
 }
 
 /**

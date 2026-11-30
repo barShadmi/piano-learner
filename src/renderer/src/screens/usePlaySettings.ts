@@ -5,14 +5,14 @@ import { engineHands, filterNotes, hasSavedHands, loadHands, practised, saveHand
 import { fingerSong } from '../../../shared/fingering'
 import { clearFingers, loadFingers, saveFingers, setFinger, type FingerMap } from '../../../shared/fingers'
 import { inSection, loadLoop, loopSpan, saveLoop, type LoopSetting } from '../../../shared/loop'
-import { hitWindowS, matchNotesFor } from '../../../shared/matching'
+import { matchNotesFor } from '../../../shared/matching'
 import { stepsFor } from '../../../shared/waitForKey'
 import { hasSavedTempo, loadTempo, saveTempo, speedOf } from '../../../shared/tempo'
 import type { Finger, Hand, Song } from '../../../shared/song'
 import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
 import { measureStartSeconds, songLengthSeconds, songNotesInSeconds } from '../../../shared/songTime'
 import { handZones } from '../keyboard/zones'
-import { beginPointS, loopLeadStartS } from '../../../shared/practice'
+import { beginPointS, loopLeadStartS, songWindowS } from '../../../shared/practice'
 
 // The song starts 2 seconds before its first note so the first notes can be seen falling in.
 export const LEAD_IN_S = 2
@@ -43,9 +43,9 @@ export function usePlaySettings(song: Song) {
   const speed = speedOf(tempo.percent)
   // The newest speed, for timers and answers that arrive after a tempo change but before the next render.
   const speedRef = useRef(speed)
-  // The hit window for this song at this speed: half a beat (the beat is longer when slower), at most 0.3 s, at least 0.1 s.
-  const bpm = song.tempos[0]?.bpm
-  const windowS = hitWindowS(bpm !== undefined && bpm > 0 ? 60 / bpm / speed : undefined)
+  // The hit window for this song: half a beat in song seconds (the matcher measures song time, so the speed does not
+  // change it), at most 0.3 s, at least 0.1 s.
+  const windowS = songWindowS(song.tempos[0]?.bpm)
   // Which hand Bar practises, and whether the other hand is heard in Listen. Remembered per song.
   const [hands, setHands] = useState<HandsSetting>(() => loadHands(appStorage(), song.id))
   // The first-time line: shown until the song has a saved setting or Bar has started a run (see firstTimeShown).

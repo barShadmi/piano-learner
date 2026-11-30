@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_WINDOW_S, type MatchNote } from './matching'
 import type { LoopSetting } from './loop'
-import { beginPointS, engineStart, isOtherHandKey, LEARN_RESTART_OFFSET_S, learnRestartOffsetS, loopLeadStartS, nextTempoAfterRun, onceMoreText, practiceStartS, stepUpText } from './practice'
+import { beginPointS, engineStart, isOtherHandKey, LEARN_RESTART_OFFSET_S, learnRestartOffsetS, loopLeadStartS, nextTempoAfterRun, onceMoreText, practiceStartS, songWindowS, stepUpText } from './practice'
 
 describe('engineStart', () => {
   it('waits for the rest of the lead-in when the clock is before 0', () => {
@@ -30,7 +30,7 @@ describe('engineStart at a slower tempo', () => {
 
 describe('nextTempoAfterRun', () => {
   const good = { total: 20, hit: 19, wrong: 0, onTime: 19 }
-  const base = { percent: 60, auto: true, changedByHand: false, mode: 'learn' as const, summary: good }
+  const base = { percent: 60, auto: true, changedByHand: false, mode: 'learn' as const, summary: good, streak: 2 }
   it('steps up after a good Watch or Learn run', () => {
     expect(nextTempoAfterRun(base)).toBe(70)
     expect(nextTempoAfterRun({ ...base, mode: 'watch' })).toBe(70)
@@ -56,7 +56,7 @@ describe('stepUpText', () => {
     expect(stepUpText(70)).toBe('Nice run. Next time: 70% speed.')
   })
   it('says round for a round of a loop', () => {
-    expect(stepUpText(70, 'round')).toBe('Nice round. Next time: 70% speed.')
+    expect(stepUpText(70, 'round')).toBe('Nice round. Now 70% speed.')
   })
 })
 
@@ -179,6 +179,9 @@ describe('onceMoreText', () => {
   it('names the tempo to repeat', () => {
     expect(onceMoreText(60)).toBe('Clean run. Once more at 60% speed to step up.')
   })
+  it('says round for a round of a loop', () => {
+    expect(onceMoreText(50, 'round')).toBe('Clean round. Once more at 50% speed to step up.')
+  })
 })
 
 describe('window-aware helpers', () => {
@@ -192,5 +195,21 @@ describe('window-aware helpers', () => {
     expect(isOtherHandKey(right, left, 48, 1.2, 0.15)).toBe(false)
     expect(isOtherHandKey(right, left, 48, 1.1, 0.15)).toBe(true)
     expect(isOtherHandKey(right, left, 48, 1.2)).toBe(true)
+  })
+})
+
+describe('songWindowS', () => {
+  it('is half a beat of the written tempo, in song seconds, whatever the speed Bar plays at', () => {
+    // 240 bpm: a beat is 0.25 s of song, so the window is 0.125 s (the matcher measures song seconds).
+    expect(songWindowS(240)).toBeCloseTo(0.125, 12)
+  })
+  it('is the default 0.3 s for a slow song, no tempo or a bad tempo', () => {
+    expect(songWindowS(100)).toBe(0.3)
+    expect(songWindowS(undefined)).toBe(0.3)
+    expect(songWindowS(0)).toBe(0.3)
+    expect(songWindowS(-5)).toBe(0.3)
+  })
+  it('is never under 0.1 s', () => {
+    expect(songWindowS(900)).toBe(0.1)
   })
 })

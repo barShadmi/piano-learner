@@ -233,13 +233,14 @@ describe('Play with a loop: Learn', () => {
     await until(() => round() === 2)
     // The first clean round only says to repeat it: two in a row step the tempo up.
     expect(text()).not.toContain('Nice round')
+    expect(text()).toContain('Clean round. Once more at 70% speed to step up.')
     expect(text()).toContain('Tempo 70%')
     for (const [name, key] of [['F#5', 78], ['E5', 76]] as const) {
       await until(() => text().includes(`Waiting for you: ${name}.`))
       await press(key)
     }
     await until(() => round() === 3)
-    expect(text()).toContain('Nice round. Next time: 80% speed.')
+    expect(text()).toContain('Nice round. Now 80% speed.')
     expect(text()).toContain('Tempo 80%')
     expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toEqual({ percent: 80, auto: true })
   })
@@ -271,7 +272,7 @@ describe('Play with a loop: Learn', () => {
     await until(() => text().includes('Waiting for you: E5.'))
     await press(76)
     await until(() => round() === 4)
-    expect(text()).toContain('Nice round. Next time: 70% speed.')
+    expect(text()).toContain('Nice round. Now 70% speed.')
   })
 })
 
@@ -326,6 +327,43 @@ describe('Play with a loop: changing the loop', () => {
     expect(loopSaved()).toEqual({ on: false, fromBar: 5, toBar: 6 })
     await run(1000)
     expect(text()).toContain('Waiting for you: E5.')
+  })
+
+  it('turning the loop off restarts the count of clean rounds: one clean round, loop off, one clean run gives no step-up', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    seed('loop', { on: true, fromBar: 5, toBar: 5 })
+    seed('tempo', { percent: 70, auto: true })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    for (const [name, key] of [['F#5', 78], ['E5', 76]] as const) {
+      await until(() => text().includes(`Waiting for you: ${name}.`))
+      await press(key)
+    }
+    await until(() => round() === 2)
+    expect(text()).toContain('Clean round. Once more at 70% speed to step up.')
+    await openMenu()
+    await click(host.querySelector('input[role="switch"]') as HTMLElement)
+    // The old "once more" note is stale now: it is gone.
+    expect(text()).not.toContain('Once more at 70% speed')
+    // Now one clean run through the rest of the song, every key right.
+    const notes = falling.props!.timed.notes as unknown as Array<{ pitch: number }>
+    const byName = new Map(notes.map((n) => [noteName(n.pitch), n.pitch]))
+    for (let i = 0; i < 400; i++) {
+      let waiting = false
+      for (let t = 0; t < 4000 && !waiting; t += 25) {
+        await run(25)
+        waiting = text().includes('Waiting for you:')
+      }
+      if (!waiting) break
+      const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
+      if (!m) break
+      await press(...m[1].split(/, | and /).map((nm) => byName.get(nm)!))
+    }
+    await act(async () => falling.props!.onEnd())
+    expect(text()).toContain('Song finished')
+    expect(text()).not.toContain('Nice run')
+    expect(text()).toContain('Tempo 70%')
+    expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toEqual({ percent: 70, auto: true })
   })
 
   it('a new range restarts a running song at the section start, with round 1 and empty counts', async () => {
@@ -536,6 +574,57 @@ describe('Play: the score at the end of a run', () => {
     expect(buttonNamed('Loop these bars')).toBeUndefined()
   })
 
+  it('after a clean full-speed left-hand run with a saved right-hand best, the next step is both hands together', async () => {
+    seed('hands', { choice: 'left', other: 'hear' })
+    localStorage.setItem(
+      `score:${SONG}:learn:right`,
+      JSON.stringify({ mode: 'learn', total: 20, hit: 20, pitchPercent: 100, onTime: 20, early: 0, late: 0, wrong: 0, tempoPercent: 100 })
+    )
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    const notes = falling.props!.timed.notes as unknown as Array<{ pitch: number }>
+    const byName = new Map(notes.map((n) => [noteName(n.pitch), n.pitch]))
+    for (let i = 0; i < 400; i++) {
+      let waiting = false
+      for (let t = 0; t < 4000 && !waiting; t += 25) {
+        await run(25)
+        waiting = text().includes('Waiting for you:')
+      }
+      if (!waiting) break
+      const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
+      if (!m) break
+      await press(...m[1].split(/, | and /).map((nm) => byName.get(nm)!))
+    }
+    await act(async () => falling.props!.onEnd())
+    expect(text()).toContain('Wrong keys: 0.')
+    expect(text()).toContain('Now try both hands together.')
+    expect(text()).not.toContain('Try the right hand.')
+  })
+
+  it('a Learn run with wrong keys shows the percent as right first time, not 100%', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await until(() => text().includes('Waiting for you:'))
+    await press(100)
+    await press(100)
+    await press(100)
+    await learnWholeSong()
+    const total = falling.props!.timed.notes.length
+    const expected = Math.round((100 * total) / (total + 3))
+    expect(host.querySelector('[data-score-percent]')?.textContent).toBe(`${expected}%`)
+    expect(text()).toContain('Right first time')
+    expect(text()).toContain(`Right notes: ${total} of ${total}. Wrong keys: 3.`)
+    expect(text()).not.toContain('Clean run.')
+  })
+
+  it('a Learn run with every note right shows 100% right first time', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    expect(host.querySelector('[data-score-percent]')?.textContent).toBe('100%')
+    expect(text()).toContain('Right first time')
+  })
+
   it('the first clean Learn run below full speed asks for one more instead of stepping up', async () => {
     seed('tempo', { percent: 50, auto: true })
     await showPlay()
@@ -543,6 +632,23 @@ describe('Play: the score at the end of a run', () => {
     await learnWholeSong()
     expect(text()).toContain('Clean run. Once more at 50% speed to step up.')
     expect(text()).toContain('Tempo 50%')
+  })
+
+  it('in a sheet layout the once-more sentence shows once, in the result row', async () => {
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    seed('tempo', { percent: 50, auto: true })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    const sentence = 'Clean run. Once more at 50% speed to step up.'
+    const shown = [...host.querySelectorAll('*')].filter(
+      (el) => el.children.length === 0 && (el.textContent ?? '').includes(sentence) && !(el.textContent ?? '').startsWith('Song finished')
+    )
+    expect(shown).toHaveLength(1)
+    expect(host.querySelector('[data-result-row]')?.textContent).toContain(sentence)
+    // The one finish announcement still says it.
+    const announced = [...host.querySelectorAll('[role="status"]')].find((el) => (el.textContent ?? '').startsWith('Song finished'))
+    expect(announced?.textContent).toContain(sentence)
   })
 
   it('clears the finished result when the tempo is changed, so the advice is never stale', async () => {
@@ -898,7 +1004,7 @@ describe('Play mode buttons: words', () => {
     }
     expect(describedBy(/^Listen$/)).toBe('Listen: hear the song.')
     expect(describedBy(/Play along$/)).toBe('Play along: song silent, you play.')
-    expect(describedBy(/^Learn \(wait for you\)$/)).toBe('Learn: waits for you.')
+    expect(describedBy(/^Learn \(waits for you\)$/)).toBe('Learn: waits for you.')
     expect(text()).toContain('Listen: hear the song. Play along: song silent, you play. Learn: waits for you.')
   })
 
@@ -1034,8 +1140,8 @@ describe('Play: changing settings while a run is going (A5)', () => {
     await click(buttonNamed(/^Learn/))
     await until(() => text().includes('Waiting for you: F#5.'))
     await click(buttonNamed('Pause'))
-    expect(buttonNamed(/Learn \(wait for you\)$/).getAttribute('aria-pressed')).toBe('true')
-    await click(buttonNamed(/Learn \(wait for you\)$/))
+    expect(buttonNamed(/Learn \(waits for you\)$/).getAttribute('aria-pressed')).toBe('true')
+    await click(buttonNamed(/Learn \(waits for you\)$/))
     await run(1500)
     expect(text()).toContain('Waiting for you: F#5.')
     await press(78)

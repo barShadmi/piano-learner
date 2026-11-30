@@ -161,41 +161,41 @@ describe('stepUpAfterRun', () => {
   const poor = { total: 10, hit: 5, wrong: 5 }
 
   it('goes up one step after a good run when auto is on', () => {
-    expect(stepUpAfterRun(60, good, true)).toBe(70)
+    expect(stepUpAfterRun(60, good, true, 'learn', 2)).toBe(70)
   })
 
   it('goes up to 100 from 90', () => {
-    expect(stepUpAfterRun(90, good, true)).toBe(100)
+    expect(stepUpAfterRun(90, good, true, 'learn', 2)).toBe(100)
   })
 
   it('does nothing after a poor run', () => {
-    expect(stepUpAfterRun(60, poor, true)).toBeUndefined()
+    expect(stepUpAfterRun(60, poor, true, 'learn', 2)).toBeUndefined()
   })
 
   it('does nothing when auto is off', () => {
-    expect(stepUpAfterRun(60, good, false)).toBeUndefined()
+    expect(stepUpAfterRun(60, good, false, 'learn', 2)).toBeUndefined()
   })
 
   it('does nothing when already at 100', () => {
-    expect(stepUpAfterRun(100, good, true)).toBeUndefined()
+    expect(stepUpAfterRun(100, good, true, 'learn', 2)).toBeUndefined()
   })
 
   it('snaps a percent that is not a step before stepping up: 52 snaps to 50 and goes to 60', () => {
-    expect(stepUpAfterRun(52, good, true)).toBe(60)
+    expect(stepUpAfterRun(52, good, true, 'learn', 2)).toBe(60)
   })
 
   it('snaps 56 to 60 first, so the step after it is 70', () => {
-    expect(stepUpAfterRun(56, good, true)).toBe(70)
+    expect(stepUpAfterRun(56, good, true, 'learn', 2)).toBe(70)
   })
 
   it('does nothing when a non-step percent snaps to 100: 97 gives undefined', () => {
-    expect(stepUpAfterRun(97, good, true)).toBeUndefined()
+    expect(stepUpAfterRun(97, good, true, 'learn', 2)).toBeUndefined()
   })
 
   it('never steps up for a non-finite percent', () => {
-    expect(stepUpAfterRun(Number.NaN, good, true)).toBeUndefined()
-    expect(stepUpAfterRun(Number.POSITIVE_INFINITY, good, true)).toBeUndefined()
-    expect(stepUpAfterRun(Number.NEGATIVE_INFINITY, good, true)).toBeUndefined()
+    expect(stepUpAfterRun(Number.NaN, good, true, 'learn', 2)).toBeUndefined()
+    expect(stepUpAfterRun(Number.POSITIVE_INFINITY, good, true, 'learn', 2)).toBeUndefined()
+    expect(stepUpAfterRun(Number.NEGATIVE_INFINITY, good, true, 'learn', 2)).toBeUndefined()
   })
 })
 
