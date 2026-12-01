@@ -51,6 +51,7 @@ export async function makeSlot(env: SlotEnv, where: HTMLDivElement, onMade: (slo
     drawSubtitle: false,
     drawComposer: false,
     drawPartNames: false,
+    autoBeam: true,
     followCursor: false,
     defaultColorMusic: env.ink,
     cursorsOptions: [{ type: 0, color: env.accent, alpha: 0.2, follow: false }]

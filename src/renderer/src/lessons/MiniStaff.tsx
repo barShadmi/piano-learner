@@ -124,5 +124,6 @@ export default function MiniStaff({ notes, letters = false }: { notes: StaffNote
         <p className={styles.note}>{COULD_NOT_DRAW}</p>
       ) : null}
     </div>
+          autoBeam: true,
   )
 }

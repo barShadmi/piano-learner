@@ -40,13 +40,15 @@ type Props = {
   /** The loop, in bars counted from 0 (both given, or neither). Its start window is kept drawn, so a restart is a swap. */
   loopFromBar?: number
   loopToBar?: number
+  /** Learn mode is on: its waits for a key pause the clock, but the next key may come at once, so that is still running. */
+  learnActive?: boolean
 }
 
-function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopToBar }: Props) {
+function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopToBar, learnActive }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('drawing')
-  const latest = useLatest({ onSystemHeight, fadedHand, loopFromBar, loopToBar })
+  const latest = useLatest({ onSystemHeight, fadedHand, loopFromBar, loopToBar, learnActive })
   // Fades one staff of the current drawing. Set when a drawing is ready, so a change of hands does not draw again.
   const fadeRef = useRef<((hand: Hand | undefined) => void) | undefined>(undefined)
   // Changes when the width or the theme changes, so the music is drawn again.
@@ -159,7 +161,7 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
         // or stuck at a ceiling). A shorter wait is still running: the next key may come at once.
         let lastSeconds = clock.nowSeconds()
         let stuckSince: number | undefined
-        const running = (): boolean => clockRunning(clock.isPlaying, stuckSince, performance.now())
+        const running = (): boolean => clockRunning(clock.isPlaying || latest.current.learnActive === true, stuckSince, performance.now())
         // What to draw next. This is the only place that decides it, so the check in the idle callback and the one before it agree.
         // The only drawing that can happen while the clock runs is from here, in idle time: the next window from 4 bars before
         // the boundary (a song of 4 or more windows: bars 20 and 28 of 40), and a loop start window that is not held, from
@@ -245,7 +247,10 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
           const wanted = barWindow(bar, totalBars)
           const wantedKey = wanted ? `${wanted.from}-${wanted.to}` : ''
           try {
-            if (wanted && wantedKey !== failedFor && (wanted.from !== front.drawn?.from || wanted.to !== front.drawn?.to)) {
+            // A window that failed is left alone, cursor included, until the cursor needs another one.
+            if (failedFor !== '' && wantedKey === failedFor) {
+              // nothing
+            } else if (wanted && (wanted.from !== front.drawn?.from || wanted.to !== front.drawn?.to)) {
               // The cursor left the bars that are drawn. Use the window drawn ahead when it is the one needed; otherwise draw it now.
               const ready = pickSwap(spares, wanted)
               if (ready) swapIn(ready)
@@ -271,8 +276,9 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
               current = target
               keepInView()
             }
-          } catch {
+          } catch (error) {
             // A swap or a drawing that failed: say so, and keep asking for frames. This window is not drawn again until the cursor needs another one.
+            if (wantedKey !== failedFor) console.error('Sheet window could not be drawn', wantedKey, error)
             failedFor = wantedKey
             setStatus('failed')
           }

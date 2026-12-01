@@ -148,7 +148,7 @@ async function settle() {
 
 async function show(
   s: Song = song,
-  extra: { fadedHand?: 'right' | 'left'; onSystemHeight?: (px: number) => void; loopFromBar?: number; loopToBar?: number } = {}
+  extra: { fadedHand?: 'right' | 'left'; onSystemHeight?: (px: number) => void; loopFromBar?: number; loopToBar?: number; learnActive?: boolean } = {}
 ) {
   await act(async () => {
     root.render(<SheetView song={s} clock={clock} {...extra} />)
@@ -207,7 +207,7 @@ describe('SheetView', () => {
 
   it('turns off the title, the automatic resize and the cursor scrolling that OSMD does itself', async () => {
     await show()
-    expect(fake.options).toMatchObject({ drawTitle: false, autoResize: false, followCursor: false, backend: 'svg' })
+    expect(fake.options).toMatchObject({ drawTitle: false, autoResize: false, followCursor: false, backend: 'svg', autoBeam: true })
   })
 
   it('is a named region that the keyboard can reach, so a keyboard user can scroll the music', async () => {
@@ -622,21 +622,41 @@ describe('SheetView', () => {
       expect(fake.cursorAt).toBe(8)
     })
 
-    it('says the music could not be drawn when the swap or the drawing in a frame throws, and keeps asking for frames', async () => {
+    it('says the music could not be drawn when the swap or the drawing in a frame throws, keeps asking for frames, and leaves the cursor alone on that window', async () => {
       await show(long)
       fake.renderThrows = true
       clock.seek(4 * 20) // not drawn ahead: the frame draws on the spot, and that throws
       await frame()
       expect(host.querySelector('[role="alert"]')!.textContent).toContain('The music could not be drawn.')
       expect(frames).toHaveLength(1)
-      // The song is still followed on the next frame.
+      // The window is not tried again, and the cursor does not move over the old drawing.
       fake.renderThrows = false
+      fake.log = []
       await frame()
       expect(frames).toHaveLength(1)
-      expect(fake.cursorAt).toBe(20)
+      expect(fake.log).toEqual([])
+      // Another window is drawn again and the cursor follows.
+      clock.seek(4 * 32)
+      await frame()
+      expect(fake.cursorAt).toBe(32)
     })
 
-    it('does not draw the same failing window again on every frame, and tries again when the cursor needs another window', async () => {
+    it('logs a window that could not be drawn once, with the window and the error', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+      await show(long)
+      fake.renderThrows = true
+      clock.seek(4 * 20)
+      await frame()
+      await frame()
+      await frame()
+      expect(logged).toHaveBeenCalledTimes(1)
+      expect(logged.mock.calls[0][0]).toBe('Sheet window could not be drawn')
+      expect(logged.mock.calls[0][1]).toBe('12-31')
+      expect((logged.mock.calls[0][2] as Error).message).toBe('render failed')
+      logged.mockRestore()
+    })
+
+    it('does not draw the same failing window or move the cursor again on every frame, and tries again when the cursor needs another window', async () => {
       await show(long)
       fake.renderThrows = true
       clock.seek(4 * 20)
@@ -674,6 +694,33 @@ describe('SheetView', () => {
         expect(fake.log.filter((l) => l.startsWith('render'))).toEqual(['render'])
         perf = 1600
         await frame() // stuck for 1.6 s now: the next windows are drawn ahead
+        await settle()
+        expect(fake.log).toContain('options:5-24')
+        expect(fake.log).toContain('options:13-32')
+      })
+
+      it('treats a paused clock as running while Learn is active, until it has stood still for 1.5 s', async () => {
+        clock.play()
+        await show(long, { learnActive: true })
+        await frame()
+        clock.pause() // Learn waiting for a key pauses the clock like this
+        perf = 1000
+        await frame()
+        await settle()
+        expect(fake.log.filter((l) => l.startsWith('render'))).toEqual(['render'])
+        perf = 1600
+        await frame()
+        await settle()
+        expect(fake.log).toContain('options:5-24')
+      })
+
+      it('treats a paused clock as stopped at once when Learn is not active', async () => {
+        clock.play()
+        await show(long)
+        await frame()
+        clock.pause()
+        perf = 100
+        await frame()
         await settle()
         expect(fake.log).toContain('options:5-24')
         expect(fake.log).toContain('options:13-32')
