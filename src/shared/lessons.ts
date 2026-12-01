@@ -189,7 +189,7 @@ export const LESSONS: readonly Lesson[] = [
         id: 'line-or-space',
         title: 'On a line or in a space',
         text: [
-          'Each note sits on a line or in a space. Higher is a higher sound.',
+          'Each note sits on a line or in a space. A note higher on the staff sounds higher.',
           'From the bottom: E is on the first line, F in the first space.',
           'Play E, F, G and A. The letters are under the notes.'
         ],
@@ -315,8 +315,9 @@ export const LESSONS: readonly Lesson[] = [
         id: 'sharp',
         title: 'A sharp is the black key to the right',
         text: [
-          'A sharp (written ♯) is the black key just right of a white key.',
-          'Play F, then F♯. F♯ is the black key just right of F.'
+          'A sharp (written ♯) is the black key just right of a white key, like F♯ just right of F.',
+          'E and B have none: F and C come next.',
+          'Play F, then F♯.'
         ],
         show: { notes: [65, 66], hand: 'right', fingers: { 65: 2, 66: 3 } },
         play: { kind: 'in-order', notes: [65, 66] }
@@ -324,18 +325,19 @@ export const LESSONS: readonly Lesson[] = [
       {
         id: 'c-sharp',
         title: 'Play C♯',
-        text: ['C♯ is the black key just right of the C near middle C. Play it with your right hand.'],
+        text: ['C♯ is the black key just right of middle C. Play it with your right hand.'],
         show: { notes: [61], hand: 'right', fingers: { 61: 2 } },
         play: { kind: 'any-of', notes: [61] },
-        otherOctaveHint: 'That is a C♯, but not the one near middle C.',
-        findHint: 'C♯ is the black key just right of C, near middle C.'
+        otherOctaveHint: 'That is a C♯, but not the one next to middle C.',
+        findHint: 'C♯ is the black key just right of middle C.'
       },
       {
         id: 'd-major',
         title: 'Canon is in D major',
         text: [
           'Canon in D is in D major.',
-          'In D major, every F and every C is played as F♯ and C♯, the black keys.'
+          "The 'in D' in the name means the song is built around the note D. It uses the D major scale.",
+          'Every F and C is played as F♯ and C♯. On the sheet, the two ♯ signs at the start of each line say this: the key signature.'
         ],
         show: { notes: [61, 66], hand: 'right' }
       },

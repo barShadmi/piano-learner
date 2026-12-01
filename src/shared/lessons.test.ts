@@ -336,6 +336,21 @@ describe('C7 lesson content', () => {
     expect(lesson.steps[lesson.steps.length - 1].id).toBe('done')
   })
 
+  it('words the black-key steps plainly: C♯ by middle C, E and B have no black key, what "in D" means', () => {
+    const steps = lessonById('black-keys')!.steps
+    const words = (id: string): string => steps.find((s) => s.id === id)!.text.join(' ')
+    expect(words('c-sharp')).toBe('C♯ is the black key just right of middle C. Play it with your right hand.')
+    expect(words('sharp')).toContain('A sharp (written ♯) is the black key just right of a white key, like F♯ just right of F.')
+    expect(words('sharp')).toContain('E and B have none: F and C come next.')
+    expect(words('d-major')).toContain("The 'in D' in the name means the song is built around the note D. It uses the D major scale.")
+    expect(words('d-major')).toContain('Every F and C is played as F♯ and C♯. On the sheet, the two ♯ signs at the start of each line say this: the key signature.')
+  })
+
+  it('says a higher note on the staff sounds higher, in plain words', () => {
+    const step = lessonById('two-staffs')!.steps.find((s) => s.id === 'line-or-space')!
+    expect(step.text).toContain('Each note sits on a line or in a space. A note higher on the staff sounds higher.')
+  })
+
   it('ends the last lesson with a Practice Canon in D link to the sample song', () => {
     expect(LESSONS[LESSONS.length - 1].practice).toEqual({ label: 'Practice Canon in D', href: '#/play' })
     expect(LESSONS.slice(0, -1).every((l) => l.practice === undefined)).toBe(true)
@@ -392,8 +407,8 @@ describe('wrongKeyHint any-of', () => {
     const middle = lessonById('middle-c')!.steps.find((s) => s.id === 'play')!
     expect(wrongKeyHint(middle, [62])).toBe(`That was D4. ${find}`)
     const sharp = lessonById('black-keys')!.steps.find((s) => s.id === 'c-sharp')!
-    expect(wrongKeyHint(sharp, [60])).toBe('That was C4. C♯ is the black key just right of C, near middle C.')
-    expect(wrongKeyHint(sharp, [73])).toBe('That is a C♯, but not the one near middle C.')
+    expect(wrongKeyHint(sharp, [60])).toBe('That was C4. C♯ is the black key just right of middle C.')
+    expect(wrongKeyHint(sharp, [73])).toBe('That is a C♯, but not the one next to middle C.')
   })
 })
 

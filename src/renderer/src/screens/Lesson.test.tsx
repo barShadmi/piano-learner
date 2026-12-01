@@ -426,7 +426,7 @@ describe('a lesson', () => {
   })
 
   it('explains the octave number once, on the first step that names keys, and not again', async () => {
-    const note = 'The number after a letter counts octaves: D3 is the D just above C3, and C4 is middle C.'
+    const note = 'The number after a letter says which part of the piano the key is in. C4 is middle C, C3 is the C below it, and D3 is the D just above C3.'
     await show(<Lesson lessonId="middle-c" />)
     let withKeys = 0
     let withNote = 0
@@ -477,16 +477,11 @@ describe('a lesson', () => {
     })
   })
 
-  it('says what a sharp is next to the octave note, only in a lesson that uses black keys', async () => {
-    const sharp = '♯ (sharp) means the black key just right of the white key: F♯ is the black key right of F.'
-    await show(<Lesson lessonId="middle-c" />)
-    await click('Next')
-    expect(host.textContent).not.toContain(sharp)
-    act(() => root.render(<div />))
+  it('does not repeat the sharp note on the first black-keys step: the sharp step teaches it', async () => {
     await show(<Lesson lessonId="black-keys" />)
-    expect(host.textContent).toContain(sharp)
+    expect(host.textContent).not.toContain('♯ (sharp) means')
     await click('Next')
-    expect(host.textContent).not.toContain(sharp)
+    expect(host.textContent).toContain('A sharp (written ♯) is the black key just right of a white key')
   })
 
   it('draws a staff for a step that has one, with the notes spelled in words', async () => {
