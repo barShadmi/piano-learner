@@ -83,7 +83,7 @@ export function nextTempoAfterRun(run: {
 
 /** The note after the first of two clean rounds. */
 export function onceMoreText(percent: number, unit: 'run' | 'round' = 'run'): string {
-  return `Clean ${unit}. Once more at ${percent}% speed to step up.`
+  return `Clean ${unit}. Once more at ${percent}% speed to speed up.`
 }
 
 export function stepUpText(percent: number, unit: 'run' | 'round' = 'run'): string {

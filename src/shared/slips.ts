@@ -42,8 +42,9 @@ export function slipTimes(
 }
 
 /**
- * The bar with the most slips. When the top bars tie and two of them sit next to each other, both are named (at most two
- * bars); tied bars that are apart give the first one. Undefined when there is no slip or no bar.
+ * The bar with the most slips, when there is one worth looping: it needs at least two slips. When the top bars tie and two
+ * of them sit next to each other, both are named (at most two bars). Undefined when there is no slip or no bar, when the top
+ * count is one (one slip says nothing about where the trouble is), or when tied bars are apart (no single place to loop).
  */
 export function slipBars(timesS: readonly number[], measureStartsS: readonly number[]): SlipBars | undefined {
   if (timesS.length === 0 || measureStartsS.length === 0) return undefined
@@ -53,9 +54,11 @@ export function slipBars(timesS: readonly number[], measureStartsS: readonly num
     counts.set(bar, (counts.get(bar) ?? 0) + 1)
   }
   const most = Math.max(...counts.values())
+  if (most < 2) return undefined
   const top = [...counts.entries()].filter(([, n]) => n === most).map(([bar]) => bar).sort((a, b) => a - b)
-  const first = top[0]
-  return { fromBar: first, toBar: top.includes(first + 1) ? first + 1 : first }
+  if (top.length === 1) return { fromBar: top[0], toBar: top[0] }
+  const first = top.find((bar) => top.includes(bar + 1))
+  return first === undefined ? undefined : { fromBar: first, toBar: first + 1 }
 }
 
 function ordinal(n: number): string {

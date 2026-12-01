@@ -24,12 +24,17 @@ describe('slipBars', () => {
     expect(slipBars([2.1, 2.5, 4.1, 4.5, 0.2], STARTS)).toEqual({ fromBar: 2, toBar: 3 })
   })
 
-  it('takes the first bar when the tied bars are not neighbours', () => {
-    expect(slipBars([0.5, 6.5], STARTS)).toEqual({ fromBar: 1, toBar: 1 })
+  it('names no bar when the tied bars are not neighbours', () => {
+    expect(slipBars([0.5, 0.7, 6.5, 6.7], STARTS)).toBeUndefined()
+  })
+
+  it('names no bar when the most slips in any bar is one', () => {
+    expect(slipBars([0.5, 6.5], STARTS)).toBeUndefined()
+    expect(slipBars([0.5], STARTS)).toBeUndefined()
   })
 
   it('names at most two bars when three in a row tie', () => {
-    expect(slipBars([0.5, 2.5, 4.5], STARTS)).toEqual({ fromBar: 1, toBar: 2 })
+    expect(slipBars([0.5, 0.6, 2.5, 2.6, 4.5, 4.6], STARTS)).toEqual({ fromBar: 1, toBar: 2 })
   })
 
   it('gives undefined when there are no slips or no bars', () => {

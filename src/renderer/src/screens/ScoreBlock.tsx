@@ -63,12 +63,12 @@ export function ResultCard({ result, onLoopBars, onStep }: { result: RunResult; 
 }
 
 // The same result in two short lines in the status row, for the Sheet and Notes + sheet layouts. The text is aria-hidden.
-// Line 1 holds the counts (Play along: the percent right and on time) and the star for a new best; line 2 is the SHORT
+// Line 1 holds the percent and the counts (Play along: right and on time; Learn: right first time and wrong keys) and the star for a new best; line 2 is the SHORT
 // next step (nextStep().short), which always fits. The whole sentence, the slips and the clean line are in the title of the
 // row, the card and the status message. A line that is still too long is cut with an ellipsis; the buttons never are.
 // The buttons are outside the hidden part so the keyboard and screen readers reach them.
 export function ResultRow({ result, onLoopBars, onStep }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
-  const { parts, next, short, action, clean } = resultView(result, onStep)
+  const { next, short, action, clean } = resultView(result, onStep)
   const line = rowLine(result.score, result.isNew)
   // The row shows only short lines that fit; the whole text is in the title, the card and the status message.
   const whole = [
@@ -82,23 +82,12 @@ export function ResultRow({ result, onLoopBars, onStep }: { result: RunResult; o
   return (
     <div className={styles.resultRow}>
       <div aria-hidden="true" className={styles.resultRowBody} data-result-row="" title={whole}>
-        {line.percent === undefined ? (
-          <p className={styles.resultRowFigure} data-figure="">
-            <span className={styles.resultRowPercent}>
-              {result.isNew ? <span aria-hidden="true">★</span> : null}
-              <span data-score-percent="">{parts.percent}</span>
-            </span>
-            {parts.label !== '' ? <span className={styles.resultRowCaption}>{parts.label}</span> : null}
-          </p>
-        ) : null}
         <div className={styles.resultRowText}>
           <p data-row-line="">
-            {line.percent === undefined ? '' : line.star}
-            {line.percent !== undefined ? (
-              <b className={styles.resultRowPercentInline} data-score-percent="">
-                {line.percent}
-              </b>
-            ) : null}
+            {line.star}
+            <b className={styles.resultRowPercentInline} data-score-percent="">
+              {line.percent}
+            </b>
             {line.text}
           </p>
           <p data-row-line="">{short}</p>
