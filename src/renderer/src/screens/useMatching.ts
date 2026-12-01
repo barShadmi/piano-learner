@@ -79,6 +79,8 @@ function sameSummary(a: MatchSummary, b: MatchSummary): boolean {
 
 /** "Right 12 · Missed 2 · Wrong keys 3", or the end-of-song line. While looping (`round` given) it starts with "Round 3 · " and never says Finished. */
 export function matchStatusText(summary: MatchSummary, finished: boolean, round?: number): string {
+  // A hand with no notes in the song has nothing to count: say so instead of "0 of 0".
+  if (summary.total === 0) return 'No notes for this hand in this song'
   if (round !== undefined) {
     return `Round ${round} · Right ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
   }

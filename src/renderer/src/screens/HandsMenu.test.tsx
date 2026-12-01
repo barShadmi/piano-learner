@@ -97,4 +97,24 @@ describe('HandsMenu', () => {
     await render('left')
     expect(labels()).toEqual(['Practice', 'Other hand in Listen'])
   })
+
+  it('disables a hand the song has no notes for, with a title that says why, and keeps the others on', async () => {
+    await act(async () => {
+      root.render(<HandsMenu hands={{ choice: 'right', other: 'hear' }} noNotesFor={['left']} onChange={() => undefined} />)
+    })
+    await open()
+    const radio = (value: string): HTMLInputElement => host.querySelector(`input[value="${value}"]`) as HTMLInputElement
+    expect(radio('left').disabled).toBe(true)
+    expect(radio('left').closest('label')!.getAttribute('title')).toBe('This song has no left-hand notes')
+    expect(radio('right').disabled).toBe(false)
+    expect(radio('both').disabled).toBe(false)
+  })
+
+  it('names the right hand in the title when it has no notes', async () => {
+    await act(async () => {
+      root.render(<HandsMenu hands={{ choice: 'left', other: 'hear' }} noNotesFor={['right']} onChange={() => undefined} />)
+    })
+    await open()
+    expect(host.querySelector('input[value="right"]')!.closest('label')!.getAttribute('title')).toBe('This song has no right-hand notes')
+  })
 })

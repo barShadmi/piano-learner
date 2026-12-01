@@ -39,6 +39,7 @@ export default function PlayControls({
   onResetBar: (noteIds: string[]) => void
 }) {
   const atBottom = tempo.percent <= TEMPO_STEPS[0]
+  const noNotesFor = (['left', 'right'] as const).filter((hand) => !fingeredNotes.some((n) => n.hand === hand))
   const atTop = tempo.percent >= TEMPO_STEPS[TEMPO_STEPS.length - 1]
   return (
     <div role="group" aria-label="Practice" className={styles.practice}>
@@ -77,7 +78,7 @@ export default function PlayControls({
           Step up when it goes well
         </label>
       </div>
-      <HandsMenu hands={hands} onChange={onHands} belowId="play-legend" />
+      <HandsMenu hands={hands} onChange={onHands} belowId="play-legend" noNotesFor={noNotesFor} />
       <LoopMenu loop={loop} barCount={barCount} onChange={onLoop} belowId="play-legend" />
       <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} belowId="play-legend" />
     </div>

@@ -345,6 +345,13 @@ describe('matchStatusText', () => {
     expect(matchStatusText({ ...base, waiting: 0 }, true, 3)).toBe('Round 3 · Right 12 · Missed 2 · Wrong keys 3')
   })
 
+  it('says there are no notes for the hand instead of 0 of 0', () => {
+    const none = { total: 0, hit: 0, onTime: 0, early: 0, late: 0, missed: 0, wrong: 0, waiting: 0 }
+    expect(matchStatusText(none, true)).toBe('No notes for this hand in this song')
+    expect(matchStatusText(none, false)).toBe('No notes for this hand in this song')
+    expect(matchStatusText(none, false, 2)).toBe('No notes for this hand in this song')
+  })
+
   it('uses the singular for one note', () => {
     expect(matchStatusText({ ...base, total: 1, hit: 1, missed: 0, waiting: 0 }, true)).toBe(
       'Finished: 1 of 1 note right.'

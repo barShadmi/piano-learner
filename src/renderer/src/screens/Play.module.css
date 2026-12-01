@@ -472,6 +472,16 @@
   content: '●';
 }
 
+.viewInput:disabled {
+  cursor: not-allowed;
+}
+
+.viewInput:disabled + .viewLabel {
+  color: var(--text-muted);
+  border-color: var(--border);
+  border-style: dashed;
+}
+
 .viewInput:focus-visible + .viewLabel {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

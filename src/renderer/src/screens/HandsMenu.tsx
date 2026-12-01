@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
+import type { Hand } from '../../../shared/song'
 import type { HandChoice, HandsSetting, OtherHand } from '../../../shared/hands'
 import styles from './Play.module.css'
 import { usePanelPlacement } from './usePanelPlacement'
@@ -21,23 +22,27 @@ function Segmented<T extends string>({
   name,
   value,
   options,
-  onChange
+  onChange,
+  disabledOptions
 }: {
   labelledBy: string
   name: string
   value: T
   options: ReadonlyArray<readonly [T, string]>
   onChange: (value: T) => void
+  /** Choices that cannot be picked, with the reason shown as the title. */
+  disabledOptions?: ReadonlyMap<T, string>
 }) {
   return (
     <div role="radiogroup" aria-labelledby={labelledBy} className={styles.viewSwitch}>
       {options.map(([option, text]) => (
-        <label key={option} className={styles.viewOption}>
+        <label key={option} className={styles.viewOption} title={disabledOptions?.get(option)}>
           <input
             type="radio"
             name={name}
             value={option}
             checked={value === option}
+            disabled={disabledOptions?.has(option)}
             onChange={() => onChange(option)}
             className={styles.viewInput}
           />
@@ -55,12 +60,19 @@ function Segmented<T extends string>({
 function HandsMenu({
   hands,
   onChange,
-  belowId
+  belowId,
+  noNotesFor
 }: {
   hands: HandsSetting
   onChange: (next: HandsSetting) => void
   belowId?: string
+  /** Hands the song has no notes for. Such a hand cannot be picked (unless it is the one already chosen). */
+  noNotesFor?: readonly Hand[]
 }) {
+  const disabledOptions = new Map<HandChoice, string>()
+  for (const hand of noNotesFor ?? []) {
+    if (hands.choice !== hand) disabledOptions.set(hand, `This song has no ${hand}-hand notes`)
+  }
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -115,6 +127,7 @@ function HandsMenu({
               name="play-hands"
               value={hands.choice}
               options={HAND_OPTIONS}
+              disabledOptions={disabledOptions}
               onChange={(choice) => onChange({ ...hands, choice })}
             />
           </div>
