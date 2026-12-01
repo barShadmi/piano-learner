@@ -163,14 +163,28 @@ describe('playView in Learn', () => {
 })
 
 describe('waitingText', () => {
-  it('names one key', () => {
-    expect(waitingText([50])).toBe('Waiting for you: D3.')
+  const note = (pitch: number, hand: 'left' | 'right', finger: 1 | 2 | 3 | 4 | 5 | undefined, startS = 0) => ({ id: `${pitch}@${startS}`, pitch, hand, finger, startS, endS: startS + 1 })
+  it('names one key with its hand and finger', () => {
+    expect(waitingText([78], [note(78, 'right', 3)], 0)).toBe('Waiting for you: F♯5 (right hand, finger 3).')
   })
-  it('names two keys with "and"', () => {
-    expect(waitingText([50, 54])).toBe('Waiting for you: D3 and F#3.')
+  it('names a key with a hand but no finger', () => {
+    expect(waitingText([50], [note(50, 'left', undefined)], 0)).toBe('Waiting for you: D3 (left hand).')
+  })
+  it('names two keys of a chord with the hand letter and finger, joined with "and"', () => {
+    const notes = [note(50, 'left', 5), note(54, 'left', 3)]
+    expect(waitingText([50, 54], notes, 0)).toBe('Waiting for you: D3 (L5) and F♯3 (L3).')
   })
   it('names three keys with commas and "and"', () => {
-    expect(waitingText([48, 52, 55])).toBe('Waiting for you: C3, E3 and G3.')
+    const notes = [note(48, 'left', 5), note(52, 'left', 3), note(55, 'left', 1)]
+    expect(waitingText([48, 52, 55], notes, 0)).toBe('Waiting for you: C3 (L5), E3 (L3) and G3 (L1).')
+  })
+  it('takes the note of that pitch that is nearest to the time the song waits at', () => {
+    const notes = [note(60, 'left', 5, 0), note(60, 'right', 1, 10)]
+    expect(waitingText([60], notes, 9.9)).toBe('Waiting for you: C4 (right hand, finger 1).')
+  })
+  it('names the key alone when the song has no such note', () => {
+    expect(waitingText([50], [], 0)).toBe('Waiting for you: D3.')
+    expect(waitingText([50])).toBe('Waiting for you: D3.')
   })
   it('is empty when nothing is waited for', () => {
     expect(waitingText([])).toBe('')

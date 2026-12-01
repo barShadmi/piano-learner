@@ -336,7 +336,7 @@ describe('Review screen', () => {
     await show()
     await clickChip('D4')
     await click('One key up')
-    expect(chips()[1]).toBe('D#4, quarter note, right hand')
+    expect(chips()[1]).toBe('D♯4, quarter note, right hand')
     expect(text()).toContain('Notes to check: 2')
     expect(disabled('Redo')).toBe(true)
     await click('Undo')
@@ -344,7 +344,7 @@ describe('Review screen', () => {
     expect(text()).toContain('Notes to check: 3')
     expect(disabled('Undo')).toBe(true)
     await click('Redo')
-    expect(chips()[1]).toBe('D#4, quarter note, right hand')
+    expect(chips()[1]).toBe('D♯4, quarter note, right hand')
   })
 
   it('has octave buttons, and Ctrl+Z and Ctrl+Y as undo and redo', async () => {
@@ -367,11 +367,11 @@ describe('Review screen', () => {
     const input = field(NAME_FIELD)
     await act(async () => type(input, 'Bb3'))
     await press('Enter', {}, input)
-    expect(chips()[1]).toBe('A#3, quarter note, right hand')
+    expect(chips()[1]).toBe('A♯3, quarter note, right hand')
     await act(async () => type(field(NAME_FIELD), 'H9'))
     await press('Enter', {}, field(NAME_FIELD))
     expect(status()).toContain('is not a note name')
-    expect(chips()[1]).toBe('A#3, quarter note, right hand')
+    expect(chips()[1]).toBe('A♯3, quarter note, right hand')
   })
 
   it('makes the note shorter or longer by note values, and switches its hand', async () => {
@@ -695,7 +695,7 @@ describe('Review screen', () => {
       await show()
       await clickChip('D4')
       await click('One key up')
-      expect(chips()[1]).toBe('D#4, quarter note, right hand')
+      expect(chips()[1]).toBe('D♯4, quarter note, right hand')
     })
 
     it('shows the length of the selected note with its beats', async () => {
@@ -872,7 +872,7 @@ describe('Review screen', () => {
       await click('Play the correct key')
       await emit([keyOn(70)])
       await click('Line 1')
-      expect(chips()[1]).toBe('A#4, quarter note, right hand')
+      expect(chips()[1]).toBe('A♯4, quarter note, right hand')
       expect(waitingText()).toBe('')
       expect(midiListeners).toHaveLength(0)
     })
@@ -921,7 +921,7 @@ describe('Review screen', () => {
       await click('Play the correct key')
       await emit([keyOn(70), keyOn(72)])
       await click('Line 1')
-      expect(chips()[1]).toBe('A#4, quarter note, right hand')
+      expect(chips()[1]).toBe('A♯4, quarter note, right hand')
     })
 
     it('is cancelled by Esc, and by the button again', async () => {

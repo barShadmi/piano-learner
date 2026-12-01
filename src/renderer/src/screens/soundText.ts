@@ -23,7 +23,7 @@ export function statusLine(state: AudioState): string {
   }
 }
 
-const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const
+const noteNames = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'] as const
 
 // The line under a sound that fell back to another mode. It names the mode the sound uses now,
 // with the same name as the Mode list.

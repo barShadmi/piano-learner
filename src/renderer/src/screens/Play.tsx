@@ -230,7 +230,7 @@ function PlaySong({ song }: { song: Song }) {
       <div className={styles.soundLine}>
         <p className={shownResult !== undefined ? styles.visuallyHidden : learnWaiting ? styles.waitLine : styles.soundReason} role="status">
           {learnWaiting
-            ? waitingText(waitForKey.waitingFor)
+            ? waitingText(waitForKey.waitingFor, shownTimed.notes, clock.nowSeconds())
             : shownResult !== undefined
               ? finishAnnouncement(shownResult, stepNote)
               : blocked !== undefined && !pianoConnected

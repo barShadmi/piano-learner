@@ -410,7 +410,7 @@
   color: var(--text-muted);
 }
 
-/* "Waiting for you: D3 and F#3.": the main instruction in Learn, so it has the full text colour. */
+/* "Waiting for you: D3 (L5) and F♯3 (L3).": the main instruction in Learn, so it has the full text colour. */
 .waitLine {
   margin: 0;
   min-width: 0;

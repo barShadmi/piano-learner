@@ -270,7 +270,7 @@ test('Layouts: Both shows the sheet above the falling notes, Learn works in it, 
 
     // Learn waits at the first note (D3), and the lit key shows its hand and finger.
     await window.getByRole('button', { name: 'Learn (waits for you)', exact: true }).click()
-    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible({ timeout: 10_000 })
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible({ timeout: 10_000 })
     const litKey = window.locator('[data-note="50"]')
     await expect(litKey).toHaveAttribute('data-state', 'left')
     expect(((await litKey.textContent()) ?? '').trim()).toMatch(/^L[1-5]$/)
@@ -466,12 +466,12 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
     await learnButton.click()
     await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
     // The song starts with its 2 s lead-in, then stops at the first note and names its key.
-    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible({ timeout: 10_000 })
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible({ timeout: 10_000 })
 
     // The song does not move on: the same text is still there after a second.
     // Real time must pass: "the song does not move on" has no event to wait for.
     await window.waitForTimeout(1000)
-    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible()
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible()
 
     const shots = process.env['LEARN_SHOTS']
     await window.evaluate(() => {
@@ -484,7 +484,7 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
     await expect(window.locator('[data-match-line]').filter({ hasText: /^Right 0 · Missed 0 · Wrong keys 1$/ })).toBeVisible({
       timeout: 3000
     })
-    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible()
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible()
 
     await window.evaluate(() => {
       document.documentElement.dataset.theme = 'dark'
@@ -496,7 +496,7 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
     await expect(window.locator('[data-match-line]').filter({ hasText: /^Right 1 · Missed 0 · Wrong keys 1$/ })).toBeVisible({
       timeout: 3000
     })
-    await expect(waitLine).toHaveText('Waiting for you: A3.', { timeout: 5000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: A3 \(/, { timeout: 5000 })
 
     // Restart song clears the counts and the waiting line.
     await window.getByRole('button', { name: 'Restart song' }).click()
@@ -560,14 +560,14 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
       document.addEventListener('click', () => (w.learnClickAt ??= performance.now()), { capture: true, once: true })
       new MutationObserver(() => {
         const line = Array.from(document.querySelectorAll('[role="status"]')).find(
-          (el) => el.textContent === 'Waiting for you: D3.'
+          (el) => el.textContent?.startsWith('Waiting for you: D3 (')
         )
         if (line && w.firstStopAt === undefined) w.firstStopAt = performance.now()
       }).observe(document.body, { subtree: true, childList: true, characterData: true })
     })
     await learnButton.click()
     await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
-    await expect(waitLine).toHaveText('Waiting for you: D3.', { timeout: 10_000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: D3 \(/, { timeout: 10_000 })
     const lead = await window.evaluate(() => {
       const w = window as unknown as { learnClickAt?: number; firstStopAt?: number }
       return (w.firstStopAt ?? NaN) - (w.learnClickAt ?? NaN)
@@ -578,7 +578,7 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     // Faster while Learn waits: the label goes to 60% and the song is still held at D3.
     await fasterButton.click()
     await expect(tempoValue).toHaveText('Tempo 60%')
-    await expect(waitLine).toHaveText('Waiting for you: D3.')
+    await expect(waitLine).toHaveText(/^Waiting for you: D3 \(/)
 
     const shots = process.env['TEMPO_SHOTS']
     for (const theme of ['light', 'dark'] as const) {
@@ -593,7 +593,7 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
       await fasterButton.click()
       await expect(tempoValue).toHaveText(label)
     }
-    await expect(waitLine).toHaveText('Waiting for you: D3.')
+    await expect(waitLine).toHaveText(/^Waiting for you: D3 \(/)
 
     // Release D3 and time the gap to the next stop (A3). The page stamps the key arriving and the moment the A3 line
     // appears, both on the page's own clock, so the test process and the message pipe add no delay.
@@ -609,13 +609,13 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
       })
       new MutationObserver(() => {
         const line = Array.from(document.querySelectorAll('[role="status"]')).find(
-          (el) => el.textContent === 'Waiting for you: A3.'
+          (el) => el.textContent?.startsWith('Waiting for you: A3 (')
         )
         if (line && w.nextStopAt === undefined) w.nextStopAt = performance.now()
       }).observe(document.body, { subtree: true, childList: true, characterData: true })
     })
     await pressKeys(app, [50])
-    await expect(waitLine).toHaveText('Waiting for you: A3.', { timeout: 5000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: A3 \(/, { timeout: 5000 })
     const stamps = await window.evaluate(() => {
       const w = window as unknown as { nextStopAt?: number; releasedAt?: number }
       return { stopAt: w.nextStopAt, releasedAt: w.releasedAt }
@@ -649,7 +649,7 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
 // Reads "Waiting for you: D3 and F♯3." into MIDI numbers, using the app's numbering (C4 is 60).
 function pitchesOf(line: string): number[] {
   const BASE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
-  const body = line.replace(/^Waiting for you: /, '').replace(/\.$/, '')
+  const body = line.replace(/^Waiting for you: /, '').replace(/\.$/, '').replace(/ \([^)]*\)/g, '')
   return body.split(/, | and /).map((name) => {
     const m = /^([A-G])([♯#b♭]?)(-?\d+)$/.exec(name)
     if (!m) throw new Error(`Cannot read the note name "${name}"`)
@@ -1017,7 +1017,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     const readWait = async (): Promise<string | undefined> =>
       (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
 
-    // With both hands, Learn goes through the left hand's opening. At the step where the right hand's F#5 comes in,
+    // With both hands, Learn goes through the left hand's opening. At the step where the right hand's F♯5 comes in,
     // the line names the left-hand key too: more keys than the one key Right asks for below.
     await learnButton.click()
     let bothStep: string | undefined
@@ -1069,8 +1069,8 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await learnButton.click()
     await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
     // The song starts 2 s before the first right-hand note and waits there: one note (fewer than with Both), a right-hand note.
-    await expect(waitLine).toHaveText('Waiting for you: F#5.', { timeout: 6_000 })
-    expect(pitchesOf('Waiting for you: F#5.').length).toBeLessThan(bothCount)
+    await expect(waitLine).toHaveText(/^Waiting for you: F♯5 \(/, { timeout: 6_000 })
+    expect(pitchesOf('Waiting for you: F♯5.').length).toBeLessThan(bothCount)
 
     await window.evaluate(() => {
       document.documentElement.dataset.theme = 'dark'
@@ -1088,13 +1088,13 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     // A key that neither hand has is a wrong key.
     await pressKeys(app, [100])
     await expect(matchLine).toHaveText('Right 0 · Missed 0 · Wrong keys 1', { timeout: 3000 })
-    await expect(waitLine).toHaveText('Waiting for you: F#5.')
+    await expect(waitLine).toHaveText(/^Waiting for you: F♯5 \(/)
     await releaseKeys(app, [100])
 
     // The right-hand key moves the song on to the next right-hand note (E5).
     await pressKeys(app, [78])
     await expect(matchLine).toHaveText('Right 1 · Missed 0 · Wrong keys 1', { timeout: 3000 })
-    await expect(waitLine).toHaveText('Waiting for you: E5.', { timeout: 5000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: E5 \(/, { timeout: 5000 })
     await releaseKeys(app, [78])
 
     // A second run to the end. At each stop a left-hand key sounding then is pressed first (not asked, not wrong),
@@ -1218,9 +1218,9 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     // The first pass named D3 first. After the 16th note the second pass starts: its status says Round 2,
     // the song waits at D3 again, and no finished block is shown.
     expect(steps).toHaveLength(16)
-    expect(steps[0]).toBe('Waiting for you: D3.')
+    expect(steps[0]).toMatch(/^Waiting for you: D3 \(/)
     await expect(window.locator('[data-match-line]').filter({ hasText: /^Round 2 · / })).toBeVisible({ timeout: 10_000 })
-    await expect(waitLine).toHaveText('Waiting for you: D3.', { timeout: 10_000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: D3 \(/, { timeout: 10_000 })
     await expect(window.getByText(/Song finished|Right notes: /)).toHaveCount(0)
 
     // Round 2 really holds in the section: pressing D3 moves on to the section's second note (from the sample, not
@@ -1236,7 +1236,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     expect(secondStep).toBeDefined()
     await pressKeys(app, [50])
     await expect.poll(async () => (await readWait()) ?? '', { timeout: 10_000 }).toMatch(/^Waiting for you: [A-G]/)
-    await expect.poll(async () => (await readWait()) ?? '', { timeout: 10_000 }).not.toBe('Waiting for you: D3.')
+    await expect.poll(async () => (await readWait()) ?? '', { timeout: 10_000 }).not.toMatch(/^Waiting for you: D3 \(/)
     expect(pitchesOf((await readWait()) ?? '')).toEqual([secondStep])
 
     await window.evaluate(() => {
@@ -1364,7 +1364,7 @@ test('Zones: the keyboard shows where each hand plays and the finger on the lit 
 
     // Learn waits at D3. The lit key's letter is the hand and the finger, and the finger is the one the Fingers panel shows.
     await window.getByRole('button', { name: 'Learn (waits for you)', exact: true }).click()
-    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible({ timeout: 10_000 })
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible({ timeout: 10_000 })
     const litKey = window.locator('[data-note="50"]')
     await expect(litKey).toHaveAttribute('data-state', 'left')
     const letter = ((await litKey.textContent()) ?? '').trim()

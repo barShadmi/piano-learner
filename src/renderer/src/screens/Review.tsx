@@ -532,7 +532,7 @@ export default function Review({ scanId }: { scanId: string }) {
     if (!selected) return
     const midi = pitchFromName(value)
     if (midi === undefined) {
-      setMessage(`“${value.trim()}” is not a note name. Try C4 or F#3.`)
+      setMessage(`“${value.trim()}” is not a note name. Try C4 or F♯3.`)
       return
     }
     const next = setPitch(draft, selected.id, midi)

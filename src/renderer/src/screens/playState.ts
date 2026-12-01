@@ -2,6 +2,7 @@
 import { noteName } from '../../../shared/noteName'
 import type { LoopSetting } from '../../../shared/loop'
 import type { Mode } from '../../../shared/practice'
+import type { NoteTiming } from '../../../shared/timedNotes'
 
 /** What the song is doing now. */
 export type Activity = 'idle' | 'starting' | 'listen' | 'watch' | 'learn' | 'paused' | 'finished'
@@ -83,10 +84,24 @@ export function playView(state: { activity: Activity; reason?: string; mode?: Mo
   }
 }
 
-// "Waiting for you: D3 and F#3." Empty when there is nothing to wait for.
-export function waitingText(pitches: readonly number[]): string {
+/** A key in the waiting line: "F♯5 (right hand, finger 3)" alone, "D3 (L5)" in a chord, or just the name when the song has no such note. */
+function waitingKey(pitch: number, notes: readonly NoteTiming[], atS: number, short: boolean): string {
+  let best: NoteTiming | undefined
+  for (const n of notes) {
+    if (n.pitch === pitch && (best === undefined || Math.abs(n.startS - atS) < Math.abs(best.startS - atS))) best = n
+  }
+  const name = noteName(pitch)
+  if (best === undefined) return name
+  if (short) return best.finger === undefined ? `${name} (${best.hand === 'left' ? 'L' : 'R'})` : `${name} (${best.hand === 'left' ? 'L' : 'R'}${best.finger})`
+  return best.finger === undefined ? `${name} (${best.hand} hand)` : `${name} (${best.hand} hand, finger ${best.finger})`
+}
+
+// "Waiting for you: F♯5 (right hand, finger 3)." or "Waiting for you: D3 (L5) and F♯3 (L3)." for a chord.
+// `notes` are the song's notes with fingers; the note of each key nearest to `atS` (where the song waits) gives its hand and finger.
+// Empty when there is nothing to wait for.
+export function waitingText(pitches: readonly number[], notes: readonly NoteTiming[] = [], atS = 0): string {
   if (pitches.length === 0) return ''
-  const names = pitches.map((p) => noteName(p))
+  const names = pitches.map((p) => waitingKey(p, notes, atS, pitches.length > 1))
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   return `Waiting for you: ${list}.`
 }

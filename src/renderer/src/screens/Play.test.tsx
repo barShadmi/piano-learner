@@ -190,21 +190,21 @@ describe('Play with a loop: Learn', () => {
     seed('loop', { on: true, fromBar: 5, toBar: 6 })
     await showPlay()
     await click(buttonNamed(/^Learn/))
-    await until(() => text().includes('Waiting for you: F#5.'))
+    await until(() => text().includes('Waiting for you: F♯5 ('))
     expect(round()).toBe(1)
     await press(78)
-    await until(() => text().includes('Waiting for you: E5.'))
+    await until(() => text().includes('Waiting for you: E5 ('))
     await press(76)
-    await until(() => text().includes('Waiting for you: D5.'))
+    await until(() => text().includes('Waiting for you: D5 ('))
     await press(74)
-    await until(() => text().includes('Waiting for you: C#5.'))
+    await until(() => text().includes('Waiting for you: C♯5 ('))
     expect(round()).toBe(1)
     expect(text()).toContain('Round 1 · Right 3 · Missed 0 · Wrong keys 0')
     await press(73)
     // The last step of the section is done: the next round is there at once, waiting at the first step again.
     await until(() => round() === 2)
     expect(text()).not.toContain('Finished')
-    await until(() => text().includes('Waiting for you: F#5.'))
+    await until(() => text().includes('Waiting for you: F♯5 ('))
     expect(text()).toContain('Round 2 · Right 0 · Missed 0 · Wrong keys 0')
   })
 
@@ -213,11 +213,11 @@ describe('Play with a loop: Learn', () => {
     await showPlay()
     await click(buttonNamed(/^Learn/))
     await until(() => text().includes('Waiting for you:'))
-    expect(text()).toContain('F#5')
+    expect(text()).toContain('F♯5')
     await click(buttonNamed('Restart song'))
     await click(buttonNamed(/^Learn/))
     await until(() => text().includes('Waiting for you:'))
-    expect(text()).toContain('F#5')
+    expect(text()).toContain('F♯5')
   })
 
   it('two good rounds in a row step the tempo up for the next round', async () => {
@@ -226,8 +226,8 @@ describe('Play with a loop: Learn', () => {
     seed('tempo', { percent: 70, auto: true })
     await showPlay()
     await click(buttonNamed(/^Learn/))
-    for (const [name, key] of [['F#5', 78], ['E5', 76]] as const) {
-      await until(() => text().includes(`Waiting for you: ${name}.`))
+    for (const [name, key] of [['F♯5', 78], ['E5', 76]] as const) {
+      await until(() => text().includes(`Waiting for you: ${name} (`))
       await press(key)
     }
     await until(() => round() === 2)
@@ -235,8 +235,8 @@ describe('Play with a loop: Learn', () => {
     expect(text()).not.toContain('Nice round')
     expect(text()).toContain('Clean round. Once more at 70% speed to step up.')
     expect(text()).toContain('Tempo 70%')
-    for (const [name, key] of [['F#5', 78], ['E5', 76]] as const) {
-      await until(() => text().includes(`Waiting for you: ${name}.`))
+    for (const [name, key] of [['F♯5', 78], ['E5', 76]] as const) {
+      await until(() => text().includes(`Waiting for you: ${name} (`))
       await press(key)
     }
     await until(() => round() === 3)
@@ -251,25 +251,25 @@ describe('Play with a loop: Learn', () => {
     seed('tempo', { percent: 70, auto: true })
     await showPlay()
     await click(buttonNamed(/^Learn/))
-    await until(() => text().includes('Waiting for you: F#5.'))
+    await until(() => text().includes('Waiting for you: F♯5 ('))
     await click(buttonNamed('Slower'))
     await press(78)
-    await until(() => text().includes('Waiting for you: E5.'))
+    await until(() => text().includes('Waiting for you: E5 ('))
     await press(76)
     await until(() => round() === 2)
     expect(text()).not.toContain('Nice round')
     expect(text()).toContain('Tempo 60%')
     // The next round is clean on its own, but one clean round is not enough.
-    await until(() => text().includes('Waiting for you: F#5.'))
+    await until(() => text().includes('Waiting for you: F♯5 ('))
     await press(78)
-    await until(() => text().includes('Waiting for you: E5.'))
+    await until(() => text().includes('Waiting for you: E5 ('))
     await press(76)
     await until(() => round() === 3)
     expect(text()).not.toContain('Nice round')
     // ... and a second good round in a row steps up.
-    await until(() => text().includes('Waiting for you: F#5.'))
+    await until(() => text().includes('Waiting for you: F♯5 ('))
     await press(78)
-    await until(() => text().includes('Waiting for you: E5.'))
+    await until(() => text().includes('Waiting for you: E5 ('))
     await press(76)
     await until(() => round() === 4)
     expect(text()).toContain('Nice round. Now 70% speed.')
@@ -319,14 +319,14 @@ describe('Play with a loop: changing the loop', () => {
     seed('loop', { on: true, fromBar: 5, toBar: 6 })
     await showPlay()
     await click(buttonNamed(/^Learn/))
-    await until(() => text().includes('Waiting for you: F#5.'))
+    await until(() => text().includes('Waiting for you: F♯5 ('))
     await press(78)
-    await until(() => text().includes('Waiting for you: E5.'))
+    await until(() => text().includes('Waiting for you: E5 ('))
     await openMenu()
     await click(host.querySelector('input[role="switch"]') as HTMLElement)
     expect(loopSaved()).toEqual({ on: false, fromBar: 5, toBar: 6 })
     await run(1000)
-    expect(text()).toContain('Waiting for you: E5.')
+    expect(text()).toContain('Waiting for you: E5 (')
   })
 
   it('turning the loop off restarts the count of clean rounds: one clean round, loop off, one clean run gives no step-up', async () => {
@@ -335,8 +335,8 @@ describe('Play with a loop: changing the loop', () => {
     seed('tempo', { percent: 70, auto: true })
     await showPlay()
     await click(buttonNamed(/^Learn/))
-    for (const [name, key] of [['F#5', 78], ['E5', 76]] as const) {
-      await until(() => text().includes(`Waiting for you: ${name}.`))
+    for (const [name, key] of [['F♯5', 78], ['E5', 76]] as const) {
+      await until(() => text().includes(`Waiting for you: ${name} (`))
       await press(key)
     }
     await until(() => round() === 2)
@@ -357,7 +357,7 @@ describe('Play with a loop: changing the loop', () => {
       if (!waiting) break
       const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
       if (!m) break
-      await press(...m[1].split(/, | and /).map((nm) => byName.get(nm)!))
+      await press(...m[1].replace(/ \([^)]*\)/g, '').split(/, | and /).map((nm) => byName.get(nm)!))
     }
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('Song finished')
@@ -528,7 +528,7 @@ describe('Play: the score at the end of a run', () => {
       await until(() => text().includes('Waiting for you:') || allRight(), 60_000)
       const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
       if (!m) break
-      const names = m[1].split(/, | and /)
+      const names = m[1].replace(/ \([^)]*\)/g, '').split(/, | and /)
       await press(...names.map((nm) => byName.get(nm)!))
     }
     // The stand-in falling notes end the song when asked, like the real ones at the last note.
@@ -593,7 +593,7 @@ describe('Play: the score at the end of a run', () => {
       if (!waiting) break
       const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
       if (!m) break
-      await press(...m[1].split(/, | and /).map((nm) => byName.get(nm)!))
+      await press(...m[1].replace(/ \([^)]*\)/g, '').split(/, | and /).map((nm) => byName.get(nm)!))
     }
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('Wrong keys: 0.')
@@ -647,7 +647,7 @@ describe('Play: the score at the end of a run', () => {
       if (!waiting) break
       const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
       if (!m) break
-      await press(...m[1].split(/, | and /).map((nm) => byName.get(nm)!))
+      await press(...m[1].replace(/ \([^)]*\)/g, '').split(/, | and /).map((nm) => byName.get(nm)!))
     }
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('Try the right hand.')
@@ -1203,14 +1203,14 @@ describe('Play: changing settings while a run is going (A5)', () => {
     seed('hands', { choice: 'right', other: 'hear' })
     await showPlay()
     await click(buttonNamed(/^Learn/))
-    await until(() => text().includes('Waiting for you: F#5.'))
+    await until(() => text().includes('Waiting for you: F♯5 ('))
     await click(buttonNamed('Pause'))
     expect(buttonNamed(/Learn \(waits for you\)$/).getAttribute('aria-pressed')).toBe('true')
     await click(buttonNamed(/Learn \(waits for you\)$/))
     await run(1500)
-    expect(text()).toContain('Waiting for you: F#5.')
+    expect(text()).toContain('Waiting for you: F♯5 (')
     await press(78)
-    await until(() => text().includes('Waiting for you: E5.'))
+    await until(() => text().includes('Waiting for you: E5 ('))
   })
 })
 
