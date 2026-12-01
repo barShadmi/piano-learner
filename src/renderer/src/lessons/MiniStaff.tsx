@@ -36,6 +36,16 @@ export function staffInWords(notes: StaffNotes): string {
   return ['Staff with the notes.', part('right'), part('left')].filter(Boolean).join(' ')
 }
 
+// Puts the letter of each pitched note under it, as a lyric. A lyric goes last inside its note.
+export function withLetters(xml: string): string {
+  return xml.replace(/<note>[\s\S]*?<\/note>/g, (note) => {
+    const step = /<step>([A-G])<\/step>/.exec(note)?.[1]
+    if (!step) return note
+    const sharp = /<alter>1<\/alter>/.test(note) ? '♯' : ''
+    return note.replace('</note>', `<lyric><text>${step}${sharp}</text></lyric></note>`)
+  })
+}
+
 const readToken = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
 // OSMD leaves empty room around the music. Crop the drawing to what is on it, so the box is as small as the staff.
@@ -54,7 +64,7 @@ function fitToContent(host: HTMLElement): void {
   }
 }
 
-export default function MiniStaff({ notes }: { notes: StaffNotes }) {
+export default function MiniStaff({ notes, letters = false }: { notes: StaffNotes; letters?: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('drawing')
   const song = useMemo(() => lessonSong(notes), [notes])
@@ -69,7 +79,8 @@ export default function MiniStaff({ notes }: { notes: StaffNotes }) {
       try {
         const { OpenSheetMusicDisplay: Osmd } = await import('opensheetmusicdisplay')
         if (cancelled) return
-        const { xml } = songToMusicXml(song, { hideTempo: true })
+        const made = songToMusicXml(song, { hideTempo: true }).xml
+        const xml = letters ? withLetters(made) : made
         const instance = new Osmd(host, {
           backend: 'svg',
           autoResize: false,
@@ -100,7 +111,7 @@ export default function MiniStaff({ notes }: { notes: StaffNotes }) {
       }
       host.replaceChildren()
     }
-  }, [song])
+  }, [song, letters])
 
   return (
     <div className={styles.staff} data-mini-staff={status}>

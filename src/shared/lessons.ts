@@ -15,6 +15,8 @@ export interface LessonStep {
   play?: { kind: 'any-of' | 'all-of' | 'in-order'; notes: number[]; steady?: boolean }
   /** Notes to draw on a small staff. */
   staff?: {
+    /** Print the letter (C, D, E ...) under each note. */
+    letters?: boolean
     notes: { pitch: number; hand: 'right' | 'left'; start: number; duration: number }[]
   }
   /** Said when Bar presses the same letter in another octave instead of the one asked for. */
@@ -43,7 +45,8 @@ export const LESSONS: readonly Lesson[] = [
           'Sit tall, with your back straight.',
           'Keep your fingers curved, as if you hold a small ball.',
           'Keep your wrists level, not high and not low.',
-          'Your thumb rests on its side, not flat.'
+          'Your thumb rests on its side, not flat.',
+          'Sit so your forearms are level with the keys and your elbows are a little in front of your body. Keep your feet flat on the floor.'
         ]
       },
       {
@@ -186,14 +189,34 @@ export const LESSONS: readonly Lesson[] = [
         text: [
           'Each note sits on a line or in a space between two lines.',
           'Count the lines from the bottom. Higher on the staff means a higher sound.',
-          'In the treble clef, E is on the first line and F is in the first space.'
+          'In the treble clef, E is on the first line and F is in the first space.',
+          'Play E, F, G and A, one after another. Each letter is printed under its note.'
         ],
+        show: { notes: [64, 65, 67, 69], hand: 'right', fingers: { 64: 1, 65: 2, 67: 3, 69: 4 } },
+        play: { kind: 'in-order', notes: [64, 65, 67, 69] },
         staff: {
+          letters: true,
           notes: [
             { pitch: 64, hand: 'right', start: 0, duration: 1 },
             { pitch: 65, hand: 'right', start: 1, duration: 1 },
             { pitch: 67, hand: 'right', start: 2, duration: 1 },
             { pitch: 69, hand: 'right', start: 3, duration: 1 }
+          ]
+        }
+      },
+      {
+        id: 'bass-lines',
+        title: 'Lines and spaces in the bass clef',
+        text: [
+          'The bass clef counts the same way, from the bottom line.',
+          'In the bass clef, G is on the bottom line and A is in the first space.'
+        ],
+        show: { notes: [43, 45], hand: 'left', fingers: { 43: 3, 45: 2 } },
+        staff: {
+          letters: true,
+          notes: [
+            { pitch: 43, hand: 'left', start: 0, duration: 1 },
+            { pitch: 45, hand: 'left', start: 1, duration: 1 }
           ]
         }
       },
@@ -245,6 +268,7 @@ export const LESSONS: readonly Lesson[] = [
         id: 'whole',
         title: 'The whole note',
         text: [
+          'The 4 over 4 at the start means 4 beats in each bar. A bar is the space between two upright lines.',
           'A whole note is 4 beats. It fills a whole bar.',
           'Hold it and count 1, 2, 3, 4.'
         ],

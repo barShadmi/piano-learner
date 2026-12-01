@@ -255,6 +255,7 @@ describe('a lesson', () => {
     await show(<Lesson lessonId="two-staffs" />)
     await click('Next')
     await click('Next')
+    await click('Skip this step')
     await click('Next')
     expect(host.querySelector('h2')?.textContent).toBe('Middle C between the staffs')
     await press(60)
@@ -418,6 +419,29 @@ describe('a lesson', () => {
     expect(label).toContain('C4, D4, E4')
     expect(label).toContain('Left hand')
     expect(label).toContain('C3, D3, E3')
+  })
+
+  it('prints the letter under each note only on the steps that ask for it', async () => {
+    await show(<Lesson lessonId="two-staffs" />)
+    expect(osmd.xmls[0]).not.toContain('<lyric>')
+    await click('Next')
+    await click('Next')
+    expect(host.querySelector('h2')?.textContent).toBe('On a line or in a space')
+    await flush()
+    const xml = osmd.xmls[osmd.xmls.length - 1]
+    expect([...xml.matchAll(/<lyric><text>(\w)<\/text><\/lyric>/g)].map((m) => m[1])).toEqual(['E', 'F', 'G', 'A'])
+  })
+
+  it('lights E F G A with finger letters on the keys and asks for them in order', async () => {
+    await show(<Lesson lessonId="two-staffs" />)
+    await click('Next')
+    await click('Next')
+    expect(keyState(64)).toBe('right')
+    expect(keyState(69)).toBe('right')
+    await press(64, 65, 67)
+    expect(status()).toContain('3 of 4 played')
+    await press(69)
+    expect(isBlocked(button('Next'))).toBe(false)
   })
 
   it('says so in plain words when the staff cannot be drawn', async () => {

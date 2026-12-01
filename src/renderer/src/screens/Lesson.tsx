@@ -188,7 +188,7 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
             ) : null}
           </div>
           <div className={styles.visual}>
-            {step.staff ? <MiniStaff key={step.id} notes={step.staff.notes} /> : null}
+            {step.staff ? <MiniStaff key={step.id} notes={step.staff.notes} letters={step.staff.letters} /> : null}
             <Keyboard lit={lit} range={step.wholeKeyboard ? undefined : rangeAround(step.show?.notes ?? [60])} />
           </div>
         </div>

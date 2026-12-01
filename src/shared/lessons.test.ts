@@ -271,6 +271,43 @@ describe('C7 lesson content', () => {
     expect(count.play).toEqual({ kind: 'in-order', notes: [60, 60, 60, 60], steady: true })
   })
 
+  it('lights E F G A on the line-or-space step, names them under the staff and asks for them in order', () => {
+    const step = lessonById('two-staffs')!.steps.find((s) => s.id === 'line-or-space')!
+    expect(step.show).toEqual({ notes: [64, 65, 67, 69], hand: 'right', fingers: { 64: 1, 65: 2, 67: 3, 69: 4 } })
+    expect(step.play).toEqual({ kind: 'in-order', notes: [64, 65, 67, 69] })
+    expect(step.staff?.letters).toBe(true)
+  })
+
+  it('has a bass clef step with G2 on the bottom line and A2 in the first space', () => {
+    const steps = lessonById('two-staffs')!.steps
+    const ids = steps.map((s) => s.id)
+    const bass = steps[ids.indexOf('line-or-space') + 1]
+    expect(bass.id).toBe('bass-lines')
+    expect(bass.staff?.notes.map((n) => [n.pitch, n.hand])).toEqual([
+      [43, 'left'],
+      [45, 'left']
+    ])
+    expect(bass.staff?.letters).toBe(true)
+    const text = bass.text.join(' ')
+    expect(text).toContain('G is on the bottom line')
+    expect(text).toContain('A is in the first space')
+  })
+
+  it('explains the bar before it says a whole note fills one', () => {
+    const text = lessonById('beats')!.steps.find((s) => s.id === 'whole')!.text.join(' ')
+    expect(text).toContain(
+      'The 4 over 4 at the start means 4 beats in each bar. A bar is the space between two upright lines.'
+    )
+    expect(text.indexOf('A bar is the space')).toBeLessThan(text.indexOf('It fills a whole bar.'))
+  })
+
+  it('tells Bar how to sit: forearms, elbows and feet', () => {
+    const text = lessonById('middle-c')!.steps[0].text.join(' ')
+    expect(text).toContain(
+      'Sit so your forearms are level with the keys and your elbows are a little in front of your body. Keep your feet flat on the floor.'
+    )
+  })
+
   it('teaches black keys and sharps in lesson 6, with the D major position', () => {
     const lesson = lessonById('black-keys')!
     expect(lesson.title).toBe('Black keys and sharps')
