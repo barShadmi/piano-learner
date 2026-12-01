@@ -282,11 +282,11 @@ function PlaySong({ song }: { song: Song }) {
           <div className={styles.legendLine}>
             <p className={styles.legend} id="play-legend">
               {layout === 'sheet'
-                ? `Top staff = right hand · Bottom staff = left hand${hands.choice === 'both' ? '' : ` · Practicing: ${hands.choice} hand`}`
+                ? `Top staff = right, bottom = left${hands.choice === 'both' ? '' : ` · Practicing: ${hands.choice} hand`}`
                 : layout === 'both'
-                  ? 'Blue = right hand (R, or right-edge stripe) · Orange = left hand (L, or left-edge stripe) · Sheet above: top staff = right, bottom = left'
-                  : 'Blue = right hand (R, right-edge stripe) · Orange = left hand (L, left-edge stripe)'}
-              {fadedHand !== undefined && fallingShown ? ` · Faded = ${fadedHand} hand` : ''}
+                  ? 'Blue = right (R) · Orange = left (L) · Top staff = right, bottom = left'
+                  : 'Blue = right (R) · Orange = left (L)'}
+              {fadedHand !== undefined && fallingShown ? ` · Faded = ${fadedHand} hand (not practicing)` : ''}
               {looping ? ` · ${loopLegend(loop)}` : ''}
             </p>
             <p className={styles.keysDown}>{activity === 'finished' ? '' : keysDownLine(keys)}</p>

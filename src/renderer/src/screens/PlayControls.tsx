@@ -7,10 +7,10 @@ import HandsMenu from './HandsMenu'
 import LoopMenu from './LoopMenu'
 import styles from './Play.module.css'
 
-const AT_TOP = 'Tempo is already at the top'
-const AT_BOTTOM = 'Tempo is already at the bottom'
+const AT_TOP = 'Speed is already at the top'
+const AT_BOTTOM = 'Speed is already at the bottom'
 
-// The Practice group: the tempo with its step-up box, then the Hands, Loop and Fingers menus, side by side.
+// The Practice group: the speed with its step-up box, then the Hands, Loop and Fingers menus, side by side.
 export default function PlayControls({
   tempo,
   onTempo,
@@ -43,7 +43,7 @@ export default function PlayControls({
   const atTop = tempo.percent >= TEMPO_STEPS[TEMPO_STEPS.length - 1]
   return (
     <div role="group" aria-label="Practice" className={styles.practice}>
-      <div role="group" aria-label="Tempo" className={styles.tempo}>
+      <div role="group" aria-label="Speed" className={styles.tempo}>
         <button
           type="button"
           className={`button button-secondary ${styles.tempoStep}`}
@@ -56,7 +56,7 @@ export default function PlayControls({
           −
         </button>
         <span className={styles.tempoValue} role="status">
-          Tempo {tempo.percent}%
+          Speed {tempo.percent}%
         </span>
         <button
           type="button"
@@ -75,7 +75,7 @@ export default function PlayControls({
             checked={tempo.auto}
             onChange={(e) => onKeepTempo({ percent: tempo.percent, auto: e.target.checked })}
           />
-          Step up when it goes well
+          Speed up after 2 clean runs
         </label>
       </div>
       <HandsMenu hands={hands} onChange={onHands} belowId="play-legend" noNotesFor={noNotesFor} />

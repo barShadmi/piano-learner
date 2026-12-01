@@ -94,24 +94,30 @@ describe('FingersMenu', () => {
     expect(host.textContent).toContain('Bar 1')
     const names = [...host.querySelectorAll('select')].map((s) => s.getAttribute('aria-label'))
     // Same start: right hand first.
-    expect(names).toEqual(['Right hand, bar 1, note 1, D4, finger', 'Left hand, bar 1, note 2, D3, finger'])
+    expect(names).toEqual(['Right hand, bar 1, note 1, D4, finger', 'Left hand, bar 1, note 1, D3, finger'])
     expect(select('Right hand, bar 1, note 1, D4, finger').value).toBe('1')
-    expect(select('Left hand, bar 1, note 2, D3, finger').value).toBe('5')
-    expect(host.textContent).toContain('Bar 1, note 1: D4')
-    expect(host.textContent).toContain('Bar 1, note 2: D3')
+    expect(select('Left hand, bar 1, note 1, D3, finger').value).toBe('5')
+    expect(host.textContent).toContain('Note 1: D4')
+    expect(host.textContent).toContain('Note 1: D3')
+  })
+
+  it('lists the right hand under its heading first and the left hand under its own, numbering the notes of each hand from 1', async () => {
+    await open()
+    expect([...host.querySelectorAll('[data-heading]')].map((h) => h.textContent)).toEqual(['Right hand', 'Left hand'])
+    expect([...host.querySelectorAll('li[data-row] [data-place]')].map((r) => r.textContent)).toEqual(['Note 1: D4', 'Note 1: D3'])
   })
 
   it('offers 1 to 5 and says "(from the music)" only for a finger read from the sheet', async () => {
     await open()
     const printed = [...select('Right hand, bar 1, note 1, D4, finger').options].map((o) => o.textContent)
-    expect(printed).toEqual(['1 (from the music)', '2', '3', '4', '5'])
-    const auto = [...select('Left hand, bar 1, note 2, D3, finger').options].map((o) => o.textContent)
-    expect(auto).toEqual(['1', '2', '3', '4', '5'])
+    expect(printed).toEqual(['1 thumb (from the music)', '2 index', '3 middle', '4 ring', '5 little'])
+    const auto = [...select('Left hand, bar 1, note 1, D3, finger').options].map((o) => o.textContent)
+    expect(auto).toEqual(['1 thumb', '2 index', '3 middle', '4 ring', '5 little'])
   })
 
   it('shows a hint line that says what the numbers mean', async () => {
     await open()
-    expect(host.textContent).toContain('Finger numbers: 1 thumb, 2 index, 3 middle, 4 ring, 5 little. Changes follow on the keys.')
+    expect(host.textContent).toContain('Pick a finger for any note. The falling notes and the keyboard show your choice.')
   })
 
   it('shows a visible, disabled "No finger" choice when a note has no finger', async () => {
@@ -153,7 +159,7 @@ describe('FingersMenu', () => {
 
   it('calls onChange with the note id and the new finger', async () => {
     await open()
-    const s = select('Left hand, bar 1, note 2, D3, finger')
+    const s = select('Left hand, bar 1, note 1, D3, finger')
     await act(async () => {
       s.value = '2'
       s.dispatchEvent(new Event('change', { bubbles: true }))
@@ -187,15 +193,15 @@ describe('FingersMenu', () => {
     expect(host.textContent).not.toContain('Same finger twice')
   })
 
-  it('labels each row "Bar 1, note 2: A3" with the hand as a small prefix, and the select keeps the full name', async () => {
+  it('puts each hand under its own heading and labels each row "Note 2: A3", and the select keeps the full name', async () => {
     const twice = [note('x1', 57, 0, 'left', 3), note('x2', 57, 2, 'left', 2)]
     await render(twice)
     await open()
     const names = [...host.querySelectorAll('select')].map((s) => s.getAttribute('aria-label'))
     expect(names).toEqual(['Left hand, bar 1, note 1, A3, finger', 'Left hand, bar 1, note 2, A3, finger'])
-    const rows = [...host.querySelectorAll('li')]
-    expect(rows.map((r) => r.querySelector('[data-hand]')?.textContent)).toEqual(['Left hand', 'Left hand'])
-    expect(rows.map((r) => r.querySelector('[data-place]')?.textContent)).toEqual(['Bar 1, note 1: A3', 'Bar 1, note 2: A3'])
+    expect([...host.querySelectorAll('[data-heading]')].map((h) => h.textContent)).toEqual(['Left hand'])
+    const rows = [...host.querySelectorAll('li[data-row]')]
+    expect(rows.map((r) => r.querySelector('[data-place]')?.textContent)).toEqual(['Note 1: A3', 'Note 2: A3'])
   })
 
   it('closes on Escape from inside the panel and puts focus back on the button', async () => {

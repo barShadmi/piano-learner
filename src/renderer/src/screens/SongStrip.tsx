@@ -61,7 +61,7 @@ export default function SongStrip({
         onClick={onLearn}
       >
         <Dot on={view.learnPressed} />
-        Learn (waits for you)
+        Learn
       </button>
       <button
         type="button"

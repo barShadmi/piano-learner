@@ -119,7 +119,9 @@ describe('pianoLine', () => {
   })
 
   it('says no piano is found, in a short headline', () => {
-    expect(pianoLine({ ok: true, status: piano })).toBe('No piano found.')
+    expect(pianoLine({ ok: true, status: piano })).toBe('No piano found. Check USB and power.')
+    // The Sound screen has its own help line below, so its headline stays short.
+    expect(pianoLine({ ok: true, status: piano }, true)).toBe('No piano found.')
   })
 
   it('gives the check-the-piano help apart from the headline, only when none is found', () => {
@@ -132,7 +134,7 @@ describe('pianoLine', () => {
 
   it('says it is still looking before the first answer, and that it cannot check', () => {
     expect(pianoLine(undefined)).toBe('Looking for the piano…')
-    expect(pianoLine({ ok: false, error: 'No engine.' })).toBe('The piano could not be checked.')
+    expect(pianoLine({ ok: false, error: 'No engine.' })).toBe("Can't reach the piano. See Sound.")
     expect(pianoLine({ ok: false, error: 'No engine.' }, true)).toBe(
       'The piano could not be checked. Check the USB cable and that the piano is on, then press Reconnect piano.'
     )

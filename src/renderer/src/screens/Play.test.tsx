@@ -250,14 +250,14 @@ describe('Play with a loop: Learn', () => {
     // The first clean round only says to repeat it: two in a row step the tempo up.
     expect(text()).not.toContain('Nice round')
     expect(text()).toContain('Clean round. Once more at 70% speed to step up.')
-    expect(text()).toContain('Tempo 70%')
+    expect(text()).toContain('Speed 70%')
     for (const [name, key] of [['F♯5', 78], ['E5', 76]] as const) {
       await until(() => text().includes(`Waiting for you: ${name} (`))
       await press(key)
     }
     await until(() => round() === 3)
     expect(text()).toContain('Nice round. Now 80% speed.')
-    expect(text()).toContain('Tempo 80%')
+    expect(text()).toContain('Speed 80%')
     expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toEqual({ percent: 80, auto: true })
   })
 
@@ -274,7 +274,7 @@ describe('Play with a loop: Learn', () => {
     await press(76)
     await until(() => round() === 2)
     expect(text()).not.toContain('Nice round')
-    expect(text()).toContain('Tempo 60%')
+    expect(text()).toContain('Speed 60%')
     // The next round is clean on its own, but one clean round is not enough.
     await until(() => text().includes('Waiting for you: F♯5 ('))
     await press(78)
@@ -378,7 +378,7 @@ describe('Play with a loop: changing the loop', () => {
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('Song finished')
     expect(text()).not.toContain('Nice run')
-    expect(text()).toContain('Tempo 70%')
+    expect(text()).toContain('Speed 70%')
     expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toEqual({ percent: 70, auto: true })
   })
 
@@ -702,7 +702,7 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed(/^Learn/))
     await learnWholeSong()
     expect(text()).toContain('Clean run. Once more at 50% speed to step up.')
-    expect(text()).toContain('Tempo 50%')
+    expect(text()).toContain('Speed 50%')
   })
 
   it('a clean run after a tempo change by hand does not promise a step-up', async () => {
@@ -991,11 +991,11 @@ describe('Play: layouts', () => {
 
   it('writes the legend for each layout', async () => {
     await showPlay()
-    expect(legend()).toBe('Blue = right hand (R, right-edge stripe) · Orange = left hand (L, left-edge stripe)')
+    expect(legend()).toBe('Blue = right (R) · Orange = left (L)')
     await choose('Notes + sheet')
-    expect(legend()).toBe('Blue = right hand (R, or right-edge stripe) · Orange = left hand (L, or left-edge stripe) · Sheet above: top staff = right, bottom = left')
+    expect(legend()).toBe('Blue = right (R) · Orange = left (L) · Top staff = right, bottom = left')
     await choose('Sheet')
-    expect(legend()).toBe('Top staff = right hand · Bottom staff = left hand')
+    expect(legend()).toBe('Top staff = right, bottom = left')
   })
 
   it('keeps the faded hand and the loop in the Both legend', async () => {
@@ -1003,7 +1003,7 @@ describe('Play: layouts', () => {
     seed('loop', { on: true, fromBar: 2, toBar: 2 })
     localStorage.setItem(`layout:${SONG}`, 'both')
     await showPlay()
-    expect(legend()).toContain('Sheet above: top staff = right, bottom = left · Faded = left hand')
+    expect(legend()).toContain('Top staff = right, bottom = left · Faded = left hand (not practicing)')
     expect(legend()).toContain('Loop')
   })
 
@@ -1040,12 +1040,13 @@ describe('Play header and hint (B1, B2)', () => {
   const practice = (): HTMLElement => host.querySelector<HTMLElement>('[role="group"][aria-label="Practice"]')!
   const before = (a: Element, b: Element): boolean => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
-  it('groups Tempo, Step up, Hands, Loop and Fingers in one Practice group', async () => {
+  it('groups Speed, Speed up, Hands, Loop and Fingers in one Practice group', async () => {
     await showPlay()
     const group = practice()
     expect(group).not.toBeNull()
-    expect(group.querySelector('[role="group"][aria-label="Tempo"]')).not.toBeNull()
+    expect(group.querySelector('[role="group"][aria-label="Speed"]')).not.toBeNull()
     expect(group.querySelector('input[type="checkbox"]')).not.toBeNull()
+    expect(group.textContent).toContain('Speed up after 2 clean runs')
     for (const name of [/^Hands/, /^Loop/, /^Fingers/]) {
       expect([...group.querySelectorAll('button')].some((b) => name.test(b.textContent ?? ''))).toBe(true)
     }
@@ -1087,7 +1088,7 @@ describe('Play mode buttons: words', () => {
     }
     expect(describedBy(/^Listen$/)).toBe('Listen: hear the song.')
     expect(describedBy(/Play along$/)).toBe('Play along: song silent, you play.')
-    expect(describedBy(/^Learn \(waits for you\)$/)).toBe('Learn: waits for you.')
+    expect(describedBy(/^Learn$/)).toBe('Learn: waits for you.')
     expect(text()).toContain('Listen: hear the song. Play along: song silent, you play. Learn: waits for you.')
   })
 
@@ -1107,7 +1108,7 @@ describe('Play: a first open and no piano', () => {
 
   it('opens a song with no saved setting at 50% with the step-up box on', async () => {
     await showPlay()
-    expect(text()).toContain('Tempo 50%')
+    expect(text()).toContain('Speed 50%')
     expect(buttonNamed(/^Learn/).disabled).toBe(false)
     expect((host.querySelector('input[type="checkbox"]') as HTMLInputElement).checked).toBe(true)
   })
@@ -1180,7 +1181,7 @@ describe('Play: changing settings while a run is going (A5)', () => {
     const stopsBefore = stopCalls
     await click(buttonNamed('Slower'))
     await run(2500)
-    expect(text()).toContain('Tempo 90%')
+    expect(text()).toContain('Speed 90%')
     expect(playCalls).toHaveLength(2)
     expect(stopCalls).toBeGreaterThan(stopsBefore)
     expect(lastTime(playCalls[1][0])).toBeGreaterThan(lastTime(playCalls[0][0]))
@@ -1223,8 +1224,8 @@ describe('Play: changing settings while a run is going (A5)', () => {
     await click(buttonNamed(/^Learn/))
     await until(() => text().includes('Waiting for you: F♯5 ('))
     await click(buttonNamed('Pause'))
-    expect(buttonNamed(/Learn \(waits for you\)$/).getAttribute('aria-pressed')).toBe('true')
-    await click(buttonNamed(/Learn \(waits for you\)$/))
+    expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('true')
+    await click(buttonNamed(/Learn$/))
     await run(1500)
     expect(text()).toContain('Waiting for you: F♯5 (')
     await press(78)
@@ -1311,14 +1312,14 @@ describe('Play: why a button is off (B6)', () => {
   it('the tempo + says it is at the top, the - says it is at the bottom, and neither speaks in between', async () => {
     seed('tempo', { percent: 100, auto: false })
     await showPlay()
-    expect(why(buttonNamed('Faster'))).toEqual(['Tempo is already at the top', 'Tempo is already at the top'])
+    expect(why(buttonNamed('Faster'))).toEqual(['Speed is already at the top', 'Speed is already at the top'])
     expect(why(buttonNamed('Slower'))).toEqual([null, null])
     await act(async () => root.unmount())
     root = createRoot(host)
     localStorage.clear()
     seed('tempo', { percent: 25, auto: false })
     await showPlay()
-    expect(why(buttonNamed('Slower'))).toEqual(['Tempo is already at the bottom', 'Tempo is already at the bottom'])
+    expect(why(buttonNamed('Slower'))).toEqual(['Speed is already at the bottom', 'Speed is already at the bottom'])
     expect(why(buttonNamed('Faster'))).toEqual([null, null])
   })
 })

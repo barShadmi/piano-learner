@@ -688,8 +688,8 @@ describe('nextStepText', () => {
   })
 
   it('writes the counts in one short line, with timing for Play along and a star for a new best', () => {
-    expect(compactCounts(learn({ hit: 8, total: 8, wrong: 0 }), false)).toBe('Right 8 of 8 · Wrong 0')
-    expect(compactCounts(watch({ hit: 8, total: 8, wrong: 1, onTime: 5 }), true)).toBe('Right 8 of 8 · Wrong 1 · On time 5 of 8 · ★ New best')
+    expect(compactCounts(learn({ hit: 8, total: 8, wrong: 0 }), false)).toBe('Right 8 of 8 · Wrong keys 0')
+    expect(compactCounts(watch({ hit: 8, total: 8, wrong: 1, onTime: 5 }), true)).toBe('Right 8 of 8 · Wrong keys 1 · On time 5 of 8 · ★ New best')
   })
 })
 

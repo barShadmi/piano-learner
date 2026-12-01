@@ -48,10 +48,10 @@ export function pianoLine(reply: MidiStatusReply | undefined, help = false): str
   if (!reply.ok) {
     return help
       ? 'The piano could not be checked. Check the USB cable and that the piano is on, then press Reconnect piano.'
-      : 'The piano could not be checked.'
+      : "Can't reach the piano. See Sound."
   }
   if (reply.status.connected) return `Piano connected: ${reply.status.portName ?? 'piano'}`
-  return 'No piano found.'
+  return help ? 'No piano found.' : 'No piano found. Check USB and power.'
 }
 
 // The help under the headline when no piano is found. Nothing when there is nothing to fix.

@@ -113,7 +113,7 @@ export function scoreParts(score: RunScore): ScoreParts {
 
 /** The counts in one short line for the narrow result row: "Right 8 of 8 · Wrong 0 · On time 5 of 8 · ★ New best". */
 export function compactCounts(score: RunScore, isNew: boolean): string {
-  const bits = [`Right ${score.hit} of ${score.total}`, `Wrong ${score.wrong}`]
+  const bits = [`Right ${score.hit} of ${score.total}`, `Wrong keys ${score.wrong}`]
   if (score.mode === 'watch') bits.push(`On time ${score.onTime} of ${score.hit}`)
   if (isNew) bits.push('★ New best')
   return bits.join(' · ')
