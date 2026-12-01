@@ -189,10 +189,9 @@ export const LESSONS: readonly Lesson[] = [
         id: 'line-or-space',
         title: 'On a line or in a space',
         text: [
-          'Each note sits on a line or in a space between two lines.',
-          'Count the lines from the bottom. Higher on the staff means a higher sound.',
-          'In the treble clef, E is on the first line and F is in the first space.',
-          'Play E, F, G and A, one after another. Each letter is printed under its note.'
+          'Each note sits on a line or in a space. Higher is a higher sound.',
+          'From the bottom: E is on the first line, F in the first space.',
+          'Play E, F, G and A. The letters are under the notes.'
         ],
         show: { notes: [64, 65, 67, 69], hand: 'right', fingers: { 64: 1, 65: 2, 67: 3, 69: 4 } },
         play: { kind: 'in-order', notes: [64, 65, 67, 69] },
@@ -325,10 +324,11 @@ export const LESSONS: readonly Lesson[] = [
       {
         id: 'c-sharp',
         title: 'Play C♯',
-        text: ['C♯ is the black key just right of C. Play it with your right hand.'],
+        text: ['C♯ is the black key just right of the C near middle C. Play it with your right hand.'],
         show: { notes: [61], hand: 'right', fingers: { 61: 2 } },
         play: { kind: 'any-of', notes: [61] },
-        findHint: 'C♯ is the black key just right of C.'
+        otherOctaveHint: 'That is a C♯, but not the one near middle C.',
+        findHint: 'C♯ is the black key just right of C, near middle C.'
       },
       {
         id: 'd-major',

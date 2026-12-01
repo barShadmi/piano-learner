@@ -432,7 +432,8 @@ test('Every lesson step has its Next button above the fold at 1280x800', async (
           const fits = async (name: string, button: typeof primary): Promise<void> => {
             const box = (await button.boundingBox())!
             const height = await window.evaluate(() => globalThis.innerHeight)
-            expect(box.y + box.height, `${lesson.id} step ${i + 1}: ${name} bottom`).toBeLessThanOrEqual(height)
+            // 24 px to spare, so a wider font (Segoe UI) still fits.
+            expect(box.y + box.height, `${lesson.id} step ${i + 1}: ${name} bottom`).toBeLessThanOrEqual(height - 24)
             expect(box.y, `${lesson.id} step ${i + 1}: ${name} top`).toBeGreaterThanOrEqual(0)
           }
           if (shots) {

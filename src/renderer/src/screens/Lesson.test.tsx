@@ -176,7 +176,8 @@ describe('a lesson', () => {
     expect(host.textContent).toContain('just left of the two black keys in the middle')
     expect(keyState(60)).toBe('right')
     expect(host.textContent).toContain('You will play it with the thumb of your right hand.')
-    expect(host.textContent).toContain('Keys to play: C4 (middle C)')
+    expect(host.textContent).toContain('Keys shown: C4 (middle C)')
+    expect(host.textContent).not.toContain('Keys to play')
     expect(host.querySelector('[role="img"][aria-label="Piano keyboard"]')).not.toBeNull()
     // A step with nothing to play: Next is open and there is no status or Skip.
     expect(isBlocked(button('Next'))).toBe(false)
@@ -269,6 +270,31 @@ describe('a lesson', () => {
     await show(<Lesson lessonId="five-finger-position" />)
     await click('Skip this step')
     expect([48, 50, 52, 53, 55].map(letter)).toEqual(['L5', 'L4', 'L3', 'L2', 'L1'])
+  })
+
+  it('says Keys to play only when there is something to play, and Keys shown otherwise', async () => {
+    const lines = async (id: string): Promise<[string, boolean][]> => {
+      act(() => root.render(<div />))
+      await show(<Lesson lessonId={id} />)
+      const out: [string, boolean][] = []
+      const steps = LESSONS.find((l) => l.id === id)!.steps
+      for (let i = 0; i < steps.length; i++) {
+        const text = host.textContent ?? ''
+        const hasPlay = steps[i].play !== undefined
+        out.push([steps[i].id, text.includes('Keys to play')])
+        if (i < steps.length - 1) await click(hasPlay ? 'Skip this step' : 'Next')
+      }
+      return out
+    }
+    expect((await lines('black-keys')).filter(([, said]) => said).map(([id]) => id)).toEqual([
+      'sharp',
+      'c-sharp',
+      'd-position'
+    ])
+    expect((await lines('two-staffs')).filter(([, said]) => said).map(([id]) => id)).toEqual([
+      'line-or-space',
+      'between'
+    ])
   })
 
   it('hides the keyboard on a step with no keys to show, so the words use the full width', async () => {
@@ -393,7 +419,7 @@ describe('a lesson', () => {
     let withKeys = 0
     let withNote = 0
     for (let i = 0; i < 12; i++) {
-      if (host.textContent?.includes('Keys to play')) withKeys++
+      if (host.textContent?.includes('Keys to play') || host.textContent?.includes('Keys shown')) withKeys++
       if (host.textContent?.includes(note)) withNote++
       if (!hasButton('Next') || isBlocked(button('Next'))) {
         if (!hasButton('Skip this step')) break

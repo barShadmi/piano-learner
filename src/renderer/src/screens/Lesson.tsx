@@ -172,7 +172,7 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
                 {line}
               </p>
             ))}
-            {litNames ? <p className={styles.litKeys}>Keys to play: {litNames}</p> : null}
+            {litNames ? <p className={styles.litKeys}>{step.play ? 'Keys to play' : 'Keys shown'}: {litNames}</p> : null}
             {litNames && firstKeyStep === stepIndex ? <p className={styles.note}>{OCTAVE_NOTE}</p> : null}
             {litNames && firstKeyStep === stepIndex && usesBlackKey ? <p className={styles.note}>{SHARP_NOTE}</p> : null}
             {fingers.length > 0 ? (

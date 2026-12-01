@@ -392,7 +392,8 @@ describe('wrongKeyHint any-of', () => {
     const middle = lessonById('middle-c')!.steps.find((s) => s.id === 'play')!
     expect(wrongKeyHint(middle, [62])).toBe(`That was D4. ${find}`)
     const sharp = lessonById('black-keys')!.steps.find((s) => s.id === 'c-sharp')!
-    expect(wrongKeyHint(sharp, [60])).toBe('That was C4. C♯ is the black key just right of C.')
+    expect(wrongKeyHint(sharp, [60])).toBe('That was C4. C♯ is the black key just right of C, near middle C.')
+    expect(wrongKeyHint(sharp, [73])).toBe('That is a C♯, but not the one near middle C.')
   })
 })
 
