@@ -21,9 +21,9 @@ export default function ScoreBlock({ line, hidden }: { line: string; hidden: boo
 export function ResultCard({ result, onLoopBars, onStep }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
   const parts = scoreParts(result.score)
   const next = nextStepText(result)
-  // A next step that can be applied is a button beside "Loop these bars"; its sentence stays in the finish message.
+  // A next step that can be applied is also a button beside "Loop these bars"; its sentence stays visible above it.
   const action = onStep === undefined ? undefined : nextStepAction(result)
-  const clean = cleanLine(result.score, action === undefined ? next : '')
+  const clean = cleanLine(result.score, next)
   return (
     <div className={styles.resultOverlay}>
       <div aria-hidden="true" className={styles.resultCard} data-result-card="">
@@ -41,7 +41,7 @@ export function ResultCard({ result, onLoopBars, onStep }: { result: RunResult; 
             {result.isNew ? '★ ' : ''}
             {bestText(result.best, result.isNew, result.hands, result.score.mode)}
           </p>
-          {action === undefined ? <p className={styles.scoreNext}>{next}</p> : null}
+          <p className={styles.scoreNext}>{next}</p>
         </div>
       </div>
       <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} />
@@ -57,7 +57,7 @@ export function ResultRow({ result, onLoopBars, onStep }: { result: RunResult; o
   const parts = scoreParts(result.score)
   const next = nextStepText(result)
   const action = onStep === undefined ? undefined : nextStepAction(result)
-  const clean = cleanLine(result.score, action === undefined ? next : '')
+  const clean = cleanLine(result.score, next)
   return (
     <div className={styles.resultRow}>
       <div aria-hidden="true" className={styles.resultRowBody} data-result-row="">
@@ -72,7 +72,7 @@ export function ResultRow({ result, onLoopBars, onStep }: { result: RunResult; o
           <p>
             {clean !== '' ? `${clean} ` : ''}
             {result.slips !== undefined ? `${slipText(result.slips, true)} ` : ''}
-            {action === undefined ? <b>{next}</b> : null}
+            <b>{next}</b>
           </p>
         </div>
       </div>

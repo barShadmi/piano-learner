@@ -214,10 +214,10 @@ describe('finishAnnouncement', () => {
 
 describe('best run needs 80% right', () => {
   it('compares counts: 8 of 10 qualifies, 7 of 10 does not, 159 of 200 does not', () => {
-    expect(meetsBestBar(score({ total: 10, hit: 8, pitchPercent: 80 }))).toBe(true)
+    expect(meetsBestBar(score({ total: 10, hit: 8, pitchPercent: 80, onTime: 8 }))).toBe(true)
     expect(meetsBestBar(score({ total: 10, hit: 7, pitchPercent: 70 }))).toBe(false)
     expect(meetsBestBar(score({ total: 200, hit: 159, pitchPercent: 80 }))).toBe(false)
-    expect(meetsBestBar(score({ total: 200, hit: 160, pitchPercent: 80 }))).toBe(true)
+    expect(meetsBestBar(score({ total: 200, hit: 160, pitchPercent: 80, onTime: 160 }))).toBe(true)
   })
 
   it('Learn counts notes right first time: 8 of 10 qualifies, 7 of 10 does not, however many wrong keys', () => {
@@ -278,6 +278,20 @@ describe('best run needs 80% right', () => {
 
   it('a run of 80% or more replaces a stored best that is under 80%', () => {
     expect(isBetter(score({ tempoPercent: 50 }), score({ total: 10, hit: 3, pitchPercent: 30, tempoPercent: 100 }))).toBe(true)
+  })
+
+  it('Play along also needs 60% of the right notes on time: 100% right and 0% on time is not a best', () => {
+    const offBeat = score({ total: 10, hit: 10, pitchPercent: 100, onTime: 0, early: 5, late: 5, timingPercent: 0 })
+    expect(meetsBestBar(offBeat)).toBe(false)
+    expect(meetsBestBar(score({ total: 10, hit: 10, pitchPercent: 100, onTime: 6, timingPercent: 60 }))).toBe(true)
+    expect(meetsBestBar(score({ total: 10, hit: 10, pitchPercent: 100, onTime: 5, timingPercent: 50 }))).toBe(false)
+  })
+
+  it('a 100% right, 0% on time run never ranks over a run that was on time', () => {
+    const offBeat = score({ total: 10, hit: 10, pitchPercent: 100, onTime: 0, timingPercent: 0, wrong: 0 })
+    const onTime = score({ total: 10, hit: 8, pitchPercent: 80, onTime: 8, timingPercent: 100 })
+    expect(isBetter(offBeat, onTime)).toBe(false)
+    expect(isBetter(onTime, offBeat)).toBe(true)
   })
 
   it('Learn says the 80% is right first time', () => {

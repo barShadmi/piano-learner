@@ -266,11 +266,11 @@ export function finishAnnouncement(result: RunResult, stepNote: StepNote | undef
 
 /**
  * A run can be a best run only with at least 80 percent right (counts compared, never the rounded percent). Play along:
- * right notes out of the notes asked for. Learn: the notes right first time out of all notes.
+ * right notes out of the notes asked for, and at least 60 percent of those on time. Learn: the notes right first time out of all notes.
  */
 export function meetsBestBar(score: RunScore): boolean {
   if (score.mode === 'learn') return score.total > 0 && firstTryOf(score) * 10 >= score.total * 8
-  return score.hit * 10 >= score.total * 8
+  return score.hit * 10 >= score.total * 8 && score.onTime * 10 >= score.hit * 6
 }
 
 /**

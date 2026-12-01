@@ -728,6 +728,30 @@ describe('Play: the score at the end of a run', () => {
     expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('the next-step sentence stays visible above its button in the card and in the row', async () => {
+    seed('tempo', { percent: 50, auto: false })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    const sentence = "Clean run. Try 60% speed when you're ready."
+    const card = host.querySelector('[data-result-card]')!
+    expect(card.textContent).toContain(sentence)
+    expect(host.querySelector('[data-next-step]')).not.toBeNull()
+    // The words are said once: "Clean run." is not added in front of a sentence that starts with it.
+    expect(card.textContent?.match(/Clean run\./g)).toHaveLength(1)
+    // The same in a sheet layout, in the row.
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    const row = host.querySelector('[data-result-row]')!
+    expect(row.textContent).toContain(sentence)
+    expect(row.textContent?.match(/Clean run\./g)).toHaveLength(1)
+    expect(host.querySelector('[data-next-step]')).not.toBeNull()
+  })
+
   it('the next-step button for a hand that starts earlier begins at that hand\'s first note', async () => {
     seed('hands', { choice: 'right', other: 'hear' })
     await showPlay()
