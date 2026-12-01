@@ -98,6 +98,7 @@
 }
 
 .black .lookDot {
+  bottom: var(--space-4);
   width: var(--space-3);
   height: var(--space-3);
   background: var(--key-white);

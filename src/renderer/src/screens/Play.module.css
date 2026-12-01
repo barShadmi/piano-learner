@@ -445,6 +445,14 @@
   text-overflow: ellipsis;
 }
 
+/* The text and, under it, the result buttons: one column, so the buttons start where the text starts. */
+.resultCol {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 60ch;
+}
+
 .scoreCol {
   display: flex;
   flex-direction: column;

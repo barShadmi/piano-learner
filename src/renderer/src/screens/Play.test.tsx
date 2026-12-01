@@ -841,11 +841,16 @@ describe('Play: the score at the end of a run', () => {
     const box = overlay.querySelector('[data-result-box]')!
     const button = host.querySelector('[data-next-step]')!
     expect(box.contains(button)).toBe(true)
-    // The text is the hidden picture; the button is not inside it, and it comes after it.
-    const picture = box.querySelector('[data-result-card]')!
-    expect(picture.getAttribute('aria-hidden')).toBe('true')
-    expect(picture.contains(button)).toBe(false)
-    expect(picture.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The figures and the text column are the hidden pictures; the button is in neither, it shares the text column's
+    // parent (so its left edge is the column's) and comes after the text.
+    const hidden = [...box.querySelectorAll('[aria-hidden="true"]')]
+    expect(hidden.length).toBeGreaterThanOrEqual(2)
+    expect(hidden.some((el) => el.contains(button))).toBe(false)
+    const text = box.querySelector('[data-score-col]')!
+    expect(text.getAttribute('aria-hidden')).toBe('true')
+    expect(text.parentElement).toBe(button.parentElement!.parentElement)
+    expect(text.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(box.querySelector('[data-result-card]')?.getAttribute('aria-hidden')).toBeNull()
   })
 
   it('the sheet result row for Play along says the percent right and on time in one line, with the short next step', async () => {
@@ -1056,7 +1061,8 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
     const card = host.querySelector('[data-result-card]')!
-    expect(card.getAttribute('aria-hidden')).toBe('true')
+    expect(card.querySelector('[data-score-col]')?.getAttribute('aria-hidden')).toBe('true')
+    expect(card.querySelector('[data-figure]')?.parentElement?.getAttribute('aria-hidden')).toBe('true')
     const statuses = [...host.querySelectorAll('[role="status"]')].filter((el) => /Right notes: /.test(el.textContent ?? ''))
     expect(statuses).toHaveLength(1)
     expect(statuses[0].textContent).toMatch(/^Song finished\. 0%\. Right notes: 0 of \d+\. Wrong keys: 1\./)

@@ -27,13 +27,13 @@ function resultView(result: RunResult, onStep: ((action: StepAction) => void) | 
 // status in Play, so nothing is read twice. "New best" has a star as well as words, so colour is not the only sign.
 export function ResultCard({ result, onLoopBars, onStep }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
   // A next step that can be applied is also a button beside "Loop these bars"; its sentence stays visible above it.
-  // The buttons sit inside the card under the text; the overlay fades card and buttons in together.
+  // The buttons sit inside the card in the text column, under the next-step text, so their left edge is the text's; the overlay fades card and buttons in together.
   const { parts, next, action, clean } = resultView(result, onStep)
   return (
     <div className={styles.resultOverlay} data-result-overlay="">
       <div className={styles.resultCard} data-result-box="">
-        <div aria-hidden="true" className={styles.resultBody} data-result-card="">
-          <div className={styles.figures}>
+        <div className={styles.resultBody} data-result-card="">
+          <div aria-hidden="true" className={styles.figures}>
             {parts.figures.map((figure, i) => (
               <p key={figure.caption} className={styles.figure} data-figure="">
                 <span className={styles.figureValue} data-score-percent={i === 0 ? '' : undefined}>
@@ -43,20 +43,22 @@ export function ResultCard({ result, onLoopBars, onStep }: { result: RunResult; 
               </p>
             ))}
           </div>
-          <div className={styles.scoreCol}>
-            <p className={styles.scoreMain}>{parts.counts}</p>
-            {clean !== '' || result.slips !== undefined ? (
-              <p className={styles.scoreMain}>{[clean, result.slips === undefined ? '' : slipText(result.slips)].filter((bit) => bit !== '').join(' ')}</p>
-            ) : null}
-            <p className={styles.scoreLine}>{parts.timing}</p>
-            <p className={styles.scoreMain}>
-              {result.isNew ? '★ ' : ''}
-              {bestText(result.best, result.isNew, result.hands, result.score.mode)}
-            </p>
-            <p className={styles.scoreNext}>{next}</p>
+          <div className={styles.resultCol}>
+            <div aria-hidden="true" className={styles.scoreCol} data-score-col="">
+              <p className={styles.scoreMain}>{parts.counts}</p>
+              {clean !== '' || result.slips !== undefined ? (
+                <p className={styles.scoreMain}>{[clean, result.slips === undefined ? '' : slipText(result.slips)].filter((bit) => bit !== '').join(' ')}</p>
+              ) : null}
+              <p className={styles.scoreLine}>{parts.timing}</p>
+              <p className={styles.scoreMain}>
+                {result.isNew ? '★ ' : ''}
+                {bestText(result.best, result.isNew, result.hands, result.score.mode)}
+              </p>
+              <p className={styles.scoreNext}>{next}</p>
+            </div>
+            <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} />
           </div>
         </div>
-        <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} />
       </div>
     </div>
   )
