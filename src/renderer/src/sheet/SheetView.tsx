@@ -7,7 +7,7 @@ import type { Hand, Song } from '../../../shared/song/types'
 import type { SongClock } from '../falling/clock'
 import { useLatest } from '../useLatest'
 import { barAtBeat, barWindow, windowsAfter, type BarWindow } from './barWindow'
-import { MAX_WINDOWS, pickSwap, planDraw, windowKey } from './drawAhead'
+import { MAX_WINDOWS, clockRunning, pickSwap, planDraw, windowKey } from './drawAhead'
 import { disposeSlot, drawSlot, makeSlot, markHidden, markVisible, presentSlot, swapHosts, type Slot, type SlotEnv } from './sheetSlots'
 import { beatAtSeconds, planCursor, stepAtBeat } from './cursorSteps'
 import styles from './SheetView.module.css'
@@ -155,10 +155,11 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
         const spares: Slot[] = []
         let busy = false
         let bar = barAt(startBeat)
-        // The clock counts as running when it is playing and the position moved since the last frame (not stuck at a ceiling).
+        // The clock counts as running when it is playing, unless the position has not moved for 1.5 s (Learn waiting for a key,
+        // or stuck at a ceiling). A shorter wait is still running: the next key may come at once.
         let lastSeconds = clock.nowSeconds()
-        let stuck = false
-        const running = (): boolean => clock.isPlaying && !stuck
+        let stuckSince: number | undefined
+        const running = (): boolean => clockRunning(clock.isPlaying, stuckSince, performance.now())
         // What to draw next. This is the only place that decides it, so the check in the idle callback and the one before it agree.
         // The only drawing that can happen while the clock runs is from here, in idle time: the next window from 4 bars before
         // the boundary (a song of 4 or more windows: bars 20 and 28 of 40), and a loop start window that is not held, from
@@ -233,33 +234,39 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
         let pumpedFor = ''
         const tick = (): void => {
           const seconds = clock.nowSeconds()
-          stuck = seconds === lastSeconds
+          if (seconds !== lastSeconds) stuckSince = undefined
+          else stuckSince ??= performance.now()
           lastSeconds = seconds
           const beat = beatAtSeconds(song, seconds)
           const target = Math.min(stepAtBeat(onsets, beat), last)
           bar = barAt(beat)
           const wanted = barWindow(bar, totalBars)
-          if (wanted && (wanted.from !== front.drawn?.from || wanted.to !== front.drawn?.to)) {
-            // The cursor left the bars that are drawn. Use the window drawn ahead when it is the one needed; otherwise draw it now.
-            const ready = pickSwap(spares, wanted)
-            if (ready) swapIn(ready)
-            else {
-              drawSlot(env, front, wanted)
-              present(front)
+          try {
+            if (wanted && (wanted.from !== front.drawn?.from || wanted.to !== front.drawn?.to)) {
+              // The cursor left the bars that are drawn. Use the window drawn ahead when it is the one needed; otherwise draw it now.
+              const ready = pickSwap(spares, wanted)
+              if (ready) swapIn(ready)
+              else {
+                drawSlot(env, front, wanted)
+                present(front)
+              }
+              cursor().reset()
+              cursor().show()
+              for (let i = front.base; i < target; i++) cursor().next()
+              current = target
+              wrap.scrollTop = 0
+              keepInView()
+            } else if (target !== current) {
+              // Steps are counted from the first step of the drawing (base).
+              const plan = planCursor(current - front.base, target - front.base)
+              if (plan.reset) cursor().reset()
+              for (let i = 0; i < plan.advance; i++) cursor().next()
+              current = target
+              keepInView()
             }
-            cursor().reset()
-            cursor().show()
-            for (let i = front.base; i < target; i++) cursor().next()
-            current = target
-            wrap.scrollTop = 0
-            keepInView()
-          } else if (target !== current) {
-            // Steps are counted from the first step of the drawing (base).
-            const plan = planCursor(current - front.base, target - front.base)
-            if (plan.reset) cursor().reset()
-            for (let i = 0; i < plan.advance; i++) cursor().next()
-            current = target
-            keepInView()
+          } catch {
+            // A swap or a drawing that failed: say so, and keep asking for frames (the next one tries again).
+            setStatus('failed')
           }
           // Look for something to draw ahead only when the bar or the running state changed.
           const now = `${bar}|${running()}|${front.drawn ? windowKey(front.drawn) : ''}|${latest.current.loopFromBar}-${latest.current.loopToBar}`

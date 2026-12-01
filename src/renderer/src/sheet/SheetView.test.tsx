@@ -453,15 +453,16 @@ describe('SheetView', () => {
     it('draws the next windows ahead in idle time while the clock is stopped, so the run never has to', async () => {
       await show(long)
       await settle()
-      // Bars 4 to 23 (measures 5 to 24) and bars 12 to 31 (measures 13 to 32), both before the song runs.
+      // Every window of the 40 bars that comes after the first (4 of them), all before the song runs.
       expect(fake.log).toContain('options:5-24')
       expect(fake.log).toContain('options:13-32')
-      expect(fake.log.filter((l) => l === 'render')).toHaveLength(3)
+      expect(fake.log).toContain('options:29-40')
+      expect(fake.log.filter((l) => l === 'render')).toHaveLength(5)
       expect(fake.log).not.toContain('render-in-tick')
-      expect(fake.instances).toHaveLength(3)
+      expect(fake.instances).toHaveLength(5)
     })
 
-    it('keeps at most 3 windows in memory however long the song is', async () => {
+    it('keeps at most 6 windows in memory however long the song is', async () => {
       const huge: Song = {
         ...long,
         id: 'huge',
@@ -475,8 +476,8 @@ describe('SheetView', () => {
         await frame()
         await settle()
       }
-      expect(fake.instances.length).toBeLessThanOrEqual(3)
-      expect(host.querySelectorAll('[data-sheet] > div').length).toBeLessThanOrEqual(3)
+      expect(fake.instances.length).toBeLessThanOrEqual(6)
+      expect(host.querySelectorAll('[data-sheet] > div').length).toBeLessThanOrEqual(6)
     })
 
     it('does not draw a far window while the clock runs: only the next one, a few bars before the boundary', async () => {
@@ -578,7 +579,7 @@ describe('SheetView', () => {
       expect(fake.log).not.toContain('render-in-tick')
       expect(fake.log).not.toContain('render')
       expect(fake.cursorAt).toBe(1)
-      expect(fake.instances.length).toBeLessThanOrEqual(3)
+      expect(fake.instances.length).toBeLessThanOrEqual(6)
     })
 
     it('draws no window that starts past the loop end (loop bars 2 to 30 never reaches the window of bars 28 to 39)', async () => {
@@ -619,6 +620,61 @@ describe('SheetView', () => {
       await frame()
       expect(fake.log).toEqual(['options:5-24', 'render-in-tick', 'reset', 'show', ...Array(4).fill('next')])
       expect(fake.cursorAt).toBe(8)
+    })
+
+    it('says the music could not be drawn when the swap or the drawing in a frame throws, and keeps asking for frames', async () => {
+      await show(long)
+      fake.renderThrows = true
+      clock.seek(4 * 20) // not drawn ahead: the frame draws on the spot, and that throws
+      await frame()
+      expect(host.querySelector('[role="alert"]')!.textContent).toContain('The music could not be drawn.')
+      expect(frames).toHaveLength(1)
+      // The next frame tries again; the song is still followed.
+      fake.renderThrows = false
+      await frame()
+      expect(frames).toHaveLength(1)
+      expect(fake.cursorAt).toBe(20)
+    })
+
+    describe('a wait for a key (the clock is playing but not moving)', () => {
+      let perf = 0
+      beforeEach(() => {
+        perf = 0
+        vi.spyOn(performance, 'now').mockImplementation(() => perf)
+      })
+      afterEach(() => {
+        vi.restoreAllMocks()
+      })
+
+      it('does not count as stopped for drawing until the clock has been stuck for 1.5 s', async () => {
+        clock.play()
+        await show(long)
+        await frame() // the first frame: the clock has not moved since the view started
+        perf = 1000
+        await frame()
+        await settle()
+        expect(fake.log.filter((l) => l.startsWith('render'))).toEqual(['render'])
+        perf = 1600
+        await frame() // stuck for 1.6 s now: the next windows are drawn ahead
+        await settle()
+        expect(fake.log).toContain('options:5-24')
+        expect(fake.log).toContain('options:13-32')
+      })
+
+      it('starts counting again when the clock moves', async () => {
+        clock.play()
+        await show(long)
+        await frame()
+        perf = 1000
+        await frame()
+        now += 50 // the clock moves: the 1 s of waiting is forgotten
+        perf = 1600
+        await frame()
+        perf = 2400
+        await frame()
+        await settle()
+        expect(fake.log.filter((l) => l.startsWith('render'))).toEqual(['render'])
+      })
     })
 
     it('keeps the faded hand after the window is drawn again', async () => {

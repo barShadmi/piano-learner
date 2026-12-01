@@ -67,3 +67,4 @@ Data: best runs live only in localStorage; move them with lessons progress to SQ
 
 ## From round 5/6
 - The idle OSMD render still costs one 80-110 ms frame gap about every 8 bars in songs over 24 bars; a real fix needs OSMD to render in a worker or in smaller pieces.
+- Sheet windows kept drawn while stopped: MAX_WINDOWS is 6. Measured with a 120-bar song in Notes + sheet (renderer working set, xvfb): 3 windows about 204-212 MB, 6 windows about 242 MB (+30 to 38 MB, under the 100 MB limit). Drawing ahead beyond the 6th window is not done.

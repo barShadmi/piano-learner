@@ -1,8 +1,19 @@
 // Drawing ahead: which window to draw into which hidden spare, and when. Pure TypeScript, no React, no OSMD.
 import type { BarWindow } from './barWindow'
 
-/** The most windows kept drawn at once: the one on screen and the spares. Each one is a whole OSMD, so memory is bounded. */
-export const MAX_WINDOWS = 3
+/** The most windows kept drawn at once: the one on screen and the spares. Each one is a whole OSMD, so memory is bounded (measured: 6 add about 40 MB over 3). Only a stopped clock fills them all; a running one draws at most the next window and the loop start. */
+export const MAX_WINDOWS = 6
+
+/** How long a playing clock must stand still before it counts as stopped for drawing (Learn waiting for a key). */
+export const STUCK_MS = 1500
+
+/**
+ * Does the clock count as running? Playing, and not stuck for STUCK_MS or more. `stuckSince` is when it was first seen
+ * standing still (undefined: it moved on the last frame). A short wait for a key is still running, so nothing heavy is drawn.
+ */
+export function clockRunning(playing: boolean, stuckSince: number | undefined, nowMs: number): boolean {
+  return playing && (stuckSince === undefined || nowMs - stuckSince < STUCK_MS)
+}
 
 export const windowKey = (w: BarWindow): string => `${w.from}-${w.to}`
 
