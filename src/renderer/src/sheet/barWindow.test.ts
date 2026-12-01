@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barAtBeat, barWindow, firstStepOfBar, LONG_SONG_BARS } from './barWindow'
+import { barAtBeat, barWindow, firstStepOfBar, LONG_SONG_BARS, nextBarWindow } from './barWindow'
 
 describe('barWindow', () => {
   it('draws everything (no window) for a song of up to 24 bars', () => {
@@ -71,5 +71,22 @@ describe('firstStepOfBar', () => {
   it('keeps the last step when the bar starts after every onset', () => {
     expect(firstStepOfBar(onsets, 20)).toBe(5)
     expect(firstStepOfBar([], 4)).toBe(0)
+  })
+})
+
+describe('nextBarWindow', () => {
+  it('is the window that starts at the next step, to draw from 4 bars before the window changes', () => {
+    expect(nextBarWindow(2, 40)).toEqual({ window: { from: 4, to: 23 }, drawFromBar: 4 })
+    expect(nextBarWindow(9, 40)).toEqual({ window: { from: 12, to: 31 }, drawFromBar: 12 })
+  })
+
+  it('is the same for every bar of one step', () => {
+    expect(nextBarWindow(8, 40)).toEqual(nextBarWindow(15, 40))
+  })
+
+  it('is nothing for a short song and in the last window', () => {
+    expect(nextBarWindow(3, 24)).toBeUndefined()
+    expect(nextBarWindow(39, 40)).toBeUndefined()
+    expect(nextBarWindow(33, 40)).toBeUndefined()
   })
 })

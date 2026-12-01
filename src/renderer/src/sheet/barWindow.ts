@@ -5,6 +5,8 @@
 export const LONG_SONG_BARS = 24
 // The window moves in steps of this many bars, so the music is drawn again once per step, not on every bar.
 const STEP_BARS = 8
+// The next window is drawn ahead once the cursor is this many bars before the bar where the window changes.
+const DRAW_AHEAD_BARS = 4
 // A window starts this many bars before its step, so the bars just played stay in view.
 const BEHIND_BARS = 4
 // ... and ends this many bars after the end of its step (at least 8 bars ahead of the cursor, at most 20 in all).
@@ -19,6 +21,21 @@ export function barWindow(bar: number, totalBars: number): BarWindow | undefined
   const at = Math.min(Math.max(0, Math.floor(bar)), totalBars - 1)
   const step = Math.floor(at / STEP_BARS) * STEP_BARS
   return { from: Math.max(0, step - BEHIND_BARS), to: Math.min(totalBars - 1, step + STEP_BARS - 1 + AHEAD_BARS) }
+}
+
+/**
+ * The window to draw ahead of time: the one the cursor will need next, and the bar to start drawing it from
+ * (a few bars before the window changes). Undefined for a short song, or when this is the last window.
+ */
+export function nextBarWindow(bar: number, totalBars: number): { window: BarWindow; drawFromBar: number } | undefined {
+  const now = barWindow(bar, totalBars)
+  if (!now) return undefined
+  const at = Math.min(Math.max(0, Math.floor(bar)), totalBars - 1)
+  const changesAt = (Math.floor(at / STEP_BARS) + 1) * STEP_BARS
+  if (changesAt > totalBars - 1) return undefined
+  const window = barWindow(changesAt, totalBars)
+  if (!window) return undefined
+  return { window, drawFromBar: changesAt - DRAW_AHEAD_BARS }
 }
 
 /** Index of the bar that holds `beat` (the last bar that starts at or before it). 0 before the song and for no bars. */

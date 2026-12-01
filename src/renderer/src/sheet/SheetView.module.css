@@ -25,6 +25,18 @@
   padding: 0 var(--space-4) var(--space-3);
 }
 
+/* The hidden second host: the next bars of a long song are drawn into it ahead of time and it is swapped in at the boundary.
+   It keeps the full width (OSMD lays out by width) but takes no room and is not seen, read or reached. */
+.host[data-spare] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* The music is plain ink in the text colour, so light and dark both read well. OSMD writes black into the
    drawing; these rules replace it. Shapes that have no fill or no stroke keep having none. */
 .host svg [fill]:not([fill='none']):not([fill='transparent']) {

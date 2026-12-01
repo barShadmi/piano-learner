@@ -21,34 +21,41 @@ const fake = vi.hoisted(() => ({
   // The song step the fake cursor is on, and the first step of the drawing. Like OSMD, a render() leaves the cursor where it was.
   cursorAt: 0,
   windowBase: 0,
-  staffEls: [] as Element[]
+  staffEls: [] as Element[],
+  // Every fake OSMD that was made (the view may make a second one to draw the next window ahead), and whether a frame callback is running.
+  instances: [] as Array<{ cursorAt: number; windowBase: number }>,
+  inTick: false
 }))
 
 vi.mock('opensheetmusicdisplay', () => {
   class FakeCursor {
     cursorElement = fake.cursorEl
+    constructor(private readonly owner: { cursorAt: number; windowBase: number }) {}
     show() {
       fake.log.push('show')
     }
     next() {
       fake.log.push('next')
-      fake.cursorAt++
+      fake.cursorAt = ++this.owner.cursorAt
     }
     reset() {
       fake.log.push('reset')
-      fake.cursorAt = fake.windowBase
+      fake.cursorAt = this.owner.cursorAt = this.owner.windowBase
     }
     Dispose() {
       fake.log.push('dispose-cursor')
     }
   }
   class OpenSheetMusicDisplay {
-    cursor = new FakeCursor()
+    cursorAt = 0
+    windowBase = 0
+    cursor = new FakeCursor(this)
     EngravingRules = { PageTopMargin: 5, PageTopMarginNarrow: 5 }
     constructor(private readonly drawn: HTMLElement, options: unknown) {
       fake.options = options
       fake.rules = this.EngravingRules
       fake.log.push('new')
+      fake.instances.push(this)
     }
     load(xml: string): Promise<void> {
       fake.log.push(`load:${xml.startsWith('<?xml') ? 'xml' : 'other'}`)
@@ -58,7 +65,7 @@ vi.mock('opensheetmusicdisplay', () => {
     setOptions(o: { drawFromMeasureNumber?: number; drawUpToMeasureNumber?: number }) {
       fake.log.push(`options:${o.drawFromMeasureNumber}-${o.drawUpToMeasureNumber}`)
       // One onset per bar in the long test song.
-      fake.windowBase = (o.drawFromMeasureNumber ?? 1) - 1
+      this.windowBase = fake.windowBase = (o.drawFromMeasureNumber ?? 1) - 1
     }
     get GraphicSheet() {
       const notes = (el: Element) => [{ getSVGGElement: () => el }]
@@ -70,7 +77,7 @@ vi.mock('opensheetmusicdisplay', () => {
       }
     }
     render() {
-      fake.log.push('render')
+      fake.log.push(fake.inTick ? 'render-in-tick' : 'render')
       // The real drawing puts its SVG into the host.
       for (const el of fake.staffEls) this.drawn.append(el)
     }
@@ -101,6 +108,7 @@ const song: Song = {
 let root: Root
 let host: HTMLElement
 let frames: Array<() => void>
+let idle: Array<() => void>
 let now = 0
 let clock: SongClock
 
@@ -109,7 +117,24 @@ async function frame() {
   const due = frames
   frames = []
   await act(async () => {
+    due.forEach((f) => {
+      fake.inTick = true
+      try {
+        f()
+      } finally {
+        fake.inTick = false
+      }
+    })
+  })
+}
+
+// The browser's idle time: runs what was handed to requestIdleCallback, and lets the second drawing finish.
+async function idleTime() {
+  const due = idle
+  idle = []
+  await act(async () => {
     due.forEach((f) => f())
+    await new Promise((r) => setTimeout(r, 0))
   })
 }
 
@@ -130,6 +155,12 @@ beforeEach(() => {
   fake.cursorAt = 0
   fake.windowBase = 0
   fake.staffEls = []
+  fake.instances = []
+  idle = []
+  vi.stubGlobal('requestIdleCallback', (f: () => void) => idle.push(f))
+  vi.stubGlobal('cancelIdleCallback', () => {
+    idle = []
+  })
   fake.cursorEl = document.createElement('img')
   frames = []
   now = 0
@@ -290,6 +321,25 @@ describe('SheetView', () => {
     expect(scrollTo).not.toHaveBeenCalled()
   })
 
+  it('reads the sheet area rectangle once, not on every cursor step, and again after a scroll', async () => {
+    await show()
+    const wrap = host.querySelector('[data-sheet]') as HTMLElement
+    const read = vi.fn(() => box(100, 500))
+    wrap.getBoundingClientRect = read
+    fake.cursorEl.getBoundingClientRect = () => box(250, 300)
+    for (const s of [1, 2, 3]) {
+      clock.seek(s)
+      await frame()
+    }
+    expect(read).toHaveBeenCalledTimes(1)
+    act(() => {
+      window.dispatchEvent(new Event('scroll'))
+    })
+    clock.seek(0)
+    await frame()
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
   it('tells how tall one system is, in pixels, once the music is drawn', async () => {
     fake.systemHeights = [13, 14.5]
     const heights: number[] = []
@@ -358,7 +408,51 @@ describe('SheetView', () => {
       clock.seek(4 * 20) // bar 20: the window is bars 12 to 31 (measures 13 to 32)
       await frame()
       // Step 12 is the first step of the new window, so the cursor goes on 8 steps.
-      expect(fake.log).toEqual(['options:13-32', 'render', 'reset', 'show', ...Array(8).fill('next')])
+      expect(fake.log).toEqual(['options:13-32', 'render-in-tick', 'reset', 'show', ...Array(8).fill('next')])
+    })
+
+    it('draws the next window ahead in idle time, a few bars before the cursor needs it', async () => {
+      await show(long)
+      fake.log = []
+      clock.seek(4 * 3) // bar 3: more than 4 bars before the end of this window's step
+      await frame()
+      expect(idle).toHaveLength(0)
+      clock.seek(4 * 5) // bar 5: three bars before bar 8, where the window changes
+      await frame()
+      expect(idle).toHaveLength(1)
+      expect(fake.log.filter((l) => l.startsWith('render'))).toEqual([])
+      await idleTime()
+      // The window for bars 8 to 15 is bars 4 to 23 (measures 5 to 24), drawn by a second OSMD.
+      expect(fake.instances).toHaveLength(2)
+      expect(fake.log).toContain('options:5-24')
+      expect(fake.log.filter((l) => l === 'render')).toHaveLength(1)
+      expect(fake.log).not.toContain('render-in-tick')
+    })
+
+    it('swaps to the window drawn ahead at the boundary: the tick only steps the cursor', async () => {
+      await show(long)
+      clock.seek(4 * 5)
+      await frame()
+      await idleTime()
+      fake.log = []
+      clock.seek(4 * 8) // bar 8: the window changes
+      await frame()
+      // The new window starts at bar 4: the cursor goes on 4 steps. Nothing is drawn or cleared in the tick.
+      expect(fake.log).toEqual(['reset', 'show', ...Array(4).fill('next')])
+      expect(fake.cursorAt).toBe(8)
+      // One host is visible, the other is hidden; the one that was visible is now the spare.
+      const hosts = host.querySelectorAll('[data-sheet] > div')
+      expect([...hosts].filter((h) => h.hasAttribute('data-spare'))).toHaveLength(1)
+      expect(hosts[0].hasAttribute('data-spare')).toBe(true)
+    })
+
+    it('draws on the spot when the cursor jumps to a window that was not drawn ahead', async () => {
+      await show(long)
+      fake.log = []
+      clock.seek(4 * 20)
+      await frame()
+      expect(fake.log).toEqual(['options:13-32', 'render-in-tick', 'reset', 'show', ...Array(8).fill('next')])
+      expect(fake.cursorAt).toBe(20)
     })
 
     it('draws the earlier window again after a seek back, without loading the song again', async () => {
@@ -369,7 +463,7 @@ describe('SheetView', () => {
       clock.seek(4 * 2)
       await frame()
       expect(fake.log.filter((l) => l === 'load:xml')).toHaveLength(0)
-      expect(fake.log.slice(0, 4)).toEqual(['options:1-16', 'render', 'reset', 'show'])
+      expect(fake.log.slice(0, 4)).toEqual(['options:1-16', 'render-in-tick', 'reset', 'show'])
       expect(fake.log.filter((l) => l === 'next')).toHaveLength(2)
     })
 

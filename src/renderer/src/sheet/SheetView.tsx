@@ -7,9 +7,21 @@ import type { Hand, Song } from '../../../shared/song/types'
 import type { SongClock } from '../falling/clock'
 import { useLatest } from '../useLatest'
 import { fadeStaff, systemHeightPx, type SheetMeasureList, type SheetPages } from './sheetFade'
-import { barAtBeat, barWindow, firstStepOfBar, type BarWindow } from './barWindow'
+import { barAtBeat, barWindow, firstStepOfBar, nextBarWindow, type BarWindow } from './barWindow'
 import { beatAtSeconds, planCursor, stepAtBeat } from './cursorSteps'
 import styles from './SheetView.module.css'
+
+// One OSMD with the host it draws into: the one on screen, or the hidden spare that gets the next window.
+type Slot = {
+  host: HTMLDivElement
+  osmd: OpenSheetMusicDisplay
+  /** The bars drawn (undefined: all of them). */
+  drawn?: BarWindow
+  /** The cursor step the drawing starts on. */
+  base: number
+  fade?: (hand: Hand | undefined) => void
+  px?: number
+}
 
 type Status = 'drawing' | 'ready' | 'failed'
 
@@ -20,6 +32,14 @@ const readToken = (name: string): string => getComputedStyle(document.documentEl
 
 const prefersReducedMotion = (): boolean =>
   typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// Idle time: the browser's requestIdleCallback (at most 1 s of waiting), or a short timer where there is none.
+const whenIdle = (f: () => void): number =>
+  typeof requestIdleCallback === 'function' ? requestIdleCallback(f, { timeout: 1000 }) : window.setTimeout(f, 50)
+const cancelIdle = (handle: number): void => {
+  if (typeof cancelIdleCallback === 'function') cancelIdleCallback(handle)
+  else clearTimeout(handle)
+}
 
 // OSMD draws one unit as this many pixels at zoom 1.
 const OSMD_UNIT_PX = 10
@@ -72,74 +92,98 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
     const wrap = wrapRef.current
     if (!host || !wrap || layoutKey === '') return
     let cancelled = false
-    let osmd: OpenSheetMusicDisplay | undefined
     let raf = 0
+    let idleHandle: number | undefined
+    // The second host: the next window is drawn into it while it is hidden, and it is swapped in at the boundary.
+    let spareHost: HTMLDivElement | undefined
+    const slots: Slot[] = []
     setStatus('drawing')
+
+    // The wrap's rectangle is read again only after it may have changed (a resize or any scroll), not on every cursor step.
+    let wrapBox: DOMRect | undefined
+    const forgetBox = (): void => {
+      wrapBox = undefined
+    }
+    const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(forgetBox) : undefined
+    resize?.observe(wrap)
+    window.addEventListener('scroll', forgetBox, { capture: true, passive: true })
+    window.addEventListener('resize', forgetBox, { passive: true })
 
     const run = async (): Promise<void> => {
       try {
         const { OpenSheetMusicDisplay: Osmd } = await import('opensheetmusicdisplay')
         if (cancelled) return
         const made = songToMusicXml(song)
-        const { xml, onsets } = made
-        const ink = readToken('--text')
-        const instance = new Osmd(host, {
-          backend: 'svg',
-          autoResize: false,
-          drawTitle: false,
-          drawSubtitle: false,
-          drawComposer: false,
-          drawPartNames: false,
-          followCursor: false,
-          defaultColorMusic: ink,
-          cursorsOptions: [{ type: 0, color: readToken('--accent'), alpha: 0.2, follow: false }]
-        })
-        osmd = instance
-        // OSMD leaves about 50 px empty above the first line; the screen has room for two lines without it.
-        instance.EngravingRules.PageTopMargin = 0
-        instance.EngravingRules.PageTopMarginNarrow = 0
-        // After a render OSMD puts the cursor back where it was, which is outside a window. The view places it itself.
-        instance.EngravingRules.RestoreCursorAfterRerender = false
-        await instance.load(xml)
-        if (cancelled) return
-        const { barStarts } = made
+        const { xml, onsets, barStarts } = made
         const totalBars = barStarts.length
-        // The cursor step the drawing starts on, and the bars drawn (undefined: all of them, for a short song).
-        let base = 0
-        let drawn: BarWindow | undefined
-        const draw = (range: BarWindow | undefined): void => {
-          drawn = range
+        const ink = readToken('--text')
+        const make = async (where: HTMLDivElement): Promise<Slot> => {
+          const instance = new Osmd(where, {
+            backend: 'svg',
+            autoResize: false,
+            drawTitle: false,
+            drawSubtitle: false,
+            drawComposer: false,
+            drawPartNames: false,
+            followCursor: false,
+            defaultColorMusic: ink,
+            cursorsOptions: [{ type: 0, color: readToken('--accent'), alpha: 0.2, follow: false }]
+          })
+          const slot: Slot = { host: where, osmd: instance, base: 0 }
+          slots.push(slot)
+          // OSMD leaves about 50 px empty above the first line; the screen has room for two lines without it.
+          instance.EngravingRules.PageTopMargin = 0
+          instance.EngravingRules.PageTopMarginNarrow = 0
+          // After a render OSMD puts the cursor back where it was, which is outside a window. The view places it itself.
+          instance.EngravingRules.RestoreCursorAfterRerender = false
+          await instance.load(xml)
+          return slot
+        }
+        // Draws `range` (undefined: every bar) into the slot. This is the slow part (render), so it never runs in the tick
+        // when the window was drawn ahead.
+        const draw = (slot: Slot, range: BarWindow | undefined): void => {
+          const instance = slot.osmd
+          slot.drawn = range
           if (range) {
             // OSMD numbers the bars from 1.
             instance.setOptions({ drawFromMeasureNumber: range.from + 1, drawUpToMeasureNumber: range.to + 1 })
-            base = firstStepOfBar(onsets, barStarts[range.from] ?? 0)
+            slot.base = firstStepOfBar(onsets, barStarts[range.from] ?? 0)
           }
           instance.render()
           const sheet = instance.GraphicSheet as unknown as (SheetPages & { MeasureList: SheetMeasureList }) | undefined
+          slot.fade = undefined
+          slot.px = undefined
           if (sheet) {
-            const fade = (hand: Hand | undefined): void => fadeStaff(host, sheet.MeasureList, hand)
-            fadeRef.current = fade
-            const px = systemHeightPx(sheet, OSMD_UNIT_PX * (instance.zoom || 1))
-            if (px !== undefined) latest.current.onSystemHeight?.(px)
-            fade(latest.current.fadedHand)
+            slot.fade = (hand: Hand | undefined): void => fadeStaff(slot.host, sheet.MeasureList, hand)
+            slot.px = systemHeightPx(sheet, OSMD_UNIT_PX * (instance.zoom || 1))
           }
+        }
+        // The slot on screen takes over the fade and the height report.
+        const present = (slot: Slot): void => {
+          fadeRef.current = slot.fade
+          if (slot.px !== undefined) latest.current.onSystemHeight?.(slot.px)
+          slot.fade?.(latest.current.fadedHand)
         }
         const barAt = (beat: number): number => barAtBeat(barStarts, beat)
         const startBeat = beatAtSeconds(song, clock.nowSeconds())
-        draw(barWindow(barAt(startBeat), totalBars))
-        const cursor = instance.cursor
+        let front = await make(host)
+        if (cancelled) return
+        draw(front, barWindow(barAt(startBeat), totalBars))
+        present(front)
+        const cursor = (): OpenSheetMusicDisplay['cursor'] => front.osmd.cursor
         // A window starts the cursor on its first bar; the loop below steps it to the clock position.
-        if (drawn) cursor.reset()
-        cursor.show()
+        if (front.drawn) cursor().reset()
+        cursor().show()
         setStatus('ready')
 
         const last = Math.max(0, onsets.length - 1)
         // The step the cursor is on (counted from the first step of the song, not of the drawing). A new drawing starts on its base.
-        let current = base
+        let current = front.base
         const keepInView = (): void => {
-          const el = cursor.cursorElement
+          const el = cursor().cursorElement
           if (!el) return
-          const box = wrap.getBoundingClientRect()
+          wrapBox ??= wrap.getBoundingClientRect()
+          const box = wrapBox
           const at = el.getBoundingClientRect()
           const margin = at.height
           let top: number | undefined
@@ -147,27 +191,77 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
           else if (at.top - margin < box.top) top = wrap.scrollTop + (at.top - box.top) - margin
           if (top !== undefined) wrap.scrollTo({ top: Math.max(0, top), behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
         }
+
+        // Drawing ahead: a few bars before the window changes, the next window is drawn in idle time into the hidden host.
+        let spare: Slot | undefined
+        let busy = false
+        const key = (w: BarWindow): string => `${w.from}-${w.to}`
+        const drawAhead = async (range: BarWindow): Promise<void> => {
+          try {
+            if (!spare) {
+              const div = document.createElement('div')
+              div.className = styles.host
+              div.setAttribute('data-spare', '')
+              wrap.append(div)
+              spareHost = div
+              spare = await make(div)
+              if (cancelled) return
+            }
+            draw(spare, range)
+          } catch {
+            // The window is then drawn on the spot, as before.
+          } finally {
+            busy = false
+          }
+        }
+        const planAhead = (bar: number): void => {
+          const next = nextBarWindow(bar, totalBars)
+          if (!next || busy || bar < next.drawFromBar || !front.drawn) return
+          if (spare?.drawn && key(spare.drawn) === key(next.window)) return
+          busy = true
+          idleHandle = whenIdle(() => {
+            idleHandle = undefined
+            if (cancelled) return
+            void drawAhead(next.window)
+          })
+        }
+        // Swaps the drawing that was made ahead onto the screen. The old one becomes the spare.
+        const swapIn = (next: Slot): void => {
+          next.host.removeAttribute('data-spare')
+          front.host.setAttribute('data-spare', '')
+          const old = front
+          front = next
+          spare = old
+          present(front)
+        }
+
         const tick = (): void => {
           const beat = beatAtSeconds(song, clock.nowSeconds())
           const target = Math.min(stepAtBeat(onsets, beat), last)
-          const wanted = barWindow(barAt(beat), totalBars)
-          if (wanted && (wanted.from !== drawn?.from || wanted.to !== drawn?.to)) {
-            // The cursor left the bars that are drawn: draw the window around it, and put the cursor on its step.
-            draw(wanted)
-            cursor.reset()
-            cursor.show()
-            for (let i = base; i < target; i++) cursor.next()
+          const bar = barAt(beat)
+          const wanted = barWindow(bar, totalBars)
+          if (wanted && (wanted.from !== front.drawn?.from || wanted.to !== front.drawn?.to)) {
+            // The cursor left the bars that are drawn. Use the window drawn ahead when it is the one needed; otherwise draw it now.
+            if (spare?.drawn && key(spare.drawn) === key(wanted)) swapIn(spare)
+            else {
+              draw(front, wanted)
+              present(front)
+            }
+            cursor().reset()
+            cursor().show()
+            for (let i = front.base; i < target; i++) cursor().next()
             current = target
             wrap.scrollTop = 0
             keepInView()
           } else if (target !== current) {
             // Steps are counted from the first step of the drawing (base).
-            const plan = planCursor(current - base, target - base)
-            if (plan.reset) cursor.reset()
-            for (let i = 0; i < plan.advance; i++) cursor.next()
+            const plan = planCursor(current - front.base, target - front.base)
+            if (plan.reset) cursor().reset()
+            for (let i = 0; i < plan.advance; i++) cursor().next()
             current = target
             keepInView()
           }
+          planAhead(bar)
           raf = requestAnimationFrame(tick)
         }
         raf = requestAnimationFrame(tick)
@@ -181,18 +275,25 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
       cancelled = true
       fadeRef.current = undefined
       cancelAnimationFrame(raf)
-      // clear() leaves the cursor picture on the page, so it is removed first. Otherwise every redraw adds one more.
-      try {
-        osmd?.cursor?.Dispose()
-      } catch {
-        // Nothing to remove.
-      }
-      try {
-        osmd?.clear()
-      } catch {
-        // Nothing to clear.
+      if (idleHandle !== undefined) cancelIdle(idleHandle)
+      resize?.disconnect()
+      window.removeEventListener('scroll', forgetBox, { capture: true })
+      window.removeEventListener('resize', forgetBox)
+      for (const slot of slots) {
+        // clear() leaves the cursor picture on the page, so it is removed first. Otherwise every redraw adds one more.
+        try {
+          slot.osmd.cursor?.Dispose()
+        } catch {
+          // Nothing to remove.
+        }
+        try {
+          slot.osmd.clear()
+        } catch {
+          // Nothing to clear.
+        }
       }
       host.replaceChildren()
+      spareHost?.remove()
     }
   }, [song, clock, layoutKey, latest])
 
