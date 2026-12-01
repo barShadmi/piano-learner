@@ -37,7 +37,8 @@ export async function pinFullSpeed(window: Page): Promise<void> {
 export async function pressKeys(app: Awaited<ReturnType<typeof electron.launch>>, notes: number[]): Promise<void> {
   await app.evaluate(
     ({ BrowserWindow }, keys) => {
-      const events = keys.map((note) => ({ kind: 'on', note, velocity: 80, timeUs: 0 }))
+      // Stamped like the engine does: a clock that only goes up (the screen judges each key by how late it arrives).
+      const events = keys.map((note) => ({ kind: 'on', note, velocity: 80, timeUs: Math.round(performance.now() * 1000) }))
       BrowserWindow.getAllWindows()[0].webContents.send('midi:event', events)
     },
     notes
@@ -47,7 +48,7 @@ export async function pressKeys(app: Awaited<ReturnType<typeof electron.launch>>
 export async function releaseKeys(app: Awaited<ReturnType<typeof electron.launch>>, notes: number[]): Promise<void> {
   await app.evaluate(
     ({ BrowserWindow }, keys) => {
-      const events = keys.map((note) => ({ kind: 'off', note, velocity: 0, timeUs: 0 }))
+      const events = keys.map((note) => ({ kind: 'off', note, velocity: 0, timeUs: Math.round(performance.now() * 1000) }))
       BrowserWindow.getAllWindows()[0].webContents.send('midi:event', events)
     },
     notes
