@@ -78,3 +78,11 @@ M3b (design): `.black .lookDot { bottom: var(--space-4) }` so the dot and the ba
 
 ## M4 (sheet/SheetView.tsx and test)
 M4a (code): clear `failedFor` and set 'ready' at the end of any successful tick (`failedFor !== '' && wantedKey !== failedFor`), not only in the swap branch; test: render throws at bar 20, seek(0) back into the first window, one frame, no alert.
+
+## Round 10 scores and fixes
+Scores: code 9, design 9, student 9, teacher 9, words 9, accessibility 10, performance 10. No Blocking item.
+- N1 (lessons): d-major step draws a staff with the two sharps (keyFifths 2, F♯4 and C♯5); black-keys step 2 title/line no longer starts "A sharp"; `.note` max-width 64ch.
+- N2 (Play): Listen with sound off stays Listen (no Missed counter, no score); "No keys were played" shows no "0 of N" count; right-hand hint when the fingering crosses over the thumb; `LiveSummary` type in useMatching.
+- N3 (text/CSS): Learn row short line matches the Loop button; run step-up says "Two clean runs. Speed is now N%."; stale comments; `.scoreCol` duplicates removed.
+- N4 (sheet/e2e): `failedFor` undefined for none (short songs) + test; e2e Learn count assertions check the right key; buttons' left edge equals the text column.
+- Left out: staff width at 1920 (design 3, cosmetic, risks the 250 px floor), app-shell/lessons-library flakes under load (pass alone).
