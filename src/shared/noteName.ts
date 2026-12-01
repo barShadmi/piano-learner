@@ -5,3 +5,8 @@ const FLAT_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 
 export function noteName(midi: number, flats = false): string {
   return `${(flats ? FLAT_NAMES : NAMES)[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`
 }
+
+/** The name for text that is only spoken: a sharp is spelled out, e.g. 66 is 'F sharp 4'. A white key is as written ('D3'). */
+export function spokenNoteName(midi: number): string {
+  return noteName(midi).replace('♯', ' sharp ')
+}

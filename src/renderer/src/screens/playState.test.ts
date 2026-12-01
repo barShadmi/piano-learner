@@ -189,6 +189,12 @@ describe('waitingText', () => {
   it('is empty when nothing is waited for', () => {
     expect(waitingText([])).toBe('')
   })
+  it('has a spoken form with sharps spelled out and the hand in words, also in a chord', () => {
+    expect(waitingText([78], [note(78, 'right', 3)], 0, true)).toBe('Waiting for you: F sharp 5 (right hand, finger 3).')
+    const notes = [note(50, 'left', 5), note(54, 'left', 3)]
+    expect(waitingText([50, 54], notes, 0, true)).toBe('Waiting for you: D3 (left hand, finger 5) and F sharp 3 (left hand, finger 3).')
+    expect(waitingText([], [], 0, true)).toBe('')
+  })
 })
 
 describe('firstTimeShown', () => {

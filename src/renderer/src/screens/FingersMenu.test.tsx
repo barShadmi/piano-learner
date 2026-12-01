@@ -101,6 +101,14 @@ describe('FingersMenu', () => {
     }
   })
 
+  it('says a sharp note as a word in the select name, and keeps the sign in the visible text', async () => {
+    await render([note('s1', 66, 0, 'right', 2)])
+    await open()
+    expect(select('Right hand, bar 1, note 1, F sharp 4, finger')).toBeDefined()
+    expect(host.querySelector('select')!.getAttribute('aria-label')).not.toContain('♯')
+    expect(host.textContent).toContain('Note 1: F♯4')
+  })
+
   it('opens at Bar 1 and lists that bar in time order with the finger of each note selected', async () => {
     await open()
     expect(trigger().getAttribute('aria-expanded')).toBe('true')

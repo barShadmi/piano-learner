@@ -912,6 +912,21 @@ describe('Play: the score at the end of a run', () => {
     expect(panel()).not.toContain('let go of each note')
   })
 
+  it('the waiting status shows the notes with the sharp sign and holds a hidden spoken copy with the sign spelled out', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await until(() => text().includes('Waiting for you:'))
+    const status = [...host.querySelectorAll('[role="status"]')].find((el) => el.textContent?.startsWith('Waiting for you:'))!
+    const [shown, spoken] = [...status.children]
+    expect(shown.getAttribute('aria-hidden')).toBe('true')
+    expect(shown.textContent).toMatch(/^Waiting for you: [A-G]/)
+    expect(spoken.getAttribute('aria-hidden')).toBeNull()
+    expect(spoken.textContent).toMatch(/^ ?Waiting for you: [A-G]/)
+    expect(spoken.textContent).not.toMatch(/[♯#]/)
+    // The spoken copy says the hand and finger in words.
+    expect(spoken.textContent).toMatch(/hand, finger \d/)
+  })
+
   it('the right hand alone gets no left-hand hint', async () => {
     seed('hands', { choice: 'right', other: 'hear' })
     await showPlay()

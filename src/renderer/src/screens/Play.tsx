@@ -262,9 +262,13 @@ function PlaySong({ song }: { song: Song }) {
       </div>
       <div className={styles.soundLine}>
         <p className={shownResult !== undefined ? styles.visuallyHidden : learnWaiting ? styles.waitLine : styles.soundReason} role="status">
-          {learnWaiting
-            ? waitingText(waitForKey.waitingFor, shownTimed.notes, clock.nowSeconds())
-            : shownResult !== undefined
+          {learnWaiting ? (
+            <>
+              <span aria-hidden="true">{waitingText(waitForKey.waitingFor, shownTimed.notes, clock.nowSeconds())}</span>
+              {/* What a screen reader says: the same words with each sharp spelled out. */}
+              <span className={styles.visuallyHidden}> {waitingText(waitForKey.waitingFor, shownTimed.notes, clock.nowSeconds(), true)}</span>
+            </>
+          ) : shownResult !== undefined
               ? finishAnnouncement(shownResult)
               : noKeysPlayed
                 ? `Song finished. ${NO_KEYS_LINE}`

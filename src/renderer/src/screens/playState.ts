@@ -1,5 +1,5 @@
 // The rules of the Play controls, as plain functions so they can be tested.
-import { noteName } from '../../../shared/noteName'
+import { noteName, spokenNoteName } from '../../../shared/noteName'
 import type { LoopSetting } from '../../../shared/loop'
 import type { Mode } from '../../../shared/practice'
 import type { Finger, Hand } from '../../../shared/song'
@@ -115,9 +115,9 @@ export function waitedKeys(
 }
 
 /** A key in the waiting line: "F♯5 (right hand, finger 3)" alone, "D3 (L5)" in a chord, or just the name when the song has no such note. */
-function waitingKey(pitch: number, notes: readonly NoteTiming[], atS: number, short: boolean): string {
+function waitingKey(pitch: number, notes: readonly NoteTiming[], atS: number, short: boolean, spoken: boolean): string {
   const best = nearestNote(pitch, notes, atS)
-  const name = noteName(pitch)
+  const name = spoken ? spokenNoteName(pitch) : noteName(pitch)
   if (best === undefined) return name
   if (short) return best.finger === undefined ? `${name} (${best.hand === 'left' ? 'L' : 'R'})` : `${name} (${best.hand === 'left' ? 'L' : 'R'}${best.finger})`
   return best.finger === undefined ? `${name} (${best.hand} hand)` : `${name} (${best.hand} hand, finger ${best.finger})`
@@ -126,9 +126,10 @@ function waitingKey(pitch: number, notes: readonly NoteTiming[], atS: number, sh
 // "Waiting for you: F♯5 (right hand, finger 3)." or "Waiting for you: D3 (L5) and F♯3 (L3)." for a chord.
 // `notes` are the song's notes with fingers; the note of each key nearest to `atS` (where the song waits) gives its hand and finger.
 // Empty when there is nothing to wait for.
-export function waitingText(pitches: readonly number[], notes: readonly NoteTiming[] = [], atS = 0): string {
+// `spoken` is the form for a screen reader: sharps spelled out and the hand in words, also in a chord.
+export function waitingText(pitches: readonly number[], notes: readonly NoteTiming[] = [], atS = 0, spoken = false): string {
   if (pitches.length === 0) return ''
-  const names = pitches.map((p) => waitingKey(p, notes, atS, pitches.length > 1))
+  const names = pitches.map((p) => waitingKey(p, notes, atS, pitches.length > 1 && !spoken, spoken))
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   return `Waiting for you: ${list}.`
 }

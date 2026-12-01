@@ -1,5 +1,5 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react'
-import { noteName } from '../../../shared/noteName'
+import { noteName, spokenNoteName } from '../../../shared/noteName'
 import type { Finger, Measure, Note } from '../../../shared/song'
 import { stepperKeyTarget } from './playState'
 import styles from './Play.module.css'
@@ -165,7 +165,7 @@ function FingersMenu({
                         </span>
                         <select
                           className={styles.fingersSelect}
-                          aria-label={`${hand}, bar ${shownBar}, note ${index + 1}, ${pitch}, finger`}
+                          aria-label={`${hand}, bar ${shownBar}, note ${index + 1}, ${spokenNoteName(n.pitch)}, finger`}
                           value={n.finger ?? ''}
                           onChange={(e) => onChange(n.id, Number(e.target.value) as Finger)}
                         >
