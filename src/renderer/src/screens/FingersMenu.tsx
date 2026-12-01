@@ -1,6 +1,7 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { noteName } from '../../../shared/noteName'
 import type { Finger, Measure, Note } from '../../../shared/song'
+import { stepperKeyTarget } from './playState'
 import styles from './Play.module.css'
 import { usePanelPlacement } from './usePanelPlacement'
 
@@ -113,7 +114,14 @@ function FingersMenu({
         <div id="play-fingers-panel" role="group" aria-label="Fingers" tabIndex={-1} className={styles.handsPanel} style={placement}>
           <p className={styles.panelHint}>Pick a finger for any note. The falling notes and the keyboard show your choice.</p>
           {handHint ? <p className={styles.panelHint}>{handHint}</p> : null}
-          <div className={styles.loopStepper}>
+          <div
+            className={styles.loopStepper}
+            onKeyDown={(e) => {
+              const target = stepperKeyTarget(e.key, shownBar, last)
+              if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') e.preventDefault()
+              if (target !== undefined) setBar(target)
+            }}
+          >
             <button
               type="button"
               className={`button button-secondary ${styles.loopStep}`}

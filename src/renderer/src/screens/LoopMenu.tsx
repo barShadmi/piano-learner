@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import { defaultLoop, type LoopSetting } from '../../../shared/loop'
-import { loopAriaLabel, loopLabel } from './playState'
+import { loopAriaLabel, loopLabel, stepperKeyTarget } from './playState'
 import styles from './Play.module.css'
 import { usePanelPlacement } from './usePanelPlacement'
 
@@ -9,28 +9,33 @@ import { usePanelPlacement } from './usePanelPlacement'
 function Stepper({
   label,
   value,
-  canBack,
-  canForward,
-  onBack,
-  onForward
+  last,
+  onSet
 }: {
   label: string
   value: number
-  canBack: boolean
-  canForward: boolean
-  onBack: () => void
-  onForward: () => void
+  last: number
+  onSet: (bar: number) => void
 }) {
+  const canBack = value > 1
+  const canForward = value < last
   return (
     <div className={styles.handsRow} role="group" aria-label={label}>
       <span className={styles.handsLabel}>{label}</span>
-      <div className={styles.loopStepper}>
+      <div
+        className={styles.loopStepper}
+        onKeyDown={(e) => {
+          const target = stepperKeyTarget(e.key, value, last)
+          if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') e.preventDefault()
+          if (target !== undefined) onSet(target)
+        }}
+      >
         <button
           type="button"
           className={`button button-secondary ${styles.loopStep}`}
           aria-label={`${label}: previous`}
           aria-disabled={!canBack}
-          onClick={() => canBack && onBack()}
+          onClick={() => canBack && onSet(value - 1)}
         >
           −
         </button>
@@ -42,7 +47,7 @@ function Stepper({
           className={`button button-secondary ${styles.loopStep}`}
           aria-label={`${label}: next`}
           aria-disabled={!canForward}
-          onClick={() => canForward && onForward()}
+          onClick={() => canForward && onSet(value + 1)}
         >
           +
         </button>
@@ -130,24 +135,14 @@ function LoopMenu({
           <Stepper
             label="From bar"
             value={loop.fromBar}
-            canBack={loop.fromBar > 1}
-            canForward={loop.fromBar < last}
-            onBack={() => onChange({ ...loop, fromBar: loop.fromBar - 1 })}
-            onForward={() => {
-              const fromBar = loop.fromBar + 1
-              onChange({ ...loop, fromBar, toBar: Math.max(loop.toBar, fromBar) })
-            }}
+            last={last}
+            onSet={(fromBar) => onChange({ ...loop, fromBar, toBar: Math.max(loop.toBar, fromBar) })}
           />
           <Stepper
             label="To bar"
             value={loop.toBar}
-            canBack={loop.toBar > 1}
-            canForward={loop.toBar < last}
-            onBack={() => {
-              const toBar = loop.toBar - 1
-              onChange({ ...loop, toBar, fromBar: Math.min(loop.fromBar, toBar) })
-            }}
-            onForward={() => onChange({ ...loop, toBar: loop.toBar + 1 })}
+            last={last}
+            onSet={(toBar) => onChange({ ...loop, toBar, fromBar: Math.min(loop.fromBar, toBar) })}
           />
           <button
             type="button"

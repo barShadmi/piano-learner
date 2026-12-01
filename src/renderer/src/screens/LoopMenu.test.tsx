@@ -164,4 +164,35 @@ describe('LoopMenu', () => {
     })
     expect(panel()).toBeNull()
   })
+
+  it('keys on a stepper: left and down go back, right and up go forward, Home and End jump, and the ends are respected', async () => {
+    await render({ on: true, fromBar: 3, toBar: 6 })
+    await open()
+    const key = async (name: string, k: string): Promise<boolean> => {
+      let allowed = true
+      await act(async () => {
+        allowed = button(name).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+      })
+      return allowed
+    }
+    expect(await key('To bar: previous', 'ArrowLeft')).toBe(false)
+    expect(changes.pop()).toEqual({ on: true, fromBar: 3, toBar: 5 })
+    await key('To bar: previous', 'ArrowDown')
+    expect(changes.pop()).toEqual({ on: true, fromBar: 3, toBar: 5 })
+    await key('To bar: next', 'ArrowRight')
+    expect(changes.pop()).toEqual({ on: true, fromBar: 3, toBar: 7 })
+    await key('To bar: next', 'ArrowUp')
+    expect(changes.pop()).toEqual({ on: true, fromBar: 3, toBar: 7 })
+    await key('To bar: next', 'End')
+    expect(changes.pop()).toEqual({ on: true, fromBar: 3, toBar: 8 })
+    await key('From bar: next', 'Home')
+    expect(changes.pop()).toEqual({ on: true, fromBar: 1, toBar: 6 })
+    // At the ends the keys do nothing.
+    await render({ on: true, fromBar: 1, toBar: 8 })
+    await key('From bar: previous', 'ArrowLeft')
+    await key('From bar: previous', 'Home')
+    await key('To bar: next', 'ArrowRight')
+    await key('To bar: next', 'End')
+    expect(changes).toEqual([])
+  })
 })

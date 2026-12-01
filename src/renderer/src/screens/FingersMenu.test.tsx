@@ -267,4 +267,32 @@ describe('FingersMenu', () => {
     })
     expect(host.textContent).toContain('Left hand: let go of each note.')
   })
+
+  it('keys on the bar stepper: left and down go back, right and up go forward, Home and End jump, and the ends are respected', async () => {
+    await open()
+    const key = async (k: string): Promise<boolean> => {
+      let allowed = true
+      await act(async () => {
+        const target = host.querySelector<HTMLButtonElement>('button[aria-label^="Next bar"]')!
+        allowed = target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+      })
+      return allowed
+    }
+    expect(await key('ArrowRight')).toBe(false)
+    expect(host.textContent).toContain('Bar 2')
+    await key('ArrowUp')
+    expect(host.textContent).toContain('Bar 3')
+    await key('ArrowRight')
+    expect(host.textContent).toContain('Bar 3')
+    await key('Home')
+    expect(host.textContent).toContain('Bar 1')
+    await key('ArrowLeft')
+    expect(host.textContent).toContain('Bar 1')
+    await key('End')
+    expect(host.textContent).toContain('Bar 3')
+    await key('ArrowDown')
+    expect(host.textContent).toContain('Bar 2')
+    await key('ArrowLeft')
+    expect(host.textContent).toContain('Bar 1')
+  })
 })
