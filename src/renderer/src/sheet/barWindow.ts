@@ -24,18 +24,23 @@ export function barWindow(bar: number, totalBars: number): BarWindow | undefined
 }
 
 /**
- * The window to draw ahead of time: the one the cursor will need next, and the bar to start drawing it from
- * (a few bars before the window changes). Undefined for a short song, or when this is the last window.
+ * The windows the cursor will need next, nearest first (at most `count`), each with the bar to start drawing it from
+ * (a few bars before the window changes). Empty for a short song, or when this is the last window.
  */
-export function nextBarWindow(bar: number, totalBars: number): { window: BarWindow; drawFromBar: number } | undefined {
-  const now = barWindow(bar, totalBars)
-  if (!now) return undefined
+export function windowsAfter(bar: number, totalBars: number, count: number): Array<{ window: BarWindow; drawFromBar: number }> {
+  const out: Array<{ window: BarWindow; drawFromBar: number }> = []
+  if (!barWindow(bar, totalBars)) return out
   const at = Math.min(Math.max(0, Math.floor(bar)), totalBars - 1)
-  const changesAt = (Math.floor(at / STEP_BARS) + 1) * STEP_BARS
-  if (changesAt > totalBars - 1) return undefined
-  const window = barWindow(changesAt, totalBars)
-  if (!window) return undefined
-  return { window, drawFromBar: changesAt - DRAW_AHEAD_BARS }
+  for (let changesAt = (Math.floor(at / STEP_BARS) + 1) * STEP_BARS; out.length < count && changesAt <= totalBars - 1; changesAt += STEP_BARS) {
+    const window = barWindow(changesAt, totalBars)
+    if (window) out.push({ window, drawFromBar: changesAt - DRAW_AHEAD_BARS })
+  }
+  return out
+}
+
+/** The window to draw ahead of time: the next one, and the bar to start drawing it from. Undefined when there is none. */
+export function nextBarWindow(bar: number, totalBars: number): { window: BarWindow; drawFromBar: number } | undefined {
+  return windowsAfter(bar, totalBars, 1)[0]
 }
 
 /** Index of the bar that holds `beat` (the last bar that starts at or before it). 0 before the song and for no bars. */

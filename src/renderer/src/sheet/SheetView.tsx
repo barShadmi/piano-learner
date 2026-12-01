@@ -6,22 +6,11 @@ import { songToMusicXml } from '../../../shared/song/toMusicXml'
 import type { Hand, Song } from '../../../shared/song/types'
 import type { SongClock } from '../falling/clock'
 import { useLatest } from '../useLatest'
-import { fadeStaff, systemHeightPx, type SheetMeasureList, type SheetPages } from './sheetFade'
-import { barAtBeat, barWindow, firstStepOfBar, nextBarWindow, type BarWindow } from './barWindow'
+import { barAtBeat, barWindow, windowsAfter } from './barWindow'
+import { MAX_WINDOWS, pickSwap, planDraw, windowKey } from './drawAhead'
+import { disposeSlot, drawSlot, makeSlot, markHidden, markVisible, presentSlot, swapHosts, type Slot, type SlotEnv } from './sheetSlots'
 import { beatAtSeconds, planCursor, stepAtBeat } from './cursorSteps'
 import styles from './SheetView.module.css'
-
-// One OSMD with the host it draws into: the one on screen, or the hidden spare that gets the next window.
-type Slot = {
-  host: HTMLDivElement
-  osmd: OpenSheetMusicDisplay
-  /** The bars drawn (undefined: all of them). */
-  drawn?: BarWindow
-  /** The cursor step the drawing starts on. */
-  base: number
-  fade?: (hand: Hand | undefined) => void
-  px?: number
-}
 
 type Status = 'drawing' | 'ready' | 'failed'
 
@@ -33,19 +22,6 @@ const readToken = (name: string): string => getComputedStyle(document.documentEl
 const prefersReducedMotion = (): boolean =>
   typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-// The host that is not on screen. visibility:hidden already takes it out of the reading order; aria-hidden and inert say so
-// outright (its old SVG stays in the page, so it can be reused when the song loops back, and removing it would cost time in the tick).
-const markHidden = (el: HTMLElement): void => {
-  el.setAttribute('data-spare', '')
-  el.setAttribute('aria-hidden', 'true')
-  el.setAttribute('inert', '')
-}
-const markVisible = (el: HTMLElement): void => {
-  el.removeAttribute('data-spare')
-  el.removeAttribute('aria-hidden')
-  el.removeAttribute('inert')
-}
-
 // Idle time: the browser's requestIdleCallback (at most 1 s of waiting), or a short timer where there is none.
 const whenIdle = (f: () => void): number =>
   typeof requestIdleCallback === 'function' ? requestIdleCallback(f, { timeout: 1000 }) : window.setTimeout(f, 50)
@@ -53,9 +29,6 @@ const cancelIdle = (handle: number): void => {
   if (typeof cancelIdleCallback === 'function') cancelIdleCallback(handle)
   else clearTimeout(handle)
 }
-
-// OSMD draws one unit as this many pixels at zoom 1.
-const OSMD_UNIT_PX = 10
 
 type Props = {
   song: Song
@@ -107,9 +80,8 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
     let cancelled = false
     let raf = 0
     let idleHandle: number | undefined
-    let loadHandle: number | undefined
-    // The second host: the next window is drawn into it while it is hidden, and it is swapped in at the boundary.
-    let spareHost: HTMLDivElement | undefined
+    // The hidden hosts: windows are drawn into them while they are hidden, and swapped in at the boundary.
+    const spareHosts: HTMLDivElement[] = []
     const slots: Slot[] = []
     // Start clean: an earlier run may have swapped and left its marks on this host.
     markVisible(host)
@@ -132,59 +104,25 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
         const made = songToMusicXml(song)
         const { xml, onsets, barStarts } = made
         const totalBars = barStarts.length
-        const ink = readToken('--text')
-        const make = async (where: HTMLDivElement): Promise<Slot> => {
-          const instance = new Osmd(where, {
-            backend: 'svg',
-            autoResize: false,
-            drawTitle: false,
-            drawSubtitle: false,
-            drawComposer: false,
-            drawPartNames: false,
-            followCursor: false,
-            defaultColorMusic: ink,
-            cursorsOptions: [{ type: 0, color: readToken('--accent'), alpha: 0.2, follow: false }]
-          })
-          const slot: Slot = { host: where, osmd: instance, base: 0 }
+        const env: SlotEnv = { Osmd, xml, onsets, barStarts, ink: readToken('--text'), accent: readToken('--accent') }
+        const register = (slot: Slot): void => {
           slots.push(slot)
-          // OSMD leaves about 50 px empty above the first line; the screen has room for two lines without it.
-          instance.EngravingRules.PageTopMargin = 0
-          instance.EngravingRules.PageTopMarginNarrow = 0
-          // After a render OSMD puts the cursor back where it was, which is outside a window. The view places it itself.
-          instance.EngravingRules.RestoreCursorAfterRerender = false
-          await instance.load(xml)
-          return slot
         }
-        // Draws `range` (undefined: every bar) into the slot. This is the slow part (render), so it never runs in the tick
-        // when the window was drawn ahead.
-        const draw = (slot: Slot, range: BarWindow | undefined): void => {
-          const instance = slot.osmd
-          slot.drawn = range
-          if (range) {
-            // OSMD numbers the bars from 1.
-            instance.setOptions({ drawFromMeasureNumber: range.from + 1, drawUpToMeasureNumber: range.to + 1 })
-            slot.base = firstStepOfBar(onsets, barStarts[range.from] ?? 0)
-          }
-          instance.render()
-          const sheet = instance.GraphicSheet as unknown as (SheetPages & { MeasureList: SheetMeasureList }) | undefined
-          slot.fade = undefined
-          slot.px = undefined
-          if (sheet) {
-            slot.fade = (hand: Hand | undefined): void => fadeStaff(slot.host, sheet.MeasureList, hand)
-            slot.px = systemHeightPx(sheet, OSMD_UNIT_PX * (instance.zoom || 1))
-          }
-        }
-        // The slot on screen takes over the fade and the height report.
         const present = (slot: Slot): void => {
-          fadeRef.current = slot.fade
-          if (slot.px !== undefined) latest.current.onSystemHeight?.(slot.px)
-          slot.fade?.(latest.current.fadedHand)
+          presentSlot(
+            slot,
+            latest.current.fadedHand,
+            (fade) => {
+              fadeRef.current = fade
+            },
+            latest.current.onSystemHeight
+          )
         }
         const barAt = (beat: number): number => barAtBeat(barStarts, beat)
         const startBeat = beatAtSeconds(song, clock.nowSeconds())
-        let front = await make(host)
+        let front = await makeSlot(env, host, register)
         if (cancelled) return
-        draw(front, barWindow(barAt(startBeat), totalBars))
+        drawSlot(env, front, barWindow(barAt(startBeat), totalBars))
         present(front)
         const cursor = (): OpenSheetMusicDisplay['cursor'] => front.osmd.cursor
         // A window starts the cursor on its first bar; the loop below steps it to the clock position.
@@ -208,72 +146,84 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
           if (top !== undefined) wrap.scrollTo({ top: Math.max(0, top), behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
         }
 
-        // Drawing ahead: a few bars before the window changes, the next window is drawn in idle time into the hidden host.
-        let spare: Slot | undefined
+        // Drawing ahead. While the clock is not running (not started, paused, Learn waiting for a key) the next windows are drawn
+        // right away, one load or one drawing per idle callback, so the run finds them ready and the boundary is a swap.
+        // While it runs, only the next window is drawn, in idle time, from a few bars before the boundary.
+        const spares: Slot[] = []
         let busy = false
-        const key = (w: BarWindow): string => `${w.from}-${w.to}`
-        // The second OSMD loads the song in idle time soon after the first drawing, so the load never lands near a boundary.
-        let spareReady: Promise<void> | undefined
-        const ensureSpare = (): Promise<void> => {
-          spareReady ??= (async () => {
-            const div = document.createElement('div')
-            div.className = styles.host
-            markHidden(div)
-            wrap.append(div)
-            spareHost = div
-            spare = await make(div)
-          })()
-          return spareReady
-        }
-        const drawAhead = async (range: BarWindow): Promise<void> => {
-          try {
-            await ensureSpare()
-            if (cancelled || !spare) return
-            draw(spare, range)
-          } catch {
-            // The window is then drawn on the spot, as before.
-          } finally {
-            busy = false
-          }
-        }
-        const planAhead = (bar: number): void => {
-          const next = nextBarWindow(bar, totalBars)
-          if (!next || busy || bar < next.drawFromBar || !front.drawn) return
-          if (spare?.drawn && key(spare.drawn) === key(next.window)) return
+        let bar = barAt(startBeat)
+        // The clock counts as running when it is playing and the position moved since the last frame (not stuck at a ceiling).
+        let lastSeconds = clock.nowSeconds()
+        let stuck = false
+        const running = (): boolean => clock.isPlaying && !stuck
+        const pump = (): void => {
+          if (busy || cancelled || !front.drawn) return
+          const plan = planDraw(windowsAfter(bar, totalBars, MAX_WINDOWS - 1), spares.map((x) => x.drawn), bar, running())
+          if (!plan) return
           busy = true
           idleHandle = whenIdle(() => {
             idleHandle = undefined
-            if (cancelled) return
-            void drawAhead(next.window)
+            void step()
           })
         }
-        // Swaps the drawing that was made ahead onto the screen. The old one becomes the spare.
+        const step = async (): Promise<void> => {
+          let again = false
+          try {
+            if (cancelled) return
+            // The plan is made again now: the bar or the clock may have changed while waiting for idle time.
+            const plan = planDraw(windowsAfter(bar, totalBars, MAX_WINDOWS - 1), spares.map((x) => x.drawn), bar, running())
+            if (!plan) return
+            let into = spares[plan.into]
+            if (!into) {
+              const div = document.createElement('div')
+              div.className = styles.host
+              markHidden(div)
+              wrap.append(div)
+              spareHosts.push(div)
+              into = await makeSlot(env, div, register)
+              if (cancelled) return
+              spares.push(into)
+              // The load took one idle callback; the drawing comes in the next one.
+              again = true
+              return
+            }
+            try {
+              drawSlot(env, into, plan.window)
+              again = true
+            } catch {
+              // A drawing that failed is never taken for a finished one: the window is then drawn on the spot, as before.
+              into.drawn = undefined
+            }
+          } finally {
+            busy = false
+            if (again) pump()
+          }
+        }
+        // Swaps the drawing that was made ahead onto the screen. The old one becomes a spare.
         const swapIn = (next: Slot): void => {
-          markVisible(next.host)
-          markHidden(front.host)
-          const old = front
+          swapHosts(next, front)
+          spares[spares.indexOf(next)] = front
           front = next
-          spare = old
           present(front)
         }
 
-        if (front.drawn) {
-          loadHandle = whenIdle(() => {
-            loadHandle = undefined
-            if (!cancelled) void ensureSpare().catch(() => undefined)
-          })
-        }
+        if (front.drawn) pump()
 
+        let pumpedFor = ''
         const tick = (): void => {
-          const beat = beatAtSeconds(song, clock.nowSeconds())
+          const seconds = clock.nowSeconds()
+          stuck = seconds === lastSeconds
+          lastSeconds = seconds
+          const beat = beatAtSeconds(song, seconds)
           const target = Math.min(stepAtBeat(onsets, beat), last)
-          const bar = barAt(beat)
+          bar = barAt(beat)
           const wanted = barWindow(bar, totalBars)
           if (wanted && (wanted.from !== front.drawn?.from || wanted.to !== front.drawn?.to)) {
             // The cursor left the bars that are drawn. Use the window drawn ahead when it is the one needed; otherwise draw it now.
-            if (spare?.drawn && key(spare.drawn) === key(wanted)) swapIn(spare)
+            const ready = pickSwap(spares, wanted)
+            if (ready) swapIn(ready)
             else {
-              draw(front, wanted)
+              drawSlot(env, front, wanted)
               present(front)
             }
             cursor().reset()
@@ -290,7 +240,12 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
             current = target
             keepInView()
           }
-          planAhead(bar)
+          // Look for something to draw ahead only when the bar or the running state changed.
+          const now = `${bar}|${running()}|${front.drawn ? windowKey(front.drawn) : ''}`
+          if (now !== pumpedFor) {
+            pumpedFor = now
+            pump()
+          }
           raf = requestAnimationFrame(tick)
         }
         raf = requestAnimationFrame(tick)
@@ -305,26 +260,13 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
       fadeRef.current = undefined
       cancelAnimationFrame(raf)
       if (idleHandle !== undefined) cancelIdle(idleHandle)
-      if (loadHandle !== undefined) cancelIdle(loadHandle)
       resize?.disconnect()
       window.removeEventListener('scroll', forgetBox, { capture: true })
       window.removeEventListener('resize', forgetBox)
-      for (const slot of slots) {
-        // clear() leaves the cursor picture on the page, so it is removed first. Otherwise every redraw adds one more.
-        try {
-          slot.osmd.cursor?.Dispose()
-        } catch {
-          // Nothing to remove.
-        }
-        try {
-          slot.osmd.clear()
-        } catch {
-          // Nothing to clear.
-        }
-      }
+      for (const slot of slots) disposeSlot(slot)
       host.replaceChildren()
       markVisible(host)
-      spareHost?.remove()
+      for (const div of spareHosts) div.remove()
     }
   }, [song, clock, layoutKey, latest])
 

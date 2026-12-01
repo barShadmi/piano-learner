@@ -24,7 +24,9 @@ const fake = vi.hoisted(() => ({
   staffEls: [] as Element[],
   // Every fake OSMD that was made (the view may make a second one to draw the next window ahead), and whether a frame callback is running.
   instances: [] as Array<{ cursorAt: number; windowBase: number }>,
-  inTick: false
+  inTick: false,
+  // When true, render() throws (a drawing that fails half way).
+  renderThrows: false
 }))
 
 vi.mock('opensheetmusicdisplay', () => {
@@ -78,6 +80,7 @@ vi.mock('opensheetmusicdisplay', () => {
     }
     render() {
       fake.log.push(fake.inTick ? 'render-in-tick' : 'render')
+      if (fake.renderThrows) throw new Error('render failed')
       // The real drawing puts its SVG into the host.
       for (const el of fake.staffEls) this.drawn.append(el)
     }
@@ -138,6 +141,11 @@ async function idleTime() {
   })
 }
 
+// Idle time until nothing more is waiting (each idle callback does one load or one drawing).
+async function settle() {
+  for (let i = 0; i < 12 && idle.length > 0; i++) await idleTime()
+}
+
 async function show(s: Song = song, extra: { fadedHand?: 'right' | 'left'; onSystemHeight?: (px: number) => void } = {}) {
   await act(async () => {
     root.render(<SheetView song={s} clock={clock} {...extra} />)
@@ -156,6 +164,7 @@ beforeEach(() => {
   fake.windowBase = 0
   fake.staffEls = []
   fake.instances = []
+  fake.renderThrows = false
   idle = []
   vi.stubGlobal('requestIdleCallback', (f: () => void) => idle.push(f))
   vi.stubGlobal('cancelIdleCallback', () => {
@@ -428,6 +437,7 @@ describe('SheetView', () => {
       await idleTime()
       expect(fake.instances).toHaveLength(2)
       expect(fake.log.filter((l) => l === 'load:xml')).toHaveLength(2)
+      // The first idle callback only loads the song into the second OSMD; nothing is drawn yet.
       expect(fake.log.filter((l) => l.startsWith('render'))).toEqual(['render'])
     })
 
@@ -437,48 +447,76 @@ describe('SheetView', () => {
       expect(fake.instances).toHaveLength(1)
     })
 
-    it('draws the next window ahead in idle time, a few bars before the cursor needs it', async () => {
+    it('draws the next windows ahead in idle time while the clock is stopped, so the run never has to', async () => {
       await show(long)
-      await idleTime()
-      fake.log = []
-      clock.seek(4 * 3) // bar 3: more than 4 bars before the window changes
-      await frame()
-      expect(idle).toHaveLength(0)
-      clock.seek(4 * 5) // bar 5: three bars before bar 8, where the window changes
-      await frame()
-      expect(idle).toHaveLength(1)
-      expect(fake.log.filter((l) => l.startsWith('render'))).toEqual([])
-      await idleTime()
-      // The window for bars 8 to 15 is bars 4 to 23 (measures 5 to 24).
+      await settle()
+      // Bars 4 to 23 (measures 5 to 24) and bars 12 to 31 (measures 13 to 32), both before the song runs.
       expect(fake.log).toContain('options:5-24')
+      expect(fake.log).toContain('options:13-32')
+      expect(fake.log.filter((l) => l === 'render')).toHaveLength(3)
+      expect(fake.log).not.toContain('render-in-tick')
+      expect(fake.instances).toHaveLength(3)
+    })
+
+    it('keeps at most 3 windows in memory however long the song is', async () => {
+      const huge: Song = {
+        ...long,
+        id: 'huge',
+        measures: Array.from({ length: 120 }, (_, i) => ({ index: i, start: i * 4, timeSignature: { beats: 4, beatUnit: 4 } })),
+        notes: Array.from({ length: 120 }, (_, i) => ({ id: `h${i}`, pitch: 60, start: i * 4, duration: 4, hand: 'right' as const }))
+      } as Song
+      await show(huge)
+      await settle()
+      for (const bar of [9, 17, 25, 33, 41]) {
+        clock.seek(4 * bar)
+        await frame()
+        await settle()
+      }
+      expect(fake.instances.length).toBeLessThanOrEqual(3)
+      expect(host.querySelectorAll('[data-sheet] > div').length).toBeLessThanOrEqual(3)
+    })
+
+    it('does not draw a far window while the clock runs: only the next one, a few bars before the boundary', async () => {
+      await show(long)
+      clock.play()
+      now += 50 // the clock has moved since the last frame: it is running, not stuck
+      await frame()
+      await settle()
+      fake.log = []
+      now += 3000 // bar 0, still running
+      await frame()
+      await settle()
+      expect(fake.log.filter((l) => l.startsWith('render'))).toEqual([])
+      now += 1000 // 4 s: bar 1; the boundary is at bar 8, drawing starts at bar 4
+      await frame()
+      await settle()
+      expect(fake.log.filter((l) => l.startsWith('render'))).toEqual([])
+      now += 12000 // bar 4
+      await frame()
+      await settle()
       expect(fake.log.filter((l) => l === 'render')).toHaveLength(1)
+      expect(fake.log).toContain('options:5-24')
       expect(fake.log).not.toContain('render-in-tick')
     })
 
     it('swaps to the window drawn ahead at the boundary: the tick only steps the cursor', async () => {
       await show(long)
-      await idleTime()
-      clock.seek(4 * 5)
-      await frame()
-      await idleTime()
+      await settle()
       fake.log = []
       clock.seek(4 * 8) // bar 8: the window changes
       await frame()
       // The new window starts at bar 4: the cursor goes on 4 steps. Nothing is drawn or cleared in the tick.
       expect(fake.log).toEqual(['reset', 'show', ...Array(4).fill('next')])
       expect(fake.cursorAt).toBe(8)
-      // One host is visible, the other is hidden; the one that was visible is now the spare.
+      // One host is visible, the others are hidden; the one that was visible is now a spare.
       const hosts = host.querySelectorAll('[data-sheet] > div')
-      expect([...hosts].filter((h) => h.hasAttribute('data-spare'))).toHaveLength(1)
+      expect([...hosts].filter((h) => !h.hasAttribute('data-spare'))).toHaveLength(1)
       expect(hosts[0].hasAttribute('data-spare')).toBe(true)
     })
 
     it('draws into the visible host after a swap and a new drawing (theme, width or song change)', async () => {
       await show(long)
-      await idleTime()
-      clock.seek(4 * 5)
-      await frame()
-      await idleTime()
+      await settle()
       clock.seek(4 * 8)
       await frame()
       const mark = document.createElement('div')
@@ -491,10 +529,7 @@ describe('SheetView', () => {
 
     it('hides the swapped-out host from the accessibility tree and from focus', async () => {
       await show(long)
-      await idleTime()
-      clock.seek(4 * 5)
-      await frame()
-      await idleTime()
+      await settle()
       clock.seek(4 * 8)
       await frame()
       const spareHost = host.querySelector('[data-sheet] > div[data-spare]')!
@@ -521,6 +556,18 @@ describe('SheetView', () => {
       expect(fake.log.filter((l) => l === 'load:xml')).toHaveLength(0)
       expect(fake.log.slice(0, 4)).toEqual(['options:1-16', 'render-in-tick', 'reset', 'show'])
       expect(fake.log.filter((l) => l === 'next')).toHaveLength(2)
+    })
+
+    it('draws on the spot, not from the half-drawn spare, when drawing ahead throws', async () => {
+      await show(long)
+      fake.renderThrows = true
+      await settle()
+      fake.renderThrows = false
+      fake.log = []
+      clock.seek(4 * 8)
+      await frame()
+      expect(fake.log).toEqual(['options:5-24', 'render-in-tick', 'reset', 'show', ...Array(4).fill('next')])
+      expect(fake.cursorAt).toBe(8)
     })
 
     it('keeps the faded hand after the window is drawn again', async () => {

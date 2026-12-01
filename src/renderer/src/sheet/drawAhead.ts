@@ -1,0 +1,47 @@
+// Drawing ahead: which window to draw into which hidden spare, and when. Pure TypeScript, no React, no OSMD.
+import type { BarWindow } from './barWindow'
+
+/** The most windows kept drawn at once: the one on screen and the spares. Each one is a whole OSMD, so memory is bounded. */
+export const MAX_WINDOWS = 3
+
+export const windowKey = (w: BarWindow): string => `${w.from}-${w.to}`
+
+/**
+ * May the next window be drawn now? While the clock is not running (not started, paused, or Learn waiting for a key)
+ * a render costs the person nothing, so any time. While it runs, only a few bars before the boundary, in idle time.
+ */
+export function shouldDrawAhead(running: boolean, bar: number, drawFromBar: number): boolean {
+  return !running || bar >= drawFromBar
+}
+
+/** The spare that holds the wanted window, to swap in at the boundary. Undefined: nothing was drawn ahead for it. */
+export function pickSwap<T extends { drawn?: BarWindow }>(spares: readonly T[], wanted: BarWindow): T | undefined {
+  const k = windowKey(wanted)
+  return spares.find((s) => s.drawn !== undefined && windowKey(s.drawn) === k)
+}
+
+/**
+ * The next drawing to make: `window` into spare number `into` (a number equal to held.length asks for a new spare).
+ * `ahead` is what the cursor needs next, nearest first; `held` is what each spare holds now.
+ * Undefined when there is nothing to draw, or no spare may be used.
+ */
+export function planDraw(
+  ahead: ReadonlyArray<{ window: BarWindow; drawFromBar: number }>,
+  held: ReadonlyArray<BarWindow | undefined>,
+  bar: number,
+  running: boolean
+): { window: BarWindow; into: number } | undefined {
+  const wanted = ahead.slice(0, running ? 1 : MAX_WINDOWS - 1)
+  const wantedKeys = new Set(wanted.map((a) => windowKey(a.window)))
+  const heldKeys = held.map((h) => (h ? windowKey(h) : undefined))
+  for (const a of wanted) {
+    if (!shouldDrawAhead(running, bar, a.drawFromBar)) continue
+    if (heldKeys.includes(windowKey(a.window))) continue
+    let into = heldKeys.findIndex((k) => k === undefined)
+    if (into < 0 && held.length < MAX_WINDOWS - 1) into = held.length
+    if (into < 0) into = heldKeys.findIndex((k) => k !== undefined && !wantedKeys.has(k))
+    if (into < 0) continue
+    return { window: a.window, into }
+  }
+  return undefined
+}
