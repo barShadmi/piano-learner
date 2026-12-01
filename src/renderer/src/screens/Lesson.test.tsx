@@ -251,6 +251,30 @@ describe('a lesson', () => {
     expect(text).toContain('Middle finger (3) on E')
   })
 
+  it('puts the hand and finger on each lit key, like R1 R2 R3 or L5 L4', async () => {
+    const letter = (note: number): string => host.querySelector(`[data-note="${note}"]`)?.textContent ?? ''
+    await show(<Lesson lessonId="finger-numbers" />)
+    await click('Next')
+    expect([60, 62, 64].map(letter)).toEqual(['R1', 'R2', 'R3'])
+    act(() => root.render(<div />))
+    await show(<Lesson lessonId="five-finger-position" />)
+    await click('Skip this step')
+    expect([48, 50, 52, 53, 55].map(letter)).toEqual(['L5', 'L4', 'L3', 'L2', 'L1'])
+  })
+
+  it('hides the keyboard on a step with no keys to show, so the words use the full width', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    expect(host.querySelector('[data-note]')).toBeNull()
+    expect(host.querySelector('[aria-label="Piano keyboard"]')).toBeNull()
+    expect(host.querySelector('[data-whole="true"]')).not.toBeNull()
+    await click('Next')
+    expect(host.querySelector('[aria-label="Piano keyboard"]')).not.toBeNull()
+    await click('Next')
+    expect(host.querySelector('[data-whole="true"]')).toBeNull()
+    await click('Skip this step')
+    expect(host.querySelector('[aria-label="Piano keyboard"]')).toBeNull()
+  })
+
   it('forgets the presses of the last step when the step changes', async () => {
     await show(<Lesson lessonId="two-staffs" />)
     await click('Next')

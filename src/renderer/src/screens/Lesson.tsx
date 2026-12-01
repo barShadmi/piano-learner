@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { STEADY_MESSAGE, isSteady, lessonById, matchPlay, nextLessonId, wrongKeyHint, type LessonStep } from '../../../shared/lessons'
 import Keyboard from '../keyboard/Keyboard'
 import { isBlack, noteName } from '../keyboard/layout'
+import type { Finger } from '../../../shared/song'
 import { mergeLit } from '../keyboard/lit'
 import { rangeAround } from '../keyboard/range'
 import MiniStaff from '../lessons/MiniStaff'
@@ -138,6 +139,13 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
   const lit = mergeLit(down, songLit)
   const litNames = step.show?.notes.map((n) => (n === 60 ? 'C4 (middle C)' : noteName(n))).join(', ')
   const fingers = step.show?.fingers ? fingerLines(step.show) : []
+  // The letters on the lit keys: R1 R2 R3, or L5 L4 ...
+  const keyFingers = new Map<number, Finger>(
+    Object.entries(step.show?.fingers ?? {}).map(([note, finger]) => [Number(note), finger as Finger])
+  )
+  // A step with no keys to show has no keyboard, and its words use the full width.
+  const hasKeyboard = (step.show?.notes.length ?? 0) > 0
+  const hasVisual = hasKeyboard || step.staff !== undefined
   // The octave note shows once, on the first step of the lesson that names keys.
   const usesBlackKey = lesson.steps.some((one) => one.show?.notes.some((n) => isBlack(n)))
   const firstKeyStep = lesson.steps.findIndex((one) => one.show !== undefined && one.show.notes.length > 0)
@@ -151,7 +159,7 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
         </a>
       </div>
       <div className={styles.panel}>
-        <div className={styles.body} data-whole={step.wholeKeyboard ? 'true' : undefined}>
+        <div className={styles.body} data-whole={step.wholeKeyboard || !hasVisual ? 'true' : undefined}>
           <div className={styles.info}>
             <p className={styles.counter}>
               Step {stepIndex + 1} of {lesson.steps.length}
@@ -192,10 +200,18 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
               </div>
             ) : null}
           </div>
-          <div className={styles.visual}>
-            {step.staff ? <MiniStaff key={step.id} notes={step.staff.notes} letters={step.staff.letters} /> : null}
-            <Keyboard lit={lit} range={step.wholeKeyboard ? undefined : rangeAround(step.show?.notes ?? [60])} />
-          </div>
+          {hasVisual ? (
+            <div className={styles.visual}>
+              {step.staff ? <MiniStaff key={step.id} notes={step.staff.notes} letters={step.staff.letters} /> : null}
+              {hasKeyboard ? (
+                <Keyboard
+                  lit={lit}
+                  fingers={keyFingers}
+                  range={step.wholeKeyboard ? undefined : rangeAround(step.show?.notes ?? [60])}
+                />
+              ) : null}
+            </div>
+          ) : null}
         </div>
         <div className={styles.actions}>
           <button
