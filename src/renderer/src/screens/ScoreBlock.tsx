@@ -1,4 +1,4 @@
-import { bestText, cleanLine, compactCounts, nextStepAction, nextStepText, scoreParts, type RunResult, type StepAction } from '../../../shared/score'
+import { bestText, cleanLine, compactCounts, nextStep, scoreParts, type RunResult, type StepAction } from '../../../shared/score'
 import { loopBarsLabel, slipText } from '../../../shared/slips'
 import styles from './Play.module.css'
 
@@ -15,15 +15,19 @@ export default function ScoreBlock({ line, hidden }: { line: string; hidden: boo
   )
 }
 
+// What the card and the row both show, worked out once per render: the score parts, the next-step sentence, the button
+// that applies it (only when the screen can apply it) and the "Clean run." line (empty when the sentence says it).
+function resultView(result: RunResult, onStep: ((action: StepAction) => void) | undefined) {
+  const step = nextStep(result)
+  return { parts: scoreParts(result.score), next: step.text, action: onStep === undefined ? undefined : step.action, clean: cleanLine(result, step) }
+}
+
 // The reward after a finished run in the Falling notes layout: a card over the empty lanes (pointer-events none, takes
 // no room). It is a picture of the result only (aria-hidden): the one status message of the finish is the hidden
 // status in Play, so nothing is read twice. "New best" has a star as well as words, so colour is not the only sign.
 export function ResultCard({ result, onLoopBars, onStep }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
-  const parts = scoreParts(result.score)
-  const next = nextStepText(result)
   // A next step that can be applied is also a button beside "Loop these bars"; its sentence stays visible above it.
-  const action = onStep === undefined ? undefined : nextStepAction(result)
-  const clean = cleanLine(result.score, next)
+  const { parts, next, action, clean } = resultView(result, onStep)
   return (
     <div className={styles.resultOverlay}>
       <div aria-hidden="true" className={styles.resultCard} data-result-card="">
@@ -54,10 +58,7 @@ export function ResultCard({ result, onLoopBars, onStep }: { result: RunResult; 
 // with the most slips and the next step. Each line stays on one row (cut with an ellipsis when long); the full text is in
 // the status message. The button is outside the hidden part so the keyboard and screen readers reach it.
 export function ResultRow({ result, onLoopBars, onStep }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
-  const parts = scoreParts(result.score)
-  const next = nextStepText(result)
-  const action = onStep === undefined ? undefined : nextStepAction(result)
-  const clean = cleanLine(result.score, next)
+  const { parts, next, action, clean } = resultView(result, onStep)
   return (
     <div className={styles.resultRow}>
       <div aria-hidden="true" className={styles.resultRowBody} data-result-row="">

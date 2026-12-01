@@ -150,11 +150,11 @@ export function compactCounts(score: RunScore, isNew: boolean): string {
 const CLEAN = 'Clean run.'
 
 /**
- * "Clean run." for a finished run that is clean by the step-up rule (roundWasClean), else an empty string. Also empty when the next-step line already
- * starts with it (the once-more note), so the words are never said twice.
+ * "Clean run." for a finished run that is clean by the step-up rule (roundWasClean), else an empty string. Also empty when the next-step sentence already
+ * says it (`saysClean`), so the words are never said twice. Pass the step when it was already worked out for this render.
  */
-export function cleanLine(score: RunScore, nextStep: string): string {
-  return roundWasClean(score, score.mode) && !nextStep.startsWith(CLEAN) ? CLEAN : ''
+export function cleanLine(result: RunResult, step: NextStep = nextStep(result)): string {
+  return roundWasClean(result.score, result.score.mode) && !step.saysClean ? CLEAN : ''
 }
 
 const SLOWER = 'Try again a bit slower, or loop the hardest bars.'
@@ -176,6 +176,13 @@ export function nextStepText(result: RunResult): string {
 /** The next step as a button, or undefined when it is only advice (no setting to change). */
 export function nextStepAction(result: RunResult): StepAction | undefined {
   return nextStep(result).action
+}
+
+/** The next step: its sentence, the button that applies it (when there is one), and whether the sentence starts with "Clean run." itself. */
+export interface NextStep {
+  text: string
+  action?: StepAction
+  saysClean: boolean
 }
 
 const OTHER_HAND_PERCENT = 50
@@ -203,7 +210,12 @@ function timingAdvice(score: RunScore): string {
   return ''
 }
 
-function nextStep(result: RunResult): { text: string; action?: StepAction } {
+export function nextStep(result: RunResult): NextStep {
+  const step = pickStep(result)
+  return { ...step, saysClean: step.text.startsWith(CLEAN) }
+}
+
+function pickStep(result: RunResult): { text: string; action?: StepAction } {
   const { score, hands, stepNote, otherHandDone, auto } = result
   const mode = score.mode
   const good = roundWasClean(score, mode)
@@ -266,10 +278,11 @@ function nextStep(result: RunResult): { text: string; action?: StepAction } {
 }
 
 /** The one message read out at the finish: the same words as the card, plus the tempo step-up note when there is one. */
-export function finishAnnouncement(result: RunResult, stepNote: StepNote | undefined): string {
-  const { score, best, isNew, hands, slips } = result
+export function finishAnnouncement(result: RunResult): string {
+  const { score, best, isNew, hands, slips, stepNote } = result
   const parts = scoreParts(score)
-  const next = nextStepText(result)
+  const step = nextStep(result)
+  const next = step.text
   // Learn ties the percent to the counts it comes from; Play along keeps "Right notes: X of Y".
   const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
   const head =
@@ -279,7 +292,7 @@ export function finishAnnouncement(result: RunResult, stepNote: StepNote | undef
   const text = [
     'Song finished.',
     ...head,
-    cleanLine(score, next),
+    cleanLine(result, step),
     slips === undefined ? '' : slipText(slips),
     parts.timing,
     bestText(best, isNew, hands, score.mode),

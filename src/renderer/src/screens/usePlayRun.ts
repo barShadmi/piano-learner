@@ -338,14 +338,17 @@ export function usePlayRun({
       if (activity !== 'finished' || result === undefined) return
       const nextHands = action.hands ?? hands.choice
       const nextPercent = action.tempoPercent ?? tempo.percent
-      if (nextHands === hands.choice && nextPercent === tempo.percent) return
-      startAgain.current = action.mode ?? result.score.mode
+      const nextMode = action.mode ?? result.score.mode
+      if (nextHands === hands.choice && nextPercent === tempo.percent && nextMode === result.score.mode) return
+      startAgain.current = nextMode
       // The tempo first: on a finished run it goes back to the start of the OLD hand. The hands change comes last, so its
       // seek to the first note of the NEW hand is the one that stays.
       if (nextPercent !== tempo.percent) changeTempo(nextPercent)
       if (nextHands !== hands.choice) changeHands({ choice: nextHands, other: hands.other })
+      // Only the mode changes: nothing above leaves the finished run, so go back to the start and the effect below starts it.
+      else if (nextPercent === tempo.percent) backToStart()
     },
-    [activity, result, hands, tempo.percent, changeHands, changeTempo]
+    [activity, result, hands, tempo.percent, changeHands, changeTempo, backToStart]
   )
   useEffect(() => {
     if (activity !== 'idle' || startAgain.current === undefined) return

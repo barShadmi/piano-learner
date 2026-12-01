@@ -255,7 +255,7 @@ function PlaySong({ song }: { song: Song }) {
           {learnWaiting
             ? waitingText(waitForKey.waitingFor, shownTimed.notes, clock.nowSeconds())
             : shownResult !== undefined
-              ? finishAnnouncement(shownResult, stepNote)
+              ? finishAnnouncement(shownResult)
               : noKeysPlayed
                 ? `Song finished. ${NO_KEYS_LINE}`
                 : earlyHint && activity === 'learn'

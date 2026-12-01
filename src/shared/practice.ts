@@ -93,7 +93,8 @@ export function stepUpText(percent: number, unit: 'run' | 'round' = 'run'): stri
 
 /**
  * What the end of a run or round decided about the tempo, as one typed value (undefined: nothing to say). It is made in
- * one place (usePlayRun) and read by the status note, the result card and the finish message, so they never disagree.
+ * one place (settleTempo in useLoopRounds), kept in the run's result (RunResult.stepNote) and read by the status note, the
+ * next step and the finish message, so they never disagree.
  * `once-more`: the first of two clean rounds. `stepped-up`: the tempo was stepped up to `percent`.
  */
 export type StepNote = { kind: 'once-more' | 'stepped-up'; percent: number; unit: 'run' | 'round' }

@@ -765,6 +765,19 @@ describe('Play: the score at the end of a run', () => {
     expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('after a clean Learn run with both hands at full speed the button starts Play along at 50% speed', async () => {
+    seed('tempo', { percent: 100, auto: true })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    expect(host.querySelector('[data-result-card]')?.textContent).toContain('Now try Play along at 50% speed.')
+    await click(buttonNamed('Play along at 50% speed'))
+    expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toMatchObject({ percent: 50 })
+    expect(host.querySelector('[data-result-card]')).toBeNull()
+    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('false')
+  })
+
   it('the next-step sentence stays visible above its button in the card and in the row', async () => {
     seed('tempo', { percent: 50, auto: false })
     await showPlay()
