@@ -49,8 +49,12 @@ export interface Matching {
   restart: (fromS: number) => void
   /** The song is over: every note not played is missed. */
   finish: () => void
-  /** The counts right now, read from the matcher itself (`summary` is published a little later). */
-  readSummary: () => MatchSummary
+  /**
+   * The counts right now, read from the matcher itself (`summary` is published a little later), with `firstTry`: in Learn,
+   * how many notes had the right key as their first press (a wrong key before it takes the note out; a key of a chord
+   * pressed right before the wrong one still counts).
+   */
+  readSummary: () => MatchSummary & { firstTry: number }
   /** The times of the slips of the run so far (missed and late notes, wrong keys), read from the matcher itself. */
   readSlipTimes: () => number[]
   /**
@@ -100,6 +104,11 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
   const [keyMarks, setKeyMarks] = useState<ReadonlyMap<number, KeyMark>>(() => new Map())
   const [keySeq, setKeySeq] = useState<ReadonlyMap<number, number>>(() => new Map())
   const seqCounter = useRef(0)
+  // Learn: notes right first time so far; whether a wrong key came in the step being waited for; and the keys of that step
+  // pressed right before it.
+  const firstTry = useRef(0)
+  const stepSpoiled = useRef(false)
+  const rightBefore = useRef(new Set<number>())
 
   // The newest values, read by the listener and the timers without restarting them.
   const live = useLatest({ active, clock, notes, others, raw, windowS })
@@ -196,6 +205,9 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
     (fromS: number) => {
       matcher.current = createMatcher(live.current.notes.filter((n) => n.startS >= fromS - live.current.windowS), { windowS: live.current.windowS })
       marks.clear()
+      firstTry.current = 0
+      stepSpoiled.current = false
+      rightBefore.current.clear()
       for (const t of keyTimers.current.values()) clearTimeout(t)
       keyTimers.current.clear()
       setKeyMarks((prev) => (prev.size === 0 ? prev : new Map()))
@@ -226,9 +238,15 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
         )
         for (const note of inStep) {
           const result = matcher.current.press(pitch, note.startS)
-          if (result.kind === 'hit') marks.set(result.id, 'hit')
+          if (result.kind === 'hit') {
+            marks.set(result.id, 'hit')
+            if (!stepSpoiled.current || rightBefore.current.has(pitch)) firstTry.current++
+          }
         }
       }
+      // The next step starts clean.
+      stepSpoiled.current = false
+      rightBefore.current.clear()
       publish()
     },
     [marks, publish, live]
@@ -238,6 +256,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
     (pitch: number, atS: number) => {
       if (isOtherHandKey(live.current.notes, live.current.others, pitch, atS, live.current.windowS)) return
       matcher.current.markWrong(pitch, atS)
+      stepSpoiled.current = true
       markKeys(new Map([[pitch, 'wrong' as KeyMark]]))
       publish()
     },
@@ -246,12 +265,13 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
 
   const rightKey = useCallback(
     (pitch: number) => {
+      if (!stepSpoiled.current) rightBefore.current.add(pitch)
       markKeys(new Map([[pitch, 'hit' as KeyMark]]))
     },
     [markKeys]
   )
 
-  const readSummary = useCallback(() => matcher.current.summary(), [])
+  const readSummary = useCallback(() => ({ ...matcher.current.summary(), firstTry: firstTry.current }), [])
   const readSlipTimes = useCallback(
     () => slipTimes(matcher.current.results(), new Map(live.current.notes.map((n) => [n.id, n.startS])), matcher.current.wrongPresses()),
     [live]

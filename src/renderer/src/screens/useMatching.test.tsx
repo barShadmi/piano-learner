@@ -422,3 +422,62 @@ describe('useMatching with one hand practised', () => {
     expect(cur().summary.missed).toBe(0)
   })
 })
+
+// Learn: a note is right first time when the first key pressed for its step was the right one.
+describe('useMatching first-time counts (Learn)', () => {
+  const CHORD: MatchNote[] = [
+    { id: 'p', pitch: 60, startS: 1, durationS: 0.5, hand: 'right' },
+    { id: 'q', pitch: 64, startS: 1, durationS: 0.5, hand: 'right' },
+    { id: 'r', pitch: 67, startS: 2, durationS: 0.5, hand: 'right' }
+  ]
+
+  it('counts every note whose step had no wrong key', async () => {
+    await show(true, NOTES, false)
+    await act(async () => cur().credit([60], 1))
+    await act(async () => cur().credit([64], 2))
+    expect(cur().readSummary().firstTry).toBe(2)
+  })
+
+  it('a wrong key before the right one takes that note out, and the next step starts clean', async () => {
+    await show(true, NOTES, false)
+    await act(async () => cur().wrong(62, 0.9))
+    await act(async () => cur().credit([60], 1))
+    expect(cur().readSummary().firstTry).toBe(0)
+    await act(async () => cur().credit([64], 2))
+    expect(cur().readSummary().firstTry).toBe(1)
+    expect(cur().readSummary().hit).toBe(2)
+  })
+
+  it('two wrong keys on one note still take out only that one note', async () => {
+    await show(true, NOTES, false)
+    await act(async () => cur().wrong(62, 0.9))
+    await act(async () => cur().wrong(63, 0.95))
+    await act(async () => cur().credit([60], 1))
+    await act(async () => cur().credit([64], 2))
+    await act(async () => cur().credit([48], 3))
+    expect(cur().readSummary().firstTry).toBe(2)
+    expect(cur().readSummary().wrong).toBe(2)
+  })
+
+  it('in a chord, a key pressed right before the wrong one still counts', async () => {
+    await show(true, CHORD, false)
+    await act(async () => cur().rightKey(60))
+    await act(async () => cur().wrong(62, 1))
+    await act(async () => cur().credit([60, 64], 1))
+    expect(cur().readSummary().firstTry).toBe(1)
+  })
+
+  it('a key only the other hand has is not a wrong key and spoils nothing', async () => {
+    await show(true, RIGHT_ONLY, false, LEFT_OTHER)
+    await act(async () => cur().wrong(48, 1))
+    await act(async () => cur().credit([60], 1))
+    expect(cur().readSummary().firstTry).toBe(1)
+  })
+
+  it('starts again at zero after a restart', async () => {
+    await show(true, NOTES, false)
+    await act(async () => cur().credit([60], 1))
+    await act(async () => cur().restart(0))
+    expect(cur().readSummary().firstTry).toBe(0)
+  })
+})

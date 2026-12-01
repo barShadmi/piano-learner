@@ -681,7 +681,8 @@ describe('Play: the score at the end of a run', () => {
     await press(100)
     await learnWholeSong()
     const total = falling.props!.timed.notes.length
-    const expected = Math.round((100 * total) / (total + 3))
+    // The three wrong keys all came before the first note's right key, so that one note is not right first time.
+    const expected = Math.round((100 * (total - 1)) / total)
     expect(host.querySelector('[data-score-percent]')?.textContent).toBe(`${expected}%`)
     expect(text()).toContain('Right first time')
     expect(text()).toContain(`Right notes: ${total} of ${total}. Wrong keys: 3.`)

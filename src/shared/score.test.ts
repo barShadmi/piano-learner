@@ -94,9 +94,12 @@ function watchSummary(over: Partial<MatchSummary> = {}): MatchSummary {
   }
 }
 
-/** A finished Learn run: 14 notes, all right, 2 wrong keys. */
-function learnSummary(over: Partial<MatchSummary> = {}): MatchSummary {
-  return {
+/**
+ * A finished Learn run: 14 notes, all right, 2 wrong keys. `firstTry` is the count of notes whose first key press was
+ * right; unless a test names it, it is the notes minus the wrong keys (each wrong key spoils one note).
+ */
+function learnSummary(over: Partial<MatchSummary> & { firstTry?: number } = {}): MatchSummary & { firstTry: number } {
+  const base = {
     total: 14,
     hit: 14,
     onTime: 14,
@@ -107,6 +110,7 @@ function learnSummary(over: Partial<MatchSummary> = {}): MatchSummary {
     waiting: 0,
     ...over
   }
+  return { ...base, firstTry: over.firstTry ?? Math.max(0, base.hit - base.wrong) }
 }
 
 /** A stored or compared run score, with every field set. */
@@ -159,10 +163,20 @@ describe('scoreRun', () => {
     expect(run?.timingPercent).toBeUndefined()
   })
 
-  it('Learn percent is first-try accuracy: right notes out of right notes plus wrong keys', () => {
-    expect(scoreRun(learnSummary({ total: 8, hit: 8, wrong: 37 }), 'learn', 100)?.pitchPercent).toBe(18)
-    expect(scoreRun(learnSummary({ total: 8, hit: 8, wrong: 0 }), 'learn', 100)?.pitchPercent).toBe(100)
-    expect(scoreRun(learnSummary({ total: 8, hit: 8, wrong: 1 }), 'learn', 100)?.pitchPercent).toBe(89)
+  it('Learn percent is the notes right first time out of all notes', () => {
+    expect(scoreRun(learnSummary({ total: 8, hit: 8, wrong: 37, firstTry: 0 }), 'learn', 100)?.pitchPercent).toBe(0)
+    expect(scoreRun(learnSummary({ total: 8, hit: 8, wrong: 0, firstTry: 8 }), 'learn', 100)?.pitchPercent).toBe(100)
+    expect(scoreRun(learnSummary({ total: 8, hit: 8, wrong: 1, firstTry: 7 }), 'learn', 100)?.pitchPercent).toBe(88)
+  })
+
+  it('Learn percent is the notes whose first key press was right out of all notes, not a count of key presses', () => {
+    // 8 notes, 6 of them right the first time; one of the other two took 30 wrong keys.
+    const run = scoreRun(learnSummary({ total: 8, hit: 8, wrong: 31, firstTry: 6 }), 'learn', 100)!
+    expect(run.pitchPercent).toBe(75)
+    expect(run.firstTry).toBe(6)
+    expect(run.wrong).toBe(31)
+    // Five wrong keys on one note spoil that note only.
+    expect(scoreRun(learnSummary({ total: 8, hit: 8, wrong: 5, firstTry: 7 }), 'learn', 100)?.pitchPercent).toBe(88)
   })
 
   it('Learn with nothing right and nothing wrong is 0%, not a division by zero', () => {
@@ -205,13 +219,13 @@ describe('best run needs 80% right', () => {
     expect(meetsBestBar(score({ total: 200, hit: 160, pitchPercent: 80 }))).toBe(true)
   })
 
-  it('Learn counts right keys against wrong keys: 8 right with 2 wrong is 80%, with 3 wrong is not', () => {
-    const learn = (hit: number, wrong: number): RunScore => score({ mode: 'learn', total: hit, hit, wrong, timingPercent: undefined })
-    expect(meetsBestBar(learn(8, 0))).toBe(true)
-    expect(meetsBestBar(learn(8, 1))).toBe(true)
+  it('Learn counts notes right first time: 8 of 10 qualifies, 7 of 10 does not, however many wrong keys', () => {
+    const learn = (firstTry: number, wrong: number): RunScore => score({ mode: 'learn', total: 10, hit: 10, firstTry, wrong, timingPercent: undefined })
+    expect(meetsBestBar(learn(10, 0))).toBe(true)
     expect(meetsBestBar(learn(8, 2))).toBe(true)
-    expect(meetsBestBar(learn(8, 3))).toBe(false)
-    expect(meetsBestBar(learn(8, 37))).toBe(false)
+    expect(meetsBestBar(learn(8, 40))).toBe(true)
+    expect(meetsBestBar(learn(7, 3))).toBe(false)
+    expect(meetsBestBar(learn(0, 37))).toBe(false)
   })
 
   it('a Learn run with 37 wrong keys is never better and takes no best', () => {
@@ -220,11 +234,29 @@ describe('best run needs 80% right', () => {
     expect(isBetter(run, score({ mode: 'learn', timingPercent: undefined, tempoPercent: 50 }))).toBe(false)
   })
 
-  it('an old stored Learn best of 20/20 with 4 wrong loads as 83% and a clean run beats it', () => {
+  it('a stored Learn best with a first-try count loads with the percent worked out from it', () => {
+    const stored = { mode: 'learn', total: 20, hit: 20, firstTry: 18, pitchPercent: 100, onTime: 20, early: 0, late: 0, wrong: 9, tempoPercent: 100 }
+    const storage = memoryStorage({ 'score:song-1:learn:both': JSON.stringify(stored) })
+    expect(loadBest(storage, 'song-1', 'learn', 'both')).toEqual({ ...stored, pitchPercent: 90 })
+  })
+
+  it('a stored Learn best whose first-try count is under the 80% bar loads as no best', () => {
+    const stored = { mode: 'learn', total: 20, hit: 20, firstTry: 15, pitchPercent: 100, onTime: 20, early: 0, late: 0, wrong: 5, tempoPercent: 100 }
+    const storage = memoryStorage({ 'score:song-1:learn:both': JSON.stringify(stored) })
+    expect(loadBest(storage, 'song-1', 'learn', 'both')).toBeUndefined()
+  })
+
+  it('a stored Learn best with a first-try count above the notes is bad data and is dropped', () => {
+    const stored = { mode: 'learn', total: 20, hit: 20, firstTry: 21, pitchPercent: 100, onTime: 20, early: 0, late: 0, wrong: 0, tempoPercent: 100 }
+    const storage = memoryStorage({ 'score:song-1:learn:both': JSON.stringify(stored) })
+    expect(loadBest(storage, 'song-1', 'learn', 'both')).toBeUndefined()
+  })
+
+  it('an old stored Learn best of 20/20 with 4 wrong (no first-try count) is worked out as 16 first-try notes: 80%, and a clean run beats it', () => {
     const old = { mode: 'learn', total: 20, hit: 20, pitchPercent: 100, onTime: 20, early: 0, late: 0, wrong: 4, tempoPercent: 100 }
     const storage = memoryStorage({ 'score:song-1:learn:both': JSON.stringify(old) })
     const loaded = loadBest(storage, 'song-1', 'learn', 'both')
-    expect(loaded).toEqual({ ...old, pitchPercent: 83 })
+    expect(loaded).toEqual({ ...old, firstTry: 16, pitchPercent: 80 })
     const clean = scoreRun(learnSummary({ total: 20, hit: 20, wrong: 0 }), 'learn', 100)!
     expect(isBetter(clean, loaded!)).toBe(true)
   })
@@ -253,7 +285,7 @@ describe('best run needs 80% right', () => {
 
   it('the Learn announcement uses singular words for one note and one key', () => {
     const run = scoreRun(learnSummary({ total: 1, hit: 1, wrong: 1 }), 'learn', 100)!
-    expect(finishAnnouncement(run, undefined, false, 'both', undefined)).toContain('50% right first time: 1 right note and 1 wrong key.')
+    expect(finishAnnouncement(run, undefined, false, 'both', undefined)).toContain('0% right first time: 1 right note and 1 wrong key.')
   })
 
   it('says there is no best yet when there is none', () => {
@@ -307,7 +339,7 @@ describe('loadBest', () => {
 
   it('reads back what saveBest wrote under score:<songId>:<mode>:<hands>', () => {
     const storage = memoryStorage()
-    const best = score({ mode: 'learn', timingPercent: undefined, hit: 14, total: 14, wrong: 1, pitchPercent: 93 })
+    const best = score({ mode: 'learn', timingPercent: undefined, hit: 14, total: 14, wrong: 1, firstTry: 13, pitchPercent: 93 })
     saveBest(storage, 'song-1', best, 'both')
     expect(storage.data.has('score:song-1:learn:both')).toBe(true)
     expect(loadBest(storage, 'song-1', 'learn', 'both')).toEqual(best)
@@ -527,15 +559,15 @@ describe('scoreParts', () => {
   })
 
   it('labels a Learn percent Right first time, and has no label for Play along', () => {
-    expect(scoreParts(scoreRun(learnSummary({ total: 8, hit: 8, wrong: 37 }), 'learn', 100)!).percent).toBe('18%')
+    expect(scoreParts(scoreRun(learnSummary({ total: 8, hit: 8, wrong: 37, firstTry: 2 }), 'learn', 100)!).percent).toBe('25%')
     expect(scoreParts(scoreRun(learnSummary({ total: 8, hit: 8, wrong: 37 }), 'learn', 100)!).label).toBe('Right first time')
     expect(scoreParts(scoreRun(watchSummary(), 'watch', 100)!).label).toBe('')
   })
 
   it('the Learn announcement says the percent is right first time and keeps the counts', () => {
-    const run = scoreRun(learnSummary({ total: 8, hit: 8, wrong: 37 }), 'learn', 100)!
+    const run = scoreRun(learnSummary({ total: 8, hit: 8, wrong: 37, firstTry: 2 }), 'learn', 100)!
     const text = finishAnnouncement(run, undefined, false, 'both', undefined)
-    expect(text).toContain('Song finished. 18% right first time: 8 right notes and 37 wrong keys.')
+    expect(text).toContain('Song finished. 25% right first time: 8 right notes and 37 wrong keys.')
     expect(text).not.toContain('Clean run.')
   })
 

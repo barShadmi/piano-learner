@@ -20,16 +20,21 @@ export interface RunScore {
   hit: number
   /**
    * Play along: hit out of total, as a whole percent. Learn waits for the right key, so every note ends up hit: there it is
-   * the first-try accuracy, hit out of (hit + wrong keys).
+   * "right first time", the notes whose first key press was right (`firstTry`) out of all notes.
    */
   pitchPercent: number
+  /**
+   * Learn: how many notes had the right key as their first press. Missing in a best saved before this count existed;
+   * `firstTryOf` works it out from the other counts then.
+   */
+  firstTry?: number
   /** Notes played on time (within the on-time window). */
   onTime: number
   early: number
   late: number
   /** onTime out of hit, as a whole percent. */
   timingPercent?: number
-  /** Keys pressed that were not asked for. */
+  /** Keys pressed that were not asked for (a count of presses, not of notes). */
   wrong: number
   /** The tempo the run was played at, in percent of the written tempo. */
   tempoPercent: number
@@ -61,28 +66,38 @@ function percent(part: number, whole: number): number {
   return Math.round((100 * part) / whole)
 }
 
-// Learn: right notes out of right notes plus wrong keys. Nothing pressed at all is 0.
-function firstTryPercent(hit: number, wrong: number): number {
-  return hit + wrong === 0 ? 0 : percent(hit, hit + wrong)
+/**
+ * Learn: the notes whose first key press was right. A score saved before the count existed has none: each wrong key
+ * spoiled at most one note, so the right notes minus the wrong keys is the most that can be said for sure.
+ */
+function firstTryOf(score: Pick<RunScore, 'hit' | 'wrong' | 'firstTry'>): number {
+  return score.firstTry ?? Math.max(0, score.hit - score.wrong)
+}
+
+// Learn: notes right first time out of all notes. No notes is 0.
+function firstTryPercent(firstTry: number, total: number): number {
+  return total === 0 ? 0 : percent(firstTry, total)
 }
 
 /**
  * The score of a finished run. Undefined when nothing was asked for. Timing is only scored for
  * Watch, and only when at least one note was hit.
  */
-export function scoreRun(summary: MatchSummary, mode: ScoreMode, tempoPercent: number): RunScore | undefined {
+export function scoreRun(summary: MatchSummary & { firstTry?: number }, mode: ScoreMode, tempoPercent: number): RunScore | undefined {
   if (summary.total === 0) return undefined
+  const firstTry = firstTryOf({ hit: summary.hit, wrong: summary.wrong, firstTry: summary.firstTry })
   const run: RunScore = {
     mode,
     total: summary.total,
     hit: summary.hit,
-    pitchPercent: mode === 'learn' ? firstTryPercent(summary.hit, summary.wrong) : percent(summary.hit, summary.total),
+    pitchPercent: mode === 'learn' ? firstTryPercent(firstTry, summary.total) : percent(summary.hit, summary.total),
     onTime: summary.onTime,
     early: summary.early,
     late: summary.late,
     wrong: summary.wrong,
     tempoPercent
   }
+  if (mode === 'learn') run.firstTry = firstTry
   if (mode === 'watch' && summary.hit > 0) run.timingPercent = percent(summary.onTime, summary.hit)
   return run
 }
@@ -205,10 +220,10 @@ export function finishAnnouncement(result: RunResult, stepNote: StepNote | undef
 
 /**
  * A run can be a best run only with at least 80 percent right (counts compared, never the rounded percent). Play along:
- * right notes out of the notes asked for. Learn: right notes out of right notes plus wrong keys (first try).
+ * right notes out of the notes asked for. Learn: the notes right first time out of all notes.
  */
 export function meetsBestBar(score: RunScore): boolean {
-  if (score.mode === 'learn') return score.hit > 0 && score.hit * 10 >= (score.hit + score.wrong) * 8
+  if (score.mode === 'learn') return score.total > 0 && firstTryOf(score) * 10 >= score.total * 8
   return score.hit * 10 >= score.total * 8
 }
 
@@ -248,6 +263,7 @@ function isStoredScore(value: unknown): value is RunScore {
   if (!isPercent(v.pitchPercent) || !isPercent(v.tempoPercent)) return false
   if (!isCount(v.onTime) || !isCount(v.early) || !isCount(v.late) || !isCount(v.wrong)) return false
   if (v.timingPercent !== undefined && !isPercent(v.timingPercent)) return false
+  if (v.firstTry !== undefined && (!isCount(v.firstTry) || v.firstTry > v.total)) return false
   return true
 }
 
@@ -255,18 +271,20 @@ function isStoredScore(value: unknown): value is RunScore {
 export function loadBest(storage: SettingStorage, songId: string, mode: ScoreMode, hands: HandChoice): RunScore | undefined {
   return readSetting<RunScore>(storage, keyFor(songId, mode, hands), (parsed) => {
     if (!isStoredScore(parsed) || parsed.mode !== mode) return undefined
+    // A Learn best holds its first-try count (or, from an older version, none): the percent is worked out again from it.
+    const firstTry = firstTryOf(parsed)
     const best: RunScore = {
       mode: parsed.mode,
       total: parsed.total,
       hit: parsed.hit,
-      // Learn bests saved before the first-try percent hold hit out of total: work it out again from the counts.
-      pitchPercent: parsed.mode === 'learn' ? firstTryPercent(parsed.hit, parsed.wrong) : parsed.pitchPercent,
+      pitchPercent: parsed.mode === 'learn' ? firstTryPercent(firstTry, parsed.total) : parsed.pitchPercent,
       onTime: parsed.onTime,
       early: parsed.early,
       late: parsed.late,
       wrong: parsed.wrong,
       tempoPercent: parsed.tempoPercent
     }
+    if (parsed.mode === 'learn') best.firstTry = firstTry
     if (parsed.timingPercent !== undefined) best.timingPercent = parsed.timingPercent
     // A Learn best under the 80% bar (by the first-try rule) is no best.
     if (best.mode === 'learn' && !meetsBestBar(best)) return undefined
@@ -287,6 +305,7 @@ export function saveBest(storage: SettingStorage, songId: string, score: RunScor
     wrong: score.wrong,
     tempoPercent: score.tempoPercent
   }
+  if (score.firstTry !== undefined) stored.firstTry = score.firstTry
   if (score.timingPercent !== undefined) stored.timingPercent = score.timingPercent
   writeSetting(storage, keyFor(songId, score.mode, hands), stored)
 }
