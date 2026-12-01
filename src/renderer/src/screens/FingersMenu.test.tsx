@@ -87,6 +87,20 @@ describe('FingersMenu', () => {
     expect(panel()).toBeNull()
   })
 
+  it('docks to the right edge of the stage, so it does not cover the lanes where the notes fall', async () => {
+    const stage = document.createElement('div')
+    stage.setAttribute('data-stage', '')
+    stage.getBoundingClientRect = () => ({ top: 100, bottom: 700, left: 100, right: window.innerWidth - 40, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    document.body.append(stage)
+    try {
+      await open()
+      expect(panel()!.style.right).toBe('40px')
+      expect(panel()!.style.left).toBe('auto')
+    } finally {
+      stage.remove()
+    }
+  })
+
   it('opens at Bar 1 and lists that bar in time order with the finger of each note selected', async () => {
     await open()
     expect(trigger().getAttribute('aria-expanded')).toBe('true')

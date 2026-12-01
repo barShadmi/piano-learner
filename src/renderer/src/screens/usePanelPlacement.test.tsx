@@ -6,14 +6,14 @@ import { usePanelPlacement } from './usePanelPlacement'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-function Probe({ open }: { open: boolean }) {
+function Probe({ open, dock }: { open: boolean; dock?: boolean }) {
   const button = useRef<HTMLButtonElement>(null)
-  const style = usePanelPlacement(open, button, 'legend')
+  const style = usePanelPlacement(open, button, 'legend', dock)
   return (
     <div>
       <button ref={button}>b</button>
       <p id="legend">legend</p>
-      <div id="out" data-top={style.top} data-max={style.maxHeight} />
+      <div id="out" data-top={style.top} data-max={style.maxHeight} data-right={String(style.right)} data-left={String(style.left)} />
     </div>
   )
 }
@@ -66,6 +66,20 @@ describe('usePanelPlacement', () => {
     })
     expect(out().dataset['top']).toBe('84')
     expect(Number(out().dataset['max'])).toBe(480 - 4 - 84)
+  })
+
+  it('docks to the right edge of the stage element when asked', async () => {
+    const stage = document.createElement('div')
+    stage.setAttribute('data-stage', '')
+    stage.getBoundingClientRect = () => rect(100, 700, 100, 1180)
+    document.body.append(stage)
+    try {
+      await act(async () => root.render(<Probe open dock />))
+      expect(out().dataset['right']).toBe('100')
+      expect(out().dataset['left']).toBe('auto')
+    } finally {
+      stage.remove()
+    }
   })
 
   it('stops listening to resize when it closes', async () => {

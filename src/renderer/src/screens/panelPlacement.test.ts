@@ -44,4 +44,15 @@ describe('panelPlacement', () => {
     const p = panelPlacement({ ...base, keyboardTop: undefined })
     expect(p.top + p.maxHeight).toBeLessThanOrEqual(800)
   })
+
+  it('docks to the right edge of the stage when asked, whatever the button position', () => {
+    const p = panelPlacement({ ...base, stageRight: 1180 })
+    expect(p.left).toBeUndefined()
+    expect(p.right).toBe(100)
+    expect(p.top).toBe(94)
+  })
+
+  it('never docks beyond the window edge', () => {
+    expect(panelPlacement({ ...base, stageRight: 1300 }).right).toBe(0)
+  })
 })

@@ -62,7 +62,7 @@ function FingersMenu({
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
 
-  const placement = usePanelPlacement(open, button, belowId)
+  const placement = usePanelPlacement(open, button, belowId, true)
 
   useEffect(() => {
     if (!open) return

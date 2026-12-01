@@ -292,7 +292,7 @@ function PlaySong({ song }: { song: Song }) {
       ) : null}
 
       <div className={styles.bottom}>
-        <div className={styles.stage}>
+        <div className={styles.stage} data-stage>
           <div className={styles.legendLine}>
             <p className={styles.legend} id="play-legend">
               {layout === 'sheet'
