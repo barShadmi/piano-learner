@@ -14,7 +14,7 @@ import styles from './Play.module.css'
 import { EARLY_LINE, FIRST_TIME_LINE, firstTimeShown, loopLegend, NO_KEYS_LINE, noPianoText, waitedKeys, waitingText } from './playState'
 import PlayControls from './PlayControls'
 import { stepNoteText } from '../../../shared/practice'
-import { finishAnnouncement } from '../../../shared/score'
+import { finishAnnouncement, type StepAction } from '../../../shared/score'
 import { loopTheseBarsShown } from '../../../shared/slips'
 import ScoreBlock, { ResultCard, ResultRow } from './ScoreBlock'
 import SongStrip from './SongStrip'
@@ -182,6 +182,14 @@ function PlaySong({ song }: { song: Song }) {
           run.loopTheseBars(slipBarsShown)
           loopButton.current?.focus()
         }
+  // A next-step button goes away with the result, so focus moves to the control it changed: Hands, else Speed.
+  const handsButton = useRef<HTMLButtonElement>(null)
+  const speedButton = useRef<HTMLButtonElement>(null)
+  const onStep = (action: StepAction): void => {
+    const handsChange = action.hands !== undefined && action.hands !== hands.choice
+    run.applyStep(action)
+    ;(handsChange ? handsButton : speedButton).current?.focus()
+  }
   // In the sheet layouts the result row already says the next step. The once-more note is the same sentence, so it is
   // shown there only, not again in the status row. The announcement still says it once.
   const stepNoteShown =
@@ -224,6 +232,8 @@ function PlaySong({ song }: { song: Song }) {
           onResetBar={resetBarFingers}
           handHint={leftHandHint(zones)}
           loopButtonRef={loopButton}
+          handsButtonRef={handsButton}
+          speedButtonRef={speedButton}
         />
       </Header>
       <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.backToStart} />
@@ -270,7 +280,7 @@ function PlaySong({ song }: { song: Song }) {
             <span className={styles.visuallyHidden}> {stepNoteShown}</span>
           ) : null}
         </p>
-        {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} onLoopBars={onLoopBars} onStep={run.applyStep} /> : null}
+        {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} onLoopBars={onLoopBars} onStep={onStep} /> : null}
         <ScoreBlock
           hidden={shownResult !== undefined}
           line={showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? round : undefined) : listenRound}
@@ -334,7 +344,7 @@ function PlaySong({ song }: { song: Song }) {
           ) : null}
           {fallingShown ? (
             <div className={layout === 'both' ? styles.bothFalling : styles.onlyFalling}>
-              {shownResult !== undefined && layout === 'falling' ? <ResultCard result={shownResult} onLoopBars={onLoopBars} onStep={run.applyStep} /> : null}
+              {shownResult !== undefined && layout === 'falling' ? <ResultCard result={shownResult} onLoopBars={onLoopBars} onStep={onStep} /> : null}
               <FallingNotes timed={shownTimed} clock={clock} onSounding={onSounding} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
             </div>
           ) : null}

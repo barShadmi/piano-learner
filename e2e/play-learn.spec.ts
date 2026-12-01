@@ -898,6 +898,9 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     await expect(finishedLine).toContainText(finishedText)
     await expect(bestLine).toContainText('Best Learn run, right hand only: 100% right first time, at 100% speed.')
     await expect(window.getByText('New best')).toHaveCount(0)
+    // The next-step button changes the hand: it goes away with the result, and keyboard focus moves to the Hands button.
+    await window.getByRole('button', { name: 'Try the left hand at 50% speed', exact: true }).click()
+    await expect.poll(() => window.evaluate(() => document.activeElement?.textContent ?? '')).toContain('Hands: Left')
   } finally {
     await app.close()
   }

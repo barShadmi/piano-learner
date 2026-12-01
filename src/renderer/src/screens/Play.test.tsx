@@ -758,7 +758,11 @@ describe('Play: the score at the end of a run', () => {
     expect(text()).toContain('Try the right hand.')
     const button = buttonNamed('Try the right hand at 50% speed')
     expect(button).toBeDefined()
+    button.focus()
     await click(button)
+    // The hands changed: focus is on the Hands button in the header, not lost with the result.
+    expect(document.activeElement?.tagName).toBe('BUTTON')
+    expect(document.activeElement?.textContent).toContain('Hands: Right')
     expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toMatchObject({ percent: 50 })
     expect(JSON.parse(localStorage.getItem(`hands:${SONG}`)!)).toMatchObject({ choice: 'right' })
     expect(host.querySelector('[data-result-card]')).toBeNull()
@@ -776,6 +780,17 @@ describe('Play: the score at the end of a run', () => {
     expect(host.querySelector('[data-result-card]')).toBeNull()
     expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
     expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('after a next-step button changes only the speed, keyboard focus is on the Speed minus button', async () => {
+    seed('tempo', { percent: 100, auto: true })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    const button = buttonNamed('Play along at 50% speed')
+    button.focus()
+    await click(button)
+    expect(document.activeElement?.getAttribute('aria-label') ?? '').toMatch(/^Slower, speed now 50%/)
   })
 
   it('the next-step sentence stays visible above its button in the card and in the row', async () => {

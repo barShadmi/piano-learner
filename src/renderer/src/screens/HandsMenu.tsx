@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Hand } from '../../../shared/song'
 import type { HandChoice, HandsSetting, OtherHand } from '../../../shared/hands'
 import styles from './Play.module.css'
@@ -61,13 +61,16 @@ function HandsMenu({
   hands,
   onChange,
   belowId,
-  noNotesFor
+  noNotesFor,
+  buttonRef
 }: {
   hands: HandsSetting
   onChange: (next: HandsSetting) => void
   belowId?: string
   /** Hands the song has no notes for. Such a hand cannot be picked (unless it is the one already chosen). */
   noNotesFor?: readonly Hand[]
+  /** The header button, so the screen can move focus to it (after a next-step button changed the hand). */
+  buttonRef?: RefObject<HTMLButtonElement | null>
 }) {
   const disabledOptions = new Map<HandChoice, string>()
   for (const hand of noNotesFor ?? []) {
@@ -75,7 +78,8 @@ function HandsMenu({
   }
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
-  const button = useRef<HTMLButtonElement>(null)
+  const ownButton = useRef<HTMLButtonElement>(null)
+  const button = buttonRef ?? ownButton
 
   const placement = usePanelPlacement(open, button, belowId)
 

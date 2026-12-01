@@ -26,7 +26,9 @@ export default function PlayControls({
   onFinger,
   onResetBar,
   handHint,
-  loopButtonRef
+  loopButtonRef,
+  handsButtonRef,
+  speedButtonRef
 }: {
   tempo: { percent: number; auto: boolean }
   onTempo: (percent: number) => void
@@ -42,6 +44,9 @@ export default function PlayControls({
   onResetBar: (noteIds: string[]) => void
   handHint?: string
   loopButtonRef?: RefObject<HTMLButtonElement | null>
+  /** The Hands button and the Speed minus button, so the screen can move focus to the one a next-step button changed. */
+  handsButtonRef?: RefObject<HTMLButtonElement | null>
+  speedButtonRef?: RefObject<HTMLButtonElement | null>
 }) {
   const atBottom = tempo.percent <= TEMPO_STEPS[0]
   const noNotesFor = (['left', 'right'] as const).filter((hand) => !fingeredNotes.some((n) => n.hand === hand))
@@ -54,6 +59,7 @@ export default function PlayControls({
       <div role="group" aria-label="Speed" className={styles.tempo}>
         <button
           type="button"
+          ref={speedButtonRef}
           className={`button button-secondary ${styles.tempoStep}`}
           aria-label={`Slower, speed now ${tempo.percent}%`}
           aria-disabled={atBottom}
@@ -86,7 +92,7 @@ export default function PlayControls({
           Speed up after 2 clean runs
         </label>
       </div>
-      <HandsMenu hands={hands} onChange={onHands} belowId="play-legend" noNotesFor={noNotesFor} />
+      <HandsMenu buttonRef={handsButtonRef} hands={hands} onChange={onHands} belowId="play-legend" noNotesFor={noNotesFor} />
       <LoopMenu buttonRef={loopButtonRef} loop={loop} barCount={barCount} onChange={onLoop} belowId="play-legend" />
       <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} belowId="play-legend" handHint={handHint} />
     </div>
