@@ -340,11 +340,24 @@ function PlaySong({ song }: { song: Song }) {
               data-hint={shortWindow ? '' : undefined}
               style={systemPx === undefined ? undefined : ({ '--sheet-system': `${Math.ceil(systemPx)}px` } as CSSProperties)}
             >
-              <SheetView song={song} clock={clock} fadedHand={fadedHand} onSystemHeight={setSystemPx} />
+              <SheetView
+                song={song}
+                clock={clock}
+                fadedHand={fadedHand}
+                onSystemHeight={setSystemPx}
+                loopFromBar={looping ? loop.fromBar - 1 : undefined}
+                loopToBar={looping ? loop.toBar - 1 : undefined}
+              />
               {shortWindow ? <p className={styles.sheetHint}>Notes + sheet works best in a taller window.</p> : null}
             </div>
           ) : sheetShown ? (
-            <SheetView song={song} clock={clock} fadedHand={fadedHand} />
+            <SheetView
+              song={song}
+              clock={clock}
+              fadedHand={fadedHand}
+              loopFromBar={looping ? loop.fromBar - 1 : undefined}
+              loopToBar={looping ? loop.toBar - 1 : undefined}
+            />
           ) : null}
           {fallingShown ? (
             <div className={layout === 'both' ? styles.bothFalling : styles.onlyFalling}>

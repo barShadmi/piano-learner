@@ -6,7 +6,7 @@ import { songToMusicXml } from '../../../shared/song/toMusicXml'
 import type { Hand, Song } from '../../../shared/song/types'
 import type { SongClock } from '../falling/clock'
 import { useLatest } from '../useLatest'
-import { barAtBeat, barWindow, windowsAfter } from './barWindow'
+import { barAtBeat, barWindow, windowsAfter, type BarWindow } from './barWindow'
 import { MAX_WINDOWS, pickSwap, planDraw, windowKey } from './drawAhead'
 import { disposeSlot, drawSlot, makeSlot, markHidden, markVisible, presentSlot, swapHosts, type Slot, type SlotEnv } from './sheetSlots'
 import { beatAtSeconds, planCursor, stepAtBeat } from './cursorSteps'
@@ -37,13 +37,16 @@ type Props = {
   fadedHand?: Hand
   /** Called after each drawing with the height in pixels of the tallest system (one grand staff with its notes). */
   onSystemHeight?: (px: number) => void
+  /** The loop, in bars counted from 0 (both given, or neither). Its start window is kept drawn, so a restart is a swap. */
+  loopFromBar?: number
+  loopToBar?: number
 }
 
-function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
+function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopToBar }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('drawing')
-  const latest = useLatest({ onSystemHeight, fadedHand })
+  const latest = useLatest({ onSystemHeight, fadedHand, loopFromBar, loopToBar })
   // Fades one staff of the current drawing. Set when a drawing is ready, so a change of hands does not draw again.
   const fadeRef = useRef<((hand: Hand | undefined) => void) | undefined>(undefined)
   // Changes when the width or the theme changes, so the music is drawn again.
@@ -156,9 +159,28 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
         let lastSeconds = clock.nowSeconds()
         let stuck = false
         const running = (): boolean => clock.isPlaying && !stuck
+        // What to draw next. This is the only place that decides it, so the check in the idle callback and the one before it agree.
+        // The only drawing that can happen while the clock runs is from here, in idle time: the next window from 4 bars before
+        // the boundary (a song of 4 or more windows: bars 20 and 28 of 40), and a loop start window that is not held, from
+        // 4 bars before the loop end. Nothing is drawn in the tick except a jump to a window that nobody drew.
+        const nextPlan = (): ReturnType<typeof planDraw> => {
+          const { loopFromBar: from, loopToBar: to } = latest.current
+          const looping = from !== undefined && to !== undefined
+          let ahead = windowsAfter(bar, totalBars, MAX_WINDOWS - 1)
+          let pin: { window: BarWindow; drawFromBar: number } | undefined
+          if (looping) {
+            // The clock never passes the loop end, so windows after it are not needed.
+            ahead = ahead.filter((a) => a.window.from <= to)
+            const start = barWindow(from, totalBars)
+            if (start && (!front.drawn || windowKey(start) !== windowKey(front.drawn))) {
+              pin = { window: start, drawFromBar: Math.max(0, to - 4) }
+            }
+          }
+          return planDraw(ahead, spares.map((x) => x.drawn), bar, running(), pin)
+        }
         const pump = (): void => {
           if (busy || cancelled || !front.drawn) return
-          const plan = planDraw(windowsAfter(bar, totalBars, MAX_WINDOWS - 1), spares.map((x) => x.drawn), bar, running())
+          const plan = nextPlan()
           if (!plan) return
           busy = true
           idleHandle = whenIdle(() => {
@@ -171,7 +193,7 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
           try {
             if (cancelled) return
             // The plan is made again now: the bar or the clock may have changed while waiting for idle time.
-            const plan = planDraw(windowsAfter(bar, totalBars, MAX_WINDOWS - 1), spares.map((x) => x.drawn), bar, running())
+            const plan = nextPlan()
             if (!plan) return
             let into = spares[plan.into]
             if (!into) {
@@ -241,7 +263,7 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
             keepInView()
           }
           // Look for something to draw ahead only when the bar or the running state changed.
-          const now = `${bar}|${running()}|${front.drawn ? windowKey(front.drawn) : ''}`
+          const now = `${bar}|${running()}|${front.drawn ? windowKey(front.drawn) : ''}|${latest.current.loopFromBar}-${latest.current.loopToBar}`
           if (now !== pumpedFor) {
             pumpedFor = now
             pump()

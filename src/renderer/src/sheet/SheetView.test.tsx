@@ -146,7 +146,10 @@ async function settle() {
   for (let i = 0; i < 12 && idle.length > 0; i++) await idleTime()
 }
 
-async function show(s: Song = song, extra: { fadedHand?: 'right' | 'left'; onSystemHeight?: (px: number) => void } = {}) {
+async function show(
+  s: Song = song,
+  extra: { fadedHand?: 'right' | 'left'; onSystemHeight?: (px: number) => void; loopFromBar?: number; loopToBar?: number } = {}
+) {
   await act(async () => {
     root.render(<SheetView song={s} clock={clock} {...extra} />)
   })
@@ -556,6 +559,44 @@ describe('SheetView', () => {
       expect(fake.log.filter((l) => l === 'load:xml')).toHaveLength(0)
       expect(fake.log.slice(0, 4)).toEqual(['options:1-16', 'render-in-tick', 'reset', 'show'])
       expect(fake.log.filter((l) => l === 'next')).toHaveLength(2)
+    })
+
+    it('restarts a loop of bars 2 to 30 with a swap: no drawing in the tick, however many windows the run passed', async () => {
+      await show(long, { loopFromBar: 1, loopToBar: 29 })
+      await settle()
+      clock.play()
+      for (let bar = 1; bar <= 29; bar++) {
+        now += 4000
+        await frame()
+        await settle()
+      }
+      expect(fake.log).not.toContain('render-in-tick')
+      // The loop jumps back to bar 2 (0-based bar 1).
+      fake.log = []
+      clock.seek(4 * 1)
+      await frame()
+      expect(fake.log).not.toContain('render-in-tick')
+      expect(fake.log).not.toContain('render')
+      expect(fake.cursorAt).toBe(1)
+      expect(fake.instances.length).toBeLessThanOrEqual(3)
+    })
+
+    it('draws the loop start window in idle time, ahead of the loop end, when a loop is turned on far from it', async () => {
+      clock.seek(4 * 24)
+      await show(long, { loopFromBar: 1, loopToBar: 39 })
+      await settle()
+      clock.play()
+      fake.log = []
+      for (let bar = 25; bar <= 39; bar++) {
+        now += 4000
+        await frame()
+        await settle()
+      }
+      expect(fake.log).not.toContain('render-in-tick')
+      fake.log = []
+      clock.seek(4 * 1)
+      await frame()
+      expect(fake.log).not.toContain('render-in-tick')
     })
 
     it('draws on the spot, not from the half-drawn spare, when drawing ahead throws', async () => {

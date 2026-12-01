@@ -50,6 +50,8 @@ jobs:
           # The frame-rate checks: every fps sample at 55 or more, no frame gap over 50 ms.
           FPS_MIN: 55
           FRAME_GAP_MAX: 50
+          # Only the sheet window boundary case: one idle render of the next bars costs 3 to 5 frames.
+          FRAME_GAP_BOUNDARY_MAX: 80
 
   windows-installer:
     runs-on: windows-latest

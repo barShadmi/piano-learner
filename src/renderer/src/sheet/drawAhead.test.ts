@@ -47,3 +47,21 @@ describe('planDraw', () => {
     expect(planDraw(ahead, [w(4, 23)], 4, true)).toBeUndefined()
   })
 })
+
+describe('planDraw with a loop start window pinned', () => {
+  const pin = { window: w(0, 15), drawFromBar: 25 }
+  it('never recycles the spare that holds the pinned window', () => {
+    const later = windowsAfter(24, 80, 5)
+    const plan = planDraw(later, [w(0, 15), w(4, 23)], 24, false, pin)
+    expect(plan).toEqual({ window: w(28, 47), into: 1 })
+  })
+  it('draws a pinned window that is not held: at once when stopped, near the loop end when running', () => {
+    const ahead = windowsAfter(10, 80, 5)
+    expect(planDraw(ahead, [], 10, false, pin)?.window).toEqual(w(0, 15))
+    expect(planDraw(ahead, [], 10, true, pin)).toBeUndefined()
+    expect(planDraw(ahead, [], 25, true, pin)?.window).toEqual(w(0, 15))
+  })
+  it('draws nothing more when the pinned and the next window are both held', () => {
+    expect(planDraw(windowsAfter(3, 80, 5), [w(0, 15), w(4, 23)], 3, false, pin)).toBeUndefined()
+  })
+})

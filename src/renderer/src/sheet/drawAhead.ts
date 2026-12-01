@@ -23,23 +23,28 @@ export function pickSwap<T extends { drawn?: BarWindow }>(spares: readonly T[], 
 /**
  * The next drawing to make: `window` into spare number `into` (a number equal to held.length asks for a new spare).
  * `ahead` is what the cursor needs next, nearest first; `held` is what each spare holds now.
+ * `pin` is the window that holds the start of a loop: it is kept in a spare for good (the loop restart is then a swap, never
+ * a drawing in the tick), and when it is not held it is drawn first: at once while stopped, and while running from a few
+ * bars before the loop end (`drawFromBar`), in idle time like the boundary window.
  * Undefined when there is nothing to draw, or no spare may be used.
  */
 export function planDraw(
   ahead: ReadonlyArray<{ window: BarWindow; drawFromBar: number }>,
   held: ReadonlyArray<BarWindow | undefined>,
   bar: number,
-  running: boolean
+  running: boolean,
+  pin?: { window: BarWindow; drawFromBar: number }
 ): { window: BarWindow; into: number } | undefined {
-  const wanted = ahead.slice(0, running ? 1 : MAX_WINDOWS - 1)
-  const wantedKeys = new Set(wanted.map((a) => windowKey(a.window)))
+  const list = pin ? [pin, ...ahead] : ahead
+  const wanted = list.slice(0, running ? (pin ? 2 : 1) : MAX_WINDOWS - 1)
+  const keep = new Set(wanted.map((a) => windowKey(a.window)))
   const heldKeys = held.map((h) => (h ? windowKey(h) : undefined))
   for (const a of wanted) {
     if (!shouldDrawAhead(running, bar, a.drawFromBar)) continue
     if (heldKeys.includes(windowKey(a.window))) continue
     let into = heldKeys.findIndex((k) => k === undefined)
     if (into < 0 && held.length < MAX_WINDOWS - 1) into = held.length
-    if (into < 0) into = heldKeys.findIndex((k) => k !== undefined && !wantedKeys.has(k))
+    if (into < 0) into = heldKeys.findIndex((k) => k !== undefined && !keep.has(k))
     if (into < 0) continue
     return { window: a.window, into }
   }
