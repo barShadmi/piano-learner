@@ -47,7 +47,7 @@ export function makeSlot(): Slot {
 }
 
 // Draw one note's rectangle (and its label) into its slot. Only when something about it changed.
-export function drawNote(s: Slot, n: NoteTiming, w: number, h: number, mark: NoteMark | undefined, faded: boolean, t: Theme, themeVersion: number): void {
+export function drawNote(s: Slot, n: NoteTiming, w: number, h: number, mark: NoteMark | undefined, faded: boolean, t: Theme, themeVersion: number, roomAbove: number = Number.POSITIVE_INFINITY): void {
   s.w = w
   s.h = h
   s.version = themeVersion
@@ -65,9 +65,9 @@ export function drawNote(s: Slot, n: NoteTiming, w: number, h: number, mark: Not
   } else {
     s.g.roundRect(0, 0, w, h, r).fill(colour).stroke({ width: 1, color: t.edge, alignment: 1 })
   }
-  const choice = chooseLabel(n.hand, n.finger, w, h, t.labels)
+  const choice = chooseLabel(n.hand, n.finger, w, h, t.labels, roomAbove)
   const textColour = n.hand === 'right' ? t.rightText : t.leftText
-  s.label.visible = choice.kind === 'label' && !faded
+  s.label.visible = !faded && (choice.kind === 'label' || choice.digit !== undefined)
   // A faded note (not asked of Bar) is a plain faint block: the label, stripe and mark go too, so colour is never the only sign.
   if (faded) {
     s.label.text = ''
@@ -77,6 +77,14 @@ export function drawNote(s: Slot, n: NoteTiming, w: number, h: number, mark: Not
     const sw = Math.min(t.labels.inset, w / 3)
     const gap = sw / 2
     s.g.rect(choice.side === 'right' ? w - gap - sw : gap, 0, sw, h).fill(textColour)
+    if (choice.digit !== undefined) {
+      // The finger digit sits just above the box, in the hand's own colour (it is on the lane, not on the note).
+      s.label.text = choice.digit.text
+      s.label.style.fontSize = choice.digit.size
+      s.label.tint = colour
+      s.label.x = w / 2
+      s.label.y = -t.labels.inset
+    }
   } else {
     s.label.text = choice.text
     s.label.style.fontSize = choice.size

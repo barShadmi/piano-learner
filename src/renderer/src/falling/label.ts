@@ -16,7 +16,8 @@ export type LabelSizes = {
 export type Mark =
   | { kind: 'label'; text: string; size: number }
   // Too small for any text: an edge stripe shows the hand (right edge for right, left edge for left).
-  | { kind: 'stripe'; side: Hand }
+  // A short note with a finger also shows the finger digit just above its box (the hand stays in the stripe).
+  | { kind: 'stripe'; side: Hand; digit?: { text: string; size: number } }
 
 // Built once so choosing a label never makes a new string.
 const FULL: Record<Hand, readonly string[]> = {
@@ -27,13 +28,16 @@ const FULL: Record<Hand, readonly string[]> = {
 /**
  * Tries, in order: hand and finger at the larger size, the same at the smaller size,
  * the hand letter alone at the larger size, then at the smaller size. Otherwise an edge stripe, so the hand is never colour alone.
+ * A stripe note that has a finger also gets its digit above the box, when the digit fits the lane width and `roomAbove`
+ * (the free px between this note's top and the note above it in the same lane) holds the digit and its gap.
  */
 export function chooseLabel(
   hand: Hand,
   finger: Finger | undefined,
   width: number,
   height: number,
-  sizes: LabelSizes
+  sizes: LabelSizes,
+  roomAbove: number = Number.POSITIVE_INFINITY
 ): Mark {
   const letter = FULL[hand][0]
   const full = finger === undefined ? letter : FULL[hand][finger]
@@ -44,5 +48,24 @@ export function chooseLabel(
       if (size + sizes.inset <= height && sizes.textWidth(text, size) <= width) return { kind: 'label', text, size }
     }
   }
+  if (finger !== undefined) {
+    const digit = String(finger)
+    if (sizes.sm + sizes.inset <= roomAbove && sizes.textWidth(digit, sizes.sm) <= width) {
+      return { kind: 'stripe', side: hand, digit: { text: digit, size: sizes.sm } }
+    }
+  }
   return { kind: 'stripe', side: hand }
+}
+
+/** For each note (in start order): the seconds between its end and the start of the next note of the same pitch. Infinity for the last of a pitch. */
+export function gapsAbove(notes: readonly { pitch: number; startS: number; endS: number }[]): Float64Array {
+  const gaps = new Float64Array(notes.length)
+  const nextStart = new Map<number, number>()
+  for (let i = notes.length - 1; i >= 0; i--) {
+    const n = notes[i]
+    const next = nextStart.get(n.pitch)
+    gaps[i] = next === undefined ? Number.POSITIVE_INFINITY : Math.max(0, next - n.endS)
+    nextStart.set(n.pitch, n.startS)
+  }
+  return gaps
 }

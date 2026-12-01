@@ -98,6 +98,23 @@ describe('drawNote', () => {
     expect(calls(s)).toContain('rect')
   })
 
+  it('a short note with a finger keeps its stripe and shows the finger digit above the box, in the hand colour', () => {
+    const s = makeSlot()
+    drawNote(s, note(), 40, 10, undefined, false, theme, 0, Infinity)
+    expect(calls(s)).toContain('rect')
+    expect(s.label.visible).toBe(true)
+    expect(s.label.text).toBe('2')
+    expect(s.label.tint).toBe(theme.right)
+    expect(s.label.y).toBe(-theme.labels.inset)
+  })
+
+  it('a short note with the next note right above it keeps the stripe and no digit', () => {
+    const s = makeSlot()
+    drawNote(s, note(), 40, 10, undefined, false, theme, 0, 5)
+    expect(calls(s)).toContain('rect')
+    expect(s.label.visible).toBe(false)
+  })
+
   it('a faded note is a plain dashed block: no label, no stripe, no mark', () => {
     const s = makeSlot()
     drawNote(s, note(), 40, 120, 'hit', true, theme, 0)

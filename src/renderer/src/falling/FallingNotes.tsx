@@ -7,6 +7,7 @@ import 'pixi.js/unsafe-eval'
 import { keyboardLayout } from '../keyboard/layout'
 import type { Finger, Hand } from '../../../shared/song/types'
 import type { SongClock } from './clock'
+import { gapsAbove } from './label'
 import { drawNote, makeSlot, type Slot } from './drawNote'
 import type { NoteMarks } from './noteMarks'
 import { installLabelFont, readTheme } from './pixiSetup'
@@ -121,6 +122,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       let timed = timedRef.current
       let tracker = new SoundingTracker(timed)
       let notes = timed.notes
+      let gaps = gapsAbove(notes)
       let poolSize = 0
       let slots: Slot[] = []
       const buildPool = (n: number): void => {
@@ -167,6 +169,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         if (next === timed) return
         timed = next
         notes = next.notes
+        gaps = gapsAbove(notes)
         tracker = new SoundingTracker(next)
         buildPool(maxVisible(next))
         lastNowS = Number.NaN
@@ -252,7 +255,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
               ;(s.black ? blackLayer : whiteLayer).addChild(s.box)
             }
             s.note = n
-            drawNote(s, n, w, h, mark, faded, theme!, themeVersion)
+            drawNote(s, n, w, h, mark, faded, theme!, themeVersion, gaps[i] * pps)
           }
           s.box.x = PITCH_X[n.pitch] * unit
           s.box.y = height - (n.startS - nowS) * pps - h
