@@ -15,6 +15,7 @@ import {
   loadBest,
   saveBest,
   scoreRun,
+  type RunResult,
   type RunScore,
   type ScoreMode,
   type ScoreStorage
@@ -23,13 +24,24 @@ import {
 /** The real functions take every argument. These fill in the usual ones, so each test names only what it is about. */
 const STEPPED: StepNote = { kind: 'stepped-up', percent: 60, unit: 'run' }
 const ONCE_MORE: StepNote = { kind: 'once-more', percent: 50, unit: 'run' }
+/** A RunResult with the usual values; each test names only what it is about. */
+const runResult = (over: Partial<RunResult> & { score: RunScore }): RunResult => ({
+  best: undefined,
+  isNew: false,
+  hands: 'both',
+  stepNote: undefined,
+  otherHandDone: false,
+  auto: true,
+  slips: undefined,
+  ...over
+})
 const nextStepText = (
   s: RunScore,
   hands: HandChoice,
   stepNote: StepNote | undefined = STEPPED,
   otherHandDone = false,
   auto = true
-): string => nextStepTextReal(s, hands, stepNote, otherHandDone, auto)
+): string => nextStepTextReal(runResult({ score: s, hands, stepNote, otherHandDone, auto }))
 const finishAnnouncement = (
   s: RunScore,
   best: RunScore | undefined,
@@ -39,7 +51,7 @@ const finishAnnouncement = (
   slips: SlipBars | undefined = undefined,
   otherHandDone = false,
   auto = true
-): string => finishAnnouncementReal(s, best, isNew, hands, stepNote, slips, otherHandDone, auto)
+): string => finishAnnouncementReal(runResult({ score: s, best, isNew, hands, stepNote, slips, otherHandDone, auto }), stepNote)
 const bestText = (best: RunScore | undefined, isNew: boolean, hands: HandChoice, mode: ScoreMode = best?.mode ?? 'watch'): string =>
   bestTextReal(best, isNew, hands, mode)
 
@@ -571,8 +583,8 @@ describe('nextStepText after one clean round', () => {
   })
   // E1
   it('a clean run below full speed with the step-up box on but no note (the tempo was changed by hand) never promises a step-up', () => {
-    expect(nextStepTextReal(learn(), 'both', undefined, false, true)).toBe("Clean run. Try 60% speed when you're ready.")
-    expect(nextStepTextReal(watch({ tempoPercent: 70 }), 'both', undefined, false, true)).toBe("Clean run. Try 80% speed when you're ready.")
+    expect(nextStepTextReal(runResult({ score: learn() }))).toBe("Clean run. Try 60% speed when you're ready.")
+    expect(nextStepTextReal(runResult({ score: watch({ tempoPercent: 70 }) }))).toBe("Clean run. Try 80% speed when you're ready.")
   })
   it('says the once-more note once and adds a step-up note after the next step', () => {
     const run = scoreRun(learnSummary({ wrong: 0 }), 'learn', 50)!

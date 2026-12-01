@@ -141,7 +141,8 @@ const LEARN_LOOP = 'Loop these bars and go slowly.'
  * One next step after a finished run, from simple rules (the counts are compared, never the rounded percents).
  * A run is clean by exactly the same rule as the tempo step-up (roundWasClean), so the card and the step-up never disagree. Easy to extend: add a rule before the last line.
  */
-export function nextStepText(score: RunScore, hands: HandChoice, stepNote: StepNote | undefined, otherHandDone: boolean, auto: boolean): string {
+export function nextStepText(result: RunResult): string {
+  const { score, hands, stepNote, otherHandDone, auto } = result
   const good = roundWasClean(score, score.mode)
   if (!good) {
     const everyNoteRight = score.hit === score.total && score.wrong <= 1
@@ -180,18 +181,10 @@ export function nextStepText(score: RunScore, hands: HandChoice, stepNote: StepN
 }
 
 /** The one message read out at the finish: the same words as the card, plus the tempo step-up note when there is one. */
-export function finishAnnouncement(
-  score: RunScore,
-  best: RunScore | undefined,
-  isNew: boolean,
-  hands: HandChoice,
-  stepNote: StepNote | undefined,
-  slips: SlipBars | undefined,
-  otherHandDone: boolean,
-  auto: boolean
-): string {
+export function finishAnnouncement(result: RunResult, stepNote: StepNote | undefined): string {
+  const { score, best, isNew, hands, slips } = result
   const parts = scoreParts(score)
-  const next = nextStepText(score, hands, stepNote, otherHandDone, auto)
+  const next = nextStepText(result)
   // Learn ties the percent to the counts it comes from; Play along keeps "Right notes: X of Y".
   const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
   const head =
