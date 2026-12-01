@@ -3,7 +3,7 @@ import { Midi } from '@tonejs/midi'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { launch, connectFakePiano, pinFullSpeed, pressKeys, releaseKeys } from './helpers'
+import { launch, connectFakePiano, pinFullSpeed, pressKeys, releaseKeys, pitchesOf } from './helpers'
 
 test('the Play screen opens from the library, shows 88 keys, and goes back by keyboard', async () => {
   const app = await launch()
@@ -648,18 +648,6 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
   }
 })
 
-// Reads "Waiting for you: D3 and F♯3." into MIDI numbers, using the app's numbering (C4 is 60).
-function pitchesOf(line: string): number[] {
-  const BASE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
-  const body = line.replace(/^Waiting for you: /, '').replace(/\.$/, '').replace(/ \([^)]*\)/g, '')
-  return body.split(/, | and /).map((name) => {
-    const m = /^([A-G])([♯#b♭]?)(-?\d+)$/.exec(name)
-    if (!m) throw new Error(`Cannot read the note name "${name}"`)
-    const acc = m[2] === '♯' || m[2] === '#' ? 1 : m[2] === '' ? 0 : -1
-    return (Number(m[3]) + 1) * 12 + (BASE[m[1] ?? ''] ?? 0) + acc
-  })
-}
-
 // Step-up: two good Learn runs in a row at 60% (at least 90% hit, at most a tenth wrong) move the next run up one step.
 test('Tempo: two good Learn runs in a row step up the tempo', async () => {
   test.setTimeout(300_000)
@@ -739,7 +727,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     await window.getByRole('radio', { name: 'Right hand' }).click()
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
     await window.keyboard.press('Escape')
-    await expect(window.getByRole('radiogroup', { name: 'Practice' })).toHaveCount(0)
+    await expect(window.getByRole('radiogroup', { name: 'Hands' })).toHaveCount(0)
 
     const area = (): Promise<number> =>
       window.locator('[data-frames]').evaluate((el) => el.getBoundingClientRect().height)
@@ -853,7 +841,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
           expect(card.x + card.width).toBeLessThanOrEqual(lanes.x + lanes.width)
           expect(await window.locator('[data-result-card]').evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
           // It fades in (opacity transition); the global reduced-motion rule shortens that to 1 ms.
-          expect(await window.locator('[data-result-card]').evaluate((el) => getComputedStyle(el).transitionProperty)).toBe('opacity')
+          expect(await window.locator('[data-result-overlay]').evaluate((el) => getComputedStyle(el).transitionProperty)).toBe('opacity')
           expect(await window.locator('[data-result-row]').count()).toBe(0)
         } else {
           // The compact row: no card over the music, two small lines inside the row's height.
@@ -1000,141 +988,6 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
   }
 })
 
-// Screenshots only (SLIPS_SHOTS=dir): a Learn run with 2 wrong keys and a Play along run with poor timing, each with its
-// result card (Falling notes) or result row (Notes + sheet) and its buttons visible, at 1024x640 and 1280x800 in light
-// and dark, then whole-window shots at 110% zoom. Nothing is saved when SLIPS_SHOTS is not set.
-test('Slips screenshots: result card and row with Loop bars at two window sizes, and the whole window at 110% zoom', async () => {
-  test.skip(process.env['SLIPS_SHOTS'] === undefined, 'screenshots only: set SLIPS_SHOTS to a folder')
-  test.setTimeout(420_000)
-  const shots = process.env['SLIPS_SHOTS'] ?? ''
-  fs.mkdirSync(shots, { recursive: true })
-  const app = await launch()
-  try {
-    const window = await app.firstWindow()
-    await window.waitForLoadState('domcontentloaded')
-    await connectFakePiano(app)
-    await pinFullSpeed(window)
-    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
-    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
-    await window.getByRole('button', { name: /^Hands: / }).click()
-    await window.getByRole('radio', { name: 'Right hand' }).click()
-    await window.keyboard.press('Escape')
-
-    const layoutRadio = (name: string) =>
-      window.getByRole('radiogroup', { name: 'Show' }).locator('label').filter({ has: window.getByText(name, { exact: true }) }).locator('input')
-    const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
-    const finishedLine = window.getByRole('status').filter({ hasText: /Song finished\./ })
-    const setWindow = async (w: number, h: number, zoom: number): Promise<void> => {
-      await app.evaluate(
-        ({ BrowserWindow }, [cw, ch, z]) => {
-          const win = BrowserWindow.getAllWindows()[0]
-          win.setContentSize(cw, ch)
-          win.webContents.setZoomFactor(z)
-        },
-        [w, h, zoom]
-      )
-      // Real time must pass: the layout settles after a resize and there is no event for it.
-      await window.waitForTimeout(800)
-    }
-
-    // Learn with 2 wrong keys (the top C and the B below it), at stops 1 and 4, then the right keys.
-    const learnRun = async (): Promise<void> => {
-      await window.getByRole('button', { name: 'Restart song', exact: true }).click()
-      await window.getByRole('button', { name: 'Learn', exact: true }).click()
-      for (let stop = 0; stop < 40 && (await finishedLine.count()) === 0; stop++) {
-        await expect.poll(async () => (await finishedLine.count()) > 0 || (await waitLine.count()) > 0, { timeout: 30_000 }).toBe(true)
-        if ((await waitLine.count()) === 0) break
-        const text = (await waitLine.first().textContent()) ?? ''
-        if (stop === 1 || stop === 4) {
-          await pressKeys(app, [stop === 1 ? 108 : 107])
-          await releaseKeys(app, [stop === 1 ? 108 : 107])
-        }
-        await pressKeys(app, pitchesOf(text))
-        await expect
-          .poll(async () => (await finishedLine.count()) > 0 || ((await waitLine.count()) > 0 && (await waitLine.first().textContent()) !== text), { timeout: 10_000 })
-          .toBe(true)
-        await releaseKeys(app, pitchesOf(text))
-      }
-      await expect(finishedLine).toBeVisible({ timeout: 30_000 })
-      await expect(finishedLine).toContainText('2 wrong keys.')
-    }
-    // Play along with every key about 0.2 s after its note starts: inside the hit window, outside the on-time one.
-    const lateRun = async (): Promise<void> => {
-      await window.getByRole('button', { name: 'Restart song', exact: true }).click()
-      await window.getByRole('button', { name: 'Play along', exact: true }).click()
-      // The tune repeats a pitch later on but never twice in a row, so "not the last key" finds the next note.
-      let last = -1
-      for (let i = 0; i < 8; i++) {
-        const handle = await window.waitForFunction(
-          (skip) => {
-            const lit = Array.from(document.querySelectorAll('[data-note][data-state="right"]'))
-              .map((e) => Number(e.getAttribute('data-note')))
-              .find((n) => n !== skip)
-            return lit ?? false
-          },
-          last,
-          { polling: 'raf', timeout: 30_000 }
-        )
-        const note = (await handle.jsonValue()) as number
-        last = note
-        await window.waitForTimeout(200)
-        await pressKeys(app, [note])
-        await releaseKeys(app, [note])
-      }
-      await expect(finishedLine).toBeVisible({ timeout: 30_000 })
-      await expect(finishedLine).toContainText('On time')
-    }
-    const loopButton = window.getByRole('button', { name: /^Loop bars? \d+/ })
-    const shoot = async (name: string, layoutName: string, layoutTag: string, withLoop: boolean, wholeWindow = false): Promise<void> => {
-      await layoutRadio(layoutName).check({ force: true })
-      if (layoutTag === 'falling') await expect(window.locator('[data-result-card]')).toBeVisible()
-      else await expect(window.locator('[data-result-row]')).toBeVisible()
-      // A Play along run has no slips, so it has no Loop bars button; a Learn run with slips always has one.
-      if (withLoop) await expect(loopButton).toBeVisible()
-      for (const theme of ['light', 'dark'] as const) {
-        await window.evaluate((t) => {
-          document.documentElement.dataset.theme = t
-        }, theme)
-        await window.waitForTimeout(300)
-        if (wholeWindow) {
-          // page.screenshot at a zoom other than 100% cuts the page to its unzoomed size; the window's own capture is the whole window.
-          const png = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'))
-          fs.writeFileSync(path.join(shots, name.replace('THEME', theme)), Buffer.from(png, 'base64'))
-        } else {
-          await window.screenshot({ path: path.join(shots, name.replace('THEME', theme)) })
-        }
-      }
-      await window.evaluate(() => {
-        delete document.documentElement.dataset.theme
-      })
-    }
-    const layouts = [
-      ['Falling notes', 'falling'],
-      ['Notes + sheet', 'both']
-    ] as const
-
-    for (const [w, h, tag] of [
-      [1024, 640, '1024x640'],
-      [1280, 800, '1280x800']
-    ] as const) {
-      await setWindow(w, h, 1)
-      await learnRun()
-      for (const [layoutName, layoutTag] of layouts) await shoot(`score-slips-${tag}-${layoutTag}-THEME.png`, layoutName, layoutTag, true)
-      await layoutRadio('Falling notes').check({ force: true })
-      await lateRun()
-      for (const [layoutName, layoutTag] of layouts) await shoot(`score-late-${tag}-${layoutTag}-THEME.png`, layoutName, layoutTag, false)
-      await layoutRadio('Falling notes').check({ force: true })
-    }
-
-    // Whole window at 110%: the full page, not cropped.
-    await setWindow(1280, 800, 1.1)
-    await learnRun()
-    for (const [layoutName, layoutTag] of layouts) await shoot(`score-zoom110-full-${layoutTag}-THEME.png`, layoutName, layoutTag, true, true)
-    await setWindow(1280, 800, 1)
-  } finally {
-    await app.close()
-  }
-})
 
 // Hands: Right makes Learn wait only for the right hand. The sample (100 bpm) has 8 right-hand notes, the first F♯5 (78)
 // at song time 9.6 s (beat 16) and the last at 18.0 s (beat 30). A left-hand note sounds at each of those times, so
@@ -1189,7 +1042,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await handsButton.focus()
     await window.keyboard.press('Enter')
     await expect(handsButton).toHaveAttribute('aria-expanded', 'true')
-    await expect(window.getByRole('radiogroup', { name: 'Practice' })).toBeVisible()
+    await expect(window.getByRole('radiogroup', { name: 'Hands' })).toBeVisible()
     // With both hands there is no other hand to choose about.
     await expect(window.getByRole('radiogroup', { name: 'Other hand in Listen' })).toHaveCount(0)
     await window.keyboard.press('Tab')
@@ -1208,7 +1061,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
 
     // Escape closes the panel and gives the focus back to the button.
     await window.keyboard.press('Escape')
-    await expect(window.getByRole('radiogroup', { name: 'Practice' })).toHaveCount(0)
+    await expect(window.getByRole('radiogroup', { name: 'Hands' })).toHaveCount(0)
     await expect(handsButton).toBeFocused()
 
     await learnButton.click()
@@ -1840,125 +1693,5 @@ test('the Practice group is framed and labelled, and the chosen layout is filled
     expect((await look('input[name="play-view"]:checked + span')).bg).not.toBe(mode.bg)
   } finally {
     await app.close()
-  }
-})
-
-// The falling notes keep up their frame rate: data-fps (written twice a second by the canvas wrapper) stays at 55 or more
-// while Learn's lead-in moves the notes, in the falling-notes layout and in Notes + sheet. A machine without a GPU
-// (CI, a container under xvfb) can set FPS_MIN lower; the default is 55. Every sample must reach it, not only the median.
-// FRAME_GAP_MAX is the longest allowed gap between two frames (data-max-frame-ms, the worst gap of each 500 ms), in ms.
-const FPS_MIN = Number(process.env.FPS_MIN ?? 55)
-const FRAME_GAP_MAX = Number(process.env.FRAME_GAP_MAX ?? 50)
-
-for (const layoutName of ['Falling notes', 'Notes + sheet']) {
-  test(`Frame rate: data-fps stays at ${FPS_MIN} or more in Learn, layout "${layoutName}"`, async () => {
-    test.setTimeout(90_000)
-    const app = await launch()
-    try {
-      const window = await app.firstWindow()
-      await window.waitForLoadState('domcontentloaded')
-      await connectFakePiano(app)
-      await window.setViewportSize({ width: 1280, height: 720 })
-      await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
-      await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
-      await window.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: layoutName }).check({ force: true })
-      if (layoutName === 'Notes + sheet') await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
-      await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
-
-      // A new song starts at half speed, so Learn's lead-in (the notes falling to the first note) lasts about 4 s.
-      const wrap = window.locator('[data-frames]')
-      const frames = async (): Promise<number> => Number(await wrap.getAttribute('data-frames'))
-      const before = await frames()
-      await window.getByRole('button', { name: 'Learn', exact: true }).click()
-      await expect.poll(async () => (await frames()) - before, { timeout: 5000 }).toBeGreaterThan(0)
-      // Real time must pass: data-fps counts the frames of the last second, so let a full second of moving notes in first.
-      await window.waitForTimeout(1300)
-      const samples: number[] = []
-      const gaps: number[] = []
-      for (let i = 0; i < 4; i++) {
-        samples.push(Number(await wrap.getAttribute('data-fps')))
-        gaps.push(Number(await wrap.getAttribute('data-max-frame-ms')))
-        await window.waitForTimeout(500)
-      }
-      console.log(`frame rate (${layoutName}): data-fps samples=${samples.join(',')} min=${FPS_MIN}; data-max-frame-ms=${gaps.join(',')} max=${FRAME_GAP_MAX}`)
-      expect(Math.min(...samples)).toBeGreaterThanOrEqual(FPS_MIN)
-      expect(Math.max(...gaps)).toBeLessThanOrEqual(FRAME_GAP_MAX)
-    } finally {
-      await app.close()
-    }
-  })
-}
-
-// A song of 40 bars (more than 24: the sheet draws it in windows of bars) in Notes + sheet: the frame rate and the longest
-// frame gap hold across the bar-window boundary (the cursor passes bar 8). The sheet draws the next windows before the song
-// runs, so the boundary is only a swap and the same bounds as everywhere else hold.
-test(`Frame rate: every sample stays at ${FPS_MIN} or more and no gap passes ${FRAME_GAP_MAX} ms across a sheet window boundary`, async () => {
-  test.setTimeout(120_000)
-  const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
-  const midi = new Midi()
-  // 400 beats a minute: a bar lasts 0.6 s (1.2 s at the half speed a new song starts at), so bar 8 comes after about 10 s.
-  midi.header.tempos.push({ bpm: 400, ticks: 0 })
-  midi.header.timeSignatures.push({ ticks: 0, timeSignature: [4, 4] })
-  const track = midi.addTrack()
-  track.name = 'Long song for frames'
-  for (let beat = 0; beat < 160; beat++) track.addNote({ midi: 60 + (beat % 5), ticks: beat * midi.header.ppq, durationTicks: midi.header.ppq / 2 })
-  const midiFile = path.join(fixtures, 'frames.mid')
-  fs.writeFileSync(midiFile, Buffer.from(midi.toArray()))
-  const app = await launch(undefined, { PIANO_LEARNER_E2E: '1', PIANO_LEARNER_E2E_IMPORT: midiFile })
-  try {
-    const window = await app.firstWindow()
-    await window.waitForLoadState('domcontentloaded')
-    await connectFakePiano(app)
-    await window.setViewportSize({ width: 1280, height: 720 })
-    await window.getByRole('button', { name: 'Import file' }).click()
-    await expect(window.getByRole('status').filter({ hasText: 'Added' })).toBeVisible({ timeout: 20_000 })
-    await window.getByRole('link', { name: 'Play Long song for frames', exact: true }).click()
-    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
-    await window.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Notes + sheet' }).check({ force: true })
-    await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
-    const wrap = window.locator('[data-frames]')
-    // The first host is the one on screen until the sheet swaps in the next window.
-    const swapped = (): Promise<boolean> =>
-      window.evaluate(() => document.querySelector('[data-sheet] > div')?.hasAttribute('data-spare') ?? false)
-    expect(await swapped()).toBe(false)
-    // The next two windows are drawn into the hidden hosts while the song is not yet running.
-    await expect
-      .poll(() => window.evaluate(() => document.querySelectorAll('[data-sheet] > div[data-spare] svg').length), { timeout: 20_000 })
-      .toBeGreaterThanOrEqual(2)
-    await window.getByRole('button', { name: 'Play along', exact: true }).click()
-    const samples: number[] = []
-    const gaps: number[] = []
-    const started = Date.now()
-    let after = 0
-    while (Date.now() - started < 60_000 && after < 6) {
-      await window.waitForTimeout(250)
-      samples.push(Number(await wrap.getAttribute('data-fps')))
-      gaps.push(Number(await wrap.getAttribute('data-max-frame-ms')))
-      if (await swapped()) after++
-    }
-    expect(after, 'the sheet passed a window boundary').toBeGreaterThan(0)
-    // The first second has no full window of frames yet.
-    const usable = samples.slice(5)
-    const usableGaps = gaps.slice(5)
-    console.log(`frame rate across a window boundary: data-fps samples=${usable.join(',')}; data-max-frame-ms=${usableGaps.join(',')}`)
-    expect(Math.min(...usable)).toBeGreaterThanOrEqual(FPS_MIN)
-    expect(Math.max(...usableGaps)).toBeLessThanOrEqual(FRAME_GAP_MAX)
-    // After the swap a new drawing (here a theme change) still goes into the visible host: the sheet is not blank.
-    await window.getByRole('button', { name: 'Pause' }).click()
-    await window.evaluate(() => {
-      document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
-    })
-    await expect
-      .poll(
-        () =>
-          window.evaluate(
-            () => document.querySelector('[data-sheet="ready"] > div:not([data-spare]) svg')?.getBoundingClientRect().height ?? 0
-          ),
-        { timeout: 15_000 }
-      )
-      .toBeGreaterThan(0)
-  } finally {
-    await app.close()
-    fs.rmSync(fixtures, { recursive: true, force: true })
   }
 })

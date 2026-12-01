@@ -59,3 +59,14 @@ export const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
   'base64'
 )
+// Reads "Waiting for you: D3 and F♯3." into MIDI numbers, using the app's numbering (C4 is 60).
+export function pitchesOf(line: string): number[] {
+  const BASE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
+  const body = line.replace(/^Waiting for you: /, '').replace(/\.$/, '').replace(/ \([^)]*\)/g, '')
+  return body.split(/, | and /).map((name) => {
+    const m = /^([A-G])([♯#b♭]?)(-?\d+)$/.exec(name)
+    if (!m) throw new Error(`Cannot read the note name "${name}"`)
+    const acc = m[2] === '♯' || m[2] === '#' ? 1 : m[2] === '' ? 0 : -1
+    return (Number(m[3]) + 1) * 12 + (BASE[m[1] ?? ''] ?? 0) + acc
+  })
+}
