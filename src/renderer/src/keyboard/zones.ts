@@ -43,7 +43,7 @@ export function zoneText(zones: HandZones): string {
   return parts.join(' ')
 }
 
-export const LEFT_HAND_MOVES = 'Left hand: let go of each note as you play the next and move your hand up. You do not need to hold them.'
+export const LEFT_HAND_MOVES = 'Left hand: let go of each note as you play the next. Move up through each group of four, then jump back down for the next group. You do not need to hold them.'
 
 /** A hand that spans more than 12 semitones must travel: the line that says to let go of each note. Empty when it does not apply. */
 export function leftHandHint(zones: HandZones): string {

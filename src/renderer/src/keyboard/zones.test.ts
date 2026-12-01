@@ -94,7 +94,7 @@ describe('zoneText', () => {
 describe('leftHandHint', () => {
   it('says to let go of each note when the left hand spans more than 12 semitones', () => {
     expect(leftHandHint({ left: { low: 38, high: 51 } })).toBe(LEFT_HAND_MOVES)
-    expect(LEFT_HAND_MOVES).toBe('Left hand: let go of each note as you play the next and move your hand up. You do not need to hold them.')
+    expect(LEFT_HAND_MOVES).toBe('Left hand: let go of each note as you play the next. Move up through each group of four, then jump back down for the next group. You do not need to hold them.')
   })
 
   it('is empty for a span of 12 or less, with no left hand, or for the right hand alone', () => {
