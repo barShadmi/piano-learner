@@ -990,7 +990,10 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
         expect(box.x + box.width).toBeLessThanOrEqual(lanes.x + lanes.width)
         const card = (await window.locator('[data-result-card]').boundingBox())!
         expect(card.y).toBeGreaterThanOrEqual(lanes.y)
-        expect(card.y + card.height).toBeLessThanOrEqual(box.y)
+        // The buttons sit inside the card, under the text, and the whole card stays inside the lanes.
+        expect(card.y + card.height).toBeLessThanOrEqual(lanes.y + lanes.height)
+        expect(box.y).toBeGreaterThanOrEqual(card.y)
+        expect(box.y + box.height).toBeLessThanOrEqual(card.y + card.height)
       } else {
         // In the row the button is a whole 44 px control inside the row, and the text beside it is not cut by it.
         const body = (await window.locator('[data-result-row]').boundingBox())!
@@ -1046,7 +1049,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
 
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
-    const matchLine = window.locator('[data-match-line]').filter({ hasText: /Right \d+/ })
+    const matchLine = window.locator('[data-match-line]').filter({ hasText: /Right (first time )?\d+/ })
     const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
     const readWait = async (): Promise<string | undefined> =>
       (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
