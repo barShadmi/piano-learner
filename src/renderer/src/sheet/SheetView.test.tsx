@@ -581,6 +581,16 @@ describe('SheetView', () => {
       expect(fake.instances.length).toBeLessThanOrEqual(3)
     })
 
+    it('draws no window that starts past the loop end (loop bars 2 to 30 never reaches the window of bars 28 to 39)', async () => {
+      await show(long, { loopFromBar: 1, loopToBar: 29 })
+      await settle()
+      clock.seek(4 * 24)
+      await frame()
+      await settle()
+      // Measures are numbered from 1: bars 28 to 39 are measures 29 to 40.
+      expect(fake.log).not.toContain('options:29-40')
+    })
+
     it('draws the loop start window in idle time, ahead of the loop end, when a loop is turned on far from it', async () => {
       clock.seek(4 * 24)
       await show(long, { loopFromBar: 1, loopToBar: 39 })

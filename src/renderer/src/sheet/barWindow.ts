@@ -25,13 +25,19 @@ export function barWindow(bar: number, totalBars: number): BarWindow | undefined
 
 /**
  * The windows the cursor will need next, nearest first (at most `count`), each with the bar to start drawing it from
- * (a few bars before the window changes). Empty for a short song, or when this is the last window.
+ * (a few bars before the window changes). With `lastBar` (the end of a loop) only windows the cursor can reach: those that begin
+ * by that bar. Empty for a short song, or when this is the last window.
  */
-export function windowsAfter(bar: number, totalBars: number, count: number): Array<{ window: BarWindow; drawFromBar: number }> {
+export function windowsAfter(
+  bar: number,
+  totalBars: number,
+  count: number,
+  lastBar = totalBars - 1
+): Array<{ window: BarWindow; drawFromBar: number }> {
   const out: Array<{ window: BarWindow; drawFromBar: number }> = []
   if (!barWindow(bar, totalBars)) return out
   const at = Math.min(Math.max(0, Math.floor(bar)), totalBars - 1)
-  for (let changesAt = (Math.floor(at / STEP_BARS) + 1) * STEP_BARS; out.length < count && changesAt <= totalBars - 1; changesAt += STEP_BARS) {
+  for (let changesAt = (Math.floor(at / STEP_BARS) + 1) * STEP_BARS; out.length < count && changesAt <= Math.min(totalBars - 1, lastBar); changesAt += STEP_BARS) {
     const window = barWindow(changesAt, totalBars)
     if (window) out.push({ window, drawFromBar: changesAt - DRAW_AHEAD_BARS })
   }

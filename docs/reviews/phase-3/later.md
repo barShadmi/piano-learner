@@ -64,3 +64,6 @@ Words: octave and "bar" explained in lessons and the Loop panel; Fingers panel w
 Accessibility: focus after "Loop these bars"; arrow keys for the Loop and Fingers steppers; fewer role=status regions (tempo value, piano line); Learn finish message could tie the percent to the counts further.
 Performance: OSMD window redraw during a run (do it ahead in idle time); judge key presses by event time, not arrival time; fps check asserts the median only and CI sets no FPS_MIN.
 Data: best runs live only in localStorage; move them with lessons progress to SQLite in phase 6 and give the key a version. Old `score:<song>:<mode>` keys are ignored since the per-hands change, so earlier best runs on a dev PC are lost.
+
+## From round 5/6
+- The idle OSMD render still costs one 80-110 ms frame gap about every 8 bars in songs over 24 bars; a real fix needs OSMD to render in a worker or in smaller pieces.

@@ -104,4 +104,14 @@ describe('windowsAfter', () => {
     expect(windowsAfter(2, 40, 1)[0]).toEqual(nextBarWindow(2, 40))
     expect(windowsAfter(3, 24, 2)).toEqual([])
   })
+
+  it('stops at windows the cursor can reach: those that begin by a given last bar', () => {
+    // A loop to bar 29: the window of bars 28 to 39 begins at bar 32 and is never reached.
+    expect(windowsAfter(1, 40, 5, 29).map((a) => a.window)).toEqual([
+      { from: 4, to: 23 },
+      { from: 12, to: 31 },
+      { from: 20, to: 39 }
+    ])
+    expect(windowsAfter(1, 40, 5, 7)).toEqual([])
+  })
 })

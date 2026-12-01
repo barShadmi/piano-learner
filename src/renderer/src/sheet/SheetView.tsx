@@ -166,11 +166,10 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
         const nextPlan = (): ReturnType<typeof planDraw> => {
           const { loopFromBar: from, loopToBar: to } = latest.current
           const looping = from !== undefined && to !== undefined
-          let ahead = windowsAfter(bar, totalBars, MAX_WINDOWS - 1)
+          // The clock never passes the loop end, so only the windows that begin by it can be reached.
+          const ahead = windowsAfter(bar, totalBars, MAX_WINDOWS - 1, looping ? to : undefined)
           let pin: { window: BarWindow; drawFromBar: number } | undefined
           if (looping) {
-            // The clock never passes the loop end, so windows after it are not needed.
-            ahead = ahead.filter((a) => a.window.from <= to)
             const start = barWindow(from, totalBars)
             if (start && (!front.drawn || windowKey(start) !== windowKey(front.drawn))) {
               pin = { window: start, drawFromBar: Math.max(0, to - 4) }
