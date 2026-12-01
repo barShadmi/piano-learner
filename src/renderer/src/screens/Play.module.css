@@ -383,14 +383,15 @@
   flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   gap: var(--space-2);
   margin-top: var(--space-3);
 }
 
-/* In the status row the buttons sit beside the text, so they have no room above them. */
+/* In the status row the buttons sit beside the text, so they have no room above them, and they stay centred. */
 .resultRow .resultButtons {
   margin-top: 0;
+  justify-content: center;
 }
 
 .loopBars {

@@ -38,3 +38,62 @@ describe('look-only key outline', () => {
     expect(black).not.toMatch(/\d+px/)
   })
 })
+
+describe('look black key: dot and bar (L4a)', () => {
+  it('the dot on a black look key is --space-3 square and white, the same as its ring', () => {
+    const rule = block(keyboard, '.black .lookDot')
+    expect(rule).toMatch(/width:\s*var\(--space-3\)/)
+    expect(rule).toMatch(/height:\s*var\(--space-3\)/)
+    expect(rule).toMatch(/background:\s*var\(--key-white\)/)
+    expect(rule).not.toMatch(/\d+px/)
+  })
+  it('a black look key has a --space-2 bar in --key-white along its bottom', () => {
+    const rule = block(keyboard, ".black[data-state='look']")
+    expect(rule).toMatch(/background-image:\s*linear-gradient\(var\(--key-white\),\s*var\(--key-white\)\)/)
+    expect(rule).toMatch(/background-size:\s*100%\s+var\(--space-2\)/)
+    expect(rule).toMatch(/background-position:\s*bottom/)
+    expect(rule).toMatch(/background-repeat:\s*no-repeat/)
+    expect(rule).not.toMatch(/\d+px/)
+  })
+})
+
+describe('two-pixel hand border on black keys (L4b)', () => {
+  it('a black key with a right or left hand has a 2px border', () => {
+    const rule = block(keyboard, ".black[data-state='right'], .black[data-state='left']")
+    expect(rule).toMatch(/border-width:\s*2px/)
+  })
+})
+
+describe('result buttons alignment (L4c)', () => {
+  it('inside the card the buttons start at the left edge of the text', () => {
+    expect(block(play, '.resultButtons')).toMatch(/justify-content:\s*flex-start/)
+  })
+  it('in the status row the buttons stay centred', () => {
+    expect(block(play, '.resultRow .resultButtons')).toMatch(/justify-content:\s*center/)
+  })
+})
+
+// Forced colours (Windows high contrast) strip box shadows and set colours itself, so the look key and its dot need their own rules there.
+describe('look key in forced colours (L4d)', () => {
+  const start = keyboard.indexOf('@media (forced-colors: active)')
+  const forced = keyboard.slice(start, keyboard.indexOf('\n}\n', start) + 3)
+  const forcedRule = (selector: string): string => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const found = new RegExp(`\\n\\s*${escaped} \\{([^}]*)\\}`).exec(forced)
+    expect(found, selector).not.toBeNull()
+    return found![1]
+  }
+  it('a look key gets a --space-1 Highlight outline, drawn inside the key', () => {
+    const rule = forcedRule(".key[data-state='look']")
+    expect(rule).toMatch(/outline:\s*var\(--space-1\)\s+solid\s+Highlight/)
+    expect(rule).toMatch(/outline-offset:\s*calc\(-1\s*\*\s*var\(--space-1\)\)/)
+  })
+  it('the look dot keeps its colour in forced colours', () => {
+    const rule = forcedRule('.lookDot')
+    expect(rule).toMatch(/forced-color-adjust:\s*none/)
+    expect(rule).toMatch(/background:\s*CanvasText/)
+  })
+  it('the dot on a black look key is Canvas in forced colours', () => {
+    expect(forcedRule('.black .lookDot')).toMatch(/background:\s*Canvas/)
+  })
+})
