@@ -29,7 +29,7 @@ export interface UseMatchingOptions {
   others?: readonly MatchNote[]
   clock: { nowSeconds(): number }
   subscribe: (callback: (events: readonly MidiEvent[]) => void) => () => void
-  /** True only while Watch is playing. Otherwise key presses and the clock are ignored. */
+  /** True while Play along (or Learn) runs. Otherwise key presses and the clock are ignored. */
   active: boolean
   /** Whether key presses are matched here (default true). Learn turns it off and credits the notes itself. */
   raw?: boolean

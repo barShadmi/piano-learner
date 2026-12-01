@@ -19,9 +19,6 @@ export interface LoopSpan {
   endS: number
 }
 
-/** The part of localStorage we use. Any object with these two methods works. */
-export type LoopStorage = SettingStorage
-
 /** A song always has at least one bar for the loop to use. */
 function usableBarCount(barCount: number): number {
   if (!Number.isFinite(barCount)) return 1
@@ -80,7 +77,7 @@ export function inSection<T extends { startS: number }>(
 const keyFor = (songId: string): string => `loop:${songId}`
 
 /** The saved loop for a song, fitted to the song's bar count. Missing or bad data gives defaultLoop. */
-export function loadLoop(storage: LoopStorage, songId: string, barCount: number): LoopSetting {
+export function loadLoop(storage: SettingStorage, songId: string, barCount: number): LoopSetting {
   const saved = readSetting<LoopSetting>(storage, keyFor(songId), (parsed) => {
     if (typeof parsed !== 'object' || parsed === null) return undefined
     const { on, fromBar, toBar } = parsed as { on?: unknown; fromBar?: unknown; toBar?: unknown }
@@ -91,7 +88,7 @@ export function loadLoop(storage: LoopStorage, songId: string, barCount: number)
 }
 
 /** Save the loop for a song. Storage errors are ignored. */
-export function saveLoop(storage: LoopStorage, songId: string, value: LoopSetting): void {
+export function saveLoop(storage: SettingStorage, songId: string, value: LoopSetting): void {
   const setting: LoopSetting = { on: value.on, fromBar: value.fromBar, toBar: value.toBar }
   writeSetting(storage, keyFor(songId), setting)
 }

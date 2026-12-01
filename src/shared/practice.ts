@@ -7,12 +7,6 @@ import { stepUpAfterRun, type RunSummary } from './tempo'
 import { WAIT_KEEP_S } from './waitForKey'
 
 /**
- * The matcher keeps notes up to DEFAULT_WINDOW_S before the time it is given, the waiter WAIT_KEEP_S. Moving the matcher's
- * time on by the difference makes both start from the same note, so none shows Missed.
- */
-export const LEARN_RESTART_OFFSET_S = DEFAULT_WINDOW_S - WAIT_KEEP_S
-
-/**
  * The hit window for a song at this written tempo (bpm). The matcher measures song seconds, so the beat is 60 / bpm
  * whatever speed Bar plays at (the clock already slows the song down). No tempo gives DEFAULT_WINDOW_S.
  */
@@ -20,7 +14,11 @@ export function songWindowS(bpm: number | undefined): number {
   return hitWindowS(bpm !== undefined && bpm > 0 ? 60 / bpm : undefined)
 }
 
-/** The same offset for a matcher with another window (see hitWindowS). */
+/**
+ * How far Learn moves the matcher's time on when both restart. The matcher keeps notes up to `windowS` before the time it
+ * is given, the waiter WAIT_KEEP_S; moving the matcher on by the difference makes both start from the same note, so none
+ * shows Missed.
+ */
 export function learnRestartOffsetS(windowS: number): number {
   return windowS - WAIT_KEEP_S
 }

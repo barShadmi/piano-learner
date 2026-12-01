@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { SettingStorage } from './localSetting'
 import type { HandChoice } from './hands'
 import type { MatchSummary } from './matching'
 import type { StepNote } from './practice'
@@ -17,8 +18,7 @@ import {
   scoreRun,
   type RunResult,
   type RunScore,
-  type ScoreMode,
-  type ScoreStorage
+  type ScoreMode
 } from './score'
 
 /** The real functions take every argument. These fill in the usual ones, so each test names only what it is about. */
@@ -56,7 +56,7 @@ const bestText = (best: RunScore | undefined, isNew: boolean, hands: HandChoice,
   bestTextReal(best, isNew, hands, mode)
 
 /** A storage that keeps values in a Map, like localStorage would. */
-function memoryStorage(initial: Record<string, string> = {}): ScoreStorage & {
+function memoryStorage(initial: Record<string, string> = {}): SettingStorage & {
   data: Map<string, string>
 } {
   const data = new Map(Object.entries(initial))
@@ -70,7 +70,7 @@ function memoryStorage(initial: Record<string, string> = {}): ScoreStorage & {
 }
 
 /** A storage where every call throws, like a locked-down browser profile. */
-const brokenStorage: ScoreStorage = {
+const brokenStorage: SettingStorage = {
   getItem: () => {
     throw new Error('no storage')
   },

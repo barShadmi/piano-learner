@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_WINDOW_S, type MatchNote } from './matching'
 import type { LoopSetting } from './loop'
-import { beginPointS, engineStart, isOtherHandKey, LEARN_RESTART_OFFSET_S, learnRestartOffsetS, loopLeadStartS, nextTempoAfterRun, onceMoreText, practiceStartS, songWindowS, stepUpText } from './practice'
+import { beginPointS, engineStart, isOtherHandKey, learnRestartOffsetS, loopLeadStartS, nextTempoAfterRun, onceMoreText, practiceStartS, songWindowS, stepUpText } from './practice'
 
 describe('engineStart', () => {
   it('waits for the rest of the lead-in when the clock is before 0', () => {
@@ -118,16 +118,16 @@ describe('isOtherHandKey', () => {
 })
 
 
-describe('LEARN_RESTART_OFFSET_S', () => {
+describe('learnRestartOffsetS at the default window', () => {
   it('is how much longer the matcher keeps notes than the waiter: 0.25 s', () => {
-    expect(LEARN_RESTART_OFFSET_S).toBeCloseTo(0.25, 12)
+    expect(learnRestartOffsetS(DEFAULT_WINDOW_S)).toBeCloseTo(0.25, 12)
   })
 })
 
-describe('LEARN_RESTART_OFFSET_S at the boundary', () => {
+describe('learnRestartOffsetS at the boundary', () => {
   it('keeps a note exactly 0.05 s before the restart point, as the old 0.25 did', () => {
     for (const now of [0, 1, 2.5, 7.6, 12.35, 31.7]) {
-      const keepFrom = now + LEARN_RESTART_OFFSET_S - DEFAULT_WINDOW_S
+      const keepFrom = now + learnRestartOffsetS(DEFAULT_WINDOW_S) - DEFAULT_WINDOW_S
       const oldKeepFrom = now + 0.25 - DEFAULT_WINDOW_S
       expect(now - 0.05 >= keepFrom).toBe(now - 0.05 >= oldKeepFrom)
       expect(Math.abs(keepFrom - oldKeepFrom)).toBeLessThan(1e-12)
@@ -186,7 +186,7 @@ describe('onceMoreText', () => {
 
 describe('window-aware helpers', () => {
   it('learnRestartOffsetS follows the window and equals the old constant at 0.3', () => {
-    expect(learnRestartOffsetS(0.3)).toBeCloseTo(LEARN_RESTART_OFFSET_S, 12)
+    expect(learnRestartOffsetS(0.3)).toBeCloseTo(learnRestartOffsetS(DEFAULT_WINDOW_S), 12)
     expect(learnRestartOffsetS(0.15)).toBeCloseTo(0.1, 12)
   })
   it('isOtherHandKey uses the given window', () => {

@@ -54,9 +54,6 @@ export interface RunResult {
   slips: SlipBars | undefined
 }
 
-/** The part of localStorage we use. Any object with these two methods works. */
-export type ScoreStorage = SettingStorage
-
 const MODES: readonly ScoreMode[] = ['watch', 'learn']
 const LABEL: Record<ScoreMode, string> = { watch: 'Play along', learn: 'Learn' }
 
@@ -255,7 +252,7 @@ function isStoredScore(value: unknown): value is RunScore {
 }
 
 /** The best saved run of a song in a mode with a hands choice. Missing or bad data gives undefined. */
-export function loadBest(storage: ScoreStorage, songId: string, mode: ScoreMode, hands: HandChoice): RunScore | undefined {
+export function loadBest(storage: SettingStorage, songId: string, mode: ScoreMode, hands: HandChoice): RunScore | undefined {
   return readSetting<RunScore>(storage, keyFor(songId, mode, hands), (parsed) => {
     if (!isStoredScore(parsed) || parsed.mode !== mode) return undefined
     const best: RunScore = {
@@ -278,7 +275,7 @@ export function loadBest(storage: ScoreStorage, songId: string, mode: ScoreMode,
 }
 
 /** Save the best run of a song in the run's mode and hands choice. Storage errors are ignored. */
-export function saveBest(storage: ScoreStorage, songId: string, score: RunScore, hands: HandChoice): void {
+export function saveBest(storage: SettingStorage, songId: string, score: RunScore, hands: HandChoice): void {
   const stored: RunScore = {
     mode: score.mode,
     total: score.total,
