@@ -19,7 +19,6 @@
   position: absolute;
   top: 0;
   box-sizing: border-box;
-  transition: transform var(--dur-fast) var(--ease);
 }
 
 .white {
@@ -58,6 +57,39 @@
    and no hand colour or letter, because no hand plays it yet. The step's "Keys shown" line names it in words. */
 .key[data-state='look'] {
   box-shadow: inset 0 0 0 var(--space-1) var(--accent), inset 0 0 0 var(--space-2) var(--surface);
+  border-color: var(--text);
+}
+
+/* The name and the dot of a look-only key: ink on a white key, --on-accent on a black key, so both show in either theme. */
+.lookName {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--space-4);
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.lookDot {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-2);
+  width: var(--space-2);
+  height: var(--space-2);
+  transform: translateX(-50%);
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+.black .lookName {
+  color: var(--on-accent);
+}
+
+.black .lookDot {
+  background: var(--on-accent);
 }
 
 /* Hand zones: a thin band along the top of the keys, inside the board so the height does not change.
@@ -230,12 +262,6 @@
 .middle {
   display: block;
   font-size: var(--text-sm);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .key {
-    transition: none;
-  }
 }
 
 @media (forced-colors: active) {

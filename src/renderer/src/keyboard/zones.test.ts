@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { handZones, LEFT_HAND_MOVES, leftHandHint, zoneText } from './zones'
+import canon from '../../../shared/song/samples/canon-opening.json'
+import { handZones, LEFT_HAND_LET_GO, LEFT_HAND_TRAVELS, leftHandHint, zoneText } from './zones'
 
 type N = { pitch: number; hand: 'left' | 'right' }
 
@@ -89,17 +90,50 @@ describe('zoneText', () => {
   it('is empty when there are no zones', () => {
     expect(zoneText({})).toBe('')
   })
+
+  it('says sharps as words, so a screen reader does not read the sign', () => {
+    expect(zoneText({ right: { low: 60, high: 78 } })).toBe('Right hand plays from C4 to F sharp 5.')
+    expect(zoneText({ left: { low: 61, high: 61 } })).toBe('Left hand plays C sharp 4.')
+  })
 })
 
 describe('leftHandHint', () => {
-  it('says to let go of each note when the left hand spans more than 12 semitones', () => {
-    expect(leftHandHint({ left: { low: 38, high: 51 } })).toBe(LEFT_HAND_MOVES)
-    expect(LEFT_HAND_MOVES).toBe('Left hand: let go of each note as you play the next. Move up through each group of four, then jump back down for the next group. You do not need to hold them.')
+  it('gives the let-go text for Canon: short left-hand notes in a hand wider than an octave', () => {
+    const left = canon.notes
+      .filter((n) => n.hand === 'left')
+      .map((n) => ({ pitch: n.pitch, hand: 'left' as const, duration: n.duration }))
+    const zones = handZones(left)
+    expect(zones.left!.high - zones.left!.low).toBeGreaterThan(12)
+    expect(left.every((n) => n.duration <= 0.5)).toBe(true)
+    expect(leftHandHint(zones, left.map((n) => n.duration))).toBe(LEFT_HAND_LET_GO)
+    expect(LEFT_HAND_LET_GO).toBe(
+      'Left hand: you do not need to hold the notes. Let go of each one as you play the next. Move up through each group of four, then jump back down.'
+    )
   })
 
-  it('is empty for a span of 12 or less, with no left hand, or for the right hand alone', () => {
+  it('gives the travel text for a whole-note bass wider than an octave', () => {
+    expect(leftHandHint({ left: { low: 38, high: 55 } }, [4, 4])).toBe(LEFT_HAND_TRAVELS)
+    expect(LEFT_HAND_TRAVELS).toBe(
+      'Left hand: your hand moves to new places in this song. Follow the L zone and the finger numbers.'
+    )
+  })
+
+  it('gives the travel text when any left-hand note is longer than half a beat', () => {
+    expect(leftHandHint({ left: { low: 38, high: 55 } }, [0.5, 2])).toBe(LEFT_HAND_TRAVELS)
+  })
+
+  it('gives the travel text when the durations are not known', () => {
+    expect(leftHandHint({ left: { low: 38, high: 55 } })).toBe(LEFT_HAND_TRAVELS)
+  })
+
+  it('is empty for a span of 12 or less, whatever the note lengths', () => {
+    expect(leftHandHint({ left: { low: 38, high: 50 } }, [0.5, 0.5])).toBe('')
+    expect(leftHandHint({ left: { low: 38, high: 50 } }, [4])).toBe('')
     expect(leftHandHint({ left: { low: 38, high: 50 } })).toBe('')
-    expect(leftHandHint({ right: { low: 60, high: 90 } })).toBe('')
+  })
+
+  it('is empty with no left hand, or for the right hand alone', () => {
+    expect(leftHandHint({ right: { low: 60, high: 90 } }, [0.5])).toBe('')
     expect(leftHandHint({})).toBe('')
   })
 })

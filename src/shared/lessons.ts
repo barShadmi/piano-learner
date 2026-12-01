@@ -11,6 +11,8 @@ export interface LessonStep {
   show?: { notes: number[]; hand?: 'right' | 'left'; fingers?: Record<number, number> }
   /** Show all 88 keys. Without it the keyboard is zoomed to about two octaves around the lit keys. */
   wholeKeyboard?: boolean
+  /** Do not name the lit keys in words ("Keys shown: ..."). The keys are only pointed at; a later step names them. */
+  hideNames?: boolean
   /** What Bar must play. 'any-of': one of the notes. 'all-of': every note, any order.
    *  'in-order': the notes, one after another. */
   play?: { kind: 'any-of' | 'all-of' | 'in-order'; notes: number[]; steady?: boolean }
@@ -278,6 +280,17 @@ export const LESSONS: readonly Lesson[] = [
         staff: { notes: [{ pitch: 60, hand: 'right', start: 0, duration: 4 }] }
       },
       {
+        id: 'eighths',
+        title: 'Eighth notes',
+        text: [
+          'An eighth note is half a beat. Two eighth notes fill one beat. Count 1 and 2 and.',
+          'A dash is a rest: no note there.'
+        ],
+        staff: {
+          notes: [0, 0.5, 1, 1.5].map((start) => ({ pitch: 60, hand: 'right' as const, start, duration: 0.5 }))
+        }
+      },
+      {
         id: 'count',
         title: 'Play four steady beats',
         text: [
@@ -301,7 +314,7 @@ export const LESSONS: readonly Lesson[] = [
     id: 'black-keys',
     title: 'Black keys and sharps',
     summary: 'Find the black keys and play the notes of Canon in D.',
-    practice: { label: 'Practice Canon in D', href: '#/play' },
+    practice: { label: 'Practice Canon in D', href: '#/play?hands=right&mode=learn' },
     steps: [
       {
         id: 'groups',
@@ -310,14 +323,15 @@ export const LESSONS: readonly Lesson[] = [
           'The black keys come in groups of two and of three, again and again along the piano.',
           'Look at the keyboard: two black keys, then three black keys.'
         ],
-        show: { notes: [61, 63, 66, 68, 70], hand: 'right' }
+        show: { notes: [61, 63, 66, 68, 70], hand: 'right' },
+        hideNames: true
       },
       {
         id: 'sharp',
         title: 'A sharp is the black key to the right',
         text: [
           'A sharp (written ♯) is the black key just right of a white key, like F♯ just right of F.',
-          'E and B have none: F and C come next.',
+          'E and B have no black key on their right. The next key up is the white F or C.',
           'Play F, then F♯.'
         ],
         show: { notes: [65, 66], hand: 'right', fingers: { 65: 2, 66: 3 } },
@@ -337,8 +351,8 @@ export const LESSONS: readonly Lesson[] = [
         title: 'Canon is in D major',
         text: [
           'Canon in D is in D major.',
-          "The 'in D' in the name means the song is built around the note D. It uses the D major scale.",
-          'Every F and C is played as F♯ and C♯. On the sheet, the two ♯ signs at the start of each line say this: the key signature.'
+          "The 'in D' in the name means the song is built around the note D.",
+          'Every F and C is played as F♯ and C♯. The two ♯ signs at the start of each line on the sheet say this. They are called the key signature.'
         ],
         show: { notes: [61, 66], hand: 'right' }
       },

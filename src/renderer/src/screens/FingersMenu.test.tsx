@@ -189,19 +189,19 @@ describe('FingersMenu', () => {
     expect(changes).toEqual([['l1', 2]])
   })
 
-  it("\"Reset this bar's fingers\" resets the notes of the shown bar only", async () => {
+  it('"Use suggested fingers for this bar" resets the notes of the shown bar only', async () => {
     await open()
     await press('Next bar')
-    await press("Reset this bar's fingers")
+    await press('Use suggested fingers for this bar')
     expect(resets).toEqual([['r2', 'r3', 'r4']])
   })
 
-  it('shows "Same finger twice" for two notes of one hand that start together and share a finger', async () => {
+  it('shows "Same finger on two keys at once" for two notes of one hand that start together and share a finger', async () => {
     await open()
-    expect(host.textContent).not.toContain('Same finger twice')
+    expect(host.textContent).not.toContain('Same finger on two keys at once')
     await press('Next bar')
-    expect(host.textContent).toContain('Same finger twice')
-    expect(host.textContent?.match(/Same finger twice/g)).toHaveLength(2)
+    expect(host.textContent).toContain('Same finger on two keys at once')
+    expect(host.textContent?.match(/Same finger on two keys at once/g)).toHaveLength(2)
   })
 
   it('does not flag two different fingers, or the same finger in two hands', async () => {
@@ -212,7 +212,7 @@ describe('FingersMenu', () => {
     ]
     await render(calm)
     await open()
-    expect(host.textContent).not.toContain('Same finger twice')
+    expect(host.textContent).not.toContain('Same finger on two keys at once')
   })
 
   it('puts each hand under its own heading and labels each row "Note 2: A3", and the select keeps the full name', async () => {

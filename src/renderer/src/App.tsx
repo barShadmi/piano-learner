@@ -11,7 +11,7 @@ import Read from './screens/Read'
 import Review from './screens/Review'
 import Scan from './screens/Scan'
 import Sound from './screens/Sound'
-import { documentTitle, lessonIdFor, scanIdFor, screenFor, songIdFor } from './routes'
+import { documentTitle, lessonIdFor, playStartFor, scanIdFor, screenFor, songIdFor } from './routes'
 
 export default function App() {
   const [hash, setHash] = useState(window.location.hash)
@@ -42,7 +42,7 @@ export default function App() {
   if (screen === 'library') return <Library />
   if (screen === 'sound') return <Sound />
   if (screen === 'latency') return <Latency />
-  if (screen === 'play') return <Play key={songIdFor(hash) ?? 'sample'} songId={songIdFor(hash)} />
+  if (screen === 'play') return <Play key={songIdFor(hash) ?? 'sample'} songId={songIdFor(hash)} start={playStartFor(hash)} />
   if (screen === 'scan') return <Scan key={scanIdFor(hash) ?? 'new'} scanId={scanIdFor(hash)} />
   if (screen === 'clean') return <Clean scanId={scanIdFor(hash) as string} />
   if (screen === 'lines') return <Lines scanId={scanIdFor(hash) as string} />

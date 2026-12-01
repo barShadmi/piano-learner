@@ -196,6 +196,16 @@ describe('LoopMenu', () => {
     expect(changes).toEqual([])
   })
 
+  it('names each stepper row once: the row is named From bar or To bar and its visible label is hidden from the reader', async () => {
+    await open()
+    for (const label of ['From bar', 'To bar']) {
+      const row = host.querySelector(`[role="group"][aria-label="${label}"]`)!
+      expect(row).not.toBeNull()
+      expect(row.querySelector('span')!.textContent).toBe(label)
+      expect(row.querySelector('span')!.getAttribute('aria-hidden')).toBe('true')
+    }
+  })
+
   it('puts the current bar in the names of the stepper buttons, and the bar value is not a live region', async () => {
     await render({ on: true, fromBar: 3, toBar: 6 })
     await open()

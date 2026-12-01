@@ -18,10 +18,11 @@ import { finishAnnouncement, type StepAction } from '../../../shared/score'
 import { loopTheseBarsShown } from '../../../shared/slips'
 import ScoreBlock, { ResultCard, ResultRow } from './ScoreBlock'
 import SongStrip from './SongStrip'
-import { pianoLine } from './soundText'
+import { pianoHelp, pianoLine } from './soundText'
 import { usePlayRun } from './usePlayRun'
 import { usePlaySettings } from './usePlaySettings'
 import { matchStatusText } from './useMatching'
+import type { PlayStart } from '../routes'
 
 // Nothing is down and the pedal is up. One object, so setting it again changes nothing.
 const NOTHING_DOWN: KeysState = { down: new Set(), pedal: false }
@@ -42,7 +43,7 @@ type Loaded =
   | { kind: 'missing'; message: string }
 
 // The Play screen. With a song id it loads that song from the library; without one it plays the sample.
-export default function Play({ songId }: { songId?: string }) {
+export default function Play({ songId, start }: { songId?: string; start?: PlayStart }) {
   const [loaded, setLoaded] = useState<Loaded>(() => {
     if (songId !== undefined) return { kind: 'loading' }
     return SAMPLE ? { kind: 'ready', song: SAMPLE } : { kind: 'missing', message: 'The sample song could not be loaded.' }
@@ -76,7 +77,7 @@ export default function Play({ songId }: { songId?: string }) {
           {loaded.message}
         </p>
       ) : null}
-      {loaded.kind === 'ready' ? <PlaySong key={loaded.song.id} song={loaded.song} /> : null}
+      {loaded.kind === 'ready' ? <PlaySong key={loaded.song.id} song={loaded.song} start={start} /> : null}
     </main>
   )
 }
@@ -100,10 +101,12 @@ function Header({ title, children }: { title: string; children?: ReactNode }) {
 
 // One song on the Play screen: the piano status, the song controls, the falling notes and the keyboard.
 // It is keyed by song id, so each song starts with its own clock.
-function PlaySong({ song }: { song: Song }) {
+function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
   const settings = usePlaySettings(song)
   const { fingered, tempo, loop, layout, hands, savedSetting, barCount, looping, endLimit, shownTimed, plan, fadedHand, zones } = settings
   const { keepTempo, keepLayout, changeFinger, resetBarFingers } = settings
+  // The lengths (in beats) of the left-hand notes: they decide which words the left-hand hint uses.
+  const leftBeats = useMemo(() => fingered.notes.filter((n) => n.hand === 'left').map((n) => n.duration), [fingered])
 
   // undefined until the first answer from the main process.
   const [piano, setPiano] = useState<MidiStatusReply | undefined>(undefined)
@@ -186,10 +189,29 @@ function PlaySong({ song }: { song: Song }) {
   const handsButton = useRef<HTMLButtonElement>(null)
   const speedButton = useRef<HTMLButtonElement>(null)
   const onStep = (action: StepAction): void => {
-    const handsChange = action.hands !== undefined && action.hands !== hands.choice
-    run.applyStep(action)
-    ;(handsChange ? handsButton : speedButton).current?.focus()
+    const changed = run.applyStep(action)
+    if (changed === 'hands') handsButton.current?.focus()
+    else if (changed === 'tempo') speedButton.current?.focus()
+    else if (changed === 'mode') document.querySelector<HTMLButtonElement>(`[aria-describedby="${action.mode === 'learn' ? 'play-hint-learn' : 'play-hint-play-along'}"]`)?.focus()
   }
+  // A link that opens Play with a start flag (the lesson's "Practice" button): once, after the piano has answered, the
+  // hands are set and the mode starts. The flag is read once; later changes of the route do not repeat it.
+  const startFlag = useRef(start)
+  const launch = useRef<'wait' | 'start' | 'done'>(start === undefined ? 'done' : 'wait')
+  useEffect(() => {
+    const flag = startFlag.current
+    if (launch.current !== 'wait' || piano === undefined || flag === undefined) return
+    launch.current = 'start'
+    if (flag.hands !== undefined) run.changeHands({ choice: flag.hands, other: hands.other })
+  }, [piano, run, hands.other])
+  // The mode starts on the first render in which the new hands are in place, so it begins from the right first note.
+  useEffect(() => {
+    const flag = startFlag.current
+    if (launch.current !== 'start' || flag === undefined) return
+    if (flag.hands !== undefined && hands.choice !== flag.hands) return
+    launch.current = 'done'
+    if (flag.mode === 'learn') run.learn()
+  })
   // In the sheet layouts the result row already says the next step. The once-more note is the same sentence, so it is
   // shown there only, not again in the status row. The announcement still says it once.
   const stepNoteShown =
@@ -230,7 +252,7 @@ function PlaySong({ song }: { song: Song }) {
           measures={song.measures}
           onFinger={changeFinger}
           onResetBar={resetBarFingers}
-          handHint={leftHandHint(zones)}
+          handHint={leftHandHint(zones, leftBeats)}
           loopButtonRef={loopButton}
           handsButtonRef={handsButton}
           speedButtonRef={speedButton}
@@ -244,7 +266,10 @@ function PlaySong({ song }: { song: Song }) {
           <span id="play-hint-learn">Learn: waits for you.</span>
         </p>
         <p className={styles.compact}>
-          <span role="status">{connected ? 'Piano connected.' : pianoLine(piano)}</span>
+          <span role="status" title={connected ? undefined : pianoHelp(piano)}>
+            {connected ? 'Piano connected.' : pianoLine(piano)}
+            {connected || pianoHelp(piano) === undefined ? null : <span className={styles.visuallyHidden}> {pianoHelp(piano)}</span>}
+          </span>
           <span className={styles.sep} aria-hidden="true">
             ·
           </span>
@@ -289,7 +314,7 @@ function PlaySong({ song }: { song: Song }) {
           hidden={shownResult !== undefined}
           line={showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? round : undefined) : listenRound}
         />
-        {view.soundLink ? (
+        {view.soundLink || piano?.ok === false || noKeysPlayed ? (
           <a href="#/sound" className="button button-secondary">
             Open Sound
           </a>

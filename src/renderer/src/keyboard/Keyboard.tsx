@@ -2,6 +2,7 @@ import { memo, useId, type CSSProperties } from 'react'
 import styles from './Keyboard.module.css'
 import type { Finger } from '../../../shared/song'
 import { keyboardLayout, noteName, type KeyLayout } from './layout'
+import { PITCH_CLASS_NAMES } from '../../../shared/noteName'
 import { snapToWhite } from './range'
 import { zoneText, type HandZones } from './zones'
 
@@ -50,6 +51,8 @@ const KeyView = memo(function KeyView({ k, lit, feedback, finger, at }: { k: Key
       {hand ? <span className={styles.bar} data-bar /> : null}
       {hand ? <span className={styles.letter}>{hand === 'right' ? 'R' : 'L'}{finger ?? ''}</span> : null}
       {lit === 'pressed' ? <span className={styles.dot} data-dot /> : null}
+      {lit === 'look' ? <span className={styles.lookName}>{PITCH_CLASS_NAMES[k.note % 12]}</span> : null}
+      {lit === 'look' ? <span className={styles.lookDot} data-look-dot /> : null}
     </div>
   )
 })

@@ -18,6 +18,15 @@ import { useMatching } from './useMatching'
 import { useWaitForKey } from './useWaitForKey'
 import type { PlaySettings } from './usePlaySettings'
 
+/** Which control a next-step button changes, in the order focus should go: hands, else speed, else the mode. Nothing when it changes nothing. */
+export type StepChange = 'hands' | 'tempo' | 'mode'
+export function stepChange(action: StepAction, now: { hands: HandChoice; percent: number; mode: ScoreMode }): StepChange | undefined {
+  if (action.hands !== undefined && action.hands !== now.hands) return 'hands'
+  if (action.tempoPercent !== undefined && action.tempoPercent !== now.percent) return 'tempo'
+  if (action.mode !== undefined && action.mode !== now.mode) return 'mode'
+  return undefined
+}
+
 // One run of the song on the Play screen: the clock, the engine song, the matcher and the waiter, the three ways
 // to start (Listen, Play along, Learn), the loop rounds, the end of the song and what Bar changes while it goes.
 // It reads Bar's choices from `settings` (usePlaySettings) and has its own handlers for changing them mid-run.
@@ -334,12 +343,13 @@ export function usePlayRun({
   // The next-step button on a finished run: hands, tempo and mode are set together and that mode starts again. The tempo
   // and hands handlers start the count of clean rounds again; the start waits for the render, like "Loop these bars".
   const applyStep = useCallback(
-    (action: StepAction) => {
-      if (activity !== 'finished' || result === undefined) return
+    (action: StepAction): StepChange | undefined => {
+      if (activity !== 'finished' || result === undefined) return undefined
+      const changed = stepChange(action, { hands: hands.choice, percent: tempo.percent, mode: result.score.mode })
+      if (changed === undefined) return undefined
       const nextHands = action.hands ?? hands.choice
       const nextPercent = action.tempoPercent ?? tempo.percent
       const nextMode = action.mode ?? result.score.mode
-      if (nextHands === hands.choice && nextPercent === tempo.percent && nextMode === result.score.mode) return
       startAgain.current = nextMode
       // The tempo first: on a finished run it goes back to the start of the OLD hand. The hands change comes last, so its
       // seek to the first note of the NEW hand is the one that stays.
@@ -347,6 +357,7 @@ export function usePlayRun({
       if (nextHands !== hands.choice) changeHands({ choice: nextHands, other: hands.other })
       // Only the mode changes: nothing above leaves the finished run, so go back to the start and the effect below starts it.
       else if (nextPercent === tempo.percent) backToStart()
+      return changed
     },
     [activity, result, hands, tempo.percent, changeHands, changeTempo, backToStart]
   )

@@ -158,7 +158,7 @@ function FingersMenu({
                             </option>
                           ))}
                         </select>
-                        {twice.has(n.id) ? <span className={styles.fingersWarn}>Same finger twice</span> : null}
+                        {twice.has(n.id) ? <span className={styles.fingersWarn}>Same finger on two keys at once</span> : null}
                       </li>
                     )
                   })}
@@ -171,7 +171,7 @@ function FingersMenu({
             className={`button button-secondary ${styles.loopWhole}`}
             onClick={() => onResetBar(inBar.map((n) => n.id))}
           >
-            {"Reset this bar's fingers"}
+            {'Use suggested fingers for this bar'}
           </button>
         </div>
       ) : null}

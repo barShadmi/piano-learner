@@ -132,7 +132,7 @@ function HandsMenu({
         <div id="play-hands-panel" role="group" aria-label="Hands" tabIndex={-1} className={styles.handsPanel} style={placement}>
           <div className={styles.handsRow}>
             <span className={styles.handsLabel} id="play-hands-label">
-              Hands
+              Which hand
             </span>
             <Segmented
               labelledBy="play-hands-label"

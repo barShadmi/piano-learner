@@ -280,12 +280,12 @@ describe('a lesson', () => {
     expect([48, 50, 52, 53, 55].map(letter)).toEqual(['L5', 'L4', 'L3', 'L2', 'L1'])
   })
 
-  it('lights the keys of a look-only step in a neutral way, with no hand letter, and keeps the hand on steps with fingers', async () => {
+  it('lights the keys of a look-only step in a neutral way, with the note name and no hand letter, and keeps the hand on steps with fingers', async () => {
     await show(<Lesson lessonId="middle-c" />)
     await click('Next')
     // "Find middle C": nothing to play and no finger, so the key is only shown.
     expect(keyState(60)).toBe('look')
-    expect(host.querySelector('[data-note="60"]')?.textContent).toBe('')
+    expect(host.querySelector('[data-note="60"]')?.textContent).toBe('C')
     await click('Next')
     // "Play middle C" has a finger: the hand colour and R1.
     expect(keyState(60)).toBe('right')
@@ -408,7 +408,7 @@ describe('a lesson', () => {
     expect(readDone().has(last.id)).toBe(true)
     expect(hasButton('Next lesson')).toBe(false)
     expect(hasButton('All lessons')).toBe(true)
-    expect(button('Practice Canon in D').getAttribute('href')).toBe('#/play')
+    expect(button('Practice Canon in D').getAttribute('href')).toBe('#/play?hands=right&mode=learn')
     expect(button('Practice Canon in D').className).not.toContain('button-secondary')
     expect(button('All lessons').className).toContain('button-secondary')
   })
@@ -497,6 +497,18 @@ describe('a lesson', () => {
     expect(host.textContent).not.toContain('♯ (sharp) means')
     await click('Next')
     expect(host.textContent).toContain('A sharp (written ♯) is the black key just right of a white key')
+  })
+
+  it('shows the black keys on the first black-keys step without their names, and says the octave note on the second', async () => {
+    const note = 'The number after a letter says which part of the piano the key is in. C4 is middle C, C3 is the C below it, and D3 is the D just above C3.'
+    await show(<Lesson lessonId="black-keys" />)
+    expect(host.textContent).not.toContain('Keys shown')
+    expect(host.textContent).not.toContain('C♯4')
+    expect(host.textContent).not.toContain(note)
+    expect(keyState(61)).toBe('look')
+    await click('Next')
+    expect(host.textContent).toContain('Keys to play: F4, F♯4')
+    expect(host.textContent).toContain(note)
   })
 
   it('draws a staff for a step that has one, with the notes spelled in words', async () => {

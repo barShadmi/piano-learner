@@ -47,9 +47,16 @@ describe('HandsMenu', () => {
     expect(panel()!.getAttribute('aria-label')).toBe('Hands')
     const groups = [...host.querySelectorAll('[role="radiogroup"]')]
     expect(groups.map((g) => document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent)).toEqual([
-      'Hands',
+      'Which hand',
       'Other hand in Listen'
     ])
+  })
+
+  it('does not say "Hands" twice: the panel is named Hands and its first row is named Which hand', async () => {
+    await open()
+    const rowLabel = host.querySelector('#play-hands-label')
+    expect(rowLabel?.textContent).toBe('Which hand')
+    expect(panel()!.getAttribute('aria-label')).toBe('Hands')
   })
 
   it('can take focus itself, so a click on its text (no control) does not close it', async () => {
@@ -93,9 +100,9 @@ describe('HandsMenu', () => {
       )
     await render('both')
     await open()
-    expect(labels()).toEqual(['Hands'])
+    expect(labels()).toEqual(['Which hand'])
     await render('left')
-    expect(labels()).toEqual(['Hands', 'Other hand in Listen'])
+    expect(labels()).toEqual(['Which hand', 'Other hand in Listen'])
   })
 
   it('disables a hand the song has no notes for, with a title that says why, and keeps the others on', async () => {

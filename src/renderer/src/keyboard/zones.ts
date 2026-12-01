@@ -1,5 +1,5 @@
 // Hand zones: the lowest and highest pitch each hand plays in a set of notes. No React here.
-import { noteName } from './layout'
+import { spokenNoteName } from '../../../shared/noteName'
 
 export type HandZone = { low: number; high: number }
 
@@ -30,9 +30,10 @@ export function handZones(
   return zones
 }
 
+// Spoken names: a sharp is said as "sharp" (F sharp 5), so the screen reader does not read the sign.
 function handSentence(hand: 'Right' | 'Left', zone: HandZone): string {
-  if (zone.low === zone.high) return `${hand} hand plays ${noteName(zone.low)}.`
-  return `${hand} hand plays from ${noteName(zone.low)} to ${noteName(zone.high)}.`
+  if (zone.low === zone.high) return `${hand} hand plays ${spokenNoteName(zone.low)}.`
+  return `${hand} hand plays from ${spokenNoteName(zone.low)} to ${spokenNoteName(zone.high)}.`
 }
 
 /** The sentence a screen reader reads about the zones. Empty when there are none. */
@@ -43,9 +44,25 @@ export function zoneText(zones: HandZones): string {
   return parts.join(' ')
 }
 
-export const LEFT_HAND_MOVES = 'Left hand: let go of each note as you play the next. Move up through each group of four, then jump back down for the next group. You do not need to hold them.'
+/** Broken chords: the left hand is short notes in a span wider than an octave. Let go of each note as the next one sounds. */
+export const LEFT_HAND_LET_GO =
+  'Left hand: you do not need to hold the notes. Let go of each one as you play the next. Move up through each group of four, then jump back down.'
 
-/** A hand that spans more than 12 semitones must travel: the line that says to let go of each note. Empty when it does not apply. */
-export function leftHandHint(zones: HandZones): string {
-  return zones.left !== undefined && zones.left.high - zones.left.low > 12 ? LEFT_HAND_MOVES : ''
+/** The left hand is long notes in a span wider than an octave: the hand moves to new places. */
+export const LEFT_HAND_TRAVELS = 'Left hand: your hand moves to new places in this song. Follow the L zone and the finger numbers.'
+
+/** A short note is half a beat or less. */
+const SHORT_BEATS = 0.5
+
+/**
+ * What to say about the left hand, or '' for none. Only a span wider than 12 semitones (an octave) needs words.
+ * - Every left-hand note half a beat or shorter: the let-go text (broken chords).
+ * - Otherwise: the travel text. Also when the note lengths are not given (`leftBeats`), since then they are not known.
+ * `leftBeats` are the lengths of the left-hand notes in beats (a quarter note is 1).
+ */
+export function leftHandHint(zones: HandZones, leftBeats?: readonly number[]): string {
+  const left = zones.left
+  if (left === undefined || left.high - left.low <= 12) return ''
+  const allShort = leftBeats !== undefined && leftBeats.length > 0 && leftBeats.every((beats) => beats <= SHORT_BEATS)
+  return allShort ? LEFT_HAND_LET_GO : LEFT_HAND_TRAVELS
 }

@@ -138,7 +138,8 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
   const lookOnly = step.play === undefined && step.show?.fingers === undefined
   const songLit = new Map<number, 'right' | 'left' | 'look'>((step.show?.notes ?? []).map((note) => [note, lookOnly ? 'look' : hand]))
   const lit = mergeLit(down, songLit)
-  const litNames = step.show?.notes.map((n) => (n === 60 ? 'C4 (middle C)' : noteName(n))).join(', ')
+  // A step with hideNames only points at its keys: the names are said on a later step.
+  const litNames = step.hideNames ? undefined : step.show?.notes.map((n) => (n === 60 ? 'C4 (middle C)' : noteName(n))).join(', ')
   const fingers = step.show?.fingers ? fingerLines(step.show) : []
   // The letters on the lit keys: R1 R2 R3, or L5 L4 ...
   const keyFingers = new Map<number, Finger>(
@@ -147,8 +148,8 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
   // A step with no keys to show has no keyboard, and its words use the full width.
   const hasKeyboard = (step.show?.notes.length ?? 0) > 0
   const hasVisual = hasKeyboard || step.staff !== undefined
-  // The octave note shows once, on the first step of the lesson that names keys.
-  const firstKeyStep = lesson.steps.findIndex((one) => one.show !== undefined && one.show.notes.length > 0)
+  // The octave note shows once, on the first step of the lesson that names keys (a hideNames step does not name them).
+  const firstKeyStep = lesson.steps.findIndex((one) => one.show !== undefined && one.show.notes.length > 0 && !one.hideNames)
 
   return (
     <main className={styles.screen} data-lesson={lesson.id}>

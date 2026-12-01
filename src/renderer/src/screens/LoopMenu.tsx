@@ -19,7 +19,10 @@ function Stepper({
 }) {
   return (
     <div className={styles.handsRow} role="group" aria-label={label}>
-      <span className={styles.handsLabel}>{label}</span>
+      {/* The row is named by its group (aria-label), so the visible label is hidden from the reader: it is not said twice. */}
+      <span className={styles.handsLabel} aria-hidden="true">
+        {label}
+      </span>
       <BarStepper value={value} last={last} onSet={onSet} previousLabel={`${label}: previous, bar ${value}`} nextLabel={`${label}: next, bar ${value}`} />
     </div>
   )

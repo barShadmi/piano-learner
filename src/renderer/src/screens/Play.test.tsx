@@ -496,7 +496,7 @@ describe('Play with hand zones and finger numbers', () => {
 
   it('names the range of each hand under the keyboard and draws both bands', async () => {
     await showPlay()
-    expect(zoneLine()).toMatch(/^Right hand plays from [A-G]♯?\d+ to [A-G]♯?\d+\. Left hand plays from [A-G]♯?\d+ to [A-G]♯?\d+\.$/)
+    expect(zoneLine()).toMatch(/^Right hand plays from [A-G]( sharp)? ?\d+ to [A-G]( sharp)? ?\d+\. Left hand plays from [A-G]( sharp)? ?\d+ to [A-G]( sharp)? ?\d+\.$/)
     expect(host.querySelector('[data-zone="right"]')).not.toBeNull()
     expect(host.querySelector('[data-zone="left"]')).not.toBeNull()
   })
@@ -923,20 +923,20 @@ describe('Play: the score at the end of a run', () => {
   it('the Fingers panel tells the left hand to let go of each note when its zone spans more than an octave, and not for the right hand alone', async () => {
     await showPlay()
     await click(buttonNamed(/^Fingers/))
-    expect(text()).toContain('let go of each note as you play the next. Move up through each group of four, then jump back down for the next group. You do not need to hold them.')
+    expect(text()).toContain('you do not need to hold the notes. Let go of each one as you play the next. Move up through each group of four, then jump back down.')
   })
 
   it('the Hands panel shows the same left-hand hint under the choices, and the right hand alone has none', async () => {
     await showPlay()
     await click(buttonNamed(/^Hands/))
     const panel = (): string => host.querySelector('#play-hands-panel')?.textContent ?? ''
-    expect(panel()).toContain('Left hand: let go of each note as you play the next.')
+    expect(panel()).toContain('Left hand: you do not need to hold the notes.')
     await act(async () => root.unmount())
     root = createRoot(host)
     seed('hands', { choice: 'right', other: 'hear' })
     await showPlay()
     await click(buttonNamed(/^Hands/))
-    expect(panel()).not.toContain('let go of each note')
+    expect(panel()).not.toContain('hold the notes')
   })
 
   it('the waiting status shows the notes with the sharp sign and holds a hidden spoken copy with the sign spelled out', async () => {
@@ -958,7 +958,7 @@ describe('Play: the score at the end of a run', () => {
     seed('hands', { choice: 'right', other: 'hear' })
     await showPlay()
     await click(buttonNamed(/^Fingers/))
-    expect(text()).not.toContain('let go of each note')
+    expect(text()).not.toContain('hold the notes')
   })
 
   it('a Learn run with wrong keys shows the percent as right first time, not 100%', async () => {

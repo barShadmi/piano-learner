@@ -581,7 +581,7 @@ export default function Library() {
               Scan sheet music to add a PDF or photos. Videos come later.
             </p>
             <p className={styles.empty}>
-              New to the piano? Start with the lessons. <a href="#/lessons" className="button">Beginner lessons</a>
+              New to the piano? Start with the lessons. <a href="#/lessons" className="button button-secondary">Beginner lessons</a>
             </p>
           </>
         ) : null}

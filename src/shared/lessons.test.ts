@@ -341,9 +341,34 @@ describe('C7 lesson content', () => {
     const words = (id: string): string => steps.find((s) => s.id === id)!.text.join(' ')
     expect(words('c-sharp')).toBe('C♯ is the black key just right of middle C. Play it with your right hand.')
     expect(words('sharp')).toContain('A sharp (written ♯) is the black key just right of a white key, like F♯ just right of F.')
-    expect(words('sharp')).toContain('E and B have none: F and C come next.')
-    expect(words('d-major')).toContain("The 'in D' in the name means the song is built around the note D. It uses the D major scale.")
-    expect(words('d-major')).toContain('Every F and C is played as F♯ and C♯. On the sheet, the two ♯ signs at the start of each line say this: the key signature.')
+    expect(words('sharp')).toContain('E and B have no black key on their right. The next key up is the white F or C.')
+    expect(words('d-major')).toBe(
+      "Canon in D is in D major. The 'in D' in the name means the song is built around the note D. Every F and C is played as F♯ and C♯. The two ♯ signs at the start of each line on the sheet say this. They are called the key signature."
+    )
+  })
+
+  it('does not list sharp names on the first black-keys step: the octave note moves to the second step', () => {
+    const steps = lessonById('black-keys')!.steps
+    expect(steps[0].hideNames).toBe(true)
+    expect(steps[0].show?.notes).toEqual([61, 63, 66, 68, 70])
+    expect(steps.slice(1).some((s) => s.hideNames)).toBe(false)
+  })
+
+  it('adds an eighth-note step to the beats lesson, before the counted play, with four eighths and a rest line', () => {
+    const steps = lessonById('beats')!.steps
+    const eighths = steps.find((s) => s.id === 'eighths')!
+    expect(steps.indexOf(eighths)).toBeLessThan(steps.findIndex((s) => s.id === 'count'))
+    expect(eighths.text).toEqual([
+      'An eighth note is half a beat. Two eighth notes fill one beat. Count 1 and 2 and.',
+      'A dash is a rest: no note there.'
+    ])
+    expect(eighths.staff?.notes.map((n) => [n.start, n.duration])).toEqual([
+      [0, 0.5],
+      [0.5, 0.5],
+      [1, 0.5],
+      [1.5, 0.5]
+    ])
+    expect(lessonById('beats')!.steps.length).toBeLessThanOrEqual(6)
   })
 
   it('says a higher note on the staff sounds higher, in plain words', () => {
@@ -352,7 +377,7 @@ describe('C7 lesson content', () => {
   })
 
   it('ends the last lesson with a Practice Canon in D link to the sample song', () => {
-    expect(LESSONS[LESSONS.length - 1].practice).toEqual({ label: 'Practice Canon in D', href: '#/play' })
+    expect(LESSONS[LESSONS.length - 1].practice).toEqual({ label: 'Practice Canon in D', href: '#/play?hands=right&mode=learn' })
     expect(LESSONS.slice(0, -1).every((l) => l.practice === undefined)).toBe(true)
   })
 
