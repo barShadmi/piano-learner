@@ -483,7 +483,7 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
 
     // A wrong key does not release the song: it is counted and the waiting line stays.
     await pressKeys(app, [40])
-    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right 0 · Missed 0 · Wrong keys 1$/ })).toBeVisible({
+    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right first time 0 · Wrong keys 1$/ })).toBeVisible({
       timeout: 3000
     })
     await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible()
@@ -495,7 +495,7 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
 
     // The right key moves the song on: the hit is counted and the waiting line changes to the next note (A3).
     await pressKeys(app, [50])
-    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right 1 · Missed 0 · Wrong keys 1$/ })).toBeVisible({
+    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right first time 0 · Wrong keys 1$/ })).toBeVisible({
       timeout: 3000
     })
     await expect(waitLine).toHaveText(/^Waiting for you: A3 \(/, { timeout: 5000 })
@@ -1121,13 +1121,13 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
 
     // A key that neither hand has is a wrong key.
     await pressKeys(app, [100])
-    await expect(matchLine).toHaveText('Right 0 · Missed 0 · Wrong keys 1', { timeout: 3000 })
+    await expect(matchLine).toHaveText('Right first time 0 · Wrong keys 1', { timeout: 3000 })
     await expect(waitLine).toHaveText(/^Waiting for you: F♯5 \(/)
     await releaseKeys(app, [100])
 
     // The right-hand key moves the song on to the next right-hand note (E5).
     await pressKeys(app, [78])
-    await expect(matchLine).toHaveText('Right 1 · Missed 0 · Wrong keys 1', { timeout: 3000 })
+    await expect(matchLine).toHaveText('Right first time 0 · Wrong keys 1', { timeout: 3000 })
     await expect(waitLine).toHaveText(/^Waiting for you: E5 \(/, { timeout: 5000 })
     await releaseKeys(app, [78])
 

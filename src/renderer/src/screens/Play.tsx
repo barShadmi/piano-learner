@@ -312,7 +312,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
         {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} onLoopBars={onLoopBars} onStep={onStep} /> : null}
         <ScoreBlock
           hidden={shownResult !== undefined}
-          line={showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? round : undefined) : listenRound}
+          line={showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? round : undefined, activity === 'learn' ? 'learn' : 'watch') : listenRound}
         />
         {view.soundLink || piano?.ok === false || noKeysPlayed ? (
           <a href="#/sound" className="button button-secondary">

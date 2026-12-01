@@ -554,7 +554,7 @@ describe('the finish message with slips (C4)', () => {
 })
 
 describe('a perfect Learn round keeps its count (C4)', () => {
-  it('shows Right notes: 72 of 72 with no wrong keys', () => {
+  it('shows Right first time: 72 of 72 with no wrong keys', () => {
     const run = scoreRun(learnSummary({ total: 72, hit: 72, onTime: 72, wrong: 0 }), 'learn', 100)!
     expect(scoreParts(run).counts).toBe('Right first time: 72 of 72. Wrong keys: 0.')
     expect(finishAnnouncement(runResult({ score: run, best: run, hands: 'both' }))).toContain('100% right first time: 72 of 72 notes, 0 wrong keys. Clean run.')
@@ -567,7 +567,7 @@ describe('scoreParts', () => {
     expect(scoreParts(run)).toEqual({
       percent: '100%',
       label: 'Right first time',
-      figures: [{ value: '100%', caption: 'Right first time' }],
+      figures: [{ value: '100%', caption: 'right first time' }],
       counts: 'Right first time: 14 of 14. Wrong keys: 0.',
       timing: 'Learn waits for you, so timing is not scored.'
     })
@@ -598,7 +598,7 @@ describe('scoreParts', () => {
       { value: '0%', caption: 'on time' }
     ])
     expect(scoreParts(scoreRun(learnSummary({ total: 8, hit: 8, wrong: 37, firstTry: 2 }), 'learn', 100)!).figures).toEqual([
-      { value: '25%', caption: 'Right first time' }
+      { value: '25%', caption: 'right first time' }
     ])
   })
 

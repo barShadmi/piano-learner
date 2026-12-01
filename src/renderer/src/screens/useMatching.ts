@@ -39,7 +39,8 @@ export interface UseMatchingOptions {
 }
 
 export interface Matching {
-  summary: MatchSummary
+  /** The published counts; `firstTry` is the Learn figure (notes right first time so far). */
+  summary: MatchSummary & { firstTry: number }
   /** Marks on the song notes, for the falling notes. Changes without a React render. */
   marks: NoteMarks
   /** Marks on the piano keys for a moment after a press. */
@@ -69,8 +70,9 @@ export interface Matching {
   rightKey: (pitch: number) => void
 }
 
-function sameSummary(a: MatchSummary, b: MatchSummary): boolean {
+function sameSummary(a: MatchSummary & { firstTry: number }, b: MatchSummary & { firstTry: number }): boolean {
   return (
+    a.firstTry === b.firstTry &&
     a.total === b.total &&
     a.hit === b.hit &&
     a.onTime === b.onTime &&
@@ -82,17 +84,22 @@ function sameSummary(a: MatchSummary, b: MatchSummary): boolean {
   )
 }
 
-/** "Right 12 · Missed 2 · Wrong keys 3", or the end-of-song line. While looping (`round` given) it starts with "Round 3 · " and never says Finished. */
-export function matchStatusText(summary: MatchSummary, finished: boolean, round?: number): string {
+/**
+ * "Right 12 · Missed 2 · Wrong keys 3", or the end-of-song line. While looping (`round` given) it starts with "Round 3 · " and never says Finished.
+ * In Learn the count is "Right first time 9 · Wrong keys 3" (the first-press figure the result card uses), with no Missed.
+ */
+export function matchStatusText(summary: MatchSummary & { firstTry?: number }, finished: boolean, round?: number, mode: 'watch' | 'learn' = 'watch'): string {
   // A hand with no notes in the song has nothing to count: say so instead of "0 of 0".
   if (summary.total === 0) return 'No notes for this hand in this song'
-  if (round !== undefined) {
-    return `Round ${round} · Right ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
-  }
+  const counts =
+    mode === 'learn'
+      ? `Right first time ${summary.firstTry ?? 0} · Wrong keys ${summary.wrong}`
+      : `Right ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
+  if (round !== undefined) return `Round ${round} · ${counts}`
   if (finished) {
     return `Finished: ${summary.hit} of ${summary.total} ${summary.total === 1 ? 'note' : 'notes'} right.`
   }
-  return `Right ${summary.hit} · Missed ${summary.missed} · Wrong keys ${summary.wrong}`
+  return counts
 }
 
 const NO_OTHERS: readonly MatchNote[] = []
@@ -101,7 +108,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
   const [marks] = useState(() => new NoteMarks())
   const [first] = useState(() => createMatcher(notes, { windowS }))
   const matcher = useRef<Matcher>(first)
-  const [summary, setSummary] = useState<MatchSummary>(() => first.summary())
+  const [summary, setSummary] = useState<MatchSummary & { firstTry: number }>(() => ({ ...first.summary(), firstTry: 0 }))
   const [keyMarks, setKeyMarks] = useState<ReadonlyMap<number, KeyMark>>(() => new Map())
   const [keySeq, setKeySeq] = useState<ReadonlyMap<number, number>>(() => new Map())
   const seqCounter = useRef(0)
@@ -119,7 +126,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
   const keyTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
 
   const publish = useCallback(() => {
-    const next = matcher.current.summary()
+    const next = { ...matcher.current.summary(), firstTry: firstTry.current }
     setSummary((prev) => (sameSummary(prev, next) ? prev : next))
   }, [])
 

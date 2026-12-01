@@ -352,6 +352,22 @@ describe('matchStatusText', () => {
     expect(matchStatusText({ ...base, waiting: 0 }, true, 3)).toBe('Round 3 · Right 12 · Missed 2 · Wrong keys 3')
   })
 
+  it('Learn says the notes right first time and the wrong keys, and never Missed', () => {
+    expect(matchStatusText({ ...base, firstTry: 9 }, false, undefined, 'learn')).toBe('Right first time 9 · Wrong keys 3')
+  })
+
+  it('Learn with a loop starts with the round number', () => {
+    expect(matchStatusText({ ...base, firstTry: 9 }, false, 3, 'learn')).toBe('Round 3 · Right first time 9 · Wrong keys 3')
+  })
+
+  it('Learn with no first-time figure counts none', () => {
+    expect(matchStatusText(base, false, undefined, 'learn')).toBe('Right first time 0 · Wrong keys 3')
+  })
+
+  it('Play along stays the same when the mode is given', () => {
+    expect(matchStatusText(base, false, 3, 'watch')).toBe('Round 3 · Right 12 · Missed 2 · Wrong keys 3')
+  })
+
   it('says there are no notes for the hand instead of 0 of 0', () => {
     const none = { total: 0, hit: 0, onTime: 0, early: 0, late: 0, missed: 0, wrong: 0, waiting: 0 }
     expect(matchStatusText(none, true)).toBe('No notes for this hand in this song')

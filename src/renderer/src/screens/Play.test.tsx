@@ -206,13 +206,14 @@ describe('Play with a loop: Learn', () => {
     await press(74)
     await until(() => text().includes('Waiting for you: C♯5 ('))
     expect(round()).toBe(1)
-    expect(text()).toContain('Round 1 · Right 3 · Missed 0 · Wrong keys 0')
+    expect(text()).toContain('Round 1 · Right first time 3 · Wrong keys 0')
     await press(73)
     // The last step of the section is done: the next round is there at once, waiting at the first step again.
     await until(() => round() === 2)
     expect(text()).not.toContain('Finished')
     await until(() => text().includes('Waiting for you: F♯5 ('))
-    expect(text()).toContain('Round 2 · Right 0 · Missed 0 · Wrong keys 0')
+    expect(text()).toContain('Round 2 · Right first time 0 · Wrong keys 0')
+    expect(text()).not.toContain('Missed')
   })
 
   it('in the sheet layout the key Learn waits for is lit on the keyboard with its hand letter and finger', async () => {
@@ -271,7 +272,7 @@ describe('Play with a loop: Learn', () => {
     }
     await until(() => round() === 2)
     // The first clean round only says to repeat it: two in a row step the tempo up.
-    expect(text()).not.toContain('Nice round')
+    expect(text()).not.toContain('Two clean rounds')
     expect(text()).toContain('Clean round. One more clean round at 70% speed, then it goes faster.')
     expect(text()).toContain('Speed 70%')
     for (const [name, key] of [['F♯5', 78], ['E5', 76]] as const) {
@@ -279,7 +280,7 @@ describe('Play with a loop: Learn', () => {
       await press(key)
     }
     await until(() => round() === 3)
-    expect(text()).toContain('Nice round. Now 80% speed.')
+    expect(text()).toContain('Two clean rounds. Speed is now 80%.')
     expect(text()).toContain('Speed 80%')
     expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toEqual({ percent: 80, auto: true })
   })
@@ -296,7 +297,7 @@ describe('Play with a loop: Learn', () => {
     await until(() => text().includes('Waiting for you: E5 ('))
     await press(76)
     await until(() => round() === 2)
-    expect(text()).not.toContain('Nice round')
+    expect(text()).not.toContain('Two clean rounds')
     expect(text()).toContain('Speed 60%')
     // The next round is clean on its own, but one clean round is not enough.
     await until(() => text().includes('Waiting for you: F♯5 ('))
@@ -304,14 +305,14 @@ describe('Play with a loop: Learn', () => {
     await until(() => text().includes('Waiting for you: E5 ('))
     await press(76)
     await until(() => round() === 3)
-    expect(text()).not.toContain('Nice round')
+    expect(text()).not.toContain('Two clean rounds')
     // ... and a second good round in a row steps up.
     await until(() => text().includes('Waiting for you: F♯5 ('))
     await press(78)
     await until(() => text().includes('Waiting for you: E5 ('))
     await press(76)
     await until(() => round() === 4)
-    expect(text()).toContain('Nice round. Now 70% speed.')
+    expect(text()).toContain('Two clean rounds. Speed is now 70%.')
   })
 })
 
@@ -563,13 +564,16 @@ describe('Play: the score at the end of a run', () => {
   const learnWholeSong = async (): Promise<void> => {
     const notes = falling.props!.timed.notes as unknown as Array<{ pitch: number }>
     const byName = new Map(notes.map((n) => [noteName(n.pitch), n.pitch]))
-    const allRight = (): boolean => text().includes(`Right ${notes.length} ·`)
+    // The Learn count line says "Right first time N", which wrong keys hold back, so count the notes pressed instead.
+    let pressed = 0
+    const allRight = (): boolean => pressed >= notes.length
     for (let i = 0; i < 400 && !allRight(); i++) {
       await until(() => text().includes('Waiting for you:') || allRight(), 60_000)
       const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
       if (!m) break
       const names = m[1].replace(/ \([^)]*\)/g, '').split(/, | and /)
       await press(...names.map((nm) => byName.get(nm)!))
+      pressed += names.length
     }
     // The stand-in falling notes end the song when asked, like the real ones at the last note.
     await act(async () => falling.props!.onEnd())
@@ -880,7 +884,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed(/^Learn/))
     await learnWholeSong()
-    expect(figures()).toEqual(['100%Right first time'])
+    expect(figures()).toEqual(['100%right first time'])
   })
 
   it('the next-step button for a hand that starts earlier begins at that hand\'s first note', async () => {
@@ -1011,6 +1015,21 @@ describe('Play: the score at the end of a run', () => {
     expect(text()).toContain("Clean run. Try 50% speed when you're ready.")
     expect(text()).not.toContain('then it goes faster')
   })
+
+  for (const layout of ['both', 'falling']) {
+    it(`no element outside the announcement says 'One more clean run' (${layout})`, async () => {
+      localStorage.setItem(`layout:${SONG}`, layout)
+      seed('tempo', { percent: 50, auto: true })
+      await showPlay()
+      await click(buttonNamed(/^Learn/))
+      await learnWholeSong()
+      const outside = [...host.querySelectorAll('*')].filter(
+        (el) => el.children.length === 0 && (el.textContent ?? '').includes('One more clean run') && !el.closest('[role="status"]')
+      )
+      // The sheet layouts say it only in the announcement (and the row's title). The falling layout also draws it once, in the card's next-step line.
+      expect(outside.map((el) => el.closest('[data-result-card]') !== null)).toEqual(layout === 'falling' ? [true] : [])
+    })
+  }
 
   it('in a sheet layout the once-more sentence shows once, in the result row', async () => {
     localStorage.setItem(`layout:${SONG}`, 'both')

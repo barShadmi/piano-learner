@@ -140,7 +140,7 @@ export function scoreParts(score: RunScore): ScoreParts {
     label,
     figures:
       score.mode === 'learn'
-        ? [{ value: percent, caption: label }]
+        ? [{ value: percent, caption: 'right first time' }]
         : [
             { value: percent, caption: 'right notes' },
             { value: `${score.timingPercent ?? 0}%`, caption: 'on time' }

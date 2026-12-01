@@ -56,7 +56,7 @@ describe('stepUpText', () => {
     expect(stepUpText(70)).toBe('Nice run. Next time: 70% speed.')
   })
   it('says round for a round of a loop', () => {
-    expect(stepUpText(70, 'round')).toBe('Nice round. Now 70% speed.')
+    expect(stepUpText(70, 'round')).toBe('Two clean rounds. Speed is now 70%.')
   })
 })
 
