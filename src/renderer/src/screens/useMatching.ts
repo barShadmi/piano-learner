@@ -110,6 +110,9 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
   const firstTry = useRef(0)
   const stepSpoiled = useRef(false)
   const rightBefore = useRef(new Set<number>())
+  // The gap between the engine's key clock (timeUs) and performance.now, smallest seen this session: a key delivered with no
+  // delay shows the true gap, so anything beyond it is delay in getting the key here.
+  const offsetUs = useRef<number | undefined>(undefined)
 
   // The newest values, read by the listener and the timers without restarting them.
   const live = useLatest({ active, clock, notes, others, raw, windowS })
@@ -166,14 +169,19 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
     return subscribe((events) => {
       if (!live.current.active || !live.current.raw) return
       const at = live.current.clock.nowSeconds()
-      // The batch arrives together, but each key was pressed at its own time: judge each one that long before `at`
-      // (the newest key of the batch is judged at `at`), in song-seconds.
-      const lastUs = events.reduce((latest, ev) => Math.max(latest, ev.timeUs), 0)
+      // Each key was pressed at its own time, before the batch arrived. How long before: the time since its stamp, less the
+      // smallest delivery gap seen this session (see offsetUs). Each key is judged that long before `at`, in song-seconds.
+      const nowUs = performance.now() * 1000
+      for (const ev of events) {
+        const gap = nowUs - ev.timeUs
+        if (offsetUs.current === undefined || gap < offsetUs.current) offsetUs.current = gap
+      }
+      const offset = offsetUs.current ?? 0
       const speed = live.current.clock.speed ?? 1
       const pressed = new Map<number, KeyMark>()
       for (const ev of events) {
         if (ev.kind !== 'on' || ev.velocity <= 0) continue
-        const evAt = at - ((lastUs - ev.timeUs) / 1e6) * speed
+        const evAt = at - Math.max(0, (nowUs - offset - ev.timeUs) / 1e6) * speed
         if (isOtherHandKey(live.current.notes, live.current.others, ev.note, evAt, live.current.windowS)) continue
         const result = matcher.current.press(ev.note, evAt)
         if (result.kind === 'hit') {

@@ -21,8 +21,9 @@ const listeners: Array<(events: readonly MidiEvent[]) => void> = []
 const holder: { value?: Matching } = {}
 const cur = (): Matching => holder.value!
 
-const on = (note: number, velocity = 80): MidiEvent => ({ kind: 'on', note, velocity, timeUs: 0 })
-const off = (note: number): MidiEvent => ({ kind: 'off', note, velocity: 0, timeUs: 0 })
+// A key delivered the moment it is pressed: stamped with the clock the screen reads, so it never looks late.
+const on = (note: number, velocity = 80): MidiEvent => ({ kind: 'on', note, velocity, timeUs: performance.now() * 1000 })
+const off = (note: number): MidiEvent => ({ kind: 'off', note, velocity: 0, timeUs: performance.now() * 1000 })
 
 function Harness({
   active,
@@ -89,6 +90,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -522,6 +524,49 @@ describe('useMatching: the events of one batch', () => {
     await send(at(62, 5_200_000), at(60, 5_000_000))
     expect(cur().marks.get('a')).toBe('hit')
     expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  // The engine stamps each key with its own clock. The smallest gap between that clock and performance.now seen so far
+  // is the delivery with no delay, so a later batch that is slower than that is judged at the time the key was pressed.
+  const clockNow = (ms: number): void => {
+    vi.spyOn(performance, 'now').mockReturnValue(ms)
+  }
+
+  it('a batch delivered 90 ms after the press is judged at the press time, not at the arrival time', async () => {
+    await tight()
+    // The first batch arrives at once: it tells the offset between the two clocks.
+    clockNow(5_000)
+    nowS = 1
+    await send(at(60, 5_000_000))
+    expect(cur().marks.get('a')).toBe('hit')
+    // Key 62 was pressed at song time 1.2 (engine time 6.2 s) and arrives 90 ms late: the song clock is at 1.29.
+    clockNow(6_290)
+    nowS = 1.29
+    await send(at(62, 6_200_000))
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  it('without the offset a late batch is judged at its arrival: the same press is a wrong key when it is the first batch', async () => {
+    await tight()
+    clockNow(6_290)
+    nowS = 1.29
+    await send(at(62, 6_200_000))
+    expect(cur().marks.get('b')).toBeUndefined()
+    expect(cur().keyMarks.get(62)).toBe('wrong')
+  })
+
+  it('the offset is the smallest gap seen: a faster batch later lowers it, and the slower one is judged by it', async () => {
+    await tight()
+    clockNow(5_090)
+    nowS = 1
+    // The first batch itself was 90 ms late (nothing to compare with): judged at arrival.
+    await send(at(60, 5_000_000))
+    clockNow(6_200)
+    nowS = 1.2
+    // This one came with no delay: the offset is now the true one.
+    await send(at(62, 6_200_000))
+    expect(cur().marks.get('b')).toBe('hit')
+    expect(cur().marks.get('a')).toBe('hit')
   })
 
   it('a batch that arrives late still judges its last key at the time of arrival', async () => {
