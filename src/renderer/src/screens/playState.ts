@@ -2,6 +2,7 @@
 import { noteName } from '../../../shared/noteName'
 import type { LoopSetting } from '../../../shared/loop'
 import type { Mode } from '../../../shared/practice'
+import type { Finger, Hand } from '../../../shared/song'
 import type { NoteTiming } from '../../../shared/timedNotes'
 
 /** What the song is doing now. */
@@ -84,12 +85,38 @@ export function playView(state: { activity: Activity; reason?: string; mode?: Mo
   }
 }
 
-/** A key in the waiting line: "F♯5 (right hand, finger 3)" alone, "D3 (L5)" in a chord, or just the name when the song has no such note. */
-function waitingKey(pitch: number, notes: readonly NoteTiming[], atS: number, short: boolean): string {
+// The note of a pitch that starts nearest to the time the song waits at.
+function nearestNote(pitch: number, notes: readonly NoteTiming[], atS: number): NoteTiming | undefined {
   let best: NoteTiming | undefined
   for (const n of notes) {
     if (n.pitch === pitch && (best === undefined || Math.abs(n.startS - atS) < Math.abs(best.startS - atS))) best = n
   }
+  return best
+}
+
+/**
+ * The keys Learn waits for, as the keyboard wants them: hand colour and finger number per key. The sheet layouts have no
+ * falling notes to light these keys, so Play builds them from here. A key the song has no note for is left out.
+ */
+export function waitedKeys(
+  pitches: readonly number[],
+  notes: readonly NoteTiming[],
+  atS: number
+): { lit: Map<number, Hand>; fingers: Map<number, Finger> } {
+  const lit = new Map<number, Hand>()
+  const fingers = new Map<number, Finger>()
+  for (const p of pitches) {
+    const n = nearestNote(p, notes, atS)
+    if (n === undefined) continue
+    lit.set(p, n.hand)
+    if (n.finger !== undefined) fingers.set(p, n.finger)
+  }
+  return { lit, fingers }
+}
+
+/** A key in the waiting line: "F♯5 (right hand, finger 3)" alone, "D3 (L5)" in a chord, or just the name when the song has no such note. */
+function waitingKey(pitch: number, notes: readonly NoteTiming[], atS: number, short: boolean): string {
+  const best = nearestNote(pitch, notes, atS)
   const name = noteName(pitch)
   if (best === undefined) return name
   if (short) return best.finger === undefined ? `${name} (${best.hand === 'left' ? 'L' : 'R'})` : `${name} (${best.hand === 'left' ? 'L' : 'R'}${best.finger})`

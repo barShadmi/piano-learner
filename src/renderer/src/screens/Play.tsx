@@ -10,7 +10,7 @@ import Keyboard from '../keyboard/Keyboard'
 import SheetView from '../sheet/SheetView'
 import { useWindowHeight } from '../useWindowHeight'
 import styles from './Play.module.css'
-import { EARLY_LINE, FIRST_TIME_LINE, firstTimeShown, loopLegend, noPianoText, waitingText } from './playState'
+import { EARLY_LINE, FIRST_TIME_LINE, firstTimeShown, loopLegend, noPianoText, waitedKeys, waitingText } from './playState'
 import PlayControls from './PlayControls'
 import { stepNoteText } from '../../../shared/practice'
 import { finishAnnouncement } from '../../../shared/score'
@@ -181,7 +181,21 @@ function PlaySong({ song }: { song: Song }) {
       : stepNote === undefined
         ? undefined
         : stepNoteText(stepNote)
-  const lit = useMemo(() => mergeLit(keys.down, activity === 'finished' ? NO_SONG_LIT : songLit, fadedHand), [keys.down, songLit, fadedHand, activity])
+  // The sheet layouts have no (or not only) falling notes to light the keys Learn waits for, so those come from the wait itself.
+  const waitingFor = waitForKey.waitingFor
+  const waited = useMemo(
+    () => (learnWaiting && layout !== 'falling' ? waitedKeys(waitingFor, shownTimed.notes, clock.nowSeconds()) : undefined),
+    [learnWaiting, layout, waitingFor, shownTimed.notes, clock]
+  )
+  const songKeys = useMemo(
+    () => (waited === undefined ? songLit : new Map([...songLit, ...waited.lit])),
+    [songLit, waited]
+  )
+  const keyFingers = useMemo(
+    () => (waited === undefined ? songFingers : new Map([...songFingers, ...waited.fingers])),
+    [songFingers, waited]
+  )
+  const lit = useMemo(() => mergeLit(keys.down, activity === 'finished' ? NO_SONG_LIT : songKeys, fadedHand), [keys.down, songKeys, fadedHand, activity])
 
   return (
     <>
@@ -309,7 +323,7 @@ function PlaySong({ song }: { song: Song }) {
               <FallingNotes timed={shownTimed} clock={clock} onSounding={onSounding} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
             </div>
           ) : null}
-          <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} fingers={songFingers} zones={zones} />
+          <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} fingers={keyFingers} zones={zones} />
         </div>
       </div>
     </>

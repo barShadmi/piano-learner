@@ -208,6 +208,22 @@ describe('Play with a loop: Learn', () => {
     expect(text()).toContain('Round 2 · Right 0 · Missed 0 · Wrong keys 0')
   })
 
+  it('in the sheet layout the key Learn waits for is lit on the keyboard with its hand letter and finger', async () => {
+    seed('hands', right)
+    seed('loop', { on: true, fromBar: 5, toBar: 6 })
+    localStorage.setItem(`layout:${SONG}`, 'sheet')
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await until(() => text().includes('Waiting for you: F♯5 ('))
+    const key = host.querySelector('[data-note="78"]')!
+    expect(key.getAttribute('data-state')).toBe('right')
+    expect(key.textContent).toMatch(/^R[1-5]$/)
+    await press(78)
+    await until(() => text().includes('Waiting for you: E5 ('))
+    expect(host.querySelector('[data-note="78"]')!.getAttribute('data-state')).not.toBe('right')
+    expect(host.querySelector('[data-note="76"]')!.getAttribute('data-state')).toBe('right')
+  })
+
   it('says "A bit early" once when a right key is pressed before the note reaches the keys, and drops it when the note arrives', async () => {
     seed('hands', right)
     seed('loop', { on: true, fromBar: 5, toBar: 6 })

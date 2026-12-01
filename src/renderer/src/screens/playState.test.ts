@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leadInEnd, loopAriaLabel, loopLabel, loopLegend, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, FIRST_TIME_LINE } from './playState'
+import { leadInEnd, loopAriaLabel, loopLabel, loopLegend, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, FIRST_TIME_LINE, waitedKeys } from './playState'
 
 describe('loopLabel and loopLegend', () => {
   it('reads Loop: off when the loop is off, whatever the range', () => {
@@ -230,5 +230,23 @@ describe('keysPressed', () => {
 
   it('is true for a right key alone', () => {
     expect(keysPressed({ hit: 1, wrong: 0 })).toBe(true)
+  })
+})
+
+describe('waitedKeys', () => {
+  const note = (pitch: number, hand: 'left' | 'right', finger: 1 | 2 | 3 | 4 | 5 | undefined, startS = 0) => ({ id: `${pitch}@${startS}`, pitch, hand, finger, startS, endS: startS + 1 })
+  it('gives each waited key its hand and finger, from the note nearest to where the song waits', () => {
+    const notes = [note(60, 'left', 5, 0), note(60, 'right', 1, 10), note(64, 'right', 3, 10)]
+    const { lit, fingers } = waitedKeys([60, 64], notes, 9.9)
+    expect([...lit]).toEqual([[60, 'right'], [64, 'right']])
+    expect([...fingers]).toEqual([[60, 1], [64, 3]])
+  })
+  it('leaves the finger out when the note has none, and skips a key the song has no note for', () => {
+    const { lit, fingers } = waitedKeys([50, 70], [note(50, 'left', undefined)], 0)
+    expect([...lit]).toEqual([[50, 'left']])
+    expect(fingers.size).toBe(0)
+  })
+  it('is empty when nothing is waited for', () => {
+    expect(waitedKeys([], [], 0).lit.size).toBe(0)
   })
 })
