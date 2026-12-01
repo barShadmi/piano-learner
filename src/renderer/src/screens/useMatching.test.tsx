@@ -569,6 +569,70 @@ describe('useMatching: the events of one batch', () => {
     expect(cur().marks.get('a')).toBe('hit')
   })
 
+  // Hostile stamps: a bad timeUs must never move a key far from its arrival time, and never give NaN.
+  const normalFirst = async (): Promise<void> => {
+    await tight()
+    clockNow(5_000)
+    nowS = 1
+    await send(at(60, 5_000_000))
+    expect(cur().marks.get('a')).toBe('hit')
+  }
+  const lateGood = async (): Promise<void> => {
+    clockNow(6_290)
+    nowS = 1.29
+    await send(at(62, 6_200_000))
+  }
+
+  it('a huge timeUs after a normal batch does not poison the offset', async () => {
+    await normalFirst()
+    clockNow(5_500)
+    nowS = 1.5
+    await send(at(60, 1e15))
+    await lateGood()
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  it('a huge timeUs in the first batch is judged at arrival and the offset recovers with the next normal batch', async () => {
+    await tight()
+    clockNow(5_000)
+    nowS = 1
+    await send(at(60, 1e15))
+    expect(cur().marks.get('a')).toBe('hit')
+    clockNow(6_200)
+    nowS = 1.2
+    await send(at(62, 6_200_000))
+    expect(cur().marks.get('b')).toBe('hit')
+    expect(Number.isFinite(cur().readSummary().hit)).toBe(true)
+  })
+
+  it('timeUs 0, a negative one and NaN after a normal batch are judged at arrival and do not move the offset', async () => {
+    await normalFirst()
+    clockNow(6_290)
+    nowS = 1.29
+    await send(at(62, 0), at(62, -5), at(62, Number.NaN), at(62, Infinity))
+    expect(cur().marks.get('b')).toBeUndefined()
+    await send(at(62, 6_200_000))
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  it('a NaN timeUs in the first batch is judged at arrival', async () => {
+    await tight()
+    clockNow(5_000)
+    nowS = 1
+    await send(at(60, Number.NaN))
+    expect(cur().marks.get('a')).toBe('hit')
+  })
+
+  it('a key is never judged more than 0.25 song-seconds before arrival', async () => {
+    await normalFirst()
+    clockNow(6_200)
+    nowS = 1.2
+    // Stamped a full second before the first batch's gap says: clamped to 0.25 s, so 0.95: outside note b's window.
+    await send(at(62, 5_200_000))
+    expect(cur().marks.get('b')).toBeUndefined()
+    expect(cur().keyMarks.get(62)).toBe('wrong')
+  })
+
   it('a batch that arrives late still judges its last key at the time of arrival', async () => {
     await tight()
     nowS = 1.2

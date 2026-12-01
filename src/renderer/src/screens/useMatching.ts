@@ -22,6 +22,19 @@ const KEY_MARK_MS = 1000
 /** Missed notes are looked for every 100 ms; the counts are published twice a second at most. */
 const TICK_MS = 100
 const PUBLISH_MS = 500
+/** A key is never judged more than this long before it arrived (about the hit window), whatever its stamp says. */
+const MAX_AGE_S = 0.25
+/** A key takes longer than this to arrive: never. A stamp further off than this from the offset is a bad stamp. */
+const MAX_TRANSIT_US = 5_000_000
+
+const usableStamp = (timeUs: number): boolean => Number.isFinite(timeUs) && timeUs > 0
+
+/** How long ago a key was pressed, in seconds: 0 when the stamp or the offset cannot be trusted, never above MAX_AGE_S. */
+function keyAgeS(nowUs: number, offsetUs: number | undefined, timeUs: number): number {
+  if (offsetUs === undefined || !usableStamp(timeUs)) return 0
+  const age = (nowUs - offsetUs - timeUs) / 1e6
+  return Number.isFinite(age) ? Math.min(Math.max(0, age), MAX_AGE_S) : 0
+}
 
 export interface UseMatchingOptions {
   notes: readonly MatchNote[]
@@ -172,16 +185,22 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
       // Each key was pressed at its own time, before the batch arrived. How long before: the time since its stamp, less the
       // smallest delivery gap seen this session (see offsetUs). Each key is judged that long before `at`, in song-seconds.
       const nowUs = performance.now() * 1000
+      // A stamp counts only when it is a finite, positive number. A stamp more than 5 s below the offset (a huge value) is
+      // ignored; one more than 5 s above it means the offset itself was bad, so it starts again from this key.
       for (const ev of events) {
+        if (!usableStamp(ev.timeUs)) continue
         const gap = nowUs - ev.timeUs
-        if (offsetUs.current === undefined || gap < offsetUs.current) offsetUs.current = gap
+        if (!Number.isFinite(gap)) continue
+        const known = offsetUs.current
+        if (known === undefined || gap > known + MAX_TRANSIT_US) offsetUs.current = gap
+        else if (gap >= known - MAX_TRANSIT_US && gap < known) offsetUs.current = gap
       }
-      const offset = offsetUs.current ?? 0
+      const offset = offsetUs.current
       const speed = live.current.clock.speed ?? 1
       const pressed = new Map<number, KeyMark>()
       for (const ev of events) {
         if (ev.kind !== 'on' || ev.velocity <= 0) continue
-        const evAt = at - Math.max(0, (nowUs - offset - ev.timeUs) / 1e6) * speed
+        const evAt = at - keyAgeS(nowUs, offset, ev.timeUs) * speed
         if (isOtherHandKey(live.current.notes, live.current.others, ev.note, evAt, live.current.windowS)) continue
         const result = matcher.current.press(ev.note, evAt)
         if (result.kind === 'hit') {
