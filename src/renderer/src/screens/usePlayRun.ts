@@ -333,8 +333,10 @@ export function usePlayRun({
       const nextPercent = action.tempoPercent ?? tempo.percent
       if (nextHands === hands.choice && nextPercent === tempo.percent) return
       startAgain.current = action.mode ?? result.score.mode
-      if (nextHands !== hands.choice) changeHands({ choice: nextHands, other: hands.other })
+      // The tempo first: on a finished run it goes back to the start of the OLD hand. The hands change comes last, so its
+      // seek to the first note of the NEW hand is the one that stays.
       if (nextPercent !== tempo.percent) changeTempo(nextPercent)
+      if (nextHands !== hands.choice) changeHands({ choice: nextHands, other: hands.other })
     },
     [activity, result, hands, tempo.percent, changeHands, changeTempo]
   )

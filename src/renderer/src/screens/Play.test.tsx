@@ -728,6 +728,36 @@ describe('Play: the score at the end of a run', () => {
     expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('the next-step button for a hand that starts earlier begins at that hand\'s first note', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    const all = falling.props!.timed.notes as unknown as Array<{ pitch: number; startS: number; hand: string }>
+    const first = (hand: string): { pitch: number; startS: number } => all.filter((n) => n.hand === hand).sort((a, b) => a.startS - b.startS)[0]
+    expect(first('left').startS).toBeLessThan(first('right').startS)
+    const byName = new Map(all.map((n) => [noteName(n.pitch), n.pitch]))
+    for (let i = 0; i < 400; i++) {
+      let waiting = false
+      for (let t = 0; t < 4000 && !waiting; t += 25) {
+        await run(25)
+        waiting = text().includes('Waiting for you:')
+      }
+      if (!waiting) break
+      const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
+      if (!m) break
+      await press(...m[1].replace(/ \([^)]*\)/g, '').split(/, | and /).map((nm) => byName.get(nm)!))
+    }
+    await act(async () => falling.props!.onEnd())
+    await click(buttonNamed('Try the left hand at 50% speed'))
+    let waiting = false
+    for (let t = 0; t < 8000 && !waiting; t += 25) {
+      await run(25)
+      waiting = text().includes('Waiting for you:')
+    }
+    expect(waiting).toBe(true)
+    expect(text()).toContain(`Waiting for you: ${noteName(first('left').pitch)}`)
+  })
+
   it('Both hands and under 60% right: "Try one hand first" is a button that sets Hands to Right', async () => {
     await showPlay()
     await click(buttonNamed(/Play along$/))
