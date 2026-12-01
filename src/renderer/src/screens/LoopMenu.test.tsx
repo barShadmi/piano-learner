@@ -70,9 +70,9 @@ describe('LoopMenu', () => {
     expect(button('Whole song')).toBeDefined()
   })
 
-  it('shows a hint line that says a bar is one measure', async () => {
+  it('shows a hint line that says what a bar is on the sheet', async () => {
     await open()
-    expect(host.textContent).toContain('Repeats these bars. A bar is one measure.')
+    expect(host.textContent).toContain('Plays these bars again and again. A bar is the music between two upright lines on the sheet.')
   })
 
   it('names the switch with its visible text, with no aria-label override', async () => {

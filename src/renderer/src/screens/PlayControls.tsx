@@ -95,7 +95,7 @@ export default function PlayControls({
         >
           +
         </button>
-        <label className={styles.stepUp}>
+        <label className={styles.stepUp} title="Clean run: 9 in 10 notes right and no wrong keys (in Play along, 7 in 10 on time too).">
           <input
             type="checkbox"
             checked={tempo.auto}

@@ -77,3 +77,10 @@ describe('the Speed stepper keys', () => {
     expect(speeds).toEqual([])
   })
 })
+
+describe('the step-up box', () => {
+  it('says in its title what a clean run is, with the Play along timing', () => {
+    const label = host.querySelector('label')!
+    expect(label.getAttribute('title')).toBe('Clean run: 9 in 10 notes right and no wrong keys (in Play along, 7 in 10 on time too).')
+  })
+})

@@ -91,7 +91,7 @@ function LoopMenu({
       </button>
       {open ? (
         <div id="play-loop-panel" role="group" aria-label="Loop" tabIndex={-1} className={styles.handsPanel} style={placement}>
-          <p className={styles.panelHint}>Repeats these bars. A bar is one measure.</p>
+          <p className={styles.panelHint}>Plays these bars again and again. A bar is the music between two upright lines on the sheet.</p>
           <label className={styles.loopSwitch}>
             <input
               type="checkbox"
