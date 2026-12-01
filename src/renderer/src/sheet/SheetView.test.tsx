@@ -411,10 +411,27 @@ describe('SheetView', () => {
       expect(fake.log).toEqual(['options:13-32', 'render-in-tick', 'reset', 'show', ...Array(8).fill('next')])
     })
 
+    it('loads the second OSMD in idle time soon after the first drawing, so the load does not come near a boundary', async () => {
+      await show(long)
+      expect(fake.instances).toHaveLength(1)
+      expect(idle).toHaveLength(1)
+      await idleTime()
+      expect(fake.instances).toHaveLength(2)
+      expect(fake.log.filter((l) => l === 'load:xml')).toHaveLength(2)
+      expect(fake.log.filter((l) => l.startsWith('render'))).toEqual(['render'])
+    })
+
+    it('does not make a second OSMD for a short song', async () => {
+      await show()
+      expect(idle).toHaveLength(0)
+      expect(fake.instances).toHaveLength(1)
+    })
+
     it('draws the next window ahead in idle time, a few bars before the cursor needs it', async () => {
       await show(long)
+      await idleTime()
       fake.log = []
-      clock.seek(4 * 3) // bar 3: more than 4 bars before the end of this window's step
+      clock.seek(4 * 3) // bar 3: more than 4 bars before the window changes
       await frame()
       expect(idle).toHaveLength(0)
       clock.seek(4 * 5) // bar 5: three bars before bar 8, where the window changes
@@ -422,8 +439,7 @@ describe('SheetView', () => {
       expect(idle).toHaveLength(1)
       expect(fake.log.filter((l) => l.startsWith('render'))).toEqual([])
       await idleTime()
-      // The window for bars 8 to 15 is bars 4 to 23 (measures 5 to 24), drawn by a second OSMD.
-      expect(fake.instances).toHaveLength(2)
+      // The window for bars 8 to 15 is bars 4 to 23 (measures 5 to 24).
       expect(fake.log).toContain('options:5-24')
       expect(fake.log.filter((l) => l === 'render')).toHaveLength(1)
       expect(fake.log).not.toContain('render-in-tick')
@@ -431,6 +447,7 @@ describe('SheetView', () => {
 
     it('swaps to the window drawn ahead at the boundary: the tick only steps the cursor', async () => {
       await show(long)
+      await idleTime()
       clock.seek(4 * 5)
       await frame()
       await idleTime()

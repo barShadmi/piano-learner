@@ -94,6 +94,7 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
     let cancelled = false
     let raf = 0
     let idleHandle: number | undefined
+    let loadHandle: number | undefined
     // The second host: the next window is drawn into it while it is hidden, and it is swapped in at the boundary.
     let spareHost: HTMLDivElement | undefined
     const slots: Slot[] = []
@@ -196,17 +197,23 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
         let spare: Slot | undefined
         let busy = false
         const key = (w: BarWindow): string => `${w.from}-${w.to}`
+        // The second OSMD loads the song in idle time soon after the first drawing, so the load never lands near a boundary.
+        let spareReady: Promise<void> | undefined
+        const ensureSpare = (): Promise<void> => {
+          spareReady ??= (async () => {
+            const div = document.createElement('div')
+            div.className = styles.host
+            div.setAttribute('data-spare', '')
+            wrap.append(div)
+            spareHost = div
+            spare = await make(div)
+          })()
+          return spareReady
+        }
         const drawAhead = async (range: BarWindow): Promise<void> => {
           try {
-            if (!spare) {
-              const div = document.createElement('div')
-              div.className = styles.host
-              div.setAttribute('data-spare', '')
-              wrap.append(div)
-              spareHost = div
-              spare = await make(div)
-              if (cancelled) return
-            }
+            await ensureSpare()
+            if (cancelled || !spare) return
             draw(spare, range)
           } catch {
             // The window is then drawn on the spot, as before.
@@ -233,6 +240,13 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
           front = next
           spare = old
           present(front)
+        }
+
+        if (front.drawn) {
+          loadHandle = whenIdle(() => {
+            loadHandle = undefined
+            if (!cancelled) void ensureSpare().catch(() => undefined)
+          })
         }
 
         const tick = (): void => {
@@ -276,6 +290,7 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
       fadeRef.current = undefined
       cancelAnimationFrame(raf)
       if (idleHandle !== undefined) cancelIdle(idleHandle)
+      if (loadHandle !== undefined) cancelIdle(loadHandle)
       resize?.disconnect()
       window.removeEventListener('scroll', forgetBox, { capture: true })
       window.removeEventListener('resize', forgetBox)
