@@ -21,6 +21,8 @@ export interface LessonStep {
   }
   /** Said when Bar presses the same letter in another octave instead of the one asked for. */
   otherOctaveHint?: string
+  /** Said after a wrong key in an 'any-of' step, after "That was D4.", to say where the right key is. */
+  findHint?: string
 }
 
 export interface Lesson {
@@ -67,7 +69,8 @@ export const LESSONS: readonly Lesson[] = [
         text: ['Put your right thumb on middle C and press it.'],
         show: { notes: [60], hand: 'right', fingers: { 60: 1 } },
         play: { kind: 'any-of', notes: [60] },
-        otherOctaveHint: 'That is a C, but not the middle one. Find the C in the middle.'
+        otherOctaveHint: 'That is a C, but not the middle one. Find the C in the middle.',
+        findHint: 'Middle C is the white key just left of the two black keys.'
       },
       {
         id: 'done',
@@ -113,7 +116,7 @@ export const LESSONS: readonly Lesson[] = [
         title: 'Right hand position',
         text: [
           'Put your right thumb on C. Your other fingers rest on the next white keys: D, E, F and G.',
-          'Play them one at a time, thumb first.'
+          'Play them one at a time, thumb first. Many songs start from this position.'
         ],
         show: {
           notes: [60, 62, 64, 65, 67],
@@ -146,14 +149,13 @@ export const LESSONS: readonly Lesson[] = [
   {
     id: 'two-staffs',
     title: 'The two staffs',
-    summary: 'Learn the top and bottom lines of piano music.',
+    summary: 'Learn which staff each hand reads.',
     steps: [
       {
         id: 'look',
         title: 'Two staffs',
         text: [
-          'Piano music has two staffs, joined together.',
-          'Each set of five lines is called a staff.',
+          'Each set of five lines is called a staff. Piano music has two staffs, joined together.',
           'The top staff is usually the right hand. The bottom staff is usually the left hand.'
         ],
         staff: {
@@ -172,7 +174,7 @@ export const LESSONS: readonly Lesson[] = [
         title: 'Treble clef and bass clef',
         text: [
           'The curly sign at the start of the top staff is the treble clef. It is for the right hand.',
-          'The sign at the start of the bottom staff is the bass clef. It is for the left hand.'
+          'The sign like a backwards C with two dots, at the start of the bottom staff, is the bass clef. It is for the left hand.'
         ],
         staff: {
           notes: [
@@ -226,6 +228,7 @@ export const LESSONS: readonly Lesson[] = [
         text: ['Middle C sits on a short line between the two staffs.', 'Play it with your right thumb.'],
         show: { notes: [60], hand: 'right', fingers: { 60: 1 } },
         play: { kind: 'any-of', notes: [60] },
+        findHint: 'Middle C is the white key just left of the two black keys.',
         staff: { notes: [{ pitch: 60, hand: 'right', start: 0, duration: 1 }] }
       },
       {
@@ -324,7 +327,8 @@ export const LESSONS: readonly Lesson[] = [
         title: 'Play C♯',
         text: ['C♯ is the black key just right of C. Play it with your right hand.'],
         show: { notes: [61], hand: 'right', fingers: { 61: 2 } },
-        play: { kind: 'any-of', notes: [61] }
+        play: { kind: 'any-of', notes: [61] },
+        findHint: 'C♯ is the black key just right of C.'
       },
       {
         id: 'd-major',
@@ -340,7 +344,7 @@ export const LESSONS: readonly Lesson[] = [
         title: 'The D major position',
         text: [
           'Put your right thumb on D. Your other fingers rest on E, F♯, G and A.',
-          'Play them one at a time, thumb first. Many songs start from this position.'
+          'Play them one at a time, thumb first.'
         ],
         show: {
           notes: [62, 64, 66, 67, 69],
@@ -449,11 +453,17 @@ export function isSteady(times: readonly number[]): boolean {
   return gaps.every((gap) => Math.abs(gap - median) <= 0.25 * median)
 }
 
-const WRONG_KEY = 'That was not the key. Start again from the first key.'
+const KEY_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+
+/** "C♯4" for MIDI 61: the name Bar reads in the lessons. */
+function keyName(note: number): string {
+  return `${KEY_NAMES[((note % 12) + 12) % 12]}${Math.floor(note / 12) - 1}`
+}
 
 /**
  * A short help line for the last key Bar pressed in a step, or undefined when there is nothing to say.
- * - in-order: the last key did not carry the sequence on, so Bar starts again from the first key.
+ * - in-order: the last key did not carry the sequence on. It names that key and the one that was due.
+ * - any-of: the last key is not one of the notes. It names the key, then says where the right one is.
  * - a step with an otherOctaveHint: the last key is the right letter in the wrong octave.
  * Nothing is said once the step is done.
  */
@@ -464,10 +474,12 @@ export function wrongKeyHint(step: LessonStep, pressedInOrder: number[]): string
   const last = pressedInOrder[pressedInOrder.length - 1]
   if (play.kind === 'in-order') {
     const before = matchPlay(play, pressedInOrder.slice(0, -1)).progress
-    return matchPlay(play, pressedInOrder).progress === before + 1 ? undefined : WRONG_KEY
+    if (matchPlay(play, pressedInOrder).progress === before + 1) return undefined
+    return `That was ${keyName(last)}, not ${keyName(play.notes[before])}. Start again from the first key.`
   }
-  if (step.otherOctaveHint && !play.notes.includes(last) && play.notes.some((n) => n % 12 === last % 12)) {
-    return step.otherOctaveHint
+  if (play.kind === 'any-of' && !play.notes.includes(last)) {
+    if (step.otherOctaveHint && play.notes.some((n) => n % 12 === last % 12)) return step.otherOctaveHint
+    return step.findHint ? `That was ${keyName(last)}. ${step.findHint}` : `That was ${keyName(last)}.`
   }
   return undefined
 }

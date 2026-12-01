@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { STEADY_MESSAGE, isSteady, lessonById, matchPlay, nextLessonId, wrongKeyHint, type LessonStep } from '../../../shared/lessons'
 import Keyboard from '../keyboard/Keyboard'
-import { noteName } from '../keyboard/layout'
+import { isBlack, noteName } from '../keyboard/layout'
 import { mergeLit } from '../keyboard/lit'
 import { rangeAround } from '../keyboard/range'
 import MiniStaff from '../lessons/MiniStaff'
@@ -11,6 +11,9 @@ import styles from './Lesson.module.css'
 
 // Said once per lesson, where the first key names appear.
 const OCTAVE_NOTE = 'The number after a letter counts octaves: D3 is the D just above C3, and C4 is middle C.'
+
+// Said next to the octave note, in a lesson that uses black keys.
+const SHARP_NOTE = '♯ (sharp) means the black key just right of the white key: F♯ is the black key right of F.'
 
 const FINGER_NAMES: Record<number, string> = {
   1: 'Thumb',
@@ -136,6 +139,7 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
   const litNames = step.show?.notes.map((n) => (n === 60 ? 'C4 (middle C)' : noteName(n))).join(', ')
   const fingers = step.show?.fingers ? fingerLines(step.show) : []
   // The octave note shows once, on the first step of the lesson that names keys.
+  const usesBlackKey = lesson.steps.some((one) => one.show?.notes.some((n) => isBlack(n)))
   const firstKeyStep = lesson.steps.findIndex((one) => one.show !== undefined && one.show.notes.length > 0)
 
   return (
@@ -162,6 +166,7 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
             ))}
             {litNames ? <p className={styles.litKeys}>Keys to play: {litNames}</p> : null}
             {litNames && firstKeyStep === stepIndex ? <p className={styles.note}>{OCTAVE_NOTE}</p> : null}
+            {litNames && firstKeyStep === stepIndex && usesBlackKey ? <p className={styles.note}>{SHARP_NOTE}</p> : null}
             {fingers.length > 0 ? (
               <ul className={styles.fingers} aria-label={`Fingers, ${hand} hand`}>
                 {fingers.map((line) => (

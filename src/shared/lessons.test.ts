@@ -245,7 +245,6 @@ describe('C7 lesson content', () => {
   it('warns when another C is pressed on the middle C step', () => {
     const step = lessonById('middle-c')!.steps.find((s) => s.id === 'play')!
     expect(wrongKeyHint(step, [72])).toBe('That is a C, but not the middle one. Find the C in the middle.')
-    expect(wrongKeyHint(step, [48, 62])).toBeUndefined()
     expect(wrongKeyHint(step, [72, 60])).toBeUndefined()
     expect(wrongKeyHint(step, [])).toBeUndefined()
   })
@@ -308,6 +307,19 @@ describe('C7 lesson content', () => {
     )
   })
 
+  it('uses the plain F7 wording for the staffs, the bass clef and the five-finger position', () => {
+    expect(lessonById('two-staffs')!.summary).toBe('Learn which staff each hand reads.')
+    const two = lessonById('two-staffs')!.steps
+    const look = two.find((s) => s.id === 'look')!.text
+    expect(look[0]).toBe('Each set of five lines is called a staff. Piano music has two staffs, joined together.')
+    const clefs = two.find((s) => s.id === 'clefs')!.text.join(' ')
+    expect(clefs).toContain(
+      'The sign like a backwards C with two dots, at the start of the bottom staff, is the bass clef.'
+    )
+    const right = lessonById('five-finger-position')!.steps.find((s) => s.id === 'right')!.text
+    expect(right.join(' ')).toContain('Many songs start from this position.')
+  })
+
   it('teaches black keys and sharps in lesson 6, with the D major position', () => {
     const lesson = lessonById('black-keys')!
     expect(lesson.title).toBe('Black keys and sharps')
@@ -336,15 +348,15 @@ describe('C7 lesson content', () => {
 
 describe('wrongKeyHint in-order', () => {
   const step = { id: 's', title: 't', text: ['x'], play: { kind: 'in-order' as const, notes: [60, 62, 64] } }
-  const MESSAGE = 'That was not the key. Start again from the first key.'
 
-  it('says so after a wrong key', () => {
-    expect(wrongKeyHint(step, [60, 67])).toBe(MESSAGE)
-    expect(wrongKeyHint(step, [61])).toBe(MESSAGE)
+  it('names the key Bar pressed and the key he should have pressed, after a wrong key', () => {
+    expect(wrongKeyHint(step, [60, 67])).toBe('That was G4, not D4. Start again from the first key.')
+    expect(wrongKeyHint(step, [64])).toBe('That was E4, not C4. Start again from the first key.')
+    expect(wrongKeyHint(step, [61])).toBe('That was C♯4, not C4. Start again from the first key.')
   })
 
-  it('says so when the first key is pressed twice', () => {
-    expect(wrongKeyHint(step, [60, 60])).toBe(MESSAGE)
+  it('names the key when the first key is pressed twice', () => {
+    expect(wrongKeyHint(step, [60, 60])).toBe('That was C4, not D4. Start again from the first key.')
   })
 
   it('is quiet while Bar plays the right keys, and once the step is done', () => {
@@ -354,10 +366,33 @@ describe('wrongKeyHint in-order', () => {
     expect(wrongKeyHint(step, [60, 62, 64])).toBeUndefined()
   })
 
-  it('says nothing for steps that ignore other keys', () => {
-    const anyOf = { id: 's', title: 't', text: ['x'], play: { kind: 'any-of' as const, notes: [60] } }
-    expect(wrongKeyHint(anyOf, [62])).toBeUndefined()
+  it('says nothing for a step without a play rule', () => {
     expect(wrongKeyHint({ id: 's', title: 't', text: ['x'] }, [62])).toBeUndefined()
+  })
+})
+
+describe('wrongKeyHint any-of', () => {
+  const find = 'Middle C is the white key just left of the two black keys.'
+  const step = { id: 's', title: 't', text: ['x'], play: { kind: 'any-of' as const, notes: [60] }, findHint: find }
+
+  it('names the key and says where the right one is', () => {
+    expect(wrongKeyHint(step, [62])).toBe(`That was D4. ${find}`)
+    expect(wrongKeyHint(step, [48, 62])).toBe(`That was D4. ${find}`)
+  })
+
+  it('names only the key when the step has no where-to-find line', () => {
+    expect(wrongKeyHint({ ...step, findHint: undefined }, [62])).toBe('That was D4.')
+  })
+
+  it('is quiet when the step is done', () => {
+    expect(wrongKeyHint(step, [62, 60])).toBeUndefined()
+  })
+
+  it('gives middle C and C♯ steps their where-to-find line', () => {
+    const middle = lessonById('middle-c')!.steps.find((s) => s.id === 'play')!
+    expect(wrongKeyHint(middle, [62])).toBe(`That was D4. ${find}`)
+    const sharp = lessonById('black-keys')!.steps.find((s) => s.id === 'c-sharp')!
+    expect(wrongKeyHint(sharp, [60])).toBe('That was C4. C♯ is the black key just right of C.')
   })
 })
 

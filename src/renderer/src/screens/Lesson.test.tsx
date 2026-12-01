@@ -231,14 +231,14 @@ describe('a lesson', () => {
     expect(host.querySelector('h2')?.textContent).toBe('Play C D E')
     await press(60, 62)
     expect(status()).toContain('2 of 3 played')
-    expect(status()).not.toContain('not the key')
+    expect(status()).not.toContain('Start again')
     await press(67)
     expect(status()).toContain('0 of 3 played')
-    expect(status()).toContain('That was not the key. Start again from the first key.')
+    expect(status()).toContain('That was G4, not E4. Start again from the first key.')
     expect(isBlocked(button('Next'))).toBe(true)
     await press(60, 62, 64)
     expect(status()).toContain('3 of 3 played')
-    expect(status()).not.toContain('not the key')
+    expect(status()).not.toContain('Start again')
     expect(isBlocked(button('Next'))).toBe(false)
   })
 
@@ -404,6 +404,18 @@ describe('a lesson', () => {
       await pressAt([[60, 0], [60, 0.2], [60, 0.4], [60, 0.6]])
       expect(status()).toContain('Keep the gaps even')
     })
+  })
+
+  it('says what a sharp is next to the octave note, only in a lesson that uses black keys', async () => {
+    const sharp = '♯ (sharp) means the black key just right of the white key: F♯ is the black key right of F.'
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    expect(host.textContent).not.toContain(sharp)
+    act(() => root.render(<div />))
+    await show(<Lesson lessonId="black-keys" />)
+    expect(host.textContent).toContain(sharp)
+    await click('Next')
+    expect(host.textContent).not.toContain(sharp)
   })
 
   it('draws a staff for a step that has one, with the notes spelled in words', async () => {
