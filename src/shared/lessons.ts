@@ -284,8 +284,9 @@ export const LESSONS: readonly Lesson[] = [
         title: 'Eighth notes',
         text: [
           'An eighth note is half a beat. Two eighth notes fill one beat. Count 1 and 2 and 3 4.',
-          'An eighth note has a flag. Eighth notes side by side are joined by a line on top, called a beam.',
-          'The small black block after them is a rest: 2 beats with no note. Keep counting 3, 4 in your head.'
+          'On its own, an eighth note has a flag. Side by side, eighth notes are joined by a thick line, called a beam. The beam can be above or below the notes.',
+          'The small block on the top staff, after the notes, is a rest: 2 beats with no note. Keep counting 3, 4 in your head.',
+          'The block hanging under a line on the bottom staff is a whole rest: the left hand rests the whole bar.'
         ],
         staff: {
           notes: [0, 0.5, 1, 1.5].map((start) => ({ pitch: 60, hand: 'right' as const, start, duration: 0.5 }))
@@ -351,9 +352,8 @@ export const LESSONS: readonly Lesson[] = [
         id: 'd-major',
         title: 'Canon is in D major',
         text: [
-          'Canon in D is in D major.',
-          "The 'in D' in the name means the song is built around the note D.",
-          'Every F and C is played as F♯ and C♯. The two ♯ signs at the start of each line on the sheet say this. They are called the key signature.'
+          "The 'in D' in the name means the song is built around the note D. Musicians call this D major.",
+          'Every F and C is played as F♯ and C♯. The two ♯ signs at the start of each staff say this. They are called the key signature.'
         ],
         show: { notes: [61, 66], hand: 'right' }
       },
@@ -379,6 +379,14 @@ export const LESSONS: readonly Lesson[] = [
     ]
   }
 ]
+
+/**
+ * The words a screen reader says for a line with sharps: each sharp after its letter is 'sharp', and a digit after it
+ * stays apart ('C♯4' is 'C sharp 4'). A ♯ with no letter before it is left as it is.
+ */
+export function sharpWords(text: string): string {
+  return text.replace(/([A-G])♯(\d?)/g, (_match, letter: string, digit: string) => `${letter} sharp${digit ? ` ${digit}` : ''}`)
+}
 
 /** The lesson with this id, or undefined when there is none. */
 export function lessonById(id: string): Lesson | undefined {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LESSONS, STEADY_MESSAGE, STEADY_MESSAGES, steadyReason, isLessonId, isSteady, lessonById, matchPlay, nextLessonId, wrongKeyHint } from './lessons'
+import { LESSONS, STEADY_MESSAGE, STEADY_MESSAGES, sharpWords, steadyReason, isLessonId, isSteady, lessonById, matchPlay, nextLessonId, wrongKeyHint } from './lessons'
 
 describe('lesson list', () => {
   it('has the beginner lessons in order, new ones added at the end so saved ids stay right', () => {
@@ -331,7 +331,7 @@ describe('C7 lesson content', () => {
     expect(position.show?.fingers).toEqual({ 62: 1, 64: 2, 66: 3, 67: 4, 69: 5 })
     const text = lesson.steps.flatMap((s) => s.text).join(' ')
     expect(text).toContain('groups of two and of three')
-    expect(text).toContain('Canon in D is in D major')
+    expect(text).toContain('Musicians call this D major.')
     expect(text).toContain('F♯ and C♯')
     expect(lesson.steps[lesson.steps.length - 1].id).toBe('done')
   })
@@ -343,7 +343,7 @@ describe('C7 lesson content', () => {
     expect(words('sharp')).toContain('A sharp (written ♯) is the black key just right of a white key, like F♯ just right of F.')
     expect(words('sharp')).toContain('E and B have no black key on their right. The next key up is the white F or C.')
     expect(words('d-major')).toBe(
-      "Canon in D is in D major. The 'in D' in the name means the song is built around the note D. Every F and C is played as F♯ and C♯. The two ♯ signs at the start of each line on the sheet say this. They are called the key signature."
+      "The 'in D' in the name means the song is built around the note D. Musicians call this D major. Every F and C is played as F♯ and C♯. The two ♯ signs at the start of each staff say this. They are called the key signature."
     )
   })
 
@@ -360,8 +360,9 @@ describe('C7 lesson content', () => {
     expect(steps.indexOf(eighths)).toBeLessThan(steps.findIndex((s) => s.id === 'count'))
     expect(eighths.text).toEqual([
       'An eighth note is half a beat. Two eighth notes fill one beat. Count 1 and 2 and 3 4.',
-      'An eighth note has a flag. Eighth notes side by side are joined by a line on top, called a beam.',
-      'The small black block after them is a rest: 2 beats with no note. Keep counting 3, 4 in your head.'
+      'On its own, an eighth note has a flag. Side by side, eighth notes are joined by a thick line, called a beam. The beam can be above or below the notes.',
+      'The small block on the top staff, after the notes, is a rest: 2 beats with no note. Keep counting 3, 4 in your head.',
+      'The block hanging under a line on the bottom staff is a whole rest: the left hand rests the whole bar.'
     ])
     expect(eighths.staff?.notes.map((n) => [n.start, n.duration])).toEqual([
       [0, 0.5],
@@ -482,5 +483,18 @@ describe('isSteady (four steady beats)', () => {
     expect(STEADY_MESSAGE).toBe('Keep the gaps even. Count out loud and try again.')
     const steady = LESSONS.flatMap((l) => l.steps).filter((s) => s.play?.steady)
     expect(steady.map((s) => s.id)).toEqual(['count'])
+  })
+})
+
+describe('sharpWords (what a screen reader says for a sharp)', () => {
+  it('says each sharp after its letter, and keeps a digit after it apart', () => {
+    expect(sharpWords('Play C♯')).toBe('Play C sharp')
+    expect(sharpWords('That was C♯4, not C4.')).toBe('That was C sharp 4, not C4.')
+    expect(sharpWords('Every F and C is played as F♯ and C♯.')).toBe('Every F and C is played as F sharp and C sharp.')
+  })
+
+  it('leaves a lone sharp sign and text without sharps as they are', () => {
+    expect(sharpWords('A sharp (written ♯) is the black key')).toBe('A sharp (written ♯) is the black key')
+    expect(sharpWords('Play it with your right hand.')).toBe('Play it with your right hand.')
   })
 })

@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { STEADY_MESSAGES, steadyReason, lessonById, matchPlay, nextLessonId, wrongKeyHint, type LessonStep, type SteadyReason } from '../../../shared/lessons'
+import { STEADY_MESSAGES, sharpWords, steadyReason, lessonById, matchPlay, nextLessonId, wrongKeyHint, type LessonStep, type SteadyReason } from '../../../shared/lessons'
 import Keyboard from '../keyboard/Keyboard'
-import keyboardStyles from '../keyboard/Keyboard.module.css'
 import { noteName } from '../keyboard/layout'
 import { spokenNoteName } from '../../../shared/noteName'
 import type { Finger } from '../../../shared/song'
@@ -10,6 +9,7 @@ import { rangeAround } from '../keyboard/range'
 import MiniStaff from '../lessons/MiniStaff'
 import { markDone } from '../lessons/progress'
 import { useKeysPlayed } from '../lessons/useKeysPlayed'
+import a11yStyles from '../styles/a11y.module.css'
 import styles from './Lesson.module.css'
 
 // Said once per lesson, where the first key names appear.
@@ -36,9 +36,14 @@ function SpokenText({ shown, spoken }: NoteWords) {
   return (
     <>
       <span aria-hidden="true">{shown}</span>
-      <span className={keyboardStyles.visuallyHidden}>{spoken}</span>
+      <span className={a11yStyles.visuallyHidden}>{spoken}</span>
     </>
   )
+}
+
+// A line of words with any sharps: the eye sees ♯, a screen reader hears "sharp".
+function sharpSaid(text: string): NoteWords {
+  return { shown: text, spoken: sharpWords(text) }
 }
 
 // "C4 (middle C)", or "F♯4" with "F sharp 4" for a screen reader.
@@ -198,11 +203,11 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
               Step {stepIndex + 1} of {lesson.steps.length}
             </p>
             <h2 className={styles.stepTitle} tabIndex={-1} ref={heading}>
-              {step.title}
+              <SpokenText {...sharpSaid(step.title)} />
             </h2>
             {step.text.map((line) => (
               <p key={line} className={styles.text}>
-                {line}
+                <SpokenText {...sharpSaid(line)} />
               </p>
             ))}
             {litNames ? (
@@ -236,7 +241,12 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
                     </span>
                   ) : null}
                   {match.progress} of {match.total} played
-                  {hint ? <span className={styles.hint}> {hint}</span> : null}
+                  {hint ? (
+                    <span className={styles.hint}>
+                      {' '}
+                      <SpokenText {...sharpSaid(hint)} />
+                    </span>
+                  ) : null}
                 </p>
                 {piano === 'missing' ? (
                   <p className={styles.note}>Connect your piano to try this. You can skip the step.</p>

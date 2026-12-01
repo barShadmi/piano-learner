@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MidiEvent, MidiStatusReply } from '../../../shared/audio'
 import { LESSONS } from '../../../shared/lessons'
 import { markDone, readDone } from '../lessons/progress'
+import a11yStyles from '../styles/a11y.module.css'
 import Lesson from './Lesson'
 import Lessons from './Lessons'
 
@@ -620,5 +621,47 @@ describe('a lesson', () => {
     } finally {
       Storage.prototype.setItem = real
     }
+  })
+})
+
+// What a screen reader says for an element: its text, without the parts hidden from it (aria-hidden).
+const spokenText = (el: Element): string =>
+  [...el.childNodes]
+    .map((node) => (node instanceof Element ? (node.getAttribute('aria-hidden') === 'true' ? '' : spokenText(node)) : node.textContent ?? ''))
+    .join('')
+
+describe('a sharp in a lesson, read aloud', () => {
+  it('says the Play C♯ heading as "Play C sharp", and keeps ♯ on screen', async () => {
+    await show(<Lesson lessonId="black-keys" />)
+    await click('Next')
+    await click('Skip this step')
+    const heading = host.querySelector('h2')!
+    expect(heading.textContent).toContain('Play C♯')
+    expect(spokenText(heading)).toBe('Play C sharp')
+  })
+
+  it('says a sharp in a line of words as "sharp"', async () => {
+    await show(<Lesson lessonId="black-keys" />)
+    await click('Next')
+    await click('Skip this step')
+    const line = [...host.querySelectorAll('p')].find((p) => p.textContent?.startsWith('C♯ is the black key'))!
+    expect(spokenText(line)).toBe('C sharp is the black key just right of middle C. Play it with your right hand.')
+  })
+
+  it('says a sharp in a hint as "sharp"', async () => {
+    await show(<Lesson lessonId="black-keys" />)
+    await click('Next')
+    await click('Skip this step')
+    await press(60)
+    expect(status()).toContain('That was C4. C♯ is the black key just right of middle C.')
+    expect(spokenText(host.querySelector('[role="status"]')!)).toContain('That was C4. C sharp is the black key just right of middle C.')
+  })
+
+  it('takes the screen-reader-only class from the shared a11y stylesheet', async () => {
+    await show(<Lesson lessonId="black-keys" />)
+    await click('Next')
+    const spoken = [...host.querySelectorAll('span')].find((el) => el.textContent === 'F sharp 4')
+    expect(spoken).toBeDefined()
+    expect(spoken!.className).toBe(a11yStyles.visuallyHidden)
   })
 })

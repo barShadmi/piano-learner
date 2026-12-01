@@ -311,4 +311,13 @@ describe('FingersMenu', () => {
     expect(host.querySelector('button[aria-label="Next bar, bar 2"]')).not.toBeNull()
     expect(host.querySelector('[role="status"]')).toBeNull()
   })
+
+  it('reads the note in each row with "sharp" and keeps ♯ on screen', async () => {
+    await render([note('s1', 66, 0, 'right', 2)])
+    await open()
+    const place = host.querySelector('li[data-row] [data-place]')!
+    expect(place.textContent).toContain('Note 1: F♯4')
+    const spoken = [...place.childNodes].map((node) => (node instanceof Element ? (node.getAttribute('aria-hidden') === 'true' ? '' : node.textContent) : node.textContent)).join('')
+    expect(spoken).toBe('Note 1: F sharp 4')
+  })
 })

@@ -2,6 +2,7 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { noteName, spokenNoteName } from '../../../shared/noteName'
 import type { Finger, Measure, Note } from '../../../shared/song'
 import BarStepper from './BarStepper'
+import a11yStyles from '../styles/a11y.module.css'
 import styles from './Play.module.css'
 import { usePanelPlacement } from './usePanelPlacement'
 
@@ -134,11 +135,21 @@ function FingersMenu({
                   </li>
                   {group.map((n, index) => {
                     // The notes of each hand are counted from 1, so a row reads "Note 2: A3" under its hand's heading.
-                    const pitch = noteName(n.pitch)
+                    const place = `Note ${index + 1}: ${noteName(n.pitch)}`
+                    const placeSpoken = `Note ${index + 1}: ${spokenNoteName(n.pitch)}`
                     return (
                       <li key={n.id} className={styles.fingersRow} data-row>
                         <span className={styles.fingersName}>
-                          <span data-place>{`Note ${index + 1}: ${pitch}`}</span>
+                          <span data-place>
+                            {place === placeSpoken ? (
+                              place
+                            ) : (
+                              <>
+                                <span aria-hidden="true">{place}</span>
+                                <span className={a11yStyles.visuallyHidden}>{placeSpoken}</span>
+                              </>
+                            )}
+                          </span>
                         </span>
                         <select
                           className={styles.fingersSelect}
