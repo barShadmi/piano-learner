@@ -1584,7 +1584,7 @@ test('at 1100x640 and +1 zoom the Practice controls and the song buttons each st
   }
 })
 
-// The Fingers, Hands and Loop panels sit under their own button, never wider than 360 px, and end above the keyboard
+// The Hands and Loop panels sit under their own button (Fingers docks to the stage's right edge), never wider than 360 px, and end above the keyboard
 // (so the keys and the zone chips stay visible). A window resize moves them with it. Screenshots: FINGERS_SHOTS, HANDS_SHOTS, LOOP_SHOTS.
 test('Menu panels stay above the keyboard and under their button at 1280x800 and 1024x640, and follow a resize', async () => {
   test.setTimeout(180_000)
@@ -1616,8 +1616,14 @@ test('Menu panels stay above the keyboard and under their button at 1280x800 and
       expect(p.x).toBeGreaterThanOrEqual(0)
       expect(p.x + p.width).toBeLessThanOrEqual(w)
       // Under its own button: it starts at the button's left edge, or ends at its right edge when it would not fit.
-      const underButton = Math.abs(p.x - b.x) <= 1 || Math.abs(p.x + p.width - (b.x + b.width)) <= 1 || p.x + p.width >= w - 24 - 1
-      expect(underButton).toBe(true)
+      // The Fingers panel docks to the right edge of the stage instead, so it leaves the lanes where notes fall clear.
+      if (menu.name === 'fingers') {
+        const stage = (await window.locator('[data-stage]').boundingBox())!
+        expect(Math.abs(p.x + p.width - (stage.x + stage.width))).toBeLessThanOrEqual(1)
+      } else {
+        const underButton = Math.abs(p.x - b.x) <= 1 || Math.abs(p.x + p.width - (b.x + b.width)) <= 1 || p.x + p.width >= w - 24 - 1
+        expect(underButton).toBe(true)
+      }
       void h
     }
     for (const [w, h] of [
