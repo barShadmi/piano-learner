@@ -10,7 +10,7 @@ import { SongClock } from '../falling/clock'
 import { correction } from '../falling/follow'
 import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
 import { keysPressed, leadInEnd, playView, soundIsRunning, SOUND_OFF, type Activity } from './playState'
-import { engineStart, learnRestartOffsetS, nextTempoAfterRun, onceMoreText, stepUpText, type Mode } from '../../../shared/practice'
+import { engineStart, learnRestartOffsetS, nextTempoAfterRun, type Mode, type StepNote } from '../../../shared/practice'
 import { isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunResult, type ScoreMode } from '../../../shared/score'
 import { slipBars, type SlipBars } from '../../../shared/slips'
 import { useMatching } from './useMatching'
@@ -47,8 +47,9 @@ export function usePlayRun({
   // Clean rounds in a row for this song (in memory only). Two in a row step the tempo up; a tempo change by hand, a
   // restart, a hands or loop change, or a round that was not clean starts the count again.
   const cleanStreak = useRef(0)
-  // "Nice run. Next time: 70% speed." after a step-up, until the next run or tempo change.
-  const [stepNote, setStepNote] = useState<string | undefined>(undefined)
+  // What the end of a run or round decided about the tempo: "Nice run. Next time: 70% speed." after a step-up, or the
+  // once-more note. One typed value, made here only; it stays until the next run or tempo change.
+  const [stepNote, setStepNote] = useState<StepNote | undefined>(undefined)
   // The score of the Watch or Learn run that just reached the end of the song, and the best line that goes with it.
   const [result, setResult] = useState<RunResult | undefined>(undefined)
   const scoreChecked = useRef(false)
@@ -307,10 +308,10 @@ export function usePlayRun({
     return cleanStreak.current
   }, [])
   // After the first of two clean rounds (and a step-up is possible) the status says to repeat once more.
-  const onceMoreNote = useCallback((tempoNow: { percent: number; auto: boolean }, m: Mode | undefined, summary: RunSummary, streak: number, unit: 'run' | 'round'): string | undefined => {
+  const onceMoreNote = useCallback((tempoNow: { percent: number; auto: boolean }, m: Mode | undefined, summary: RunSummary, streak: number, unit: 'run' | 'round'): StepNote | undefined => {
     if (streak !== 1) return undefined
     const wouldStep = nextTempoAfterRun({ percent: tempoNow.percent, auto: tempoNow.auto, changedByHand: false, mode: m, summary, streak: CLEAN_ROUNDS_TO_STEP_UP })
-    return wouldStep === undefined ? undefined : onceMoreText(nearestTempo(tempoNow.percent), unit)
+    return wouldStep === undefined ? undefined : { kind: 'once-more', percent: nearestTempo(tempoNow.percent), unit }
   }, [])
 
   // The end of one round of the loop: the next round starts at once, from the start of the section. A good Watch or
@@ -343,7 +344,7 @@ export function usePlayRun({
     } else {
       cleanStreak.current = 0
       keepTempo({ percent: next, auto: now.tempo.auto })
-      setStepNote(stepUpText(next, 'round'))
+      setStepNote({ kind: 'stepped-up', percent: next, unit: 'round' })
       spd = speedOf(next)
     }
     changedByHand.current = false
@@ -381,6 +382,17 @@ export function usePlayRun({
     const summary = readSummary()
     const now = latestRef.current
     const streak = nextStreak(now.mode, summary)
+    // What the end of the run decided about the tempo: stepped up, or "once more", or nothing. Made once, here.
+    const next = nextTempoAfterRun({
+      percent: now.tempo.percent,
+      auto: now.tempo.auto,
+      changedByHand: changedByHand.current,
+      mode: now.mode,
+      summary,
+      streak
+    })
+    const note: StepNote | undefined =
+      next === undefined ? onceMoreNote(now.tempo, now.mode, summary, streak, 'run') : { kind: 'stepped-up', percent: next, unit: 'run' }
     // A run where no key was pressed is not scored: it is not saved as a 0% best.
     const score = keysPressed(summary) ? scoreRun(summary, activity, now.tempo.percent) : undefined
     if (score === undefined) {
@@ -396,23 +408,12 @@ export function usePlayRun({
       const otherChoice: HandChoice | undefined = hands.choice === 'right' ? 'left' : hands.choice === 'left' ? 'right' : undefined
       const otherBest = otherChoice === undefined ? undefined : loadBest(appStorage(), song.id, activity, otherChoice)
       const otherHandDone = otherBest !== undefined && otherBest.tempoPercent === 100 && meetsBestBar(otherBest)
-      setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, streak, otherHandDone, auto: now.tempo.auto, slips })
+      setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, stepNote: note, otherHandDone, auto: now.tempo.auto, slips })
     }
-    const next = nextTempoAfterRun({
-      percent: now.tempo.percent,
-      auto: now.tempo.auto,
-      changedByHand: changedByHand.current,
-      mode: now.mode,
-      summary,
-      streak
-    })
-    if (next === undefined) {
-      setStepNote(onceMoreNote(now.tempo, now.mode, summary, streak, 'run'))
-      return
-    }
+    setStepNote(note)
+    if (next === undefined) return
     cleanStreak.current = 0
     keepTempo({ percent: next, auto: now.tempo.auto })
-    setStepNote(stepUpText(next))
   }, [activity, song.id, hands.choice, finishMatching, readSummary, readSlipTimes, measureStarts, keepTempo, latestRef, nextStreak, onceMoreNote])
 
   const onEnd = useCallback(() => {

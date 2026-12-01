@@ -4,8 +4,8 @@
 import type { HandChoice } from './hands'
 import { readSetting, writeSetting, type SettingStorage } from './localSetting'
 import type { MatchSummary } from './matching'
-import { CLEAN_ROUNDS_TO_STEP_UP, faster, roundWasClean, slower } from './tempo'
-import { onceMoreText } from './practice'
+import { faster, roundWasClean, slower } from './tempo'
+import { onceMoreText, stepNoteText, type StepNote } from './practice'
 import { slipText, type SlipBars } from './slips'
 
 /** Only Watch and Learn are scored. Listen has no score. */
@@ -44,8 +44,8 @@ export interface RunResult {
   best: RunScore | undefined
   isNew: boolean
   hands: HandChoice
-  /** Clean rounds in a row including this run, for the next-step line. */
-  streak: number
+  /** What the end of this run decided about the tempo (once more, or stepped up); undefined when nothing. */
+  stepNote: StepNote | undefined
   /** True when the other hand already has a best run (80% or more, at full speed) in this mode. */
   otherHandDone: boolean
   /** True when the tempo step-up box is on. */
@@ -141,7 +141,7 @@ const LEARN_LOOP = 'Loop these bars and go slowly.'
  * One next step after a finished run, from simple rules (the counts are compared, never the rounded percents).
  * A run is clean by exactly the same rule as the tempo step-up (roundWasClean), so the card and the step-up never disagree. Easy to extend: add a rule before the last line.
  */
-export function nextStepText(score: RunScore, hands: HandChoice, streak: number, otherHandDone: boolean, auto: boolean): string {
+export function nextStepText(score: RunScore, hands: HandChoice, stepNote: StepNote | undefined, otherHandDone: boolean, auto: boolean): string {
   const good = roundWasClean(score, score.mode)
   if (!good) {
     const everyNoteRight = score.hit === score.total && score.wrong <= 1
@@ -158,10 +158,11 @@ export function nextStepText(score: RunScore, hands: HandChoice, streak: number,
     return SLOWER
   }
   if (score.tempoPercent < 100) {
-    // With the step-up box off nothing steps up by itself, so no once-more promise.
-    if (!auto) return `Clean run. Try ${faster(score.tempoPercent)}% speed when you're ready.`
-    if (streak < CLEAN_ROUNDS_TO_STEP_UP) return onceMoreText(score.tempoPercent, 'run')
-    return `Try ${faster(score.tempoPercent)}% speed.`
+    // The run's own step note decides: once more, or stepped up. With no note (the step-up box is off, or Bar changed the
+    // tempo during the run) nothing steps up by itself, so no promise.
+    if (auto && stepNote?.kind === 'once-more') return onceMoreText(score.tempoPercent, 'run')
+    if (auto && stepNote?.kind === 'stepped-up') return `Try ${faster(score.tempoPercent)}% speed.`
+    return `Clean run. Try ${faster(score.tempoPercent)}% speed when you're ready.`
   }
   if (score.hit === score.total) {
     // One hand at full speed: the other hand next, or both together when the other hand is already learned.
@@ -184,14 +185,13 @@ export function finishAnnouncement(
   best: RunScore | undefined,
   isNew: boolean,
   hands: HandChoice,
-  stepNote: string | undefined,
-  streak: number,
+  stepNote: StepNote | undefined,
   slips: SlipBars | undefined,
   otherHandDone: boolean,
   auto: boolean
 ): string {
   const parts = scoreParts(score)
-  const next = nextStepText(score, hands, streak, otherHandDone, auto)
+  const next = nextStepText(score, hands, stepNote, otherHandDone, auto)
   // Learn ties the percent to the counts it comes from; Play along keeps "Right notes: X of Y".
   const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
   const head =
@@ -210,7 +210,7 @@ export function finishAnnouncement(
     .filter((bit) => bit !== '')
     .join(' ')
   // The once-more note is also the next-step line: say it once.
-  return stepNote === undefined || text.endsWith(stepNote) ? text : `${text} ${stepNote}`
+  return stepNote === undefined || stepNote.kind === 'once-more' ? text : `${text} ${stepNoteText(stepNote)}`
 }
 
 /**

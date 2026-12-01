@@ -20,7 +20,7 @@ export default function ScoreBlock({ line, hidden }: { line: string; hidden: boo
 // status in Play, so nothing is read twice. "New best" has a star as well as words, so colour is not the only sign.
 export function ResultCard({ result, onLoopBars }: { result: RunResult; onLoopBars?: () => void }) {
   const parts = scoreParts(result.score)
-  const next = nextStepText(result.score, result.hands, result.streak, result.otherHandDone, result.auto)
+  const next = nextStepText(result.score, result.hands, result.stepNote, result.otherHandDone, result.auto)
   const clean = cleanLine(result.score, next)
   return (
     <div className={styles.resultOverlay}>
@@ -57,7 +57,7 @@ export function ResultCard({ result, onLoopBars }: { result: RunResult; onLoopBa
 // the status message. The button is outside the hidden part so the keyboard and screen readers reach it.
 export function ResultRow({ result, onLoopBars }: { result: RunResult; onLoopBars?: () => void }) {
   const parts = scoreParts(result.score)
-  const next = nextStepText(result.score, result.hands, result.streak, result.otherHandDone, result.auto)
+  const next = nextStepText(result.score, result.hands, result.stepNote, result.otherHandDone, result.auto)
   const clean = cleanLine(result.score, next)
   return (
     <div className={styles.resultRow}>

@@ -86,6 +86,18 @@ export function stepUpText(percent: number, unit: 'run' | 'round' = 'run'): stri
 }
 
 /**
+ * What the end of a run or round decided about the tempo, as one typed value (undefined: nothing to say). It is made in
+ * one place (usePlayRun) and read by the status note, the result card and the finish message, so they never disagree.
+ * `once-more`: the first of two clean rounds. `stepped-up`: the tempo was stepped up to `percent`.
+ */
+export type StepNote = { kind: 'once-more' | 'stepped-up'; percent: number; unit: 'run' | 'round' }
+
+/** The words of a step note. */
+export function stepNoteText(note: StepNote): string {
+  return note.kind === 'once-more' ? onceMoreText(note.percent, note.unit) : stepUpText(note.percent, note.unit)
+}
+
+/**
  * One hand practised: the key belongs to the other hand only when the other hand has a note of this pitch
  * within the matcher window of the press and the practised hand has none. Such a key is not asked of Bar,
  * so it is neither a hit nor a wrong key. `practisedNotes` and `others` are the two hands' notes.

@@ -687,6 +687,17 @@ describe('Play: the score at the end of a run', () => {
     expect(text()).toContain('Tempo 50%')
   })
 
+  it('a clean run after a tempo change by hand does not promise a step-up', async () => {
+    seed('tempo', { percent: 50, auto: true })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await click(buttonNamed('Slower'))
+    await learnWholeSong()
+    expect(host.querySelector('[data-result-card]')).not.toBeNull()
+    expect(text()).toContain("Clean run. Try 50% speed when you're ready.")
+    expect(text()).not.toContain('to step up')
+  })
+
   it('in a sheet layout the once-more sentence shows once, in the result row', async () => {
     localStorage.setItem(`layout:${SONG}`, 'both')
     seed('tempo', { percent: 50, auto: true })

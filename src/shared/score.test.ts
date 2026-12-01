@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HandChoice } from './hands'
 import type { MatchSummary } from './matching'
+import type { StepNote } from './practice'
 import type { SlipBars } from './slips'
 import {
   bestText as bestTextReal,
@@ -20,19 +21,25 @@ import {
 } from './score'
 
 /** The real functions take every argument. These fill in the usual ones, so each test names only what it is about. */
-const nextStepText = (s: RunScore, hands: HandChoice, streak = 2, otherHandDone = false, auto = true): string =>
-  nextStepTextReal(s, hands, streak, otherHandDone, auto)
+const STEPPED: StepNote = { kind: 'stepped-up', percent: 60, unit: 'run' }
+const ONCE_MORE: StepNote = { kind: 'once-more', percent: 50, unit: 'run' }
+const nextStepText = (
+  s: RunScore,
+  hands: HandChoice,
+  stepNote: StepNote | undefined = STEPPED,
+  otherHandDone = false,
+  auto = true
+): string => nextStepTextReal(s, hands, stepNote, otherHandDone, auto)
 const finishAnnouncement = (
   s: RunScore,
   best: RunScore | undefined,
   isNew: boolean,
   hands: HandChoice,
-  stepNote: string | undefined,
-  streak = 2,
+  stepNote: StepNote | undefined,
   slips: SlipBars | undefined = undefined,
   otherHandDone = false,
   auto = true
-): string => finishAnnouncementReal(s, best, isNew, hands, stepNote, streak, slips, otherHandDone, auto)
+): string => finishAnnouncementReal(s, best, isNew, hands, stepNote, slips, otherHandDone, auto)
 const bestText = (best: RunScore | undefined, isNew: boolean, hands: HandChoice, mode: ScoreMode = best?.mode ?? 'watch'): string =>
   bestTextReal(best, isNew, hands, mode)
 
@@ -172,7 +179,7 @@ describe('finishAnnouncement', () => {
 
   it('adds the step-up message to the same announcement', () => {
     const run = scoreRun(learnSummary({ wrong: 0 }), 'learn', 50)!
-    expect(finishAnnouncement(run, run, false, 'both', 'Nice run. Next time: 60% speed.')).toMatch(
+    expect(finishAnnouncement(run, run, false, 'both', STEPPED)).toMatch(
       /Try 60% speed\. Nice run\. Next time: 60% speed\.$/
     )
   })
@@ -476,14 +483,14 @@ describe('cleanLine (C4)', () => {
 describe('the finish message with slips (C4)', () => {
   it('names the bars with the most slips after the counts', () => {
     const run = scoreRun(watchSummary({ wrong: 1 }), 'watch', 100)!
-    const text = finishAnnouncement(run, undefined, false, 'both', undefined, 1, { fromBar: 3, toBar: 4 })
+    const text = finishAnnouncement(run, undefined, false, 'both', undefined, { fromBar: 3, toBar: 4 })
     expect(text).toContain('Wrong keys: 1. Most slips in bars 3 and 4.')
     expect(text).not.toContain('Clean run.')
   })
 
   it('says Clean run once when the once-more note already says it', () => {
     const run = scoreRun(learnSummary({ wrong: 0 }), 'learn', 50)!
-    const text = finishAnnouncement(run, run, false, 'both', undefined, 1)
+    const text = finishAnnouncement(run, run, false, 'both', ONCE_MORE)
     expect(text.match(/Clean run\./g)).toHaveLength(1)
   })
 })
@@ -537,16 +544,16 @@ describe('nextStepText after one clean round', () => {
     score({ mode: 'watch', total: 100, hit: 100, pitchPercent: 100, wrong: 0, onTime: 90, timingPercent: 90, tempoPercent: 50, ...over })
 
   it('asks for one more clean run when the streak is 1', () => {
-    expect(nextStepText(learn(), 'both', 1)).toBe('Clean run. Once more at 50% speed to step up.')
-    expect(nextStepText(watch({ tempoPercent: 70 }), 'both', 1)).toBe('Clean run. Once more at 70% speed to step up.')
+    expect(nextStepText(learn(), 'both', ONCE_MORE)).toBe('Clean run. Once more at 50% speed to step up.')
+    expect(nextStepText(watch({ tempoPercent: 70 }), 'both', ONCE_MORE)).toBe('Clean run. Once more at 70% speed to step up.')
   })
 
   it('names the faster step when the streak is 2', () => {
-    expect(nextStepText(learn(), 'both', 2)).toBe('Try 60% speed.')
+    expect(nextStepText(learn(), 'both', STEPPED)).toBe('Try 60% speed.')
   })
 
   it('does not ask for one more at full speed, there is no step up', () => {
-    expect(nextStepText(learn({ tempoPercent: 100 }), 'right', 1)).toBe('Try the left hand.')
+    expect(nextStepText(learn({ tempoPercent: 100 }), 'right', ONCE_MORE)).toBe('Try the left hand.')
   })
 
   it('a poor Play along run (under 60% right) names the slower step', () => {
@@ -561,6 +568,19 @@ describe('nextStepText after one clean round', () => {
   it('a Learn run that is not clean says to loop the slip bars and go slowly, at any tempo', () => {
     expect(nextStepText(learn({ wrong: 5, tempoPercent: 70 }), 'both')).toBe('Loop these bars and go slowly.')
     expect(nextStepText(learn({ wrong: 5, tempoPercent: 25 }), 'both')).toBe('Loop these bars and go slowly.')
+  })
+  // E1
+  it('a clean run below full speed with the step-up box on but no note (the tempo was changed by hand) never promises a step-up', () => {
+    expect(nextStepTextReal(learn(), 'both', undefined, false, true)).toBe("Clean run. Try 60% speed when you're ready.")
+    expect(nextStepTextReal(watch({ tempoPercent: 70 }), 'both', undefined, false, true)).toBe("Clean run. Try 80% speed when you're ready.")
+  })
+  it('says the once-more note once and adds a step-up note after the next step', () => {
+    const run = scoreRun(learnSummary({ wrong: 0 }), 'learn', 50)!
+    const once = finishAnnouncement(run, run, false, 'both', ONCE_MORE)
+    expect(once.match(/Once more at 50% speed to step up/g)).toHaveLength(1)
+    expect(once.endsWith('to step up.')).toBe(true)
+    const stepped = finishAnnouncement(run, run, false, 'both', STEPPED)
+    expect(stepped).toMatch(/Try 60% speed\. Nice run\. Next time: 60% speed\.$/)
   })
 })
 
@@ -596,13 +616,13 @@ describe('nextStepText', () => {
   it('names the other hand after a perfect one-hand run at full speed', () => {
     expect(nextStepText(learn({ tempoPercent: 100 }), 'right')).toBe('Try the left hand.')
     expect(nextStepText(learn({ tempoPercent: 100 }), 'left')).toBe('Try the right hand.')
-    expect(nextStepText(learn({ tempoPercent: 100 }), 'right', 2, false)).toBe('Try the left hand.')
+    expect(nextStepText(learn({ tempoPercent: 100 }), 'right', STEPPED, false)).toBe('Try the left hand.')
   })
 
   it('names both hands together when the other hand already has a best run', () => {
-    expect(nextStepText(learn({ tempoPercent: 100 }), 'right', 2, true)).toBe('Now try both hands together.')
-    expect(nextStepText(learn({ tempoPercent: 100 }), 'left', 2, true)).toBe('Now try both hands together.')
-    expect(nextStepText(watch({ tempoPercent: 100 }), 'left', 2, true)).toBe('Now try both hands together.')
+    expect(nextStepText(learn({ tempoPercent: 100 }), 'right', STEPPED, true)).toBe('Now try both hands together.')
+    expect(nextStepText(learn({ tempoPercent: 100 }), 'left', STEPPED, true)).toBe('Now try both hands together.')
+    expect(nextStepText(watch({ tempoPercent: 100 }), 'left', STEPPED, true)).toBe('Now try both hands together.')
   })
 
   it('both hands at full speed in Learn point to Play along at 50%', () => {
@@ -692,14 +712,14 @@ describe('nextStepText: timing, the other hand and the step-up box', () => {
 
   it('a clean one-hand run with a few notes missed says both hands together when the other hand is done', () => {
     const run = learn({ total: 20, hit: 19, tempoPercent: 100 })
-    expect(nextStepText(run, 'right', 2, true)).toBe('Once more, then try both hands together.')
-    expect(nextStepText(run, 'right', 2, false)).toBe('Once more, then try the other hand.')
+    expect(nextStepText(run, 'right', STEPPED, true)).toBe('Once more, then try both hands together.')
+    expect(nextStepText(run, 'right', STEPPED, false)).toBe('Once more, then try the other hand.')
   })
 
   it('with the step-up box off no once-more promise is made', () => {
-    expect(nextStepText(learn(), 'both', 1, false, false)).toBe("Clean run. Try 60% speed when you're ready.")
-    expect(nextStepText(learn(), 'both', 2, false, false)).toBe("Clean run. Try 60% speed when you're ready.")
-    expect(nextStepText(learn(), 'both', 1, false, true)).toBe('Clean run. Once more at 50% speed to step up.')
+    expect(nextStepText(learn(), 'both', ONCE_MORE, false, false)).toBe("Clean run. Try 60% speed when you're ready.")
+    expect(nextStepText(learn(), 'both', STEPPED, false, false)).toBe("Clean run. Try 60% speed when you're ready.")
+    expect(nextStepText(learn(), 'both', ONCE_MORE, false, true)).toBe('Clean run. Once more at 50% speed to step up.')
   })
 
   it('a Learn run with every note right and one wrong key is almost clean', () => {
