@@ -8,7 +8,7 @@ import type { HandZones } from './zones'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-type Lit = ReadonlyMap<number, 'pressed' | 'right' | 'left'>
+type Lit = ReadonlyMap<number, 'pressed' | 'right' | 'left' | 'look'>
 
 let root: Root
 let host: HTMLElement
@@ -139,6 +139,13 @@ describe('Keyboard', () => {
     )
     expect(key(72)?.querySelector('[data-bar]')).not.toBeNull()
     expect(key(61)?.querySelector('[data-bar]')).not.toBeNull()
+  })
+
+  it('shows a look-only key with a neutral outline: no hand letter, no hand bar, no hand colour state', async () => {
+    await show(new Map<number, 'pressed' | 'right' | 'left' | 'look'>([[60, 'look']]))
+    expect(key(60)?.getAttribute('data-state')).toBe('look')
+    expect(key(60)?.textContent).toBe('')
+    expect(key(60)?.querySelector('[data-bar]')).toBeNull()
   })
 
   it('draws no hand bar on an unlit key or on a pressed key', async () => {

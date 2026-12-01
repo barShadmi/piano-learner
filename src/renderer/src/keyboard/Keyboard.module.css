@@ -54,6 +54,12 @@
   background: var(--hand-left);
 }
 
+/* A key a lesson only points at: a double ring (accent, then surface) so it shows on white and black keys alike,
+   and no hand colour or letter, because no hand plays it yet. The step's "Keys shown" line names it in words. */
+.key[data-state='look'] {
+  box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 4px var(--surface), inset 0 0 0 6px var(--accent);
+}
+
 /* Hand zones: a thin band along the top of the keys, inside the board so the height does not change.
    Right is a solid border, left a dashed one, and each has its letter, so colour is not the only signal.
    The left band drops to a second row when both exist, so overlapping ranges never hide each other. */

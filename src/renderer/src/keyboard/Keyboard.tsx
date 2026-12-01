@@ -6,7 +6,8 @@ import { snapToWhite } from './range'
 import { zoneText, type HandZones } from './zones'
 
 // How a key is lit. 'pressed' is what Bar plays; 'right' and 'left' are for the song's hands (task 9).
-export type KeyLit = 'pressed' | 'right' | 'left'
+// 'look' is a key a lesson only points at (nothing to play, no finger): a neutral double outline, no hand letter or colour.
+export type KeyLit = 'pressed' | 'right' | 'left' | 'look'
 
 // A short mark on a key after Bar plays it against the song: a check (right note) or a cross (wrong key).
 export type KeyFeedback = 'hit' | 'wrong'

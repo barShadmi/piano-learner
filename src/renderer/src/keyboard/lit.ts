@@ -7,7 +7,7 @@ import type { KeyLit } from './Keyboard'
  */
 export function mergeLit(
   pressed: ReadonlySet<number>,
-  song: ReadonlyMap<number, 'right' | 'left'>,
+  song: ReadonlyMap<number, 'right' | 'left' | 'look'>,
   fadedHand?: 'right' | 'left'
 ): Map<number, KeyLit> {
   const lit = new Map<number, KeyLit>()

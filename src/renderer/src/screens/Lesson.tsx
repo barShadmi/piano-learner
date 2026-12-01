@@ -135,7 +135,9 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
   }
 
   const hand = step.show?.hand ?? 'right'
-  const songLit = new Map<number, 'right' | 'left'>((step.show?.notes ?? []).map((note) => [note, hand]))
+  // A step with nothing to play and no finger only points at its keys: no hand letter or colour on them.
+  const lookOnly = step.play === undefined && step.show?.fingers === undefined
+  const songLit = new Map<number, 'right' | 'left' | 'look'>((step.show?.notes ?? []).map((note) => [note, lookOnly ? 'look' : hand]))
   const lit = mergeLit(down, songLit)
   const litNames = step.show?.notes.map((n) => (n === 60 ? 'C4 (middle C)' : noteName(n))).join(', ')
   const fingers = step.show?.fingers ? fingerLines(step.show) : []

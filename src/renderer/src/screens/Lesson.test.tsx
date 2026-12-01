@@ -174,7 +174,7 @@ describe('a lesson', () => {
     expect(host.textContent).toContain('Step 2 of 4')
     expect(host.querySelector('h2')?.textContent).toBe('Find middle C')
     expect(host.textContent).toContain('just left of the two black keys in the middle')
-    expect(keyState(60)).toBe('right')
+    expect(keyState(60)).toBe('look')
     expect(host.textContent).toContain('You will play it with the thumb of your right hand.')
     expect(host.textContent).toContain('Keys shown: C4 (middle C)')
     expect(host.textContent).not.toContain('Keys to play')
@@ -270,6 +270,18 @@ describe('a lesson', () => {
     await show(<Lesson lessonId="five-finger-position" />)
     await click('Skip this step')
     expect([48, 50, 52, 53, 55].map(letter)).toEqual(['L5', 'L4', 'L3', 'L2', 'L1'])
+  })
+
+  it('lights the keys of a look-only step in a neutral way, with no hand letter, and keeps the hand on steps with fingers', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    // "Find middle C": nothing to play and no finger, so the key is only shown.
+    expect(keyState(60)).toBe('look')
+    expect(host.querySelector('[data-note="60"]')?.textContent).toBe('')
+    await click('Next')
+    // "Play middle C" has a finger: the hand colour and R1.
+    expect(keyState(60)).toBe('right')
+    expect(host.querySelector('[data-note="60"]')?.textContent).toBe('R1')
   })
 
   it('says Keys to play only when there is something to play, and Keys shown otherwise', async () => {
