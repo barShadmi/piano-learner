@@ -32,3 +32,27 @@ Wrap the swap/draw fallback in the rAF tick in try/catch, `setStatus('failed')` 
 `applyStep` returns what it changed ('hands' | 'tempo' | 'mode' | undefined); focus Hands, else Speed, else the mode button, nothing on undefined; test. Show the existing "Open Sound" link also when `piano?.ok === false` and when `noKeysPlayed` (keep the 250 px floor). `pianoHelp` sentence as title + hidden copy on the short no-piano line. "Practice Canon in D" from lesson 6 opens #/play with Hands: Right and mode Learn already chosen (a query flag read once by Play).
 
 Left out on purpose: result row full sentence only in title (a11y, the full text is in the status message and the card); splitting play-learn.spec.ts again; raising the boundary e2e coverage to bar 30 (flaky in the container); the draw-ahead cost beyond the 6th window (later.md).
+
+---
+# Round 8 (Opus) scores: code 9, design 9, student 9, teacher 9, words 9, accessibility 9, performance 9. No Blocking item.
+Bar asked for 10, so the Polish items are fixed too (batches L1 to L4).
+
+## L1 (score.ts, practice.ts, Play.tsx, Play.test.tsx, score/practice tests)
+L1a (words, code): while a result is shown (`shownResult !== undefined`) the status row shows no step note, in every layout and for both kinds (the card, row and announcement carry it); test: a finished run with a step-up has no "Nice run. Next time" text. `onceMoreText`: "Clean run. One more clean run at 50% speed, then it goes faster." (rounds: "round"). Update tests.
+L1b (words): the Learn row says "· 2 wrong keys" / "· 1 wrong key" (only when there were some).
+L1c (student): Learn `counts` and `finishAnnouncement` use the first-press figure the percent comes from: "Right first time: 7 of 8. Wrong keys: 1." and "88% right first time: 7 of 8 notes, 1 wrong key." (Play along keeps "Right notes: X of Y"); unit test where right notes and first-press count differ.
+L1d (code): `leftBeats` from `shownTimed.notes` (left hand) like `zones` (test with a looped section of short notes on a song ending in a whole note); the mode button focus through `learnButtonRef` / `playAlongButtonRef` (SongStrip gets refs; no querySelector) with a Play test; a Play test that the start flag runs once (Hands changed to Both afterwards stays Both).
+L1e (perf): Play passes `learnActive={activity === 'learn'}` to SheetView (prop added by L3).
+
+## L2 (lessons.ts, Lesson.tsx, MiniStaff.tsx, lessons tests)
+L2a (teacher, words): eighths step: "An eighth note is half a beat. Two eighth notes fill one beat. Count 1 and 2 and 3 4." / "An eighth note has a flag. Eighth notes side by side are joined by a line on top, called a beam." / "The small black block after them is a rest: 2 beats with no note. Keep counting 3, 4 in your head." (check the staff really is 4 eighths plus a half rest).
+L2b (words): black keys step 4 starts with "The 'in D' in the name means the song is built around the note D."
+L2c (a11y): lesson text read by a screen reader says "F sharp 4": visible ♯ text aria-hidden with a visually hidden spoken copy (`spokenNoteName`) in "Keys to play", the finger lines and `staffInWords`; `staffInWords` also names the note lengths ("four eighth notes on C4, then a rest"); tests.
+
+## L3 (sheet/*, SheetView, drawAhead and tests)
+L3a (perf): `learnActive?: boolean` prop: `running = clockRunning(clock.isPlaying || learnActive, stuckSince, performance.now())` (through `latest`); tests clock.pause() like the waiter, with and without `learnActive`.
+L3b (code): the tick `catch (error)` logs `console.error('Sheet window could not be drawn', wantedKey, error)` once per new `failedFor`; while `wantedKey === failedFor` the tick skips cursor moves too; rename the test.
+L3c (teacher): beam eighths: OSMD `autoBeam: true` (check how the options are set for both the sheet and the lesson MiniStaff; keep the tests and the sheet floor), verified on the Canon sheet.
+
+## L4 (Keyboard.module.css, Play.module.css only)
+L4a (design): `.black .lookDot` is `--space-3` and a `--space-2` bar in `--key-white` along the bottom of a look black key. L4b: `.black[data-state='right'], .black[data-state='left'] { border-width: 2px; }`. L4c: `.resultButtons` inside the card start at the text's left edge (`justify-content: flex-start`; keep centred in the row). L4d (a11y): forced-colors: look key `outline: var(--space-1) solid Highlight; outline-offset: calc(-1 * var(--space-1))`, `.lookDot { forced-color-adjust: none; background: CanvasText }`, `.black .lookDot { background: Canvas }`.
