@@ -714,7 +714,7 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed(/^Learn/))
     await learnWholeSong()
     const row = host.querySelector('[data-result-row]')!
-    expect(row.querySelector('[data-row-line]')?.textContent).toBe('★ 100% right first time · Wrong keys 0')
+    expect(row.querySelector('[data-row-line]')?.textContent).toBe('★ 100% right first time')
     expect(row.querySelector('[data-score-percent]')?.textContent).toBe('100%')
     expect(row.querySelector('[data-figure]')).toBeNull()
     expect(row.getAttribute('title')).toContain('New best')

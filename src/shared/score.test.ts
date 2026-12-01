@@ -969,9 +969,14 @@ describe('rowLine: the first line of the narrow result row', () => {
     expect(rowLine(run, true).star).toBe('★ ')
   })
 
+  it('a Learn run with no wrong keys says only the percent right first time, so the line stays short', () => {
+    const run = score({ mode: 'learn', total: 8, hit: 8, wrong: 0, pitchPercent: 100, timingPercent: undefined })
+    expect(rowLine(run, true)).toEqual({ star: '★ ', percent: '100%', text: ' right first time' })
+  })
+
   it('Learn says the percent right first time and the wrong keys, in the same shape as Play along', () => {
     const run = score({ mode: 'learn', total: 8, hit: 8, wrong: 2, pitchPercent: 75, timingPercent: undefined })
-    expect(rowLine(run, false)).toEqual({ star: '', percent: '75%', text: ' right first time · Wrong keys 2' })
+    expect(rowLine(run, false)).toEqual({ star: '', percent: '75%', text: ' right first time · 2 wrong' })
     expect(rowLine(run, true).star).toBe('★ ')
   })
 })

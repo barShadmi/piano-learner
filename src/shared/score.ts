@@ -152,11 +152,12 @@ export function scoreParts(score: RunScore): ScoreParts {
 
 /**
  * The first line of the narrow result row, in pieces: a star for a new best, the percent and the words. Play along and
- * Learn have the same shape: "★ 90% right · 70% on time", "★ 90% right first time · Wrong keys 2". Short enough for one line.
+ * Learn have the same shape: "★ 90% right · 70% on time", "★ 90% right first time · 2 wrong". Short enough for one line.
  */
 export function rowLine(score: RunScore, isNew: boolean): { star: string; percent: string; text: string } {
   const star = isNew ? '★ ' : ''
-  if (score.mode === 'learn') return { star, percent: `${score.pitchPercent}%`, text: ` right first time · Wrong keys ${score.wrong}` }
+  // The wrong keys are named only when there were some: a clean run needs no count, and the line stays short on a wide font.
+  if (score.mode === 'learn') return { star, percent: `${score.pitchPercent}%`, text: ` right first time${score.wrong > 0 ? ` · ${score.wrong} wrong` : ''}` }
   return { star, percent: `${score.pitchPercent}%`, text: ` right · ${score.timingPercent ?? 0}% on time` }
 }
 
