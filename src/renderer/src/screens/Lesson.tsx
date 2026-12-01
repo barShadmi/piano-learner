@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { STEADY_MESSAGES, steadyReason, lessonById, matchPlay, nextLessonId, wrongKeyHint, type LessonStep, type SteadyReason } from '../../../shared/lessons'
 import Keyboard from '../keyboard/Keyboard'
+import keyboardStyles from '../keyboard/Keyboard.module.css'
 import { noteName } from '../keyboard/layout'
+import { spokenNoteName } from '../../../shared/noteName'
 import type { Finger } from '../../../shared/song'
 import { mergeLit } from '../keyboard/lit'
 import { rangeAround } from '../keyboard/range'
@@ -22,13 +24,42 @@ const FINGER_NAMES: Record<number, string> = {
   5: 'Little finger'
 }
 
+// A line of text as the eye sees it (with ♯) and as a screen reader says it ("sharp"). Equal copies are one plain text.
+interface NoteWords {
+  shown: string
+  spoken: string
+}
+
+// Shows the eye's copy, and puts the spoken copy in a visually hidden span beside it. The eye's copy is hidden from a screen reader.
+function SpokenText({ shown, spoken }: NoteWords) {
+  if (shown === spoken) return <>{shown}</>
+  return (
+    <>
+      <span aria-hidden="true">{shown}</span>
+      <span className={keyboardStyles.visuallyHidden}>{spoken}</span>
+    </>
+  )
+}
+
+// "C4 (middle C)", or "F♯4" with "F sharp 4" for a screen reader.
+function keyName(note: number): NoteWords {
+  if (note === 60) return { shown: 'C4 (middle C)', spoken: 'C4 (middle C)' }
+  return { shown: noteName(note), spoken: spokenNoteName(note) }
+}
+
 // "Thumb (1) on C", one line per key, in key order.
-function fingerLines(show: NonNullable<LessonStep['show']>): string[] {
+function fingerLines(show: NonNullable<LessonStep['show']>): NoteWords[] {
   const fingers = show.fingers ?? {}
   return Object.keys(fingers)
     .map(Number)
     .sort((a, b) => a - b)
-    .map((note) => `${FINGER_NAMES[fingers[note]]} (${fingers[note]}) on ${noteName(note).replace(/-?\d+$/, '')}`)
+    .map((note) => {
+      const who = `${FINGER_NAMES[fingers[note]]} (${fingers[note]}) on`
+      return {
+        shown: `${who} ${noteName(note).replace(/-?\d+$/, '')}`,
+        spoken: `${who} ${spokenNoteName(note).replace(/\s*-?\d+$/, '')}`
+      }
+    })
 }
 
 // Why the presses are not steady, or 'steady' when they are (or the step is not finished yet). The step is finished at the
@@ -139,7 +170,8 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
   const songLit = new Map<number, 'right' | 'left' | 'look'>((step.show?.notes ?? []).map((note) => [note, lookOnly ? 'look' : hand]))
   const lit = mergeLit(down, songLit)
   // A step with hideNames only points at its keys: the names are said on a later step.
-  const litNames = step.hideNames ? undefined : step.show?.notes.map((n) => (n === 60 ? 'C4 (middle C)' : noteName(n))).join(', ')
+  const shownNotes = step.show?.notes ?? []
+  const litNames = step.hideNames || shownNotes.length === 0 ? undefined : shownNotes.map(keyName)
   const fingers = step.show?.fingers ? fingerLines(step.show) : []
   // The letters on the lit keys: R1 R2 R3, or L5 L4 ...
   const keyFingers = new Map<number, Finger>(
@@ -173,12 +205,24 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
                 {line}
               </p>
             ))}
-            {litNames ? <p className={styles.litKeys}>{step.play ? 'Keys to play' : 'Keys shown'}: {litNames}</p> : null}
+            {litNames ? (
+              <p className={styles.litKeys}>
+                {step.play ? 'Keys to play' : 'Keys shown'}:{' '}
+                {litNames.map((name, i) => (
+                  <Fragment key={name.shown}>
+                    {i > 0 ? ', ' : null}
+                    <SpokenText {...name} />
+                  </Fragment>
+                ))}
+              </p>
+            ) : null}
             {litNames && firstKeyStep === stepIndex ? <p className={styles.note}>{OCTAVE_NOTE}</p> : null}
             {fingers.length > 0 ? (
               <ul className={styles.fingers} aria-label={`Fingers, ${hand} hand`}>
                 {fingers.map((line) => (
-                  <li key={line}>{line}</li>
+                  <li key={line.shown}>
+                    <SpokenText {...line} />
+                  </li>
                 ))}
               </ul>
             ) : null}

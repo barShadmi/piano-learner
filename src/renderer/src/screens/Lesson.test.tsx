@@ -520,10 +520,30 @@ describe('a lesson', () => {
     expect(osmd.xmls[0]).toContain('<score-partwise')
     expect(staff.getAttribute('data-mini-staff')).toBe('ready')
     const label = staff.querySelector('[role="img"]')?.getAttribute('aria-label') ?? ''
-    expect(label).toContain('Right hand')
-    expect(label).toContain('C4, D4, E4')
-    expect(label).toContain('Left hand')
-    expect(label).toContain('C3, D3, E3')
+    expect(label).toContain('Right hand: a quarter note on C4, a quarter note on D4, a quarter note on E4, then a rest.')
+    expect(label).toContain('Left hand: a quarter note on C3, a quarter note on D3, a quarter note on E3, then a rest.')
+  })
+
+  // A sharp is seen as ♯ but said as "sharp": the visible copy is hidden from a screen reader, the spoken copy is hidden from sight.
+  const hiddenCopy = (text: string): boolean =>
+    [...host.querySelectorAll('[aria-hidden="true"]')].some((el) => el.textContent === text)
+  const spokenCopy = (text: string): boolean =>
+    [...host.querySelectorAll('span')].some((el) => el.textContent === text && el.className.includes('visuallyHidden'))
+
+  it('says a sharp key as "sharp" to a screen reader, and shows ♯ only to the eye', async () => {
+    await show(<Lesson lessonId="black-keys" />)
+    await click('Next')
+    expect(hiddenCopy('F♯4')).toBe(true)
+    expect(spokenCopy('F sharp 4')).toBe(true)
+    expect(hiddenCopy('F4')).toBe(false)
+  })
+
+  it('says a sharp in the finger lines as "sharp", and keeps the visible ♯', async () => {
+    await show(<Lesson lessonId="black-keys" />)
+    await click('Next')
+    expect(hiddenCopy('Middle finger (3) on F♯')).toBe(true)
+    expect(spokenCopy('Middle finger (3) on F sharp')).toBe(true)
+    expect(hiddenCopy('Index finger (2) on F')).toBe(false)
   })
 
   it('prints the letter under each note only on the steps that ask for it', async () => {

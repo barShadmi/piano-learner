@@ -359,8 +359,9 @@ describe('C7 lesson content', () => {
     const eighths = steps.find((s) => s.id === 'eighths')!
     expect(steps.indexOf(eighths)).toBeLessThan(steps.findIndex((s) => s.id === 'count'))
     expect(eighths.text).toEqual([
-      'An eighth note is half a beat. Two eighth notes fill one beat. Count 1 and 2 and.',
-      'A dash is a rest: no note there.'
+      'An eighth note is half a beat. Two eighth notes fill one beat. Count 1 and 2 and 3 4.',
+      'An eighth note has a flag. Eighth notes side by side are joined by a line on top, called a beam.',
+      'The small black block after them is a rest: 2 beats with no note. Keep counting 3, 4 in your head.'
     ])
     expect(eighths.staff?.notes.map((n) => [n.start, n.duration])).toEqual([
       [0, 0.5],

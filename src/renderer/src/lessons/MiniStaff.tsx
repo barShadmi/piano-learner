@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LessonStep } from '../../../shared/lessons'
 import type { Song } from '../../../shared/song'
 import { songToMusicXml } from '../../../shared/song/toMusicXml'
-import { noteName } from '../keyboard/layout'
+import { spokenNoteName } from '../../../shared/noteName'
 import styles from './MiniStaff.module.css'
 
 type StaffNotes = NonNullable<LessonStep['staff']>['notes']
@@ -24,14 +24,50 @@ function lessonSong(notes: StaffNotes): Song {
   }
 }
 
-// "Right hand: C4, D4, E4. Left hand: C3, D3, E3." Notes in the order they are played.
+const BEATS_IN_BAR = 4 // Every lesson staff is one bar of 4 over 4.
+const COUNT_WORDS: Partial<Record<number, string>> = { 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight' }
+const LENGTH_WORDS: Partial<Record<number, string>> = { 4: 'whole', 2: 'half', 1: 'quarter', 0.5: 'eighth' }
+
+// "four eighth notes on C4", or "a half note on D4": a run of notes that touch, the same length and the same key.
+function notesPhrase(count: number, duration: number, pitch: number): string {
+  const length = LENGTH_WORDS[duration] ?? `${duration}-beat`
+  const how = count === 1 ? 'a' : (COUNT_WORDS[count] ?? String(count))
+  return `${how} ${length} ${count === 1 ? 'note' : 'notes'} on ${spokenNoteName(pitch)}`
+}
+
+// The notes of one hand as words, in the order they are played. A gap is "a rest" (or "then a rest" after something),
+// and so is the time after the last note up to the end of the bar.
+function handPhrase(notes: StaffNotes): string {
+  const sorted = [...notes].sort((a, b) => a.start - b.start)
+  const pieces: string[] = []
+  const rest = (): string => (pieces.length === 0 ? 'a rest' : 'then a rest')
+  let cursor = 0
+  let i = 0
+  while (i < sorted.length) {
+    const first = sorted[i]
+    if (first.start > cursor) pieces.push(rest())
+    let last = i
+    while (
+      last + 1 < sorted.length &&
+      sorted[last + 1].pitch === first.pitch &&
+      sorted[last + 1].duration === first.duration &&
+      sorted[last + 1].start === sorted[last].start + sorted[last].duration
+    ) {
+      last++
+    }
+    pieces.push(notesPhrase(last - i + 1, first.duration, first.pitch))
+    cursor = Math.max(cursor, sorted[last].start + sorted[last].duration)
+    i = last + 1
+  }
+  if (cursor < BEATS_IN_BAR && pieces.length > 0) pieces.push(rest())
+  return pieces.join(', ')
+}
+
+// "Right hand: four eighth notes on C4, then a rest. Left hand: ..." Notes in the order they are played.
 export function staffInWords(notes: StaffNotes): string {
   const part = (hand: 'right' | 'left'): string | undefined => {
-    const names = notes
-      .filter((n) => n.hand === hand)
-      .sort((a, b) => a.start - b.start)
-      .map((n) => noteName(n.pitch))
-    return names.length > 0 ? `${hand === 'right' ? 'Right hand' : 'Left hand'}: ${names.join(', ')}.` : undefined
+    const mine = notes.filter((n) => n.hand === hand)
+    return mine.length > 0 ? `${hand === 'right' ? 'Right hand' : 'Left hand'}: ${handPhrase(mine)}.` : undefined
   }
   return ['Staff with the notes.', part('right'), part('left')].filter(Boolean).join(' ')
 }
@@ -88,6 +124,7 @@ export default function MiniStaff({ notes, letters = false }: { notes: StaffNote
           drawSubtitle: false,
           drawComposer: false,
           drawPartNames: false,
+          autoBeam: true,
           followCursor: false,
           defaultColorMusic: readToken('--text')
         })
@@ -124,6 +161,5 @@ export default function MiniStaff({ notes, letters = false }: { notes: StaffNote
         <p className={styles.note}>{COULD_NOT_DRAW}</p>
       ) : null}
     </div>
-          autoBeam: true,
   )
 }
