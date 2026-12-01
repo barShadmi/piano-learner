@@ -8,8 +8,7 @@
   }
 }
 
-/* The list reads best about 720 px wide (96 px x 7.5), kept to the left like the title. */
-.header,
+/* The title and Back run the full width, like the lesson page. Only the list reads best about 720 px wide (96 px x 7.5). */
 .panel {
   max-width: calc(var(--space-9) * 7.5);
 }

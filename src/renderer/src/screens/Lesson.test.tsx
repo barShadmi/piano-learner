@@ -155,6 +155,14 @@ describe('the lessons list layout', () => {
   })
 })
 
+describe('the lessons list header', () => {
+  it('runs the full width like the lesson page, and only the list panel is limited in width', () => {
+    const css = readFileSync('src/renderer/src/screens/Lessons.module.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const limited = [...css.matchAll(/([^{}]+)\{([^}]*max-width[^}]*)\}/g)].map((m) => m[1].trim())
+    expect(limited).toEqual(['.panel'])
+  })
+})
+
 describe('a lesson', () => {
   it('starts with the posture step: words, no key to play, Next open', async () => {
     await show(<Lesson lessonId="middle-c" />)
