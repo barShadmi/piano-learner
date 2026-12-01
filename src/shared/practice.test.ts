@@ -193,10 +193,10 @@ describe('nextTempoAfterRun with a streak of clean rounds', () => {
 
 describe('onceMoreText', () => {
   it('names the tempo to repeat', () => {
-    expect(onceMoreText(60)).toBe('Clean run. Once more at 60% speed to speed up.')
+    expect(onceMoreText(60)).toBe('Clean run. One more clean run at 60% speed, then it goes faster.')
   })
   it('says round for a round of a loop', () => {
-    expect(onceMoreText(50, 'round')).toBe('Clean round. Once more at 50% speed to speed up.')
+    expect(onceMoreText(50, 'round')).toBe('Clean round. One more clean round at 50% speed, then it goes faster.')
   })
 })
 

@@ -105,8 +105,12 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
   const settings = usePlaySettings(song)
   const { fingered, tempo, loop, layout, hands, savedSetting, barCount, looping, endLimit, shownTimed, plan, fadedHand, zones } = settings
   const { keepTempo, keepLayout, changeFinger, resetBarFingers } = settings
-  // The lengths (in beats) of the left-hand notes: they decide which words the left-hand hint uses.
-  const leftBeats = useMemo(() => fingered.notes.filter((n) => n.hand === 'left').map((n) => n.duration), [fingered])
+  // The lengths (in beats) of the left-hand notes that are shown (the loop section when the loop is on, like the zones):
+  // they decide which words the left-hand hint uses.
+  const leftBeats = useMemo(() => {
+    const shownLeft = new Set(shownTimed.notes.filter((n) => n.hand === 'left').map((n) => n.id))
+    return fingered.notes.filter((n) => shownLeft.has(n.id)).map((n) => n.duration)
+  }, [fingered, shownTimed])
 
   // undefined until the first answer from the main process.
   const [piano, setPiano] = useState<MidiStatusReply | undefined>(undefined)
@@ -188,11 +192,13 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
   // A next-step button goes away with the result, so focus moves to the control it changed: Hands, else Speed.
   const handsButton = useRef<HTMLButtonElement>(null)
   const speedButton = useRef<HTMLButtonElement>(null)
+  const learnButton = useRef<HTMLButtonElement>(null)
+  const playAlongButton = useRef<HTMLButtonElement>(null)
   const onStep = (action: StepAction): void => {
     const changed = run.applyStep(action)
     if (changed === 'hands') handsButton.current?.focus()
     else if (changed === 'tempo') speedButton.current?.focus()
-    else if (changed === 'mode') document.querySelector<HTMLButtonElement>(`[aria-describedby="${action.mode === 'learn' ? 'play-hint-learn' : 'play-hint-play-along'}"]`)?.focus()
+    else if (changed === 'mode') (action.mode === 'learn' ? learnButton : playAlongButton).current?.focus()
   }
   // A link that opens Play with a start flag (the lesson's "Practice" button): once, after the piano has answered, the
   // hands are set and the mode starts. The flag is read once; later changes of the route do not repeat it.
@@ -212,14 +218,8 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
     launch.current = 'done'
     if (flag.mode === 'learn') run.learn()
   })
-  // In the sheet layouts the result row already says the next step. The once-more note is the same sentence, so it is
-  // shown there only, not again in the status row. The announcement still says it once.
-  const stepNoteShown =
-    shownResult !== undefined && layout !== 'falling' && stepNote?.kind === 'once-more'
-      ? undefined
-      : stepNote === undefined
-        ? undefined
-        : stepNoteText(stepNote)
+  // While a result is shown the card, the row and the announcement carry the step note, so the status row shows none.
+  const stepNoteShown = shownResult !== undefined || stepNote === undefined ? undefined : stepNoteText(stepNote)
   // The sheet layouts have no (or not only) falling notes to light the keys Learn waits for, so those come from the wait itself.
   const waitingFor = waitForKey.waitingFor
   const waited = useMemo(
@@ -258,7 +258,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           speedButtonRef={speedButton}
         />
       </Header>
-      <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.backToStart} />
+      <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.backToStart} learnButtonRef={learnButton} playAlongButtonRef={playAlongButton} />
       <div className={styles.hintLine}>
         <p className={styles.hint}>
           <span id="play-hint-listen">Listen: hear the song.</span>{' '}
@@ -305,7 +305,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
                     ? FIRST_TIME_LINE
                     : view.status}
           {/* A step note that comes up during a run is said here, with the status; the finish announcement has its own. */}
-          {shownResult === undefined && stepNoteShown !== undefined ? (
+          {stepNoteShown !== undefined ? (
             <span className={styles.visuallyHidden}> {stepNoteShown}</span>
           ) : null}
         </p>
@@ -369,6 +369,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
                 song={song}
                 clock={clock}
                 fadedHand={fadedHand}
+                learnActive={activity === 'learn'}
                 onSystemHeight={setSystemPx}
                 loopFromBar={looping ? loop.fromBar - 1 : undefined}
                 loopToBar={looping ? loop.toBar - 1 : undefined}
@@ -380,6 +381,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
               song={song}
               clock={clock}
               fadedHand={fadedHand}
+              learnActive={activity === 'learn'}
               loopFromBar={looping ? loop.fromBar - 1 : undefined}
               loopToBar={looping ? loop.toBar - 1 : undefined}
             />

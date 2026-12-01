@@ -145,7 +145,11 @@ export function scoreParts(score: RunScore): ScoreParts {
             { value: percent, caption: 'right notes' },
             { value: `${score.timingPercent ?? 0}%`, caption: 'on time' }
           ],
-    counts: `Right notes: ${score.hit} of ${score.total}. Wrong keys: ${score.wrong}.`,
+    // Learn counts the first-press figure the percent comes from; Play along counts the right notes.
+    counts:
+      score.mode === 'learn'
+        ? `Right first time: ${firstTryOf(score)} of ${score.total}. Wrong keys: ${score.wrong}.`
+        : `Right notes: ${score.hit} of ${score.total}. Wrong keys: ${score.wrong}.`,
     timing
   }
 }
@@ -157,7 +161,7 @@ export function scoreParts(score: RunScore): ScoreParts {
 export function rowLine(score: RunScore, isNew: boolean): { star: string; percent: string; text: string } {
   const star = isNew ? '★ ' : ''
   // The wrong keys are named only when there were some: a clean run needs no count, and the line stays short on a wide font.
-  if (score.mode === 'learn') return { star, percent: `${score.pitchPercent}%`, text: ` right first time${score.wrong > 0 ? ` · ${score.wrong} wrong` : ''}` }
+  if (score.mode === 'learn') return { star, percent: `${score.pitchPercent}%`, text: ` right first time${score.wrong > 0 ? ` · ${score.wrong} wrong ${score.wrong === 1 ? 'key' : 'keys'}` : ''}` }
   return { star, percent: `${score.pitchPercent}%`, text: ` right · ${score.timingPercent ?? 0}% on time` }
 }
 
@@ -311,7 +315,7 @@ export function finishAnnouncement(result: RunResult): string {
   const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
   const head =
     score.mode === 'learn'
-      ? [`${parts.percent} ${parts.label.toLowerCase()}: ${plural(score.hit, 'right note')} and ${plural(score.wrong, 'wrong key')}.`]
+      ? [`${parts.percent} ${parts.label.toLowerCase()}: ${firstTryOf(score)} of ${plural(score.total, 'note')}, ${plural(score.wrong, 'wrong key')}.`]
       : [`${parts.percent}.`, parts.counts]
   const text = [
     'Song finished.',

@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MidiEvent } from '../../../shared/audio'
 import { noteName } from '../../../shared/noteName'
+import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import Play from './Play'
 import { stepChange } from './usePlayRun'
 
@@ -271,7 +272,7 @@ describe('Play with a loop: Learn', () => {
     await until(() => round() === 2)
     // The first clean round only says to repeat it: two in a row step the tempo up.
     expect(text()).not.toContain('Nice round')
-    expect(text()).toContain('Clean round. Once more at 70% speed to speed up.')
+    expect(text()).toContain('Clean round. One more clean round at 70% speed, then it goes faster.')
     expect(text()).toContain('Speed 70%')
     for (const [name, key] of [['F♯5', 78], ['E5', 76]] as const) {
       await until(() => text().includes(`Waiting for you: ${name} (`))
@@ -378,11 +379,11 @@ describe('Play with a loop: changing the loop', () => {
       await press(key)
     }
     await until(() => round() === 2)
-    expect(text()).toContain('Clean round. Once more at 70% speed to speed up.')
+    expect(text()).toContain('Clean round. One more clean round at 70% speed, then it goes faster.')
     await openMenu()
     await click(host.querySelector('input[role="switch"]') as HTMLElement)
     // The old "once more" note is stale now: it is gone.
-    expect(text()).not.toContain('Once more at 70% speed')
+    expect(text()).not.toContain('One more clean')
     // Now one clean run through the rest of the song, every key right.
     const notes = falling.props!.timed.notes as unknown as Array<{ pitch: number }>
     const byName = new Map(notes.map((n) => [noteName(n.pitch), n.pitch]))
@@ -592,7 +593,7 @@ describe('Play: the score at the end of a run', () => {
     await press(100)
     await learnWholeSong()
     const total = falling.props!.timed.notes.length
-    expect(text()).toContain(`Right notes: ${total} of ${total}. Wrong keys: 0.`)
+    expect(text()).toContain(`Right first time: ${total} of ${total}. Wrong keys: 0.`)
     expect(host.querySelector('[data-score-percent]')?.textContent).toBe('100%')
     expect(text()).toContain('Clean run.')
   })
@@ -618,7 +619,7 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed(/^Learn/))
     await learnWholeSong()
     const total = falling.props!.timed.notes.length
-    expect(text()).toContain(`Right notes: ${total} of ${total}. Wrong keys: 0.`)
+    expect(text()).toContain(`Right first time: ${total} of ${total}. Wrong keys: 0.`)
     expect(text()).toContain('Clean run.')
     expect(text()).not.toContain('Most slips')
     expect(buttonNamed(/^Loop bars? \d+/)).toBeUndefined()
@@ -974,7 +975,7 @@ describe('Play: the score at the end of a run', () => {
     const expected = Math.round((100 * (total - 1)) / total)
     expect(host.querySelector('[data-score-percent]')?.textContent).toBe(`${expected}%`)
     expect(text()).toContain('Right first time')
-    expect(text()).toContain(`Right notes: ${total} of ${total}. Wrong keys: 3.`)
+    expect(text()).toContain(`Right first time: ${total - 1} of ${total}. Wrong keys: 3.`)
     expect(text()).not.toContain('Clean run.')
   })
 
@@ -991,7 +992,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed(/^Learn/))
     await learnWholeSong()
-    expect(text()).toContain('Clean run. Once more at 50% speed to speed up.')
+    expect(text()).toContain('Clean run. One more clean run at 50% speed, then it goes faster.')
     expect(text()).toContain('Speed 50%')
   })
 
@@ -1003,7 +1004,7 @@ describe('Play: the score at the end of a run', () => {
     await learnWholeSong()
     expect(host.querySelector('[data-result-card]')).not.toBeNull()
     expect(text()).toContain("Clean run. Try 50% speed when you're ready.")
-    expect(text()).not.toContain('to speed up')
+    expect(text()).not.toContain('then it goes faster')
   })
 
   it('in a sheet layout the once-more sentence shows once, in the result row', async () => {
@@ -1012,7 +1013,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed(/^Learn/))
     await learnWholeSong()
-    const sentence = 'Clean run. Once more at 50% speed to speed up.'
+    const sentence = 'Clean run. One more clean run at 50% speed, then it goes faster.'
     // The row shows the short line once; the whole sentence is in its title and not drawn a second time in the status row.
     const shown = [...host.querySelectorAll('*')].filter(
       (el) => el.children.length === 0 && (el.textContent ?? '').includes('Once more') && !(el.textContent ?? '').startsWith('Song finished')
@@ -1024,6 +1025,20 @@ describe('Play: the score at the end of a run', () => {
     const announced = [...host.querySelectorAll('[role="status"]')].find((el) => (el.textContent ?? '').startsWith('Song finished'))
     expect(announced?.textContent).toContain(sentence)
   })
+
+  for (const layout of ['falling', 'both']) {
+    it(`a finished run that stepped the speed up shows no step note in the status row (${layout})`, async () => {
+      localStorage.setItem(`layout:${SONG}`, layout)
+      seed('tempo', { percent: 50, auto: true })
+      await showPlay()
+      await click(buttonNamed(/^Learn/))
+      await learnWholeSong()
+      await click(buttonNamed(/Learn$/))
+      await learnWholeSong()
+      expect(text()).toContain('Speed 60%')
+      expect(text()).not.toContain('Nice run. Next time')
+    })
+  }
 
   it('clears the finished result when the tempo is changed, so the advice is never stale', async () => {
     await showPlay()
@@ -1091,10 +1106,10 @@ describe('Play: the score at the end of a run', () => {
     // After the lead-in: a wrong key before the first note is not counted.
     await until(() => text().includes('Waiting for you:'))
     await endAfterWrongKey()
-    expect(text()).toMatch(/Right notes: 0 of \d+\. Wrong keys: 1\./)
+    expect(text()).toMatch(/Right first time: 0 of \d+\. Wrong keys: 1\./)
     expect(text()).toContain('Learn waits for you, so timing is not scored.')
     expect(text()).toContain('Best run: none yet (needs 80% right first time).')
-    expect(text()).toContain('0% right first time: 0 right notes and 1 wrong key.')
+    expect(text()).toContain('0% right first time: 0 of ' + String(falling.props!.timed.notes.length) + ' notes, 1 wrong key.')
     expect(text()).not.toContain('On time')
     expect(storedBest('learn')).toBeNull()
   })
@@ -1258,7 +1273,7 @@ describe('Play: one status message at the end of a run (S5)', () => {
       await press(key)
     }
     await until(() => round() === 2)
-    const live = [...host.querySelectorAll<HTMLElement>('[role="status"]')].filter((el) => /Once more at 70% speed/.test(el.textContent ?? ''))
+    const live = [...host.querySelectorAll<HTMLElement>('[role="status"]')].filter((el) => /One more clean round at 70% speed/.test(el.textContent ?? ''))
     expect(live).toHaveLength(1)
     expect(live[0].textContent).toContain('Playing: it waits for you.')
   })
@@ -1724,5 +1739,48 @@ describe('a link that opens Play with a start flag', () => {
     await run(100)
     expect(host.textContent).toContain('Hands: Both')
     expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('false')
+  })
+})
+
+describe('a link start flag runs once', () => {
+  it('Hands set to Both afterwards stays Both', async () => {
+    await showPlay({ hands: 'right', mode: 'learn' })
+    await run(100)
+    expect(host.textContent).toContain('Hands: Right')
+    await click(buttonNamed(/^Hands/))
+    const both = host.querySelector<HTMLInputElement>('#play-hands-panel input[type="radio"][value="both"]')
+    expect(both).not.toBeNull()
+    await click(both!)
+    await run(100)
+    expect(host.textContent).toContain('Hands: Both')
+  })
+})
+
+describe('the left-hand hint follows the notes that are shown', () => {
+  // The sample plus a last bar with one whole left-hand note: the whole song travels, bars 1 to 2 are all short notes.
+  const withWholeNote = (): unknown => {
+    const song = JSON.parse(JSON.stringify(sampleJson)) as { measures: unknown[]; notes: unknown[] }
+    song.measures.push({ index: 8, start: 32, timeSignature: { beats: 4, beatUnit: 4 } })
+    song.notes.push({ id: 'whole', pitch: 33, start: 32, duration: 4, hand: 'left' })
+    return song
+  }
+  const open = async (): Promise<void> => {
+    ;(window as unknown as { pianoLearner: { songs: unknown } }).pianoLearner.songs = { get: () => Promise.resolve({ ok: true, song: withWholeNote() }) }
+    await act(async () => {
+      root.render(<Play songId="with-whole-note" />)
+    })
+    await click(buttonNamed(/^Hands/))
+  }
+  const panel = (): string => host.querySelector('#play-hands-panel')?.textContent ?? ''
+
+  it('says the left hand travels when the song has a whole note', async () => {
+    await open()
+    expect(panel()).toContain('your hand moves to new places')
+  })
+
+  it('says to let go of each note when the looped bars have only short left-hand notes', async () => {
+    seed('loop', { on: true, fromBar: 1, toBar: 2 })
+    await open()
+    expect(panel()).toContain('you do not need to hold the notes')
   })
 })
