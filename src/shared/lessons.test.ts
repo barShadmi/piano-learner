@@ -8,7 +8,8 @@ describe('lesson list', () => {
       'finger-numbers',
       'five-finger-position',
       'two-staffs',
-      'beats'
+      'beats',
+      'black-keys'
     ])
   })
 
@@ -17,7 +18,7 @@ describe('lesson list', () => {
       expect(lesson.title.trim()).not.toBe('')
       expect(lesson.summary.trim()).not.toBe('')
       expect(lesson.steps.length).toBeGreaterThanOrEqual(3)
-      expect(lesson.steps.length).toBeLessThanOrEqual(5)
+      expect(lesson.steps.length).toBeLessThanOrEqual(6)
     }
   })
 
@@ -62,7 +63,7 @@ describe('lesson list', () => {
           expect(Number(pitch)).toBeGreaterThanOrEqual(21)
           expect(Number(pitch)).toBeLessThanOrEqual(108)
           expect(finger).toBeGreaterThanOrEqual(1)
-          expect(finger).toBeLessThanOrEqual(5)
+          expect(finger).toBeLessThanOrEqual(6)
         }
       }
     }
@@ -115,10 +116,11 @@ describe('nextLessonId', () => {
     expect(nextLessonId('finger-numbers')).toBe('five-finger-position')
     expect(nextLessonId('five-finger-position')).toBe('two-staffs')
     expect(nextLessonId('two-staffs')).toBe('beats')
+    expect(nextLessonId('beats')).toBe('black-keys')
   })
 
   it('gives undefined after the last lesson and for an unknown id', () => {
-    expect(nextLessonId('beats')).toBeUndefined()
+    expect(nextLessonId('black-keys')).toBeUndefined()
     expect(nextLessonId('nope')).toBeUndefined()
   })
 })
@@ -267,6 +269,22 @@ describe('C7 lesson content', () => {
     expect(lesson.steps.some((s) => s.staff)).toBe(true)
     const count = lesson.steps.find((s) => s.id === 'count')!
     expect(count.play).toEqual({ kind: 'in-order', notes: [60, 60, 60, 60] })
+  })
+
+  it('teaches black keys and sharps in lesson 6, with the D major position', () => {
+    const lesson = lessonById('black-keys')!
+    expect(lesson.title).toBe('Black keys and sharps')
+    const plays = lesson.steps.flatMap((s) => (s.play ? [s.play] : []))
+    expect(plays).toContainEqual({ kind: 'in-order', notes: [65, 66] })
+    expect(plays).toContainEqual({ kind: 'any-of', notes: [61] })
+    expect(plays).toContainEqual({ kind: 'in-order', notes: [62, 64, 66, 67, 69] })
+    const position = lesson.steps.find((s) => s.play?.notes.length === 5)!
+    expect(position.show?.fingers).toEqual({ 62: 1, 64: 2, 66: 3, 67: 4, 69: 5 })
+    const text = lesson.steps.flatMap((s) => s.text).join(' ')
+    expect(text).toContain('groups of two and of three')
+    expect(text).toContain('Canon in D is in D major')
+    expect(text).toContain('F♯ and C♯')
+    expect(lesson.steps[lesson.steps.length - 1].id).toBe('done')
   })
 
   it('ends the last lesson with a Practice Canon in D link to the sample song', () => {

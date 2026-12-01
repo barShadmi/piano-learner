@@ -115,11 +115,11 @@ const isBlocked = (el: HTMLElement): boolean =>
   el.getAttribute('aria-disabled') === 'true' || (el as HTMLButtonElement).disabled
 
 describe('the lessons list', () => {
-  it('shows the five lessons, and the first one not done is the filled button', async () => {
+  it('shows the six lessons, and the first one not done is the filled button', async () => {
     markDone('middle-c')
     await show(<Lessons />)
     const rows = host.querySelectorAll('li')
-    expect(rows).toHaveLength(5)
+    expect(rows).toHaveLength(6)
     expect(rows[0].textContent).toContain('Middle C')
     expect(rows[0].textContent).toContain('Done')
     expect(rows[1].textContent).not.toContain('Done')
@@ -136,7 +136,7 @@ describe('the lessons list', () => {
   it('has no Done label for a new user and fills the first Start', async () => {
     await show(<Lessons />)
     const links = [...host.querySelectorAll('li a')] as HTMLElement[]
-    expect(links.map((a) => a.textContent)).toEqual(['Start', 'Start', 'Start', 'Start', 'Start'])
+    expect(links.map((a) => a.textContent)).toEqual(['Start', 'Start', 'Start', 'Start', 'Start', 'Start'])
     expect(links.filter((a) => !a.className.includes('button-secondary'))).toHaveLength(1)
     expect(links[0].className).not.toContain('button-secondary')
     expect(host.textContent).not.toContain('Done')

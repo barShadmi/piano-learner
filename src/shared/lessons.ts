@@ -1,4 +1,4 @@
-// The four beginner lessons, as fixed content, and the rule that checks what Bar plays in a step.
+// The beginner lessons, as fixed content, and the rule that checks what Bar plays in a step.
 // Pure TypeScript: no DOM, no Node APIs. Notes are MIDI numbers: 60 is middle C.
 
 export interface LessonStep {
@@ -216,7 +216,6 @@ export const LESSONS: readonly Lesson[] = [
     id: 'beats',
     title: 'Beats and note lengths',
     summary: 'Count a steady beat and learn how long each note lasts.',
-    practice: { label: 'Practice Canon in D', href: '#/play' },
     steps: [
       {
         id: 'beat',
@@ -267,7 +266,69 @@ export const LESSONS: readonly Lesson[] = [
       {
         id: 'done',
         title: 'Well done',
-        text: ['You know how long notes last. Now try a real song.']
+        text: ['You know how long notes last. Next, you will meet the black keys.']
+      }
+    ]
+  },
+  {
+    id: 'black-keys',
+    title: 'Black keys and sharps',
+    summary: 'Find the black keys and play the notes of Canon in D.',
+    practice: { label: 'Practice Canon in D', href: '#/play' },
+    steps: [
+      {
+        id: 'groups',
+        title: 'Groups of black keys',
+        text: [
+          'The black keys come in groups of two and of three, again and again along the piano.',
+          'Look at the keyboard: two black keys, then three black keys.'
+        ],
+        show: { notes: [61, 63, 66, 68, 70], hand: 'right' }
+      },
+      {
+        id: 'sharp',
+        title: 'A sharp is the black key to the right',
+        text: [
+          'A sharp (written ♯) is the black key just right of a white key.',
+          'Play F, then F♯. F♯ is the black key just right of F.'
+        ],
+        show: { notes: [65, 66], hand: 'right', fingers: { 65: 2, 66: 3 } },
+        play: { kind: 'in-order', notes: [65, 66] }
+      },
+      {
+        id: 'c-sharp',
+        title: 'Play C♯',
+        text: ['C♯ is the black key just right of C. Play it with your right hand.'],
+        show: { notes: [61], hand: 'right', fingers: { 61: 2 } },
+        play: { kind: 'any-of', notes: [61] }
+      },
+      {
+        id: 'd-major',
+        title: 'Canon is in D major',
+        text: [
+          'Canon in D is in D major.',
+          'In D major, every F and every C is played as F♯ and C♯, the black keys.'
+        ],
+        show: { notes: [61, 66], hand: 'right' }
+      },
+      {
+        id: 'd-position',
+        title: 'The D major position',
+        text: [
+          'Put your right thumb on D. Your other fingers rest on E, F♯, G and A.',
+          'Play them one at a time, thumb first. Many songs start from this position.'
+        ],
+        show: {
+          notes: [62, 64, 66, 67, 69],
+          hand: 'right',
+          fingers: { 62: 1, 64: 2, 66: 3, 67: 4, 69: 5 }
+        },
+        play: { kind: 'in-order', notes: [62, 64, 66, 67, 69] }
+      },
+      {
+        id: 'done',
+        title: 'Well done',
+        text: ['You know the black keys and the D major position. Now try a real song.']
       }
     ]
   }
