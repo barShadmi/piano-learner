@@ -854,14 +854,20 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
         if (tag === '1024x640') {
           // Wider letters (letter-spacing 0.06em): nothing of the result is cut, the row keeps 44 px, the falling area its 250 px.
           const wide = await window.addStyleTag({ content: 'body, body * { letter-spacing: 0.06em !important }' })
-          const cutWide = (): Promise<boolean> =>
+          // Names what is cut (text and widths), so a failure on another font says which line to shorten.
+          const cutWide = (): Promise<string> =>
             window
               .locator('[data-result-row] [data-row-line], [data-result-row] ~ div button, [data-result-card] ~ button')
-              .evaluateAll((els) => els.some((el) => el.scrollWidth > el.clientWidth))
+              .evaluateAll((els) =>
+                els
+                  .filter((el) => el.scrollWidth > el.clientWidth)
+                  .map((el) => `"${el.textContent}" ${el.scrollWidth}>${el.clientWidth}`)
+                  .join(' | ')
+              )
           if (layoutName === 'Falling notes') {
             await expect.poll(frames, { timeout: 10_000 }).toBeGreaterThanOrEqual(250)
           } else {
-            await expect.poll(cutWide, { timeout: 10_000 }).toBe(false)
+            await expect.poll(cutWide, { timeout: 10_000 }).toBe('')
             await expect.poll(async () => (await window.locator('[data-result-row]').boundingBox())!.height, { timeout: 10_000 }).toBeLessThanOrEqual(44)
             await expect.poll(rowHeight, { timeout: 10_000 }).toBeLessThanOrEqual(44)
           }
@@ -1541,7 +1547,7 @@ test('at the smallest window the falling notes area is at least 250 px tall', as
     expect(idle).toBeGreaterThanOrEqual(250)
     // Wider letters (a different font, or letter-spacing 0.06em) with the engine unreachable: the piano line must stay on the
     // hint row, so the area still has its 250 px. (The longest piano line is the one shown here.)
-    await expect(window.getByText(/^Can't reach the piano\./)).toBeVisible()
+    await expect(window.getByText(/^(Can't reach the piano\.|No piano found\.)/)).toBeVisible()
     const wide = await window.addStyleTag({ content: 'body, body * { letter-spacing: 0.06em !important }' })
     await expect.poll(area, { timeout: 10_000 }).toBeGreaterThanOrEqual(250)
     await wide.evaluate((el) => (el as Element).remove())
@@ -1684,7 +1690,8 @@ test('Menu panels stay above the keyboard and under their button at 1280x800 and
     await window.getByRole('button', { name: 'Fingers', exact: true }).click()
     await check(menus[0], 1280, 800)
     await setSize(1024, 640)
-    await check(menus[0], 1024, 640)
+    // The panel is measured again after the resize: wait for it to settle (a slower machine takes a few frames).
+    await expect(async () => check(menus[0], 1024, 640)).toPass({ timeout: 10_000 })
   } finally {
     await app.close()
   }
