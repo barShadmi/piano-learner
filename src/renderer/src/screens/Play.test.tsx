@@ -567,6 +567,14 @@ describe('Play: the score at the end of a run', () => {
     await act(async () => falling.props!.onEnd())
   }
 
+  // A Learn run with one wrong key at the first note: 71 of 72 notes are right first time, so slips are named.
+  const learnWithOneWrongKey = async (): Promise<void> => {
+    await click(buttonNamed(/^Learn/))
+    await until(() => text().includes('Waiting for you:'))
+    await press(100)
+    await learnWholeSong()
+  }
+
   it('a Learn run with every note right is a new best and is saved', async () => {
     await showPlay()
     await click(buttonNamed(/^Learn/))
@@ -586,10 +594,18 @@ describe('Play: the score at the end of a run', () => {
     expect(buttonNamed(/^Loop bars? \d+/)).toBeUndefined()
   })
 
-  it('names the bars with the most slips and a Loop these bars button sets the loop to them and starts again', async () => {
+  it('a run with under 60% of the notes right names no slip bars and offers no loop button', async () => {
     await showPlay()
     await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
+    expect(text()).not.toContain('Most slips')
+    expect(buttonNamed(/^Loop bars? \d+/)).toBeUndefined()
+    expect(buttonNamed(/^Loop these bars/)).toBeUndefined()
+  })
+
+  it('names the bars with the most slips and a Loop these bars button sets the loop to them and starts again', async () => {
+    await showPlay()
+    await learnWithOneWrongKey()
     const slips = /Most slips in bars? (\d+)(?: and (\d+))?[. ]/.exec(text())
     expect(slips, text()).not.toBeNull()
     expect(text()).not.toContain('Clean run.')
@@ -603,15 +619,14 @@ describe('Play: the score at the end of a run', () => {
     expect(loopSaved()).toEqual({ on: true, fromBar: from, toBar: to })
     // A new Play along round starts in the loop: the result is gone and the round counter runs.
     expect(host.querySelector('[data-result-card]')).toBeNull()
-    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('true')
     await until(() => round() === 1)
     expect(buttonNamed(/^Loop bars? \d+/)).toBeUndefined()
   })
 
   it('after Loop these bars the keyboard focus is on the Loop button in the header', async () => {
     await showPlay()
-    await click(buttonNamed(/Play along$/))
-    await endAfterWrongKey()
+    await learnWithOneWrongKey()
     const button = buttonNamed(/^Loop bars? \d+/)
     button.focus()
     await click(button)
@@ -782,15 +797,17 @@ describe('Play: the score at the end of a run', () => {
     expect(text()).toContain(`Waiting for you: ${noteName(first('left').pitch)}`)
   })
 
-  it('Both hands and under 60% right: "Try one hand first" is a button that sets Hands to Right', async () => {
+  it('Both hands and under 60% right: "Try one hand first" is a button that sets Hands to Right at 50% speed in Learn', async () => {
     await showPlay()
     await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
-    const button = buttonNamed(/^Try the (right|left) hand first$/)
+    const button = buttonNamed('Learn the right hand at 50% speed')
     expect(button).toBeDefined()
     await click(button)
-    expect(JSON.parse(localStorage.getItem(`hands:${SONG}`)!).choice).not.toBe('both')
+    expect(JSON.parse(localStorage.getItem(`hands:${SONG}`)!).choice).toBe('right')
+    expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toMatchObject({ percent: 50 })
     expect(host.querySelector('[data-result-card]')).toBeNull()
+    expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('the Fingers panel tells the left hand to let go of each note when its zone spans more than an octave, and not for the right hand alone', async () => {

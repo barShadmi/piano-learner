@@ -10,7 +10,7 @@ import { SongClock } from '../falling/clock'
 import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
 import { keysPressed, playView, type Activity } from './playState'
 import { learnRestartOffsetS, type Mode } from '../../../shared/practice'
-import { isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunResult, type ScoreMode, type StepAction } from '../../../shared/score'
+import { belowSixty, isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunResult, type ScoreMode, type StepAction } from '../../../shared/score'
 import { slipBars, type SlipBars } from '../../../shared/slips'
 import { useListenEngine } from './useListenEngine'
 import { useLoopRounds } from './useLoopRounds'
@@ -227,7 +227,8 @@ export function usePlayRun({
       const isNew = meetsBestBar(score) && (old === undefined || isBetter(score, old))
       if (isNew) saveBest(appStorage(), song.id, score, hands.choice)
       // Name the bars with the most slips only when a note was missed or a key was wrong.
-      const found = summary.missed > 0 || summary.wrong > 0 ? slipBars(readSlipTimes(), measureStarts) : undefined
+      // A run with under 60% of the notes right names none: the one-hand step is the advice then.
+      const found = (summary.missed > 0 || summary.wrong > 0) && !belowSixty(score) ? slipBars(readSlipTimes(), measureStarts) : undefined
       const beatsPerBar = found === undefined ? undefined : song.measures[found.fromBar - 1]?.timeSignature.beats
       const slips = found === undefined || beatsPerBar === undefined ? found : { ...found, beatsPerBar }
       // The other hand's best in this mode: when it is done, the next step after a full-speed run is both hands together.
