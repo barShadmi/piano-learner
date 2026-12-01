@@ -1,5 +1,6 @@
 import type { AudioState, Backend, MidiEvent, MidiStatusReply, OutputDevice, PianoSound } from '../../../shared/audio'
 import { modeWords } from '../../../shared/modes'
+import { noteName as pitchName } from '../../../shared/noteName'
 
 // One short sentence about the sound, for the top of the Sound screen.
 export function statusLine(state: AudioState): string {
@@ -23,8 +24,6 @@ export function statusLine(state: AudioState): string {
   }
 }
 
-const noteNames = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'] as const
-
 // The line under a sound that fell back to another mode. It names the mode the sound uses now,
 // with the same name as the Mode list.
 export function fallbackLine(backend: string): string {
@@ -37,8 +36,7 @@ export function fallbackLine(backend: string): string {
 // The name of a key, like C4 for middle C (MIDI 60). Anything that is not a MIDI note gives '?'.
 export function noteName(note: number): string {
   if (!Number.isInteger(note) || note < 0 || note > 127) return '?'
-  const octave = Math.floor(note / 12) - 1
-  return `${noteNames[note % 12]}${octave}`
+  return pitchName(note)
 }
 
 // The piano line for the Sound screen. `undefined` means the first answer has not come yet.

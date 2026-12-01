@@ -1,5 +1,6 @@
 // The beginner lessons, as fixed content, and the rule that checks what Bar plays in a step.
 // Pure TypeScript: no DOM, no Node APIs. Notes are MIDI numbers: 60 is middle C.
+import { noteName } from './noteName'
 
 export interface LessonStep {
   id: string
@@ -472,13 +473,6 @@ export function isSteady(times: readonly number[]): boolean {
   return steadyReason(times) === 'steady'
 }
 
-const KEY_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
-
-/** "C♯4" for MIDI 61: the name Bar reads in the lessons. */
-function keyName(note: number): string {
-  return `${KEY_NAMES[((note % 12) + 12) % 12]}${Math.floor(note / 12) - 1}`
-}
-
 /**
  * A short help line for the last key Bar pressed in a step, or undefined when there is nothing to say.
  * - in-order: the last key did not carry the sequence on. It names that key and the one that was due.
@@ -494,11 +488,11 @@ export function wrongKeyHint(step: LessonStep, pressedInOrder: number[]): string
   if (play.kind === 'in-order') {
     const before = matchPlay(play, pressedInOrder.slice(0, -1)).progress
     if (matchPlay(play, pressedInOrder).progress === before + 1) return undefined
-    return `That was ${keyName(last)}, not ${keyName(play.notes[before])}. Start again from the first key.`
+    return `That was ${noteName(last)}, not ${noteName(play.notes[before])}. Start again from the first key.`
   }
   if (play.kind === 'any-of' && !play.notes.includes(last)) {
     if (step.otherOctaveHint && play.notes.some((n) => n % 12 === last % 12)) return step.otherOctaveHint
-    return step.findHint ? `That was ${keyName(last)}. ${step.findHint}` : `That was ${keyName(last)}.`
+    return step.findHint ? `That was ${noteName(last)}. ${step.findHint}` : `That was ${noteName(last)}.`
   }
   return undefined
 }
