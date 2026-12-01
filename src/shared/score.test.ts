@@ -288,12 +288,12 @@ describe('best run needs 80% right', () => {
   })
 
   it('says there is no best yet when there is none', () => {
-    expect(bestText(undefined, false, 'both')).toBe('Best run: none yet (needs 80% right).')
+    expect(bestText(undefined, false, 'both')).toBe('Best run: none yet (needs 80% right and 60% on time).')
   })
 
   it('finishAnnouncement says it too, and the compact line has no New best', () => {
     const run = score({ total: 10, hit: 5, pitchPercent: 50 })
-    expect(finishAnnouncement(runResult({ score: run, hands: 'both' }))).toContain('Best run: none yet (needs 80% right).')
+    expect(finishAnnouncement(runResult({ score: run, hands: 'both' }))).toContain('Best run: none yet (needs 80% right and 60% on time).')
     expect(compactCounts(run, false)).not.toContain('New best')
   })
 })

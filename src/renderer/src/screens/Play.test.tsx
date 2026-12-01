@@ -533,7 +533,7 @@ describe('Play: the score at the end of a run', () => {
     await endAfterWrongKey()
     expect(text()).toMatch(/Right notes: 0 of \d+\. Wrong keys: 1\./)
     expect(text()).toContain('On time: none played.')
-    expect(text()).toContain('Best run: none yet (needs 80% right).')
+    expect(text()).toContain('Best run: none yet (needs 80% right and 60% on time).')
     expect(text()).not.toContain('New best')
     expect(text()).not.toContain('Finished: hit')
     expect(storedBest('watch')).toBeNull()
@@ -1016,7 +1016,7 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
     // A run under 80% right takes no best slot, in any hands choice.
-    expect(text()).toContain('Best run: none yet (needs 80% right).')
+    expect(text()).toContain('Best run: none yet (needs 80% right and 60% on time).')
     expect(storedBest('watch', 'right')).toBeNull()
     expect(storedBest('watch')).toEqual(perfect)
   })
@@ -1026,7 +1026,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
-    expect(text()).toContain('Best run: none yet (needs 80% right).')
+    expect(text()).toContain('Best run: none yet (needs 80% right and 60% on time).')
   })
 
   it('a slower run does not replace a faster best, even with more right notes', async () => {
@@ -1185,7 +1185,7 @@ describe('Play: one status message at the end of a run (S5)', () => {
     const message = finished[0].textContent ?? ''
     expect(message).toContain('Song finished.')
     expect(message).toContain('Right notes: 0 of')
-    expect(message).toContain('Best run: none yet (needs 80% right).')
+    expect(message).toContain('Best run: none yet (needs 80% right and 60% on time).')
   })
 })
 

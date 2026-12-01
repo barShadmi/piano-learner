@@ -399,7 +399,7 @@ export function saveBest(storage: SettingStorage, songId: string, score: RunScor
 /** The line that shows a best run. isNew says it beat the old best. */
 export function bestText(best: RunScore | undefined, isNew: boolean, hands: HandChoice, mode: ScoreMode): string {
   const right = mode === 'learn' ? 'right first time' : 'right'
-  if (best === undefined) return `Best run: none yet (needs 80% ${right}).`
+  if (best === undefined) return `Best run: none yet (needs 80% ${right}${mode === 'learn' ? '' : ' and 60% on time'}).`
   const timing = best.mode === 'watch' ? `, ${best.timingPercent ?? 0}% on time` : ''
   const body = `${best.pitchPercent}% ${right}${timing}, at ${best.tempoPercent}% speed.`
   const only = hands === 'both' ? '' : `${hands} hand only`
