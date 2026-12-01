@@ -1175,14 +1175,14 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     // From bar is already bar 1. To bar starts at bar 8 (the whole song), so its minus button is pressed six times to reach bar 2.
     const fromGroup = window.getByRole('group', { name: 'From bar', exact: true })
     const toGroup = window.getByRole('group', { name: 'To bar', exact: true })
-    await expect(fromGroup.getByRole('status')).toHaveText('Bar 1')
-    await expect(toGroup.getByRole('status')).toHaveText('Bar 8')
+    await expect(fromGroup.getByText(/^Bar \d+$/)).toHaveText('Bar 1')
+    await expect(toGroup.getByText(/^Bar \d+$/)).toHaveText('Bar 8')
     const toPrevious = window.getByRole('button', { name: /^To bar: previous/ })
     for (const label of ['Bar 7', 'Bar 6', 'Bar 5', 'Bar 4', 'Bar 3', 'Bar 2']) {
       await toPrevious.press('Enter')
-      await expect(toGroup.getByRole('status')).toHaveText(label)
+      await expect(toGroup.getByText(/^Bar \d+$/)).toHaveText(label)
     }
-    await expect(fromGroup.getByRole('status')).toHaveText('Bar 1')
+    await expect(fromGroup.getByText(/^Bar \d+$/)).toHaveText('Bar 1')
 
     // The button names the bars while the menu is open. The screenshot below shows the open menu in light colours.
     await expect(window.getByRole('button', { name: 'Loop: 1–2 (bars 1 to 2)', exact: true })).toContainText('Loop: 1–2')
