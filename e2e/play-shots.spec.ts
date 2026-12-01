@@ -40,7 +40,7 @@ test('Slips screenshots: result card and row with Loop bars at two window sizes,
       await window.waitForTimeout(800)
     }
 
-    // Learn with 2 wrong keys (the top C and the B below it), at stops 1 and 4, then the right keys.
+    // Learn with 2 wrong keys (the top C and the B below it) at the same stop, so one bar has 2 slips and the card names it, then the right keys.
     const learnRun = async (): Promise<void> => {
       await window.getByRole('button', { name: 'Restart song', exact: true }).click()
       await window.getByRole('button', { name: 'Learn', exact: true }).click()
@@ -48,9 +48,11 @@ test('Slips screenshots: result card and row with Loop bars at two window sizes,
         await expect.poll(async () => (await finishedLine.count()) > 0 || (await waitLine.count()) > 0, { timeout: 30_000 }).toBe(true)
         if ((await waitLine.count()) === 0) break
         const text = (await waitLine.first().textContent()) ?? ''
-        if (stop === 1 || stop === 4) {
-          await pressKeys(app, [stop === 1 ? 108 : 107])
-          await releaseKeys(app, [stop === 1 ? 108 : 107])
+        if (stop === 1) {
+          for (const wrong of [108, 107]) {
+            await pressKeys(app, [wrong])
+            await releaseKeys(app, [wrong])
+          }
         }
         await pressKeys(app, pitchesOf(text))
         await expect
