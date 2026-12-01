@@ -24,16 +24,57 @@ const TICK_MS = 100
 const PUBLISH_MS = 500
 /** A key is never judged more than this long before it arrived (about the hit window), whatever its stamp says. */
 const MAX_AGE_S = 0.25
-/** A key takes longer than this to arrive: never. A stamp further off than this from the offset is a bad stamp. */
+/** A key takes longer than this to arrive: never. A stamp further off than this is a bad stamp. */
 const MAX_TRANSIT_US = 5_000_000
+
+/** The smallest delivery gap seen (offset), and the runs of batches that were far above or far below it. */
+interface OffsetTrack {
+  offset: number | undefined
+  /** Batches in a row whose gap was more than STEP_US above the offset, and the smallest of those gaps. */
+  high: number
+  highMin: number
+  /** Batches in a row whose gap was more than STEP_US below the offset, and the smallest of those gaps. */
+  low: number
+  lowMax: number
+}
+const STEP_US = 300_000
+const RUN = 3
+
+/**
+ * The offset after one batch whose smallest gap is `gap`. The first batch calibrates it. A key cannot arrive before it was
+ * played, so a gap only a little below the offset lowers it; a big drop is a bad stamp and is ignored. A gap above it is
+ * a slow batch and is ignored too, unless it stays above for RUN batches in a row: then the offset moves towards it, at
+ * most STEP_US per batch. When it is more than 5 s off (a first batch with a bad stamp) it moves all the way. The same
+ * rule, mirrored, recovers an offset that was set too high.
+ */
+function nextOffset(track: OffsetTrack, gap: number): OffsetTrack {
+  const o = track.offset
+  if (o === undefined) return { offset: gap, high: 0, highMin: 0, low: 0, lowMax: 0 }
+  const d = gap - o
+  if (d >= -STEP_US && d <= STEP_US) return { offset: Math.min(o, gap), high: 0, highMin: 0, low: 0, lowMax: 0 }
+  if (d > 0) {
+    const highMin = track.high === 0 ? gap : Math.min(track.highMin, gap)
+    const high = track.high + 1
+    let offset = o
+    if (high >= RUN) offset = highMin - o > MAX_TRANSIT_US ? highMin : Math.min(o + STEP_US, highMin)
+    return { offset, high, highMin, low: 0, lowMax: 0 }
+  }
+  const lowMax = track.low === 0 ? gap : Math.min(track.lowMax, gap)
+  const low = track.low + 1
+  let offset = o
+  if (low >= RUN) offset = o - lowMax > MAX_TRANSIT_US ? lowMax : Math.max(o - STEP_US, lowMax)
+  return { offset, high: 0, highMin: 0, low, lowMax }
+}
 
 const usableStamp = (timeUs: number): boolean => Number.isFinite(timeUs) && timeUs > 0
 
 /** How long ago a key was pressed, in seconds: 0 when the stamp or the offset cannot be trusted, never above MAX_AGE_S. */
 function keyAgeS(nowUs: number, offsetUs: number | undefined, timeUs: number): number {
   if (offsetUs === undefined || !usableStamp(timeUs)) return 0
-  const age = (nowUs - offsetUs - timeUs) / 1e6
-  return Number.isFinite(age) ? Math.min(Math.max(0, age), MAX_AGE_S) : 0
+  const transit = nowUs - offsetUs - timeUs
+  // More than 5 s late is no delivery delay: the offset or the stamp is bad, so judge at arrival.
+  if (!Number.isFinite(transit) || transit > MAX_TRANSIT_US) return 0
+  return Math.min(Math.max(0, transit / 1e6), MAX_AGE_S)
 }
 
 export interface UseMatchingOptions {
@@ -125,7 +166,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
   const rightBefore = useRef(new Set<number>())
   // The gap between the engine's key clock (timeUs) and performance.now, smallest seen this session: a key delivered with no
   // delay shows the true gap, so anything beyond it is delay in getting the key here.
-  const offsetUs = useRef<number | undefined>(undefined)
+  const offsetTrack = useRef<OffsetTrack>({ offset: undefined, high: 0, highMin: 0, low: 0, lowMax: 0 })
 
   // The newest values, read by the listener and the timers without restarting them.
   const live = useLatest({ active, clock, notes, others, raw, windowS })
@@ -183,19 +224,17 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
       if (!live.current.active || !live.current.raw) return
       const at = live.current.clock.nowSeconds()
       // Each key was pressed at its own time, before the batch arrived. How long before: the time since its stamp, less the
-      // smallest delivery gap seen this session (see offsetUs). Each key is judged that long before `at`, in song-seconds.
+      // smallest delivery gap seen this session (see offsetTrack). Each key is judged that long before `at`, in song-seconds.
       const nowUs = performance.now() * 1000
-      // A stamp counts only when it is a finite, positive number. A stamp more than 5 s below the offset (a huge value) is
-      // ignored; one more than 5 s above it means the offset itself was bad, so it starts again from this key.
+      // The offset moves once per batch, from the batch's smallest gap (see nextOffset).
+      let batchGap: number | undefined
       for (const ev of events) {
         if (!usableStamp(ev.timeUs)) continue
         const gap = nowUs - ev.timeUs
-        if (!Number.isFinite(gap)) continue
-        const known = offsetUs.current
-        if (known === undefined || gap > known + MAX_TRANSIT_US) offsetUs.current = gap
-        else if (gap >= known - MAX_TRANSIT_US && gap < known) offsetUs.current = gap
+        if (Number.isFinite(gap) && (batchGap === undefined || gap < batchGap)) batchGap = gap
       }
-      const offset = offsetUs.current
+      if (batchGap !== undefined) offsetTrack.current = nextOffset(offsetTrack.current, batchGap)
+      const offset = offsetTrack.current.offset
       const speed = live.current.clock.speed ?? 1
       const pressed = new Map<number, KeyMark>()
       for (const ev of events) {

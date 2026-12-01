@@ -592,15 +592,19 @@ describe('useMatching: the events of one batch', () => {
     expect(cur().marks.get('b')).toBe('hit')
   })
 
-  it('a huge timeUs in the first batch is judged at arrival and the offset recovers with the next normal batch', async () => {
+  it('a huge timeUs in the first batch is judged at arrival and the offset recovers within 4 batches', async () => {
     await tight()
     clockNow(5_000)
     nowS = 1
     await send(at(60, 1e15))
     expect(cur().marks.get('a')).toBe('hit')
-    clockNow(6_200)
-    nowS = 1.2
-    await send(at(62, 6_200_000))
+    clockNow(6_000)
+    await send(offAt(6_000_000))
+    clockNow(7_000)
+    await send(offAt(7_000_000))
+    clockNow(8_090)
+    nowS = 1.29
+    await send(at(62, 8_000_000))
     expect(cur().marks.get('b')).toBe('hit')
     expect(Number.isFinite(cur().readSummary().hit)).toBe(true)
   })
@@ -631,6 +635,48 @@ describe('useMatching: the events of one batch', () => {
     await send(at(62, 5_200_000))
     expect(cur().marks.get('b')).toBeUndefined()
     expect(cur().keyMarks.get(62)).toBe('wrong')
+  })
+
+  // A key-up carries a stamp too: it moves the offset but is never judged.
+  const offAt = (timeUs: number): MidiEvent => ({ kind: 'off', note: 62, velocity: 0, timeUs })
+
+  it('a stamp 1.5 s in the future after calibration does not make the next on-time key wrong', async () => {
+    await normalFirst()
+    clockNow(6_000)
+    nowS = 1.0
+    await send(offAt(7_500_000))
+    clockNow(6_200)
+    nowS = 1.2
+    await send(at(62, 6_200_000))
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  it('a first stamp of 1 (a 60 s gap) is recovered within 4 batches', async () => {
+    await tight()
+    clockNow(60_000)
+    nowS = 1
+    await send(at(60, 1))
+    expect(cur().marks.get('a')).toBe('hit')
+    clockNow(61_000)
+    await send(offAt(61_000_000))
+    clockNow(62_000)
+    await send(offAt(62_000_000))
+    // The 4th batch is 90 ms late and is corrected.
+    clockNow(63_090)
+    nowS = 1.29
+    await send(at(62, 63_000_000))
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  it('one batch delivered 6 s late does not turn the correction off', async () => {
+    await normalFirst()
+    clockNow(12_000)
+    nowS = 1.0
+    await send(offAt(6_000_000))
+    clockNow(13_090)
+    nowS = 1.29
+    await send(at(62, 13_000_000))
+    expect(cur().marks.get('b')).toBe('hit')
   })
 
   it('a batch that arrives late still judges its last key at the time of arrival', async () => {
