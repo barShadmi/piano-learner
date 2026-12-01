@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LESSONS, isLessonId, lessonById, matchPlay, nextLessonId, wrongKeyHint } from './lessons'
+import { LESSONS, STEADY_MESSAGE, isLessonId, isSteady, lessonById, matchPlay, nextLessonId, wrongKeyHint } from './lessons'
 
 describe('lesson list', () => {
   it('has the beginner lessons in order, new ones added at the end so saved ids stay right', () => {
@@ -268,7 +268,7 @@ describe('C7 lesson content', () => {
     }
     expect(lesson.steps.some((s) => s.staff)).toBe(true)
     const count = lesson.steps.find((s) => s.id === 'count')!
-    expect(count.play).toEqual({ kind: 'in-order', notes: [60, 60, 60, 60] })
+    expect(count.play).toEqual({ kind: 'in-order', notes: [60, 60, 60, 60], steady: true })
   })
 
   it('teaches black keys and sharps in lesson 6, with the D major position', () => {
@@ -321,5 +321,30 @@ describe('wrongKeyHint in-order', () => {
     const anyOf = { id: 's', title: 't', text: ['x'], play: { kind: 'any-of' as const, notes: [60] } }
     expect(wrongKeyHint(anyOf, [62])).toBeUndefined()
     expect(wrongKeyHint({ id: 's', title: 't', text: ['x'] }, [62])).toBeUndefined()
+  })
+})
+
+describe('isSteady (four steady beats)', () => {
+  it('passes presses with even gaps at a slow pace', () => {
+    expect(isSteady([0, 0.8, 1.62, 2.4])).toBe(true)
+  })
+
+  it('fails presses that are rushed: the median gap is under 0.4 s', () => {
+    expect(isSteady([0, 0.2, 0.4, 0.6])).toBe(false)
+  })
+
+  it('fails presses that are dragged: the median gap is over 1.5 s', () => {
+    expect(isSteady([0, 2, 4, 6])).toBe(false)
+  })
+
+  it('fails when one gap is more than 25% away from the median', () => {
+    expect(isSteady([0, 0.8, 1.6, 2.0])).toBe(false)
+    expect(isSteady([0, 0.5, 1.5, 2.0])).toBe(false)
+  })
+
+  it('says what to do in plain words, and marks only the count step as steady', () => {
+    expect(STEADY_MESSAGE).toBe('Keep the gaps even. Count out loud and try again.')
+    const steady = LESSONS.flatMap((l) => l.steps).filter((s) => s.play?.steady)
+    expect(steady.map((s) => s.id)).toEqual(['count'])
   })
 })

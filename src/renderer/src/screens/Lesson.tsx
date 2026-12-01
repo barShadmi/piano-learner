@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { lessonById, matchPlay, nextLessonId, wrongKeyHint, type LessonStep } from '../../../shared/lessons'
+import { STEADY_MESSAGE, isSteady, lessonById, matchPlay, nextLessonId, wrongKeyHint, type LessonStep } from '../../../shared/lessons'
 import Keyboard from '../keyboard/Keyboard'
 import { noteName } from '../keyboard/layout'
 import { mergeLit } from '../keyboard/lit'
@@ -29,11 +29,21 @@ function fingerLines(show: NonNullable<LessonStep['show']>): string[] {
     .map((note) => `${FINGER_NAMES[fingers[note]]} (${fingers[note]}) on ${noteName(note).replace(/-?\d+$/, '')}`)
 }
 
+// True unless the presses finished the step but were not evenly spaced. The step is finished at the first
+// press that completes it; the presses that did it are the last ones up to there.
+function isSteadyRun(play: NonNullable<LessonStep['play']>, played: number[], times: readonly number[]): boolean {
+  for (let n = 1; n <= played.length; n++) {
+    if (matchPlay(play, played.slice(0, n)).done) return isSteady(times.slice(Math.max(0, n - play.notes.length), n))
+  }
+  return true
+}
+
 export default function Lesson({ lessonId }: { lessonId: string }) {
   const lesson = lessonById(lessonId)
   const [stepIndex, setStepIndex] = useState(0)
   const [finished, setFinished] = useState(false)
-  const { down, played, reset, piano } = useKeysPlayed()
+  const { down, played, times, reset, piano } = useKeysPlayed()
+  const [unsteady, setUnsteady] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const firstDraw = useRef(true)
 
@@ -46,6 +56,17 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
     }
     heading.current?.focus({ preventScroll: true })
   }, [stepIndex, finished])
+
+  // A steady-beat step also needs the four presses to be evenly spaced. If not, Bar starts again.
+  const playRule = lesson?.steps[stepIndex].play
+  const steadyFailed = playRule?.steady === true && !isSteadyRun(playRule, played as number[], times)
+  // Set during the draw (not in an effect), so the step never shows as done for a moment.
+  if (steadyFailed) {
+    setUnsteady(true)
+    reset()
+  } else if (unsteady && played.length > 0) {
+    setUnsteady(false)
+  }
 
   if (!lesson) {
     return (
@@ -62,11 +83,12 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
   const step = lesson.steps[stepIndex]
   const isLast = stepIndex === lesson.steps.length - 1
   const match = step.play ? matchPlay(step.play, played as number[]) : undefined
-  const hint = wrongKeyHint(step, played as number[])
-  const canGoOn = step.play === undefined || match?.done === true
+  const hint = wrongKeyHint(step, played as number[]) ?? (unsteady ? STEADY_MESSAGE : undefined)
+  const canGoOn = step.play === undefined || (match?.done === true && !steadyFailed)
 
   const goTo = (index: number): void => {
     reset()
+    setUnsteady(false)
     setStepIndex(index)
   }
   const finish = (): void => {

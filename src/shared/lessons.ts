@@ -12,7 +12,7 @@ export interface LessonStep {
   wholeKeyboard?: boolean
   /** What Bar must play. 'any-of': one of the notes. 'all-of': every note, any order.
    *  'in-order': the notes, one after another. */
-  play?: { kind: 'any-of' | 'all-of' | 'in-order'; notes: number[] }
+  play?: { kind: 'any-of' | 'all-of' | 'in-order'; notes: number[]; steady?: boolean }
   /** Notes to draw on a small staff. */
   staff?: {
     notes: { pitch: number; hand: 'right' | 'left'; start: number; duration: number }[]
@@ -258,7 +258,7 @@ export const LESSONS: readonly Lesson[] = [
           'Play middle C once on each count, with your right thumb.'
         ],
         show: { notes: [60], hand: 'right', fingers: { 60: 1 } },
-        play: { kind: 'in-order', notes: [60, 60, 60, 60] },
+        play: { kind: 'in-order', notes: [60, 60, 60, 60], steady: true },
         staff: {
           notes: [0, 1, 2, 3].map((start) => ({ pitch: 60, hand: 'right' as const, start, duration: 1 }))
         }
@@ -407,6 +407,22 @@ export function matchPlay(
     if (progress === total) break
   }
   return { done: progress === total, progress, total }
+}
+
+export const STEADY_MESSAGE = 'Keep the gaps even. Count out loud and try again.'
+
+/**
+ * Whether press times (seconds, oldest first) make a steady beat: every gap is within 25% of the median
+ * gap, and the median gap is between 0.4 and 1.5 seconds. Fewer than two presses is never steady.
+ */
+export function isSteady(times: readonly number[]): boolean {
+  if (times.length < 2) return false
+  const gaps = times.slice(1).map((t, i) => t - times[i])
+  const sorted = [...gaps].sort((a, b) => a - b)
+  const mid = sorted.length >> 1
+  const median = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+  if (median < 0.4 || median > 1.5) return false
+  return gaps.every((gap) => Math.abs(gap - median) <= 0.25 * median)
 }
 
 const WRONG_KEY = 'That was not the key. Start again from the first key.'

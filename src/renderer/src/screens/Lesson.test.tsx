@@ -77,12 +77,15 @@ async function show(node: React.ReactElement): Promise<void> {
   await flush()
 }
 
-const press = async (...notes: number[]): Promise<void> => {
-  for (const note of notes) {
+const press = async (...notes: number[]): Promise<void> => pressAt(notes.map((note) => [note, 0] as const))
+
+// Each press is [note, seconds]: the time the engine stamped on the key press.
+const pressAt = async (presses: readonly (readonly [number, number])[]): Promise<void> => {
+  for (const [note, seconds] of presses) {
     await act(async () => {
       const events: MidiEvent[] = [
-        { kind: 'on', note, velocity: 80, timeUs: 0 },
-        { kind: 'off', note, velocity: 0, timeUs: 1 }
+        { kind: 'on', note, velocity: 80, timeUs: seconds * 1e6 },
+        { kind: 'off', note, velocity: 0, timeUs: seconds * 1e6 + 1 }
       ]
       for (const listener of [...midiListeners]) listener(events)
     })
@@ -367,6 +370,39 @@ describe('a lesson', () => {
     }
     expect(withKeys).toBeGreaterThan(1)
     expect(withNote).toBe(1)
+  })
+
+  describe('four steady beats', () => {
+    const toCountStep = async (): Promise<void> => {
+      await show(<Lesson lessonId="beats" />)
+      for (let i = 0; i < 3; i++) await click('Next')
+      await click('Next')
+      expect(host.querySelector('h2')?.textContent).toBe('Play four steady beats')
+    }
+
+    it('lets Bar on after four even presses', async () => {
+      await toCountStep()
+      await pressAt([[60, 0], [60, 0.8], [60, 1.6], [60, 2.4]])
+      expect(status()).toContain('4 of 4 played')
+      expect(isBlocked(button('Next'))).toBe(false)
+    })
+
+    it('says to keep the gaps even after four uneven presses, and starts again', async () => {
+      await toCountStep()
+      await pressAt([[60, 0], [60, 0.5], [60, 1.5], [60, 2.0]])
+      expect(status()).toContain('Keep the gaps even. Count out loud and try again.')
+      expect(status()).toContain('0 of 4 played')
+      expect(isBlocked(button('Next'))).toBe(true)
+      await pressAt([[60, 10], [60, 10.8], [60, 11.6], [60, 12.4]])
+      expect(status()).not.toContain('Keep the gaps even')
+      expect(isBlocked(button('Next'))).toBe(false)
+    })
+
+    it('says the same for rushed presses', async () => {
+      await toCountStep()
+      await pressAt([[60, 0], [60, 0.2], [60, 0.4], [60, 0.6]])
+      expect(status()).toContain('Keep the gaps even')
+    })
   })
 
   it('draws a staff for a step that has one, with the notes spelled in words', async () => {
