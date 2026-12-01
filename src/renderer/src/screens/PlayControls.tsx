@@ -43,6 +43,9 @@ export default function PlayControls({
   const atTop = tempo.percent >= TEMPO_STEPS[TEMPO_STEPS.length - 1]
   return (
     <div role="group" aria-label="Practice" className={styles.practice}>
+      <span className={styles.practiceLabel} data-practice-label aria-hidden="true">
+        Practice
+      </span>
       <div role="group" aria-label="Speed" className={styles.tempo}>
         <button
           type="button"

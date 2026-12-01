@@ -84,12 +84,21 @@
   }
 }
 
-/* The Practice cluster: one group, side by side. It wraps when the window is narrow. */
+/* The Practice cluster: one group, side by side, in a quiet frame with its own label. It wraps when the window is narrow. */
 .practice {
+  box-sizing: border-box;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--space-3);
+  padding-inline: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2);
+}
+
+.practiceLabel {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 
 /* Directly under the mode buttons: the hint at the left, the piano and pedal status at the right. They wrap under each other when narrow. */
@@ -124,6 +133,15 @@
   align-items: center;
   gap: var(--space-2) var(--space-3);
   margin-top: var(--space-1);
+}
+
+/* On a short window the song buttons sit right under the Practice frame. This rule comes after the base rule above
+   (the short-window block near the top comes before it, so its margin-top: 0 for this row never applied). It pays for the
+   2 px of the Practice frame, so the falling notes do not get shorter. */
+@media (max-height: 700px) {
+  .songStrip {
+    margin-top: 0;
+  }
 }
 
 /* The notes area and the keyboard share one width-limited column, so every note lines up with its key.
@@ -424,7 +442,7 @@
 }
 
 /* The two-way switch between the falling notes and the sheet, at the right end of the status row. Each choice is a 44 px hit area.
-   The chosen one has a thick border and a dot, so colour is not the only sign. */
+   The chosen one is filled like the chosen mode button and has a dot, so colour is not the only sign. */
 .viewSwitch {
   display: inline-flex;
   gap: var(--space-2);
@@ -462,13 +480,15 @@
   pointer-events: none;
 }
 
-.viewInput:checked + .viewLabel {
-  border-width: 3px;
-  padding: calc(var(--space-2) - 2px) calc(var(--space-3) - 2px);
-  background: var(--surface-raised);
+/* The chosen layout looks like the chosen mode button: accent fill, on-accent text, and the dot (shape, not colour alone).
+   A disabled radio never gets it. */
+.viewInput:checked:not(:disabled) + .viewLabel {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 
-.viewInput:checked + .viewLabel::before {
+.viewInput:checked:not(:disabled) + .viewLabel::before {
   content: '●';
 }
 

@@ -1476,7 +1476,7 @@ test('Watch clears the sound message that Listen showed', async () => {
 const LONG_TITLE =
   'A very long song title that goes on and on to see that the heading wraps over two lines and is never cut, and the falling notes keep their room on a small window'
 
-test('at the smallest window the falling notes area is at least 240 px tall', async () => {
+test('at the smallest window the falling notes area is at least 250 px tall', async () => {
   const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
   const midi = new Midi()
   const track = midi.addTrack()
@@ -1498,7 +1498,7 @@ test('at the smallest window the falling notes area is at least 240 px tall', as
     // The layout settles once the window is resized: wait for the falling area to reach its height.
     await expect
       .poll(() => window.locator('[data-frames]').evaluate((el) => el.getBoundingClientRect().height), { timeout: 10_000 })
-      .toBeGreaterThanOrEqual(240)
+      .toBeGreaterThanOrEqual(250)
     // The long title wraps (it may take two lines) and is never cut: all of it is inside the heading box.
     const heading = window.getByRole('heading', { level: 1 })
     await expect(heading).toHaveText(LONG_TITLE)
@@ -1513,7 +1513,7 @@ test('at the smallest window the falling notes area is at least 240 px tall', as
     const area = (): Promise<number> =>
       window.locator('[data-frames]').evaluate((el) => el.getBoundingClientRect().height)
     const idle = await area()
-    expect(idle).toBeGreaterThanOrEqual(240)
+    expect(idle).toBeGreaterThanOrEqual(250)
     // A failed Listen shows its reason and the Open Sound link: the area must not move.
     await window.getByRole('button', { name: 'Listen', exact: true }).click()
     await expect(window.getByRole('link', { name: 'Open Sound' })).toBeVisible({ timeout: 10_000 })
@@ -1653,6 +1653,46 @@ test('Menu panels stay above the keyboard and under their button at 1280x800 and
     await check(menus[0], 1280, 800)
     await setSize(1024, 640)
     await check(menus[0], 1024, 640)
+  } finally {
+    await app.close()
+  }
+})
+
+// G9: the Practice group has a quiet frame and a visible label, and the chosen layout looks like the chosen mode button.
+test('the Practice group is framed and labelled, and the chosen layout is filled like the chosen mode', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].setContentSize(1024, 640)
+    })
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    const group = window.getByRole('group', { name: 'Practice' })
+    const frame = await group.evaluate((el) => {
+      const c = getComputedStyle(el)
+      return { width: c.borderTopWidth, style: c.borderTopStyle, radius: c.borderTopLeftRadius }
+    })
+    expect(frame.width).toBe('1px')
+    expect(frame.style).toBe('solid')
+    expect(frame.radius).not.toBe('0px')
+    const label = group.locator('[data-practice-label]')
+    await expect(label).toHaveText('Practice')
+    await expect(label).toBeVisible()
+    const look = (selector: string): Promise<{ bg: string; fg: string }> =>
+      window.locator(selector).first().evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, fg: getComputedStyle(el).color }))
+    // Nothing runs, so Listen is the primary (accent) button.
+    const mode = await look('button[aria-pressed]')
+    const chosen = await look('input[name="play-view"]:checked + span')
+    expect(chosen).toEqual(mode)
+    const other = await look('input[name="play-view"]:not(:checked) + span')
+    expect(other.bg).not.toBe(mode.bg)
+    // A disabled radio never looks chosen.
+    await window.locator('input[name="play-view"]:checked').evaluate((el) => {
+      ;(el as HTMLInputElement).disabled = true
+    })
+    expect((await look('input[name="play-view"]:checked + span')).bg).not.toBe(mode.bg)
   } finally {
     await app.close()
   }
