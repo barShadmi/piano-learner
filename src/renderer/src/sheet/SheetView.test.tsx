@@ -674,6 +674,18 @@ describe('SheetView', () => {
       expect(host.querySelector('[role="alert"]')).toBeNull()
     })
 
+    it('takes the alert away when the cursor goes back into the window that is still drawn', async () => {
+      await show(long)
+      fake.renderThrows = true
+      clock.seek(4 * 20)
+      await frame()
+      expect(host.querySelector('[role="alert"]')).not.toBeNull()
+      fake.renderThrows = false
+      clock.seek(0)
+      await frame()
+      expect(host.querySelector('[role="alert"]')).toBeNull()
+    })
+
     describe('a wait for a key (the clock is playing but not moving)', () => {
       let perf = 0
       beforeEach(() => {

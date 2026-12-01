@@ -264,10 +264,6 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
               current = target
               wrap.scrollTop = 0
               keepInView()
-              if (failedFor !== '') {
-                failedFor = ''
-                setStatus('ready')
-              }
             } else if (target !== current) {
               // Steps are counted from the first step of the drawing (base).
               const plan = planCursor(current - front.base, target - front.base)
@@ -275,6 +271,11 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
               for (let i = 0; i < plan.advance; i++) cursor().next()
               current = target
               keepInView()
+            }
+            // Any tick that got through on another window than the failed one clears the alert.
+            if (failedFor !== '' && wantedKey !== failedFor) {
+              failedFor = ''
+              setStatus('ready')
             }
           } catch (error) {
             // A swap or a drawing that failed: say so, and keep asking for frames. This window is not drawn again until the cursor needs another one.
