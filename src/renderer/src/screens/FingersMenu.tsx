@@ -1,7 +1,7 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { noteName, spokenNoteName } from '../../../shared/noteName'
 import type { Finger, Measure, Note } from '../../../shared/song'
-import { stepperKeyTarget } from './playState'
+import BarStepper from './BarStepper'
 import styles from './Play.module.css'
 import { usePanelPlacement } from './usePanelPlacement'
 
@@ -114,36 +114,13 @@ function FingersMenu({
         <div id="play-fingers-panel" role="group" aria-label="Fingers" tabIndex={-1} className={styles.handsPanel} style={placement}>
           <p className={styles.panelHint}>Pick a finger for any note. The falling notes and the keyboard show your choice.</p>
           {handHint ? <p className={styles.panelHint}>{handHint}</p> : null}
-          <div
-            className={styles.loopStepper}
-            onKeyDown={(e) => {
-              const target = stepperKeyTarget(e.key, shownBar, last)
-              if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') e.preventDefault()
-              if (target !== undefined) setBar(target)
-            }}
-          >
-            <button
-              type="button"
-              className={`button button-secondary ${styles.loopStep}`}
-              aria-label={`Previous bar, bar ${shownBar}`}
-              aria-disabled={shownBar <= 1}
-              onClick={() => shownBar > 1 && setBar(shownBar - 1)}
-            >
-              −
-            </button>
-            <span className={styles.loopValue}>
-              Bar {shownBar}
-            </span>
-            <button
-              type="button"
-              className={`button button-secondary ${styles.loopStep}`}
-              aria-label={`Next bar, bar ${shownBar}`}
-              aria-disabled={shownBar >= last}
-              onClick={() => shownBar < last && setBar(shownBar + 1)}
-            >
-              +
-            </button>
-          </div>
+          <BarStepper
+            value={shownBar}
+            last={last}
+            onSet={setBar}
+            previousLabel={`Previous bar, bar ${shownBar}`}
+            nextLabel={`Next bar, bar ${shownBar}`}
+          />
           <ul className={styles.fingersList}>
             {inBar.length === 0 ? <li className={styles.fingersNote}>No notes in this bar.</li> : null}
             {HANDS.map((handName) => {

@@ -1,11 +1,11 @@
 import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import { defaultLoop, type LoopSetting } from '../../../shared/loop'
-import { loopAriaLabel, loopLabel, stepperKeyTarget } from './playState'
+import BarStepper from './BarStepper'
+import { loopAriaLabel, loopLabel } from './playState'
 import styles from './Play.module.css'
 import { usePanelPlacement } from './usePanelPlacement'
 
-// One row of the panel: the name, then minus, "Bar 5" and plus. The buttons are 44 px and keyboard operable.
-// At the end of the song a button does nothing and says so with aria-disabled (it stays focusable).
+// One row of the panel: the name, then the shared bar stepper.
 function Stepper({
   label,
   value,
@@ -17,41 +17,10 @@ function Stepper({
   last: number
   onSet: (bar: number) => void
 }) {
-  const canBack = value > 1
-  const canForward = value < last
   return (
     <div className={styles.handsRow} role="group" aria-label={label}>
       <span className={styles.handsLabel}>{label}</span>
-      <div
-        className={styles.loopStepper}
-        onKeyDown={(e) => {
-          const target = stepperKeyTarget(e.key, value, last)
-          if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End') e.preventDefault()
-          if (target !== undefined) onSet(target)
-        }}
-      >
-        <button
-          type="button"
-          className={`button button-secondary ${styles.loopStep}`}
-          aria-label={`${label}: previous, bar ${value}`}
-          aria-disabled={!canBack}
-          onClick={() => canBack && onSet(value - 1)}
-        >
-          −
-        </button>
-        <span className={styles.loopValue}>
-          Bar {value}
-        </span>
-        <button
-          type="button"
-          className={`button button-secondary ${styles.loopStep}`}
-          aria-label={`${label}: next, bar ${value}`}
-          aria-disabled={!canForward}
-          onClick={() => canForward && onSet(value + 1)}
-        >
-          +
-        </button>
-      </div>
+      <BarStepper value={value} last={last} onSet={onSet} previousLabel={`${label}: previous, bar ${value}`} nextLabel={`${label}: next, bar ${value}`} />
     </div>
   )
 }

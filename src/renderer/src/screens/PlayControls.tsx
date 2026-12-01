@@ -6,6 +6,7 @@ import type { Finger, Measure, Note } from '../../../shared/song'
 import FingersMenu from './FingersMenu'
 import HandsMenu from './HandsMenu'
 import LoopMenu from './LoopMenu'
+import { isStepperKey, speedKeyTarget } from './stepperKeys'
 import styles from './Play.module.css'
 
 const AT_TOP = 'Speed is already at the top'
@@ -56,7 +57,18 @@ export default function PlayControls({
       <span className={styles.practiceLabel} data-practice-label aria-hidden="true">
         Practice
       </span>
-      <div role="group" aria-label="Speed" className={styles.tempo}>
+      <div
+        role="group"
+        aria-label="Speed"
+        className={styles.tempo}
+        onKeyDown={(e) => {
+          // The arrow keys, Home and End step the speed from its buttons (the box beside them keeps its own keys).
+          if (!(e.target instanceof HTMLButtonElement) || !isStepperKey(e.key)) return
+          e.preventDefault()
+          const target = speedKeyTarget(e.key, tempo.percent)
+          if (target !== undefined) onTempo(target)
+        }}
+      >
         <button
           type="button"
           ref={speedButtonRef}

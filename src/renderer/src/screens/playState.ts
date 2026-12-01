@@ -157,18 +157,3 @@ export const NO_KEYS_LINE = 'No keys were played. Try Learn: it waits for you. I
 export function keysPressed(summary: { hit: number; wrong: number }): boolean {
   return summary.hit > 0 || summary.wrong > 0
 }
-
-/**
- * What a key does on a bar stepper: left and down go back, right and up go forward, Home the first bar, End the last.
- * Returns the bar to go to, or undefined when the key is not a stepper key or it would do nothing at that end.
- */
-export function stepperKeyTarget(key: string, value: number, last: number): number | undefined {
-  let target: number
-  if (key === 'ArrowLeft' || key === 'ArrowDown') target = value - 1
-  else if (key === 'ArrowRight' || key === 'ArrowUp') target = value + 1
-  else if (key === 'Home') target = 1
-  else if (key === 'End') target = last
-  else return undefined
-  const clamped = Math.min(Math.max(1, target), last)
-  return clamped === value ? undefined : clamped
-}
