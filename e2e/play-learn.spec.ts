@@ -1185,7 +1185,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     if (shots) await window.screenshot({ path: path.join(shots, 'loop-light.png') })
 
     // A click on the hint (no control in it) keeps the menu open.
-    await window.getByText('Repeats these bars. A bar is one measure.').click()
+    await window.getByText('Plays these bars again and again. A bar is the music between two upright lines on the sheet.').click()
     await expect(window.getByRole('switch', { name: 'Loop on', exact: true })).toBeVisible()
 
     // Escape closes the menu and gives the focus back to the button.
