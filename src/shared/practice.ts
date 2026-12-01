@@ -34,6 +34,14 @@ export function practiceStartS(notes: readonly { startS: number }[], leadInS: nu
   return Math.min(...notes.map((n) => n.startS)) - leadInS
 }
 
+/**
+ * Learn: a key pressed before the first waited note of the chosen hand, more than the hit window ahead of it, is in the
+ * lead-in. Nothing is asked of Bar yet, so such a key is not a wrong key and is filed under no bar.
+ */
+export function isLeadInKey(steps: readonly { startS: number }[], atS: number, windowS: number = DEFAULT_WINDOW_S): boolean {
+  return steps.length > 0 && atS < steps[0].startS - windowS - 1e-9
+}
+
 /** A loop round starts this long before its first bar, so the notes of the bar fall in. */
 export const LOOP_LEAD_S = 1
 

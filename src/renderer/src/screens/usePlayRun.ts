@@ -9,7 +9,7 @@ import type { Song } from '../../../shared/song'
 import { SongClock } from '../falling/clock'
 import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
 import { keysPressed, playView, type Activity } from './playState'
-import { learnRestartOffsetS, type Mode } from '../../../shared/practice'
+import { isLeadInKey, learnRestartOffsetS, type Mode } from '../../../shared/practice'
 import { belowSixty, isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunResult, type ScoreMode, type StepAction } from '../../../shared/score'
 import { slipBars, type SlipBars } from '../../../shared/slips'
 import { useListenEngine } from './useListenEngine'
@@ -46,6 +46,8 @@ export function usePlayRun({
   // The score of the Watch or Learn run that just reached the end of the song, and the best line that goes with it.
   const [result, setResult] = useState<RunResult | undefined>(undefined)
   const scoreChecked = useRef(false)
+  // The run that just finished had no key pressed: it has no score, and the finish line says so. Set by every finish, so it is never stale while 'finished'.
+  const [noKeys, setNoKeys] = useState(false)
   const [started, setStarted] = useState(false)
   // Learn or Play along was pressed with no piano connected: nothing started, and the status says why.
   const [blocked, setBlocked] = useState<'watch' | 'learn' | undefined>(undefined)
@@ -98,7 +100,10 @@ export function usePlayRun({
     },
     onKey: (pitch, ok, atS, counts) => {
       // A key of the step that is too early to count (more than 0.3 s) is neither right nor wrong: no mark.
-      if (!ok) matching.wrong(pitch, atS)
+      // A wrong key in the lead-in (before the first waited note of this hand) asks nothing of Bar yet: not counted.
+      if (!ok) {
+        if (!isLeadInKey(latestRef.current.waitSteps, atS, windowS)) matching.wrong(pitch, atS)
+      }
       else if (counts) matching.rightKey(pitch)
       else setEarly((prev) => (prev === 'none' ? 'showing' : prev))
     }
@@ -219,6 +224,7 @@ export function usePlayRun({
     const { note } = settleTempo(summary, 'run')
     // A run where no key was pressed is not scored: it is not saved as a 0% best.
     const score = keysPressed(summary) ? scoreRun(summary, activity, now.tempo.percent) : undefined
+    setNoKeys(!keysPressed(summary))
     if (score === undefined) {
       setResult(undefined)
     } else {
@@ -367,9 +373,11 @@ export function usePlayRun({
   const listenRound = looping && mode === 'listen' && activity !== 'idle' && activity !== 'paused' ? `Round ${round}` : ''
   // The song is stopped at a note and names the keys it waits for. This line then replaces "Playing: it waits for you."
   const learnWaiting = waitForKey.holding && activity === 'learn'
+  // The finish of a Play along or Learn run in which no key was pressed.
+  const noKeysPlayed = activity === 'finished' && noKeys && (mode === 'watch' || mode === 'learn')
 
   return {
     clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, showMatch, listenRound,
-    earlyHint, learnWaiting, listen, watch, learn, pause, backToStart, onEnd, changeTempo, changeHands, changeLoop, loopTheseBars, applyStep
+    earlyHint, learnWaiting, noKeysPlayed, listen, watch, learn, pause, backToStart, onEnd, changeTempo, changeHands, changeLoop, loopTheseBars, applyStep
   }
 }

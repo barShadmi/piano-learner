@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_WINDOW_S, type MatchNote } from './matching'
 import type { LoopSetting } from './loop'
-import { beginPointS, engineStart, isOtherHandKey, learnRestartOffsetS, loopLeadStartS, nextTempoAfterRun, onceMoreText, practiceStartS, songWindowS, stepUpText } from './practice'
+import { beginPointS, engineStart, isLeadInKey, isOtherHandKey, learnRestartOffsetS, loopLeadStartS, nextTempoAfterRun, onceMoreText, practiceStartS, songWindowS, stepUpText } from './practice'
 
 describe('engineStart', () => {
   it('waits for the rest of the lead-in when the clock is before 0', () => {
@@ -117,6 +117,22 @@ describe('isOtherHandKey', () => {
   })
 })
 
+
+describe('isLeadInKey', () => {
+  const steps = [{ startS: 2, pitches: [60] }, { startS: 3, pitches: [62] }]
+  it('is true before the first waited note is within the window', () => {
+    expect(isLeadInKey(steps, 0.5, 0.3)).toBe(true)
+    expect(isLeadInKey(steps, 1.69, 0.3)).toBe(true)
+  })
+  it('is false from the window before the first note on, so a slip next to the note still counts', () => {
+    expect(isLeadInKey(steps, 1.7, 0.3)).toBe(false)
+    expect(isLeadInKey(steps, 2, 0.3)).toBe(false)
+    expect(isLeadInKey(steps, 2.5, 0.3)).toBe(false)
+  })
+  it('is false when there are no steps', () => {
+    expect(isLeadInKey([], 0, 0.3)).toBe(false)
+  })
+})
 
 describe('learnRestartOffsetS at the default window', () => {
   it('is how much longer the matcher keeps notes than the waiter: 0.25 s', () => {

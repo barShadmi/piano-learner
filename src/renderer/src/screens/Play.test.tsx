@@ -163,6 +163,7 @@ describe('Play with a loop: Watch', () => {
     expect(text()).toContain('Song finished')
     expect(text()).not.toContain('Right notes')
     expect(round()).toBeUndefined()
+    expect(text()).toContain('No keys were played. Try Learn: it waits for you. If you were playing, check Sound.')
   })
 
   it('Pause and Restart song work in a loop, and Restart song goes back to round 1 at the section start', async () => {
@@ -575,6 +576,27 @@ describe('Play: the score at the end of a run', () => {
     await learnWholeSong()
   }
 
+  it('a wrong key in the lead-in, before the first note of the song, is not counted and spoils no note', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    // The clock is at the start of the lead-in: the first note is more than a second away.
+    await press(100)
+    await press(100)
+    await learnWholeSong()
+    const total = falling.props!.timed.notes.length
+    expect(text()).toContain(`Right notes: ${total} of ${total}. Wrong keys: 0.`)
+    expect(host.querySelector('[data-score-percent]')?.textContent).toBe('100%')
+    expect(text()).toContain('Clean run.')
+  })
+
+  it('a Learn run where no key was pressed ends with the no-keys line and no score', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await act(async () => falling.props!.onEnd())
+    expect(text()).toContain('No keys were played. Try Learn: it waits for you. If you were playing, check Sound.')
+    expect(host.querySelector('[data-result-card]')).toBeNull()
+  })
+
   it('a Learn run with every note right is a new best and is saved', async () => {
     await showPlay()
     await click(buttonNamed(/^Learn/))
@@ -948,6 +970,8 @@ describe('Play: the score at the end of a run', () => {
   it('Learn shows only the right-notes score and says timing is not scored', async () => {
     await showPlay()
     await click(buttonNamed(/^Learn/))
+    // After the lead-in: a wrong key before the first note is not counted.
+    await until(() => text().includes('Waiting for you:'))
     await endAfterWrongKey()
     expect(text()).toMatch(/Right notes: 0 of \d+\. Wrong keys: 1\./)
     expect(text()).toContain('Learn waits for you, so timing is not scored.')

@@ -149,6 +149,9 @@ export function noPianoText(mode: 'watch' | 'learn'): string {
   return `Connect your piano and switch it on, then press ${mode === 'learn' ? 'Learn' : 'Play along'}.`
 }
 
+/** The finish line of a Play along or Learn run in which no key was pressed. Such a run has no score. */
+export const NO_KEYS_LINE = 'No keys were played. Try Learn: it waits for you. If you were playing, check Sound.'
+
 /** True when Bar pressed at least one key in a run (a right key or a wrong one). A run with none is never saved. */
 export function keysPressed(summary: { hit: number; wrong: number }): boolean {
   return summary.hit > 0 || summary.wrong > 0

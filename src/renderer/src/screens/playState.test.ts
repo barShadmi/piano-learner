@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leadInEnd, loopAriaLabel, loopLabel, loopLegend, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, FIRST_TIME_LINE, waitedKeys } from './playState'
+import { leadInEnd, loopAriaLabel, loopLabel, loopLegend, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, NO_KEYS_LINE, FIRST_TIME_LINE, waitedKeys } from './playState'
 
 describe('loopLabel and loopLegend', () => {
   it('reads Loop: off when the loop is off, whatever the range', () => {
@@ -216,6 +216,12 @@ describe('noPianoText', () => {
 
   it('asks for the piano before Play along', () => {
     expect(noPianoText('watch')).toBe('Connect your piano and switch it on, then press Play along.')
+  })
+})
+
+describe('NO_KEYS_LINE', () => {
+  it('says no keys were played, points to Learn and to Sound', () => {
+    expect(NO_KEYS_LINE).toBe('No keys were played. Try Learn: it waits for you. If you were playing, check Sound.')
   })
 })
 
