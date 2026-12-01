@@ -1,5 +1,5 @@
 import { bestText, cleanLine, compactCounts, nextStepText, scoreParts, type RunResult } from '../../../shared/score'
-import { slipText } from '../../../shared/slips'
+import { loopBarsLabel, slipText } from '../../../shared/slips'
 import styles from './Play.module.css'
 
 // The running counts (or the Listen round) in the status row. After a finished run the row stays empty: the result
@@ -44,7 +44,7 @@ export function ResultCard({ result, onLoopBars }: { result: RunResult; onLoopBa
       </div>
       {onLoopBars ? (
         <button type="button" className={`button button-secondary ${styles.loopBars}`} onClick={onLoopBars}>
-          Loop these bars
+          {result.slips === undefined ? 'Loop these bars' : loopBarsLabel(result.slips)}
         </button>
       ) : null}
     </div>
@@ -72,14 +72,14 @@ export function ResultRow({ result, onLoopBars }: { result: RunResult; onLoopBar
           </p>
           <p>
             {clean !== '' ? `${clean} ` : ''}
-            {result.slips !== undefined ? `${slipText(result.slips)} ` : ''}
+            {result.slips !== undefined ? `${slipText(result.slips, true)} ` : ''}
             <b>{next}</b>
           </p>
         </div>
       </div>
       {onLoopBars ? (
         <button type="button" className={`button button-secondary ${styles.loopBars}`} onClick={onLoopBars}>
-          Loop these bars
+          {result.slips === undefined ? 'Loop these bars' : loopBarsLabel(result.slips)}
         </button>
       ) : null}
     </div>

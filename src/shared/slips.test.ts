@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barOfTime, loopTheseBarsShown, slipBars, slipText, slipTimes } from './slips'
+import { barOfTime, loopBarsLabel, loopTheseBarsShown, slipBars, slipText, slipTimes } from './slips'
 
 // Four bars of 2 seconds each: bar 1 starts at 0, bar 2 at 2, bar 3 at 4, bar 4 at 6.
 const STARTS = [0, 2, 4, 6]
@@ -42,6 +42,31 @@ describe('slipText', () => {
   it('says bar for one and bars for two', () => {
     expect(slipText({ fromBar: 3, toBar: 3 })).toBe('Most slips in bar 3.')
     expect(slipText({ fromBar: 3, toBar: 4 })).toBe('Most slips in bars 3 and 4.')
+  })
+})
+
+describe('slipText with the beats of a bar', () => {
+  it('adds which group of beats the bar is when the beats per bar are known', () => {
+    expect(slipText({ fromBar: 6, toBar: 6, beatsPerBar: 4 })).toBe('Most slips in bar 6 (the 6th group of 4 beats).')
+    expect(slipText({ fromBar: 1, toBar: 1, beatsPerBar: 3 })).toBe('Most slips in bar 1 (the 1st group of 3 beats).')
+    expect(slipText({ fromBar: 2, toBar: 2, beatsPerBar: 4 })).toBe('Most slips in bar 2 (the 2nd group of 4 beats).')
+    expect(slipText({ fromBar: 3, toBar: 3, beatsPerBar: 4 })).toBe('Most slips in bar 3 (the 3rd group of 4 beats).')
+    expect(slipText({ fromBar: 12, toBar: 12, beatsPerBar: 4 })).toBe('Most slips in bar 12 (the 12th group of 4 beats).')
+    expect(slipText({ fromBar: 21, toBar: 21, beatsPerBar: 4 })).toBe('Most slips in bar 21 (the 21st group of 4 beats).')
+  })
+  it('says plain bar when the beats per bar are not known, and for two bars', () => {
+    expect(slipText({ fromBar: 6, toBar: 6 })).toBe('Most slips in bar 6.')
+    expect(slipText({ fromBar: 3, toBar: 4, beatsPerBar: 4 })).toBe('Most slips in bars 3 and 4.')
+  })
+  it('the short wording leaves the beats out', () => {
+    expect(slipText({ fromBar: 6, toBar: 6, beatsPerBar: 4 }, true)).toBe('Most slips in bar 6.')
+  })
+})
+
+describe('loopBarsLabel', () => {
+  it('names the bars the button loops', () => {
+    expect(loopBarsLabel({ fromBar: 6, toBar: 6 })).toBe('Loop bar 6')
+    expect(loopBarsLabel({ fromBar: 3, toBar: 4 })).toBe('Loop bars 3 and 4')
   })
 })
 

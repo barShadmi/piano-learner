@@ -227,14 +227,16 @@ export function usePlayRun({
       const isNew = meetsBestBar(score) && (old === undefined || isBetter(score, old))
       if (isNew) saveBest(appStorage(), song.id, score, hands.choice)
       // Name the bars with the most slips only when a note was missed or a key was wrong.
-      const slips = summary.missed > 0 || summary.wrong > 0 ? slipBars(readSlipTimes(), measureStarts) : undefined
+      const found = summary.missed > 0 || summary.wrong > 0 ? slipBars(readSlipTimes(), measureStarts) : undefined
+      const beatsPerBar = found === undefined ? undefined : song.measures[found.fromBar - 1]?.timeSignature.beats
+      const slips = found === undefined || beatsPerBar === undefined ? found : { ...found, beatsPerBar }
       // The other hand's best in this mode: when it is done, the next step after a full-speed run is both hands together.
       const otherChoice: HandChoice | undefined = hands.choice === 'right' ? 'left' : hands.choice === 'left' ? 'right' : undefined
       const otherBest = otherChoice === undefined ? undefined : loadBest(appStorage(), song.id, activity, otherChoice)
       const otherHandDone = otherBest !== undefined && otherBest.tempoPercent === 100 && meetsBestBar(otherBest)
       setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, stepNote: note, otherHandDone, auto: now.tempo.auto, slips })
     }
-  }, [activity, song.id, hands.choice, finishMatching, readSummary, readSlipTimes, measureStarts, latestRef, settleTempo])
+  }, [activity, song.id, song.measures, hands.choice, finishMatching, readSummary, readSlipTimes, measureStarts, latestRef, settleTempo])
 
   const onEnd = useCallback(() => {
     if (latestRef.current.looping) {

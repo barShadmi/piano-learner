@@ -567,17 +567,19 @@ describe('Play: the score at the end of a run', () => {
     expect(text()).toContain(`Right notes: ${total} of ${total}. Wrong keys: 0.`)
     expect(text()).toContain('Clean run.')
     expect(text()).not.toContain('Most slips')
-    expect(buttonNamed('Loop these bars')).toBeUndefined()
+    expect(buttonNamed(/^Loop bars? \d+/)).toBeUndefined()
   })
 
   it('names the bars with the most slips and a Loop these bars button sets the loop to them and starts again', async () => {
     await showPlay()
     await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
-    const slips = /Most slips in bars? (\d+)(?: and (\d+))?\./.exec(text())
+    const slips = /Most slips in bars? (\d+)(?: and (\d+))?[. ]/.exec(text())
     expect(slips, text()).not.toBeNull()
     expect(text()).not.toContain('Clean run.')
-    const button = buttonNamed('Loop these bars')
+    // One bar says which group of beats it is, as the song's time signature gives them.
+    if (slips![2] === undefined) expect(text()).toMatch(/Most slips in bar \d+ \(the \d+(st|nd|rd|th) group of \d+ beats\)\./)
+    const button = buttonNamed(/^Loop bars? \d+/)
     expect(button).toBeDefined()
     await click(button)
     const from = Number(slips![1])
@@ -587,7 +589,7 @@ describe('Play: the score at the end of a run', () => {
     expect(host.querySelector('[data-result-card]')).toBeNull()
     expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
     await until(() => round() === 1)
-    expect(buttonNamed('Loop these bars')).toBeUndefined()
+    expect(buttonNamed(/^Loop bars? \d+/)).toBeUndefined()
   })
 
   it('after a clean full-speed left-hand run with a saved right-hand best, the next step is both hands together', async () => {

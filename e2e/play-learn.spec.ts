@@ -948,10 +948,10 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
     }
     await expect(finishedLine).toBeVisible({ timeout: 30_000 })
     await expect(finishedLine).toContainText('8 right notes and 1 wrong key.')
-    await expect(finishedLine).toContainText(/Most slips in bar \d+\./)
+    await expect(finishedLine).toContainText(/Most slips in bar \d+/)
     await expect(finishedLine).not.toContainText('Clean run.')
 
-    const button = window.getByRole('button', { name: 'Loop these bars', exact: true })
+    const button = window.getByRole('button', { name: /^Loop bars? \d+/ })
     for (const name of ['Falling notes', 'Sheet', 'Notes + sheet']) {
       await layoutRadio(name).check({ force: true })
       await expect(button).toBeVisible()
@@ -979,7 +979,7 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
 
     // The button sets the loop to those bars and Learn starts again.
     const slipsText = (await finishedLine.first().textContent()) ?? ''
-    const bars = /Most slips in bars? (\d+)(?: and (\d+))?\./.exec(slipsText)!
+    const bars = /Most slips in bars? (\d+)(?: and (\d+))?[. ]/.exec(slipsText)!
     await button.click()
     const saved = await window.evaluate(() => JSON.parse(localStorage.getItem('loop:canon-opening') ?? 'null') as unknown)
     expect(saved).toEqual({ on: true, fromBar: Number(bars[1]), toBar: Number(bars[2] ?? bars[1]) })

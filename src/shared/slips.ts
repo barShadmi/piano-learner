@@ -8,6 +8,8 @@ import type { NoteResult, WrongPress } from './matching'
 export interface SlipBars {
   fromBar: number
   toBar: number
+  /** Beats in each bar, when the song says so. Only used to describe a single bar in words. */
+  beatsPerBar?: number
 }
 
 /** The 1-based bar a time falls in. Before the first bar gives 1, after the last gives the last. No bars gives 1. */
@@ -56,9 +58,25 @@ export function slipBars(timesS: readonly number[], measureStartsS: readonly num
   return { fromBar: first, toBar: top.includes(first + 1) ? first + 1 : first }
 }
 
-/** "Most slips in bar 3." or "Most slips in bars 3 and 4." */
-export function slipText(bars: SlipBars): string {
-  return bars.fromBar === bars.toBar ? `Most slips in bar ${bars.fromBar}.` : `Most slips in bars ${bars.fromBar} and ${bars.toBar}.`
+function ordinal(n: number): string {
+  const lastTwo = n % 100
+  if (lastTwo >= 11 && lastTwo <= 13) return `${n}th`
+  return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'}`
+}
+
+/**
+ * "Most slips in bar 3." or "Most slips in bars 3 and 4." With the beats per bar known, one bar also says what a bar is:
+ * "Most slips in bar 6 (the 6th group of 4 beats)." `short` leaves that out, for a row with little room.
+ */
+export function slipText(bars: SlipBars, short = false): string {
+  if (bars.fromBar !== bars.toBar) return `Most slips in bars ${bars.fromBar} and ${bars.toBar}.`
+  if (short || bars.beatsPerBar === undefined) return `Most slips in bar ${bars.fromBar}.`
+  return `Most slips in bar ${bars.fromBar} (the ${ordinal(bars.fromBar)} group of ${bars.beatsPerBar} beats).`
+}
+
+/** The label of the button that loops the slip bars: "Loop bar 6" or "Loop bars 3 and 4". */
+export function loopBarsLabel(bars: SlipBars): string {
+  return bars.fromBar === bars.toBar ? `Loop bar ${bars.fromBar}` : `Loop bars ${bars.fromBar} and ${bars.toBar}`
 }
 
 /** The "Loop these bars" button shows when there are slips, the loop is not already on exactly those bars, and they are not the whole song. */
