@@ -119,7 +119,7 @@ describe('pianoLine', () => {
   })
 
   it('says no piano is found, in a short headline', () => {
-    expect(pianoLine({ ok: true, status: piano })).toBe('No piano found. Check USB and power.')
+    expect(pianoLine({ ok: true, status: piano })).toBe('No piano found. Check USB.')
     // The Sound screen has its own help line below, so its headline stays short.
     expect(pianoLine({ ok: true, status: piano }, true)).toBe('No piano found.')
   })

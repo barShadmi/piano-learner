@@ -406,9 +406,14 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   /* Room before the layout switch, so the button never touches it. */
-  padding-right: var(--space-6);
+  padding-right: var(--space-4);
+}
+
+/* Tighter buttons in the row, so the two text lines keep their room. */
+.resultRow .loopBars {
+  padding-inline: var(--space-3);
 }
 
 .resultRowBody {
@@ -433,6 +438,13 @@
   line-height: 1;
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+/* On a narrow window the row's room goes to the two text lines; the caption is still in the title and the status message. */
+@media (max-width: 1100px) {
+  .resultRowCaption {
+    display: none;
+  }
 }
 
 .resultRowPercent {

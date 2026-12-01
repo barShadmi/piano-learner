@@ -49,7 +49,7 @@ export function pianoLine(reply: MidiStatusReply | undefined, help = false): str
       : "Can't reach the piano. Open Sound."
   }
   if (reply.status.connected) return `Piano connected: ${reply.status.portName ?? 'piano'}`
-  return help ? 'No piano found.' : 'No piano found. Check USB and power.'
+  return help ? 'No piano found.' : 'No piano found. Check USB.'
 }
 
 // The help under the headline when no piano is found. Nothing when there is nothing to fix.

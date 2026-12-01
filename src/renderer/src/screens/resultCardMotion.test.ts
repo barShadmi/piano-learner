@@ -39,9 +39,9 @@ describe('result card and row spacing', () => {
   it('the row has no room above its buttons, so the status row keeps its 44 px', () => {
     expect(block(play, '.resultRow .resultButtons')).toMatch(/margin-top:\s*0/)
   })
-  it('in the sheet row the button stays next to the text and keeps --space-6 before the layout switch', () => {
+  it('in the sheet row the button stays next to the text and keeps --space-4 before the layout switch', () => {
     expect(block(play, '.resultRowBody')).toMatch(/flex:\s*0 1 auto/)
-    expect(block(play, '.resultRow')).toMatch(/padding-right:\s*var\(--space-6\)/)
+    expect(block(play, '.resultRow')).toMatch(/padding-right:\s*var\(--space-4\)/)
   })
   it('the figures of the card have one size', () => {
     expect(block(play, '.figure')).toMatch(/text-align:\s*center/)
