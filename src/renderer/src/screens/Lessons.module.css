@@ -27,6 +27,7 @@
 }
 
 .panel {
+  box-sizing: border-box;
   margin-top: var(--space-6);
   background: var(--surface);
   border: 1px solid var(--border);

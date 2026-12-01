@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -143,6 +144,14 @@ describe('the lessons list', () => {
     expect(links.filter((a) => !a.className.includes('button-secondary'))).toHaveLength(1)
     expect(links[0].className).not.toContain('button-secondary')
     expect(host.textContent).not.toContain('Done')
+  })
+})
+
+describe('the lessons list layout', () => {
+  it('measures the panel with its border and padding inside, so the Back link lines up with it', () => {
+    const css = readFileSync('src/renderer/src/screens/Lessons.module.css', 'utf8')
+    const panel = /\n\n\.panel \{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(panel).toContain('box-sizing: border-box')
   })
 })
 
