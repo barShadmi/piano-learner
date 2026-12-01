@@ -71,21 +71,29 @@ export function ResultRow({ result, onLoopBars, onStep }: { result: RunResult; o
   const { parts, next, short, action, clean } = resultView(result, onStep)
   const line = rowLine(result.score, result.isNew)
   // The row shows only short lines that fit; the whole text is in the title, the card and the status message.
-  const whole = [clean, result.slips === undefined ? '' : slipText(result.slips), next].filter((bit) => bit !== '').join(' ')
+  const whole = [
+    clean,
+    result.slips === undefined ? '' : slipText(result.slips),
+    result.isNew ? 'New best.' : '',
+    next
+  ]
+    .filter((bit) => bit !== '')
+    .join(' ')
   return (
     <div className={styles.resultRow}>
       <div aria-hidden="true" className={styles.resultRowBody} data-result-row="" title={whole}>
         {line.percent === undefined ? (
           <p className={styles.resultRowFigure} data-figure="">
-            <span className={styles.resultRowPercent} data-score-percent="">
-              {parts.percent}
+            <span className={styles.resultRowPercent}>
+              {result.isNew ? <span aria-hidden="true">★</span> : null}
+              <span data-score-percent="">{parts.percent}</span>
             </span>
             {parts.label !== '' ? <span className={styles.resultRowCaption}>{parts.label}</span> : null}
           </p>
         ) : null}
         <div className={styles.resultRowText}>
           <p data-row-line="">
-            {line.star}
+            {line.percent === undefined ? '' : line.star}
             {line.percent !== undefined ? (
               <b className={styles.resultRowPercentInline} data-score-percent="">
                 {line.percent}
@@ -93,9 +101,7 @@ export function ResultRow({ result, onLoopBars, onStep }: { result: RunResult; o
             ) : null}
             {line.text}
           </p>
-          <p data-row-line="">
-            <b>{short}</b>
-          </p>
+          <p data-row-line="">{short}</p>
         </div>
       </div>
       <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} />

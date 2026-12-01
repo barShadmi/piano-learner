@@ -160,11 +160,11 @@ export function compactCounts(score: RunScore, isNew: boolean): string {
 
 /**
  * The first line of the narrow result row, in pieces: a star for a new best, the percent (Play along only: it has no figure
- * beside it) and the words. Short enough for one line.
+ * beside it; in Learn the star goes by the figure's percent, so the line stays short) and the words. Short enough for one line.
  */
 export function rowLine(score: RunScore, isNew: boolean): { star: string; percent: string | undefined; text: string } {
   const star = isNew ? '★ ' : ''
-  if (score.mode === 'learn') return { star, percent: undefined, text: `Right ${score.hit} of ${score.total} · Wrong ${score.wrong}` }
+  if (score.mode === 'learn') return { star, percent: undefined, text: `${score.hit} of ${score.total} · Wrong ${score.wrong}` }
   return { star, percent: `${score.pitchPercent}%`, text: ` right · ${score.timingPercent ?? 0}% on time` }
 }
 

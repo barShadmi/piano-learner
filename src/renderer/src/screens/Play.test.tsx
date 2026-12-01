@@ -706,8 +706,11 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed(/^Learn/))
     await learnWholeSong()
     const row = host.querySelector('[data-result-row]')!
-    expect(row.querySelector('[data-figure]')?.textContent).toBe('100%Right first time')
-    expect(row.textContent).toContain('Right 72 of 72')
+    expect(row.querySelector('[data-figure]')?.textContent).toBe('★100%Right first time')
+    expect(row.querySelector('[data-row-line]')?.textContent).toBe('72 of 72 · Wrong 0')
+    // The star of a new best is not in the text line (it would cut it): it is by the percent, and the title says New best.
+    expect(row.querySelector('[data-figure]')?.textContent).toContain('★')
+    expect(row.getAttribute('title')).toContain('New best')
     expect(row.textContent?.match(/100%/g)).toHaveLength(1)
     expect(row.textContent?.match(/Right first time/g)).toHaveLength(1)
   })

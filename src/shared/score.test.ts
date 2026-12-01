@@ -979,6 +979,7 @@ describe('rowLine: the first line of the narrow result row', () => {
 
   it('Learn says the right notes and wrong keys, with no percent (the figure beside it has it)', () => {
     const run = score({ mode: 'learn', total: 8, hit: 8, wrong: 2, pitchPercent: 75, timingPercent: undefined })
-    expect(rowLine(run, false)).toEqual({ star: '', percent: undefined, text: 'Right 8 of 8 · Wrong 2' })
+    expect(rowLine(run, false)).toEqual({ star: '', percent: undefined, text: '8 of 8 · Wrong 2' })
+    expect(rowLine(run, true).star).toBe('★ ')
   })
 })

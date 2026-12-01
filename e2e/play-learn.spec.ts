@@ -851,6 +851,23 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
           // The short lines of the row are never cut (the whole sentence is in the card and the title).
           expect(await window.locator('[data-result-row] [data-row-line]').evaluateAll((els) => els.some((el) => el.scrollWidth > el.clientWidth))).toBe(false)
         }
+        if (tag === '1024x640') {
+          // Wider letters (letter-spacing 0.06em): nothing of the result is cut, the row keeps 44 px, the falling area its 250 px.
+          const wide = await window.addStyleTag({ content: 'body, body * { letter-spacing: 0.06em !important }' })
+          const cutWide = (): Promise<boolean> =>
+            window
+              .locator('[data-result-row] [data-row-line], [data-result-row] ~ div button, [data-result-card] ~ button')
+              .evaluateAll((els) => els.some((el) => el.scrollWidth > el.clientWidth))
+          if (layoutName === 'Falling notes') {
+            await expect.poll(frames, { timeout: 10_000 }).toBeGreaterThanOrEqual(250)
+          } else {
+            await expect.poll(cutWide, { timeout: 10_000 }).toBe(false)
+            await expect.poll(async () => (await window.locator('[data-result-row]').boundingBox())!.height, { timeout: 10_000 }).toBeLessThanOrEqual(44)
+            await expect.poll(rowHeight, { timeout: 10_000 }).toBeLessThanOrEqual(44)
+          }
+          await wide.evaluate((el) => (el as Element).remove())
+          await measure()
+        }
         if (shots) {
           for (const theme of ['light', 'dark'] as const) {
             await window.evaluate((t) => {
