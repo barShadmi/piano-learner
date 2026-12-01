@@ -271,6 +271,16 @@ describe('SheetView', () => {
     root = createRoot(host)
   })
 
+  it('has no live region while the music is drawn, and the failure is an alert', async () => {
+    act(() => root.render(<SheetView song={song} clock={clock} />))
+    expect(host.querySelector('[role="status"]')).toBeNull()
+    expect(host.querySelector('[data-sheet]')!.getAttribute('aria-busy')).toBe('true')
+    fake.loadError = new Error('bad xml')
+    await show({ ...song, id: 'bad' })
+    expect(host.querySelector('[role="status"]')).toBeNull()
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('The music could not be drawn.')
+  })
+
   it('says the music could not be drawn when the load fails, and never leaves a blank box', async () => {
     fake.loadError = new Error('bad xml')
     await show()
@@ -461,6 +471,35 @@ describe('SheetView', () => {
       const hosts = host.querySelectorAll('[data-sheet] > div')
       expect([...hosts].filter((h) => h.hasAttribute('data-spare'))).toHaveLength(1)
       expect(hosts[0].hasAttribute('data-spare')).toBe(true)
+    })
+
+    it('draws into the visible host after a swap and a new drawing (theme, width or song change)', async () => {
+      await show(long)
+      await idleTime()
+      clock.seek(4 * 5)
+      await frame()
+      await idleTime()
+      clock.seek(4 * 8)
+      await frame()
+      const mark = document.createElement('div')
+      fake.staffEls = [mark]
+      await show({ ...long, id: 'long-again' })
+      const hosts = [...host.querySelectorAll('[data-sheet] > div')]
+      expect(hosts.filter((h) => h.hasAttribute('data-spare'))).toHaveLength(0)
+      expect(mark.parentElement!.hasAttribute('data-spare')).toBe(false)
+    })
+
+    it('hides the swapped-out host from the accessibility tree and from focus', async () => {
+      await show(long)
+      await idleTime()
+      clock.seek(4 * 5)
+      await frame()
+      await idleTime()
+      clock.seek(4 * 8)
+      await frame()
+      const spareHost = host.querySelector('[data-sheet] > div[data-spare]')!
+      expect(spareHost.getAttribute('aria-hidden')).toBe('true')
+      expect(spareHost.hasAttribute('inert')).toBe(true)
     })
 
     it('draws on the spot when the cursor jumps to a window that was not drawn ahead', async () => {

@@ -1105,6 +1105,17 @@ describe('Play: layouts', () => {
   const saved = (): string | null => localStorage.getItem(`layout:${SONG}`)
   const legend = (): string => host.querySelector('#play-legend')?.textContent ?? ''
 
+  it('has at most 2 status regions in every layout, idle and running (the sheet view adds none of its own)', async () => {
+    await showPlay()
+    for (const layout of ['Falling notes', 'Sheet', 'Notes + sheet']) {
+      await choose(layout)
+      expect(host.querySelectorAll('[role="status"]').length).toBeLessThanOrEqual(2)
+      await click(buttonNamed(/Play along$/))
+      await run(500)
+      expect(host.querySelectorAll('[role="status"]').length).toBeLessThanOrEqual(2)
+    }
+  })
+
   it('offers Falling notes, Sheet and Notes + sheet in that order, starting on the falling notes', async () => {
     await showPlay()
     expect(radios().map((r) => r.parentElement?.textContent)).toEqual(['Falling notes', 'Sheet', 'Notes + sheet'])

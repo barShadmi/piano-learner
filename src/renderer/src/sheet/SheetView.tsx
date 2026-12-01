@@ -33,6 +33,19 @@ const readToken = (name: string): string => getComputedStyle(document.documentEl
 const prefersReducedMotion = (): boolean =>
   typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+// The host that is not on screen. visibility:hidden already takes it out of the reading order; aria-hidden and inert say so
+// outright (its old SVG stays in the page, so it can be reused when the song loops back, and removing it would cost time in the tick).
+const markHidden = (el: HTMLElement): void => {
+  el.setAttribute('data-spare', '')
+  el.setAttribute('aria-hidden', 'true')
+  el.setAttribute('inert', '')
+}
+const markVisible = (el: HTMLElement): void => {
+  el.removeAttribute('data-spare')
+  el.removeAttribute('aria-hidden')
+  el.removeAttribute('inert')
+}
+
 // Idle time: the browser's requestIdleCallback (at most 1 s of waiting), or a short timer where there is none.
 const whenIdle = (f: () => void): number =>
   typeof requestIdleCallback === 'function' ? requestIdleCallback(f, { timeout: 1000 }) : window.setTimeout(f, 50)
@@ -98,6 +111,8 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
     // The second host: the next window is drawn into it while it is hidden, and it is swapped in at the boundary.
     let spareHost: HTMLDivElement | undefined
     const slots: Slot[] = []
+    // Start clean: an earlier run may have swapped and left its marks on this host.
+    markVisible(host)
     setStatus('drawing')
 
     // The wrap's rectangle is read again only after it may have changed (a resize or any scroll), not on every cursor step.
@@ -203,7 +218,7 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
           spareReady ??= (async () => {
             const div = document.createElement('div')
             div.className = styles.host
-            div.setAttribute('data-spare', '')
+            markHidden(div)
             wrap.append(div)
             spareHost = div
             spare = await make(div)
@@ -234,8 +249,8 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
         }
         // Swaps the drawing that was made ahead onto the screen. The old one becomes the spare.
         const swapIn = (next: Slot): void => {
-          next.host.removeAttribute('data-spare')
-          front.host.setAttribute('data-spare', '')
+          markVisible(next.host)
+          markHidden(front.host)
           const old = front
           front = next
           spare = old
@@ -308,6 +323,7 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
         }
       }
       host.replaceChildren()
+      markVisible(host)
       spareHost?.remove()
     }
   }, [song, clock, layoutKey, latest])
@@ -325,14 +341,15 @@ function SheetView({ song, clock, fadedHand, onSystemHeight }: Props) {
       tabIndex={0}
       role="region"
       aria-label="Sheet music"
+      aria-busy={status === 'drawing'}
     >
       {status === 'drawing' ? (
-        <p className={styles.message} role="status">
+        <p className={styles.message}>
           Drawing the music...
         </p>
       ) : null}
       {status === 'failed' ? (
-        <p className={styles.message} role="status">
+        <p className={styles.message} role="alert">
           The music could not be drawn.
         </p>
       ) : null}
