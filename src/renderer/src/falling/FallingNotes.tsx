@@ -225,6 +225,9 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       const ringF = [0, 0]
       let ringAt = 0
       let lastStat = performance.now()
+      // The time of the last frame, and the longest gap between two frames in the current 500 ms window.
+      let lastFrameT = lastStat
+      let maxGap = 0
       let raf = 0
 
       const draw = (nowS: number): void => {
@@ -303,6 +306,8 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         }
 
         const t = performance.now()
+        if (t - lastFrameT > maxGap) maxGap = t - lastFrameT
+        lastFrameT = t
         if (t - lastStat >= 500) {
           lastStat = t
           wrap.setAttribute('data-frames', String(frames))
@@ -310,6 +315,8 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
           const old = ringAt
           const dt = t - ringT[old]
           wrap.setAttribute('data-fps', String(dt > 0 ? Math.round(((frames - ringF[old]) / dt) * 1000) : 0))
+          wrap.setAttribute('data-max-frame-ms', String(Math.round(maxGap)))
+          maxGap = 0
           ringT[ringAt] = t
           ringF[ringAt] = frames
           ringAt = 1 - ringAt
@@ -335,7 +342,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
   }, [clock])
 
   return (
-    <div className={styles.wrap} ref={wrapRef} data-frames="0" data-fps="0" data-faded="0">
+    <div className={styles.wrap} ref={wrapRef} data-frames="0" data-fps="0" data-max-frame-ms="0" data-faded="0">
       {failed ? (
         <p className={styles.failed}>
           The falling notes could not start on this PC. Restart the app. You can still play and hear the piano.

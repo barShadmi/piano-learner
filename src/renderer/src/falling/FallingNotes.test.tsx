@@ -171,4 +171,28 @@ describe('FallingNotes', () => {
     expect(pixi.destroyed).toBe(2)
     root = createRoot(host)
   })
+
+  it('writes the longest gap between two frames of each 500 ms window as data-max-frame-ms, next to data-fps', async () => {
+    const waiting: Array<() => void> = []
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => waiting.push(f))
+    let t = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => t)
+    await show(timedOf([0, 1, 2]))
+    const wrap = host.querySelector('[data-frames]')!
+    // Frames every 16 ms, except one stall of 120 ms, then enough frames to close the 500 ms window.
+    const gaps = [16, 16, 120, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16]
+    for (const gap of gaps) {
+      t += gap
+      const f = waiting.splice(0)
+      f.forEach((cb) => cb())
+    }
+    expect(wrap.getAttribute('data-max-frame-ms')).toBe('120')
+    // The next window starts again: with only steady frames it reads 16.
+    for (let i = 0; i < 40; i++) {
+      t += 16
+      waiting.splice(0).forEach((cb) => cb())
+    }
+    expect(wrap.getAttribute('data-max-frame-ms')).toBe('16')
+    vi.mocked(performance.now).mockRestore()
+  })
 })

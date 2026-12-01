@@ -1706,8 +1706,14 @@ test('the Practice group is framed and labelled, and the chosen layout is filled
 
 // The falling notes keep up their frame rate: data-fps (written twice a second by the canvas wrapper) stays at 55 or more
 // while Learn's lead-in moves the notes, in the falling-notes layout and in Notes + sheet. A machine without a GPU
-// (CI, a container under xvfb) can set FPS_MIN lower; the default is 55.
+// (CI, a container under xvfb) can set FPS_MIN lower; the default is 55. Every sample must reach it, not only the median.
+// FRAME_GAP_MAX is the longest allowed gap between two frames (data-max-frame-ms, the worst gap of each 500 ms), in ms.
 const FPS_MIN = Number(process.env.FPS_MIN ?? 55)
+const FRAME_GAP_MAX = Number(process.env.FRAME_GAP_MAX ?? 50)
+// Across a sheet window boundary one OSMD render of the next bars (about 80 ms in the xvfb container, measured; it cannot be
+// split, and it now runs in idle time instead of in the cursor tick) still takes one frame gap. This bound is below 100 ms,
+// so a render plus the cursor steps in the tick (the old behaviour, 100 to 116 ms measured) fails it.
+const FRAME_GAP_BOUNDARY_MAX = Number(process.env.FRAME_GAP_BOUNDARY_MAX ?? 95)
 
 for (const layoutName of ['Falling notes', 'Notes + sheet']) {
   test(`Frame rate: data-fps stays at ${FPS_MIN} or more in Learn, layout "${layoutName}"`, async () => {
@@ -1733,15 +1739,72 @@ for (const layoutName of ['Falling notes', 'Notes + sheet']) {
       // Real time must pass: data-fps counts the frames of the last second, so let a full second of moving notes in first.
       await window.waitForTimeout(1300)
       const samples: number[] = []
+      const gaps: number[] = []
       for (let i = 0; i < 4; i++) {
         samples.push(Number(await wrap.getAttribute('data-fps')))
+        gaps.push(Number(await wrap.getAttribute('data-max-frame-ms')))
         await window.waitForTimeout(500)
       }
-      const median = [...samples].sort((a, b) => a - b)[Math.floor(samples.length / 2)]
-      console.log(`frame rate (${layoutName}): data-fps samples=${samples.join(',')} median=${median} min=${FPS_MIN}`)
-      expect(median).toBeGreaterThanOrEqual(FPS_MIN)
+      console.log(`frame rate (${layoutName}): data-fps samples=${samples.join(',')} min=${FPS_MIN}; data-max-frame-ms=${gaps.join(',')} max=${FRAME_GAP_MAX}`)
+      expect(Math.min(...samples)).toBeGreaterThanOrEqual(FPS_MIN)
+      expect(Math.max(...gaps)).toBeLessThanOrEqual(FRAME_GAP_MAX)
     } finally {
       await app.close()
     }
   })
 }
+
+// A song of 40 bars (more than 24: the sheet draws it in windows of bars) in Notes + sheet: the frame rate and the longest
+// frame gap hold across the bar-window boundary (the cursor passes bar 8, where the sheet swaps in the window it drew ahead).
+test(`Frame rate: every sample stays at ${FPS_MIN} or more and no gap passes ${FRAME_GAP_BOUNDARY_MAX} ms across a sheet window boundary`, async () => {
+  test.setTimeout(120_000)
+  const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
+  const midi = new Midi()
+  // 400 beats a minute: a bar lasts 0.6 s (1.2 s at the half speed a new song starts at), so bar 8 comes after about 10 s.
+  midi.header.tempos.push({ bpm: 400, ticks: 0 })
+  midi.header.timeSignatures.push({ ticks: 0, timeSignature: [4, 4] })
+  const track = midi.addTrack()
+  track.name = 'Long song for frames'
+  for (let beat = 0; beat < 160; beat++) track.addNote({ midi: 60 + (beat % 5), ticks: beat * midi.header.ppq, durationTicks: midi.header.ppq / 2 })
+  const midiFile = path.join(fixtures, 'frames.mid')
+  fs.writeFileSync(midiFile, Buffer.from(midi.toArray()))
+  const app = await launch(undefined, { PIANO_LEARNER_E2E: '1', PIANO_LEARNER_E2E_IMPORT: midiFile })
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await connectFakePiano(app)
+    await window.setViewportSize({ width: 1280, height: 720 })
+    await window.getByRole('button', { name: 'Import file' }).click()
+    await expect(window.getByRole('status').filter({ hasText: 'Added' })).toBeVisible({ timeout: 20_000 })
+    await window.getByRole('link', { name: 'Play Long song for frames', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await window.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Notes + sheet' }).check({ force: true })
+    await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
+    const wrap = window.locator('[data-frames]')
+    // The first host is the one on screen until the sheet swaps in the next window.
+    const swapped = (): Promise<boolean> =>
+      window.evaluate(() => document.querySelector('[data-sheet] > div')?.hasAttribute('data-spare') ?? false)
+    expect(await swapped()).toBe(false)
+    await window.getByRole('button', { name: 'Play along', exact: true }).click()
+    const samples: number[] = []
+    const gaps: number[] = []
+    const started = Date.now()
+    let after = 0
+    while (Date.now() - started < 60_000 && after < 6) {
+      await window.waitForTimeout(250)
+      samples.push(Number(await wrap.getAttribute('data-fps')))
+      gaps.push(Number(await wrap.getAttribute('data-max-frame-ms')))
+      if (await swapped()) after++
+    }
+    expect(after, 'the sheet passed a window boundary').toBeGreaterThan(0)
+    // The first second has no full window of frames yet.
+    const usable = samples.slice(5)
+    const usableGaps = gaps.slice(5)
+    console.log(`frame rate across a window boundary: data-fps samples=${usable.join(',')}; data-max-frame-ms=${usableGaps.join(',')}`)
+    expect(Math.min(...usable)).toBeGreaterThanOrEqual(FPS_MIN)
+    expect(Math.max(...usableGaps)).toBeLessThanOrEqual(FRAME_GAP_BOUNDARY_MAX)
+  } finally {
+    await app.close()
+    fs.rmSync(fixtures, { recursive: true, force: true })
+  }
+})

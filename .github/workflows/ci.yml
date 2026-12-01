@@ -46,6 +46,11 @@ jobs:
         working-directory: native/audio-engine
       # test:e2e runs `npm run build`, which builds the sound engine first.
       - run: xvfb-run -a npm run test:e2e
+        env:
+          # The frame-rate checks: every fps sample at 55 or more, no frame gap over 50 ms (95 ms across a sheet window boundary).
+          FPS_MIN: 55
+          FRAME_GAP_MAX: 50
+          FRAME_GAP_BOUNDARY_MAX: 95
 
   windows-installer:
     runs-on: windows-latest
