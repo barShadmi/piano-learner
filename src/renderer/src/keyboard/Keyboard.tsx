@@ -51,7 +51,7 @@ const KeyView = memo(function KeyView({ k, lit, feedback, finger, at }: { k: Key
       {hand ? <span className={styles.bar} data-bar /> : null}
       {hand ? <span className={styles.letter}>{hand === 'right' ? 'R' : 'L'}{finger ?? ''}</span> : null}
       {lit === 'pressed' ? <span className={styles.dot} data-dot /> : null}
-      {lit === 'look' ? <span className={styles.lookName}>{PITCH_CLASS_NAMES[k.note % 12]}</span> : null}
+      {lit === 'look' && !k.black ? <span className={styles.lookName}>{PITCH_CLASS_NAMES[k.note % 12]}</span> : null}
       {lit === 'look' ? <span className={styles.lookDot} data-look-dot /> : null}
     </div>
   )

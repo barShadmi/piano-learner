@@ -232,6 +232,8 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
         if (front.drawn) pump()
 
         let pumpedFor = ''
+        // The window whose drawing failed: not tried again on every frame, only when the cursor needs another window.
+        let failedFor = ''
         const tick = (): void => {
           const seconds = clock.nowSeconds()
           if (seconds !== lastSeconds) stuckSince = undefined
@@ -241,8 +243,9 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
           const target = Math.min(stepAtBeat(onsets, beat), last)
           bar = barAt(beat)
           const wanted = barWindow(bar, totalBars)
+          const wantedKey = wanted ? `${wanted.from}-${wanted.to}` : ''
           try {
-            if (wanted && (wanted.from !== front.drawn?.from || wanted.to !== front.drawn?.to)) {
+            if (wanted && wantedKey !== failedFor && (wanted.from !== front.drawn?.from || wanted.to !== front.drawn?.to)) {
               // The cursor left the bars that are drawn. Use the window drawn ahead when it is the one needed; otherwise draw it now.
               const ready = pickSwap(spares, wanted)
               if (ready) swapIn(ready)
@@ -256,6 +259,10 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
               current = target
               wrap.scrollTop = 0
               keepInView()
+              if (failedFor !== '') {
+                failedFor = ''
+                setStatus('ready')
+              }
             } else if (target !== current) {
               // Steps are counted from the first step of the drawing (base).
               const plan = planCursor(current - front.base, target - front.base)
@@ -265,7 +272,8 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
               keepInView()
             }
           } catch {
-            // A swap or a drawing that failed: say so, and keep asking for frames (the next one tries again).
+            // A swap or a drawing that failed: say so, and keep asking for frames. This window is not drawn again until the cursor needs another one.
+            failedFor = wantedKey
             setStatus('failed')
           }
           // Look for something to draw ahead only when the bar or the running state changed.

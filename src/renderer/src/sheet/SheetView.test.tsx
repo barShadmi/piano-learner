@@ -629,11 +629,29 @@ describe('SheetView', () => {
       await frame()
       expect(host.querySelector('[role="alert"]')!.textContent).toContain('The music could not be drawn.')
       expect(frames).toHaveLength(1)
-      // The next frame tries again; the song is still followed.
+      // The song is still followed on the next frame.
       fake.renderThrows = false
       await frame()
       expect(frames).toHaveLength(1)
       expect(fake.cursorAt).toBe(20)
+    })
+
+    it('does not draw the same failing window again on every frame, and tries again when the cursor needs another window', async () => {
+      await show(long)
+      fake.renderThrows = true
+      clock.seek(4 * 20)
+      await frame()
+      fake.log = []
+      await frame()
+      await frame()
+      await frame()
+      expect(fake.log.filter((entry) => entry === 'render-in-tick')).toHaveLength(0)
+      expect(host.querySelector('[role="alert"]')).not.toBeNull()
+      // Another window is needed: it is tried, and when it draws the alert goes.
+      fake.renderThrows = false
+      clock.seek(4 * 32)
+      await frame()
+      expect(host.querySelector('[role="alert"]')).toBeNull()
     })
 
     describe('a wait for a key (the clock is playing but not moving)', () => {

@@ -149,9 +149,9 @@ describe('Keyboard', () => {
     expect(key(60)?.querySelector('[data-look-dot]')).not.toBeNull()
   })
 
-  it('shows the note name and a dot on every look-only key, white and black, so the key shows in both themes', async () => {
+  it('shows a dot on every look-only key and the note name on white keys (black keys are too narrow), so the key shows in both themes', async () => {
     await show(new Map<number, 'pressed' | 'right' | 'left' | 'look'>([[61, 'look'], [62, 'look']]))
-    expect(key(61)?.textContent).toBe('C♯')
+    expect(key(61)?.textContent).toBe('')
     expect(key(61)?.querySelector('[data-look-dot]')).not.toBeNull()
     expect(key(62)?.textContent).toBe('D')
     expect(key(62)?.querySelector('[data-look-dot]')).not.toBeNull()
