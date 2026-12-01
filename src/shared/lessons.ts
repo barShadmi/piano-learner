@@ -441,18 +441,35 @@ export function matchPlay(
 
 export const STEADY_MESSAGE = 'Keep the gaps even. Count out loud and try again.'
 
+export type SteadyReason = 'steady' | 'uneven' | 'fast' | 'slow'
+
+/** What to say for a run that is not steady. 'steady' has no message. */
+export const STEADY_MESSAGES: Record<Exclude<SteadyReason, 'steady'>, string> = {
+  uneven: STEADY_MESSAGE,
+  fast: 'Even, but quick. Count slower and try again.',
+  slow: 'Even, but very slow. Count a little faster and try again.'
+}
+
 /**
- * Whether press times (seconds, oldest first) make a steady beat: every gap is within 25% of the median
- * gap, and the median gap is between 0.4 and 1.5 seconds. Fewer than two presses is never steady.
+ * Whether press times (seconds, oldest first) make a steady beat, and if not, why. Every gap must be within 25% of
+ * the median gap ('uneven' otherwise; fewer than two presses is 'uneven' too). Even gaps whose median is under
+ * 0.4 seconds are 'fast', and over 1.5 seconds 'slow'.
  */
-export function isSteady(times: readonly number[]): boolean {
-  if (times.length < 2) return false
+export function steadyReason(times: readonly number[]): SteadyReason {
+  if (times.length < 2) return 'uneven'
   const gaps = times.slice(1).map((t, i) => t - times[i])
   const sorted = [...gaps].sort((a, b) => a - b)
   const mid = sorted.length >> 1
   const median = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
-  if (median < 0.4 || median > 1.5) return false
-  return gaps.every((gap) => Math.abs(gap - median) <= 0.25 * median)
+  if (!gaps.every((gap) => Math.abs(gap - median) <= 0.25 * median)) return 'uneven'
+  if (median < 0.4) return 'fast'
+  if (median > 1.5) return 'slow'
+  return 'steady'
+}
+
+/** True when the presses make a steady beat (see steadyReason). */
+export function isSteady(times: readonly number[]): boolean {
+  return steadyReason(times) === 'steady'
 }
 
 const KEY_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']

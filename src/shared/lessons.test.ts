@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LESSONS, STEADY_MESSAGE, isLessonId, isSteady, lessonById, matchPlay, nextLessonId, wrongKeyHint } from './lessons'
+import { LESSONS, STEADY_MESSAGE, STEADY_MESSAGES, steadyReason, isLessonId, isSteady, lessonById, matchPlay, nextLessonId, wrongKeyHint } from './lessons'
 
 describe('lesson list', () => {
   it('has the beginner lessons in order, new ones added at the end so saved ids stay right', () => {
@@ -409,6 +409,28 @@ describe('wrongKeyHint any-of', () => {
     const sharp = lessonById('black-keys')!.steps.find((s) => s.id === 'c-sharp')!
     expect(wrongKeyHint(sharp, [60])).toBe('That was C4. C♯ is the black key just right of middle C.')
     expect(wrongKeyHint(sharp, [73])).toBe('That is a C♯, but not the one next to middle C.')
+  })
+})
+
+describe('steadyReason (why a beat is not steady)', () => {
+  it('says steady for even gaps at a slow pace', () => {
+    expect(steadyReason([0, 0.8, 1.62, 2.4])).toBe('steady')
+  })
+  it('says uneven when the gaps differ by more than 25%', () => {
+    expect(steadyReason([0, 0.5, 1.5, 2.0])).toBe('uneven')
+    expect(steadyReason([0])).toBe('uneven')
+  })
+  it('says fast for even gaps under 0.4 s and slow for even gaps over 1.5 s', () => {
+    expect(steadyReason([0, 0.2, 0.4, 0.6])).toBe('fast')
+    expect(steadyReason([0, 2, 4, 6])).toBe('slow')
+  })
+  it('still says uneven when the gaps are both quick and uneven', () => {
+    expect(steadyReason([0, 0.1, 0.4, 0.5])).toBe('uneven')
+  })
+  it('has a message for each reason', () => {
+    expect(STEADY_MESSAGES.fast).toBe('Even, but quick. Count slower and try again.')
+    expect(STEADY_MESSAGES.slow).toBe('Even, but very slow. Count a little faster and try again.')
+    expect(STEADY_MESSAGES.uneven).toBe(STEADY_MESSAGE)
   })
 })
 

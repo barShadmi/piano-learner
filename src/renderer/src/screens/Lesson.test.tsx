@@ -473,7 +473,14 @@ describe('a lesson', () => {
     it('says the same for rushed presses', async () => {
       await toCountStep()
       await pressAt([[60, 0], [60, 0.2], [60, 0.4], [60, 0.6]])
-      expect(status()).toContain('Keep the gaps even')
+      expect(status()).toContain('Even, but quick. Count slower and try again.')
+      expect(status()).toContain('0 of 4 played')
+    })
+
+    it('says even but very slow for dragged presses', async () => {
+      await toCountStep()
+      await pressAt([[60, 0], [60, 2], [60, 4], [60, 6]])
+      expect(status()).toContain('Even, but very slow. Count a little faster and try again.')
     })
   })
 
