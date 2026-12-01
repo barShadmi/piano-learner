@@ -545,7 +545,7 @@ describe('Play: the score at the end of a run', () => {
     const big = host.querySelector('[data-score-percent]')
     expect(big?.textContent).toBe('0%')
     expect(text()).toContain('Right notes: 0 of')
-    expect(text()).toContain('Try 90% speed next.')
+    expect(text()).toContain('Try one hand first.')
     expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
     expect(buttonNamed('Listen').getAttribute('aria-pressed')).toBe('false')
     expect(buttonNamed(/^Learn/).getAttribute('aria-pressed')).toBe('false')
@@ -688,6 +688,46 @@ describe('Play: the score at the end of a run', () => {
     expect(text()).not.toContain('Now try both hands together.')
   })
 
+  it('the next step is a button: it sets the other hand and 50% speed together and starts that mode', async () => {
+    seed('hands', { choice: 'left', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    const notes = falling.props!.timed.notes as unknown as Array<{ pitch: number }>
+    const byName = new Map(notes.map((n) => [noteName(n.pitch), n.pitch]))
+    for (let i = 0; i < 400; i++) {
+      let waiting = false
+      for (let t = 0; t < 4000 && !waiting; t += 25) {
+        await run(25)
+        waiting = text().includes('Waiting for you:')
+      }
+      if (!waiting) break
+      const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
+      if (!m) break
+      await press(...m[1].replace(/ \([^)]*\)/g, '').split(/, | and /).map((nm) => byName.get(nm)!))
+    }
+    await act(async () => falling.props!.onEnd())
+    // The sentence stays in the finish message; the visible line is the button.
+    expect(text()).toContain('Try the right hand.')
+    const button = buttonNamed('Try the right hand at 50% speed')
+    expect(button).toBeDefined()
+    await click(button)
+    expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toMatchObject({ percent: 50 })
+    expect(JSON.parse(localStorage.getItem(`hands:${SONG}`)!)).toMatchObject({ choice: 'right' })
+    expect(host.querySelector('[data-result-card]')).toBeNull()
+    expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('Both hands and under 60% right: "Try one hand first" is a button that sets Hands to Right', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await endAfterWrongKey()
+    const button = buttonNamed(/^Try the (right|left) hand first$/)
+    expect(button).toBeDefined()
+    await click(button)
+    expect(JSON.parse(localStorage.getItem(`hands:${SONG}`)!).choice).not.toBe('both')
+    expect(host.querySelector('[data-result-card]')).toBeNull()
+  })
+
   it('a Learn run with wrong keys shows the percent as right first time, not 100%', async () => {
     await showPlay()
     await click(buttonNamed(/^Learn/))
@@ -770,7 +810,7 @@ describe('Play: the score at the end of a run', () => {
     const statuses = [...host.querySelectorAll('[role="status"]')].filter((el) => /Right notes: /.test(el.textContent ?? ''))
     expect(statuses).toHaveLength(1)
     expect(statuses[0].textContent).toMatch(/^Song finished\. 0%\. Right notes: 0 of \d+\. Wrong keys: 1\./)
-    expect(statuses[0].textContent).toContain('Try 90% speed next.')
+    expect(statuses[0].textContent).toContain('Try one hand first.')
   })
 
   it('shows no stale keys-down text after the run has finished', async () => {
@@ -939,7 +979,7 @@ describe('Play: one status message at the end of a run (S5)', () => {
     await press(100)
     await act(async () => falling.props!.onEnd())
     const live = [...host.querySelectorAll<HTMLElement>('[role="status"], [aria-live="polite"], [aria-live="assertive"]')]
-    const sayingNext = live.filter((el) => /Try 90% speed next\./.test(el.textContent ?? ''))
+    const sayingNext = live.filter((el) => /Try one hand first\./.test(el.textContent ?? ''))
     expect(sayingNext).toHaveLength(1)
     expect(host.querySelector('[aria-live="off"]')).toBeNull()
   })

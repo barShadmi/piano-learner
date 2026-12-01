@@ -1,4 +1,4 @@
-import { bestText, cleanLine, compactCounts, nextStepText, scoreParts, type RunResult } from '../../../shared/score'
+import { bestText, cleanLine, compactCounts, nextStepAction, nextStepText, scoreParts, type RunResult, type StepAction } from '../../../shared/score'
 import { loopBarsLabel, slipText } from '../../../shared/slips'
 import styles from './Play.module.css'
 
@@ -18,10 +18,12 @@ export default function ScoreBlock({ line, hidden }: { line: string; hidden: boo
 // The reward after a finished run in the Falling notes layout: a card over the empty lanes (pointer-events none, takes
 // no room). It is a picture of the result only (aria-hidden): the one status message of the finish is the hidden
 // status in Play, so nothing is read twice. "New best" has a star as well as words, so colour is not the only sign.
-export function ResultCard({ result, onLoopBars }: { result: RunResult; onLoopBars?: () => void }) {
+export function ResultCard({ result, onLoopBars, onStep }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
   const parts = scoreParts(result.score)
   const next = nextStepText(result)
-  const clean = cleanLine(result.score, next)
+  // A next step that can be applied is a button beside "Loop these bars"; its sentence stays in the finish message.
+  const action = onStep === undefined ? undefined : nextStepAction(result)
+  const clean = cleanLine(result.score, action === undefined ? next : '')
   return (
     <div className={styles.resultOverlay}>
       <div aria-hidden="true" className={styles.resultCard} data-result-card="">
@@ -39,14 +41,10 @@ export function ResultCard({ result, onLoopBars }: { result: RunResult; onLoopBa
             {result.isNew ? '★ ' : ''}
             {bestText(result.best, result.isNew, result.hands, result.score.mode)}
           </p>
-          <p className={styles.scoreNext}>{next}</p>
+          {action === undefined ? <p className={styles.scoreNext}>{next}</p> : null}
         </div>
       </div>
-      {onLoopBars ? (
-        <button type="button" className={`button button-secondary ${styles.loopBars}`} onClick={onLoopBars}>
-          {result.slips === undefined ? 'Loop these bars' : loopBarsLabel(result.slips)}
-        </button>
-      ) : null}
+      <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} />
     </div>
   )
 }
@@ -55,10 +53,11 @@ export function ResultCard({ result, onLoopBars }: { result: RunResult; onLoopBa
 // Line 1 holds the counts (with the timing for Play along) and the star for a new best; line 2 says Clean run, the bars
 // with the most slips and the next step. Each line stays on one row (cut with an ellipsis when long); the full text is in
 // the status message. The button is outside the hidden part so the keyboard and screen readers reach it.
-export function ResultRow({ result, onLoopBars }: { result: RunResult; onLoopBars?: () => void }) {
+export function ResultRow({ result, onLoopBars, onStep }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
   const parts = scoreParts(result.score)
   const next = nextStepText(result)
-  const clean = cleanLine(result.score, next)
+  const action = onStep === undefined ? undefined : nextStepAction(result)
+  const clean = cleanLine(result.score, action === undefined ? next : '')
   return (
     <div className={styles.resultRow}>
       <div aria-hidden="true" className={styles.resultRowBody} data-result-row="">
@@ -73,13 +72,28 @@ export function ResultRow({ result, onLoopBars }: { result: RunResult; onLoopBar
           <p>
             {clean !== '' ? `${clean} ` : ''}
             {result.slips !== undefined ? `${slipText(result.slips, true)} ` : ''}
-            <b>{next}</b>
+            {action === undefined ? <b>{next}</b> : null}
           </p>
         </div>
       </div>
+      <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} />
+    </div>
+  )
+}
+
+// The buttons after a finished run: "Loop these bars" and the next step. Outside the aria-hidden picture, so the keyboard reaches them.
+function ResultButtons({ result, action, onLoopBars, onStep }: { result: RunResult; action: StepAction | undefined; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
+  if (!onLoopBars && action === undefined) return null
+  return (
+    <div className={styles.resultButtons}>
       {onLoopBars ? (
         <button type="button" className={`button button-secondary ${styles.loopBars}`} onClick={onLoopBars}>
           {result.slips === undefined ? 'Loop these bars' : loopBarsLabel(result.slips)}
+        </button>
+      ) : null}
+      {action !== undefined && onStep ? (
+        <button type="button" className={`button button-secondary ${styles.loopBars}`} data-next-step="" onClick={() => onStep(action)}>
+          {action.label}
         </button>
       ) : null}
     </div>

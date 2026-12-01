@@ -10,7 +10,7 @@ import { SongClock } from '../falling/clock'
 import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
 import { keysPressed, playView, type Activity } from './playState'
 import { learnRestartOffsetS, type Mode } from '../../../shared/practice'
-import { isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunResult, type ScoreMode } from '../../../shared/score'
+import { isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunResult, type ScoreMode, type StepAction } from '../../../shared/score'
 import { slipBars, type SlipBars } from '../../../shared/slips'
 import { useListenEngine } from './useListenEngine'
 import { useLoopRounds } from './useLoopRounds'
@@ -35,7 +35,7 @@ export function usePlayRun({
   const {
     tempo, speed, speedRef, windowS, hands, loop, playedHands, barCount, measureStarts, looping, endLimit,
     engineTimed, plan, matchNotes, otherNotes, waitSteps, beginFor, practiceStart, listenStart,
-    keepTempo, keepHands
+    keepTempo, keepHands, allMatchNotes
   } = settings
   const songEvents = plan.events
   const [clock] = useState(() => {
@@ -234,9 +234,13 @@ export function usePlayRun({
       const otherChoice: HandChoice | undefined = hands.choice === 'right' ? 'left' : hands.choice === 'left' ? 'right' : undefined
       const otherBest = otherChoice === undefined ? undefined : loadBest(appStorage(), song.id, activity, otherChoice)
       const otherHandDone = otherBest !== undefined && otherBest.tempoPercent === 100 && meetsBestBar(otherBest)
-      setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, stepNote: note, otherHandDone, auto: now.tempo.auto, slips })
+      const handNotes = {
+        right: allMatchNotes.filter((n) => n.hand === 'right').length,
+        left: allMatchNotes.filter((n) => n.hand === 'left').length
+      }
+      setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, stepNote: note, otherHandDone, auto: now.tempo.auto, slips, handNotes })
     }
-  }, [activity, song.id, song.measures, hands.choice, finishMatching, readSummary, readSlipTimes, measureStarts, latestRef, settleTempo])
+  }, [activity, song.id, song.measures, hands.choice, finishMatching, readSummary, readSlipTimes, measureStarts, latestRef, settleTempo, allMatchNotes])
 
   const onEnd = useCallback(() => {
     if (latestRef.current.looping) {
@@ -320,6 +324,20 @@ export function usePlayRun({
     },
     [activity, result, barCount, loop, changeLoop]
   )
+  // The next-step button on a finished run: hands, tempo and mode are set together and that mode starts again. The tempo
+  // and hands handlers start the count of clean rounds again; the start waits for the render, like "Loop these bars".
+  const applyStep = useCallback(
+    (action: StepAction) => {
+      if (activity !== 'finished' || result === undefined) return
+      const nextHands = action.hands ?? hands.choice
+      const nextPercent = action.tempoPercent ?? tempo.percent
+      if (nextHands === hands.choice && nextPercent === tempo.percent) return
+      startAgain.current = action.mode ?? result.score.mode
+      if (nextHands !== hands.choice) changeHands({ choice: nextHands, other: hands.other })
+      if (nextPercent !== tempo.percent) changeTempo(nextPercent)
+    },
+    [activity, result, hands, tempo.percent, changeHands, changeTempo]
+  )
   useEffect(() => {
     if (activity !== 'idle' || startAgain.current === undefined) return
     const again = startAgain.current
@@ -349,6 +367,6 @@ export function usePlayRun({
 
   return {
     clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, showMatch, listenRound,
-    earlyHint, learnWaiting, listen, watch, learn, pause, backToStart, onEnd, changeTempo, changeHands, changeLoop, loopTheseBars
+    earlyHint, learnWaiting, listen, watch, learn, pause, backToStart, onEnd, changeTempo, changeHands, changeLoop, loopTheseBars, applyStep
   }
 }

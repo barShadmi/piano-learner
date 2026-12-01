@@ -255,7 +255,7 @@ function PlaySong({ song }: { song: Song }) {
                     ? FIRST_TIME_LINE
                     : view.status}
         </p>
-        {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} onLoopBars={onLoopBars} /> : null}
+        {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} onLoopBars={onLoopBars} onStep={run.applyStep} /> : null}
         <ScoreBlock
           hidden={shownResult !== undefined}
           line={showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? round : undefined) : listenRound}
@@ -319,7 +319,7 @@ function PlaySong({ song }: { song: Song }) {
           ) : null}
           {fallingShown ? (
             <div className={layout === 'both' ? styles.bothFalling : styles.onlyFalling}>
-              {shownResult !== undefined && layout === 'falling' ? <ResultCard result={shownResult} onLoopBars={onLoopBars} /> : null}
+              {shownResult !== undefined && layout === 'falling' ? <ResultCard result={shownResult} onLoopBars={onLoopBars} onStep={run.applyStep} /> : null}
               <FallingNotes timed={shownTimed} clock={clock} onSounding={onSounding} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
             </div>
           ) : null}
