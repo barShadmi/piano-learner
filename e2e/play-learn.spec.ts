@@ -694,13 +694,13 @@ test('Tempo: two good Learn runs in a row step up the tempo', async () => {
 
     // The first clean run only asks for one more at the same speed: the tempo stays at 60%.
     await learnWholeSong()
-    await expect(finishedLine).toContainText('Clean run. Once more at 60% speed to step up.')
-    await expect(window.getByText('Nice run. Next time', { exact: false })).toHaveCount(0)
+    await expect(finishedLine).toContainText('Clean run. Once more at 60% speed to speed up.')
+    await expect(window.getByText('Two clean runs', { exact: false })).toHaveCount(0)
     await expect(tempoValue).toHaveText('Speed 60%')
 
     // The second clean run in a row steps the next run one step faster and the line says so.
     await learnWholeSong()
-    await expect(finishedLine).toContainText('Nice run. Next time: 70% speed.')
+    await expect(finishedLine).toContainText('Two clean runs. Speed is now 70%.')
     await expect(tempoValue).toHaveText('Speed 70%')
   } finally {
     await app.close()
@@ -727,7 +727,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     await window.getByRole('radio', { name: 'Right hand' }).click()
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
     await window.keyboard.press('Escape')
-    await expect(window.getByRole('radiogroup', { name: 'Hands' })).toHaveCount(0)
+    await expect(window.getByRole('radiogroup', { name: 'Which hand' })).toHaveCount(0)
 
     const area = (): Promise<number> =>
       window.locator('[data-frames]').evaluate((el) => el.getBoundingClientRect().height)
@@ -958,6 +958,9 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
       if (!wrongSent) {
         // A key nobody asked for (the top C), then the right keys.
         wrongSent = true
+        // Two slips in the same bar, so the card names it (one slip alone is not "most").
+        await pressKeys(app, [108])
+        await releaseKeys(app, [108])
         await pressKeys(app, [108])
         await releaseKeys(app, [108])
       }
@@ -967,7 +970,7 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
         .toBe(true)
     }
     await expect(finishedLine).toBeVisible({ timeout: 30_000 })
-    await expect(finishedLine).toContainText('8 right notes and 1 wrong key.')
+    await expect(finishedLine).toContainText('8 right notes and 2 wrong keys.')
     await expect(finishedLine).toContainText(/Most slips in bar \d+/)
     await expect(finishedLine).not.toContainText('Clean run.')
 
@@ -1075,7 +1078,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await handsButton.focus()
     await window.keyboard.press('Enter')
     await expect(handsButton).toHaveAttribute('aria-expanded', 'true')
-    await expect(window.getByRole('radiogroup', { name: 'Hands' })).toBeVisible()
+    await expect(window.getByRole('radiogroup', { name: 'Which hand' })).toBeVisible()
     // With both hands there is no other hand to choose about.
     await expect(window.getByRole('radiogroup', { name: 'Other hand in Listen' })).toHaveCount(0)
     await window.keyboard.press('Tab')
@@ -1094,7 +1097,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
 
     // Escape closes the panel and gives the focus back to the button.
     await window.keyboard.press('Escape')
-    await expect(window.getByRole('radiogroup', { name: 'Hands' })).toHaveCount(0)
+    await expect(window.getByRole('radiogroup', { name: 'Which hand' })).toHaveCount(0)
     await expect(handsButton).toBeFocused()
 
     await learnButton.click()
@@ -1332,8 +1335,8 @@ test('Fingers: the panel opens from the keyboard, shows a finger on each note of
     await first.selectOption(changed)
     await expect(first).toHaveValue(changed)
 
-    // Reset this bar's fingers puts the suggested finger back, the one the first row had before the change.
-    await window.getByRole('button', { name: "Reset this bar's fingers", exact: true }).click()
+    // Use suggested fingers for this bar puts the suggested finger back, the one the first row had before the change.
+    await window.getByRole('button', { name: "Use suggested fingers for this bar", exact: true }).click()
     await expect(first).toHaveValue(initial)
 
     // Change it again. The choice is kept when Bar leaves Play and comes back.
@@ -1390,7 +1393,7 @@ test('Zones: the keyboard shows where each hand plays and the finger on the lit 
 
     // The one sentence that says where each hand plays is the keyboard's description.
     await expect(window.getByRole('img', { name: 'Piano keyboard' })).toHaveAccessibleDescription(
-      'Right hand plays from A4 to F♯5. Left hand plays from D2 to F♯4.'
+      'Right hand plays from A4 to F sharp 5. Left hand plays from D2 to F sharp 4.'
     )
 
     // Learn waits at D3. The lit key's letter is the hand and the finger, and the finger is the one the Fingers panel shows.
@@ -1446,7 +1449,7 @@ test('Zones: the keyboard shows where each hand plays and the finger on the lit 
     await window.keyboard.press('Escape')
     await expect(leftZone).toHaveCount(0)
     await expect(rightZone).toHaveCount(1)
-    await expect(window.getByRole('img', { name: 'Piano keyboard' })).toHaveAccessibleDescription('Right hand plays from A4 to F♯5.')
+    await expect(window.getByRole('img', { name: 'Piano keyboard' })).toHaveAccessibleDescription('Right hand plays from A4 to F sharp 5.')
   } finally {
     await app.close()
   }
