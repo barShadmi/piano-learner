@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { handZones, zoneText } from './zones'
+import { handZones, LEFT_HAND_MOVES, leftHandHint, zoneText } from './zones'
 
 type N = { pitch: number; hand: 'left' | 'right' }
 
@@ -88,5 +88,18 @@ describe('zoneText', () => {
 
   it('is empty when there are no zones', () => {
     expect(zoneText({})).toBe('')
+  })
+})
+
+describe('leftHandHint', () => {
+  it('says to let go of each note when the left hand spans more than 12 semitones', () => {
+    expect(leftHandHint({ left: { low: 38, high: 51 } })).toBe(LEFT_HAND_MOVES)
+    expect(LEFT_HAND_MOVES).toBe('Left hand: let go of each note as you play the next and move your hand up. You do not need to hold them.')
+  })
+
+  it('is empty for a span of 12 or less, with no left hand, or for the right hand alone', () => {
+    expect(leftHandHint({ left: { low: 38, high: 50 } })).toBe('')
+    expect(leftHandHint({ right: { low: 60, high: 90 } })).toBe('')
+    expect(leftHandHint({})).toBe('')
   })
 })

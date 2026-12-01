@@ -49,13 +49,16 @@ function FingersMenu({
   measures,
   onChange,
   onResetBar,
-  belowId
+  belowId,
+  handHint
 }: {
   notes: readonly Note[]
   measures: readonly Measure[]
   onChange: (noteId: string, finger: Finger) => void
   onResetBar: (noteIds: string[]) => void
   belowId?: string
+  /** A line about how the hand moves (empty or missing: none). */
+  handHint?: string
 }) {
   const [open, setOpen] = useState(false)
   const [bar, setBar] = useState(1)
@@ -109,6 +112,7 @@ function FingersMenu({
       {open ? (
         <div id="play-fingers-panel" role="group" aria-label="Fingers" tabIndex={-1} className={styles.handsPanel} style={placement}>
           <p className={styles.panelHint}>Pick a finger for any note. The falling notes and the keyboard show your choice.</p>
+          {handHint ? <p className={styles.panelHint}>{handHint}</p> : null}
           <div className={styles.loopStepper}>
             <button
               type="button"

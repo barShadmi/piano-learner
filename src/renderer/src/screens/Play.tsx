@@ -6,6 +6,7 @@ import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import FallingNotes from '../falling/FallingNotes'
 import { mergeLit } from '../keyboard/lit'
 import { applyEvents, keysDownLine, type KeysState } from '../keyboard/keysDown'
+import { leftHandHint } from '../keyboard/zones'
 import Keyboard from '../keyboard/Keyboard'
 import SheetView from '../sheet/SheetView'
 import { useWindowHeight } from '../useWindowHeight'
@@ -213,6 +214,7 @@ function PlaySong({ song }: { song: Song }) {
           measures={song.measures}
           onFinger={changeFinger}
           onResetBar={resetBarFingers}
+          handHint={leftHandHint(zones)}
         />
       </Header>
       <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.backToStart} />

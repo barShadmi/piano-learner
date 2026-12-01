@@ -728,6 +728,19 @@ describe('Play: the score at the end of a run', () => {
     expect(host.querySelector('[data-result-card]')).toBeNull()
   })
 
+  it('the Fingers panel tells the left hand to let go of each note when its zone spans more than an octave, and not for the right hand alone', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Fingers/))
+    expect(text()).toContain('let go of each note as you play the next and move your hand up. You do not need to hold them.')
+  })
+
+  it('the right hand alone gets no left-hand hint', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/^Fingers/))
+    expect(text()).not.toContain('let go of each note')
+  })
+
   it('a Learn run with wrong keys shows the percent as right first time, not 100%', async () => {
     await showPlay()
     await click(buttonNamed(/^Learn/))

@@ -253,4 +253,18 @@ describe('FingersMenu', () => {
     })
     expect(panel()).toBeNull()
   })
+
+  it('shows the hand hint inside the open panel only when one is given', async () => {
+    const open = async (): Promise<void> => {
+      await act(async () => {
+        host.querySelector('button')!.click()
+      })
+    }
+    await open()
+    expect(host.textContent).not.toContain('let go of each note')
+    await act(async () => {
+      root.render(<FingersMenu notes={notes} measures={measures} onChange={() => undefined} onResetBar={() => undefined} handHint="Left hand: let go of each note." />)
+    })
+    expect(host.textContent).toContain('Left hand: let go of each note.')
+  })
 })

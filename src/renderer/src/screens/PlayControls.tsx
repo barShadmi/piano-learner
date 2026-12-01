@@ -23,7 +23,8 @@ export default function PlayControls({
   fingeredNotes,
   measures,
   onFinger,
-  onResetBar
+  onResetBar,
+  handHint
 }: {
   tempo: { percent: number; auto: boolean }
   onTempo: (percent: number) => void
@@ -37,6 +38,7 @@ export default function PlayControls({
   measures: readonly Measure[]
   onFinger: (noteId: string, finger: Finger) => void
   onResetBar: (noteIds: string[]) => void
+  handHint?: string
 }) {
   const atBottom = tempo.percent <= TEMPO_STEPS[0]
   const noNotesFor = (['left', 'right'] as const).filter((hand) => !fingeredNotes.some((n) => n.hand === hand))
@@ -83,7 +85,7 @@ export default function PlayControls({
       </div>
       <HandsMenu hands={hands} onChange={onHands} belowId="play-legend" noNotesFor={noNotesFor} />
       <LoopMenu loop={loop} barCount={barCount} onChange={onLoop} belowId="play-legend" />
-      <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} belowId="play-legend" />
+      <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} belowId="play-legend" handHint={handHint} />
     </div>
   )
 }
