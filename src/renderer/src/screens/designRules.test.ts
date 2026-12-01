@@ -30,8 +30,11 @@ describe('sheet host', () => {
 describe('look-only key outline', () => {
   it('uses spacing tokens for its rings, not loose pixel values', () => {
     const rule = block(keyboard, ".key[data-state='look']")
-    expect(rule).toMatch(/inset 0 0 0 var\(--space-1\) var\(--accent\)/)
-    expect(rule).toMatch(/inset 0 0 0 var\(--space-2\) var\(--surface\)/)
+    expect(rule).toMatch(/inset 0 0 0 var\(--space-1\) var\(--key-black\)/)
     expect(rule).not.toMatch(/\d+px/)
+    // On a black key the ring takes the white key colour, so it shows in both themes.
+    const black = block(keyboard, ".black[data-state='look']")
+    expect(black).toMatch(/inset 0 0 0 var\(--space-1\) var\(--key-white\)/)
+    expect(black).not.toMatch(/\d+px/)
   })
 })
