@@ -3,16 +3,17 @@ import type { MidiEvent } from '../../../shared/audio'
 import { appStorage } from '../appStorage'
 import { useLatest } from '../useLatest'
 import { engineHands, type HandChoice, type HandsSetting } from '../../../shared/hands'
-import { clampLoop, inSection, loopSpan, type LoopSetting } from '../../../shared/loop'
-import { CLEAN_ROUNDS_TO_STEP_UP, nearestTempo, roundWasClean, speedOf, type RunSummary } from '../../../shared/tempo'
+import { clampLoop } from '../../../shared/loop'
+import { speedOf } from '../../../shared/tempo'
 import type { Song } from '../../../shared/song'
 import { SongClock } from '../falling/clock'
-import { correction } from '../falling/follow'
 import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
-import { keysPressed, leadInEnd, playView, soundIsRunning, SOUND_OFF, type Activity } from './playState'
-import { engineStart, learnRestartOffsetS, nextTempoAfterRun, type Mode, type StepNote } from '../../../shared/practice'
+import { keysPressed, playView, type Activity } from './playState'
+import { learnRestartOffsetS, type Mode } from '../../../shared/practice'
 import { isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunResult, type ScoreMode } from '../../../shared/score'
 import { slipBars, type SlipBars } from '../../../shared/slips'
+import { useListenEngine } from './useListenEngine'
+import { useLoopRounds } from './useLoopRounds'
 import { useMatching } from './useMatching'
 import { useWaitForKey } from './useWaitForKey'
 import type { PlaySettings } from './usePlaySettings'
@@ -32,9 +33,9 @@ export function usePlayRun({
   pianoConnected: boolean
 }) {
   const {
-    timed, tempo, speed, speedRef, windowS, hands, loop, playedHands, endS, barCount, measureStarts, looping, endLimit,
-    engineTimed, plan, matchNotes, otherNotes, waitSteps, beginFor, practiceStart, listenStartFor, listenStart,
-    keepTempo, keepHands, keepLoop
+    tempo, speed, speedRef, windowS, hands, loop, playedHands, barCount, measureStarts, looping, endLimit,
+    engineTimed, plan, matchNotes, otherNotes, waitSteps, beginFor, practiceStart, listenStart,
+    keepTempo, keepHands
   } = settings
   const songEvents = plan.events
   const [clock] = useState(() => {
@@ -42,14 +43,6 @@ export function usePlayRun({
     c.seek(practiceStart)
     return c
   })
-  // True when Bar changed the tempo during this run: the run then never steps the tempo up.
-  const changedByHand = useRef(false)
-  // Clean rounds in a row for this song (in memory only). Two in a row step the tempo up; a tempo change by hand, a
-  // restart, a hands or loop change, or a round that was not clean starts the count again.
-  const cleanStreak = useRef(0)
-  // What the end of a run or round decided about the tempo: "Nice run. Next time: 70% speed." after a step-up, or the
-  // once-more note. One typed value, made here only; it stays until the next run or tempo change.
-  const [stepNote, setStepNote] = useState<StepNote | undefined>(undefined)
   // The score of the Watch or Learn run that just reached the end of the song, and the best line that goes with it.
   const [result, setResult] = useState<RunResult | undefined>(undefined)
   const scoreChecked = useRef(false)
@@ -59,26 +52,14 @@ export function usePlayRun({
   const [round, setRound] = useState(1)
 
   // What the song is doing. `listening` is true while the engine is meant to be playing the song.
-  // `session` changes whenever Listen starts or stops, so a late answer from an older press is ignored.
-  // `leadInTimer` starts the engine song when the lead-in (before time 0) ends.
   const [activity, setActivity] = useState<Activity>('idle')
   const listening = activity === 'listen'
   // The mode that ran last, so a paused song keeps its button looking on.
   const [mode, setMode] = useState<Mode | undefined>(undefined)
-  // Plain reason when the engine could not play the song. The notes keep falling.
-  const [heard, setHeard] = useState<string | undefined>(undefined)
-  const session = useRef(0)
   // The newest values, read by timers and by the waiter, which can run before the next render. `roundEnder` is the
   // end-of-round step (set below, once everything it needs exists).
   const latestRef = useLatest({ activity, mode, tempo, looping, endLimit, practiceStart, listenStart, waitSteps, songEvents })
   const roundEnder = useRef<() => void>(() => undefined)
-  // A new run begins: the tempo-change flag, the note and (unless `keepStreak`) the count of clean rounds start again. The
-  // round number is set by the caller, because some starts keep it (resuming a paused song).
-  const startFresh = useCallback(({ keepStreak = false }: { keepStreak?: boolean } = {}): void => {
-    changedByHand.current = false
-    if (!keepStreak) cleanStreak.current = 0
-    setStepNote(undefined)
-  }, [])
   // Watch and Learn: compare the keys Bar plays with the song. It listens to the same key events; it makes no sound.
   const subscribeMidi = useCallback(
     (callback: (events: readonly MidiEvent[]) => void) => window.pianoLearner.midi.onEvents(callback),
@@ -113,106 +94,20 @@ export function usePlayRun({
   })
   const { restart: restartWaiter, isDone: waiterDone } = waitForKey
   const waiterDoneRef = useLatest(waiterDone)
-  const leadInTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // The engine song of Listen (useListenEngine): start, stop, restart, and the position check.
+  const { heard, stopListening, startListening, restartListen } = useListenEngine({
+    clock, listening, speedRef, restartMatching, restartWaiter, setActivity, setMode
+  })
 
-  // Stops the engine song and any start that is still waiting. Silent when nothing plays.
-  const stopListening = useCallback(() => {
-    session.current++
-    clearTimeout(leadInTimer.current)
-    leadInTimer.current = undefined
-    setHeard(undefined)
-    window.pianoLearner.song.stop().then(
-      () => undefined,
-      () => undefined
-    )
-  }, [])
-
-  // Leaving the screen stops the engine song.
+  // The end of a round, the loop and the clean-round count (useLoopRounds).
+  const { stepNote, startFresh, tempoChangedByHand, settleTempo, endRound, endRoundIfReached, changeLoop } = useLoopRounds({
+    settings, clock, latestRef, activity, waiterDone: waiterDoneRef, restartListen, stopListening, setActivity, setRound,
+    restart: { matching: restartMatching, waiter: restartWaiter, finishMatching, readSummary }
+  })
+  // The waiter ends a Learn round on its last step through this.
   useEffect(() => {
-    return () => stopListening()
-  }, [stopListening])
-
-  // Starts the engine song at the clock position, at tempo `spd` (a fraction). Also used to restart it after a tempo change.
-  const startListening = useCallback((spd: number, events: typeof songEvents) => {
-    const mine = ++session.current
-    clearTimeout(leadInTimer.current)
-    leadInTimer.current = undefined
-    setHeard(undefined)
-    setMode('listen')
-    // Until the engine answers, Listen is pressed and the status says the sound is starting.
-    setActivity('starting')
-
-    const fromS = clock.nowSeconds()
-    // Listen does not match: wipe any marks Watch left.
-    restartMatching(fromS)
-    restartWaiter(fromS)
-
-    // The clock is started whatever the engine says: the notes keep falling without sound.
-    const answer = (reply: { ok: true } | { ok: false; error: string }): void => {
-      if (mine !== session.current) return
-      if (reply.ok) {
-        setHeard(undefined)
-      } else {
-        setActivity('watch')
-        setMode('watch')
-        setHeard(reply.error)
-      }
-      clock.play(spd)
-    }
-    const send = (fromMs: number): void => {
-      window.pianoLearner.song.play(events, fromMs).then(answer, () =>
-        answer({ ok: false, error: 'The song could not start.' })
-      )
-    }
-    const begin = (): void => {
-      const start = engineStart(fromS, spd)
-      if (start.kind === 'wait') {
-        // In the lead-in the clock starts now, and the engine starts when the clock reaches 0.
-        clock.play(spd)
-        leadInTimer.current = setTimeout(() => {
-          leadInTimer.current = undefined
-          if (mine !== session.current) return
-          const first = leadInEnd()
-          clock.seek(first.seekS)
-          send(first.fromMs)
-        }, start.waitMs)
-      } else {
-        send(start.fromMs)
-      }
-    }
-
-    // Ask the engine first. When the sound is off, go straight to the reason: no "Playing with sound." flash.
-    window.pianoLearner.audio.state().then(
-      (state) => {
-        if (mine !== session.current) return
-        if (!soundIsRunning(state)) {
-          setActivity('watch')
-          setMode('watch')
-          setHeard(SOUND_OFF)
-          clock.play(spd)
-          return
-        }
-        setActivity('listen')
-        begin()
-      },
-      () => {
-        if (mine !== session.current) return
-        answer({ ok: false, error: 'The song could not start.' })
-      }
-    )
-  }, [clock, restartMatching, restartWaiter])
-
-  // Listen again from the clock (or from `seekToS`): the clock waits until the engine answers, then both go on.
-  // One place for what a tempo change, a hands change, a loop change and the end of a Listen round all do.
-  const restartListen = useCallback(
-    (spd: number, events: typeof songEvents, seekToS?: number) => {
-      clock.pause()
-      stopListening()
-      if (seekToS !== undefined) clock.seek(seekToS)
-      startListening(spd, events)
-    },
-    [clock, stopListening, startListening]
-  )
+    roundEnder.current = endRound
+  }, [endRound])
 
   const listen = useCallback(() => {
     // Already listening: nothing to do.
@@ -299,88 +194,6 @@ export function usePlayRun({
     setActivity('idle')
   }, [clock, practiceStart, stopListening, restartMatching, restartWaiter, startFresh])
 
-  // The clean-round count after a round that just ended: one more when it was clean, else back to 0. Only Play along and
-  // Learn count. A tempo change by hand during the round also starts the count again.
-  const nextStreak = useCallback((m: Mode | undefined, summary: RunSummary): number => {
-    if ((m !== 'watch' && m !== 'learn') || changedByHand.current) cleanStreak.current = 0
-    else cleanStreak.current = roundWasClean(summary, m) ? cleanStreak.current + 1 : 0
-    return cleanStreak.current
-  }, [])
-  // After the first of two clean rounds (and a step-up is possible) the status says to repeat once more.
-  const onceMoreNote = useCallback((tempoNow: { percent: number; auto: boolean }, m: Mode | undefined, summary: RunSummary, streak: number, unit: 'run' | 'round'): StepNote | undefined => {
-    if (streak !== 1) return undefined
-    const wouldStep = nextTempoAfterRun({ percent: tempoNow.percent, auto: tempoNow.auto, changedByHand: false, mode: m, summary, streak: CLEAN_ROUNDS_TO_STEP_UP })
-    return wouldStep === undefined ? undefined : { kind: 'once-more', percent: nearestTempo(tempoNow.percent), unit }
-  }, [])
-
-  // The one place a tempo step-up is applied (a finished run or a loop round): the count of clean rounds starts again, the
-  // new tempo is kept and the note says so. Returns the note, so a result can carry it.
-  const applyStepUp = useCallback(
-    (next: number, auto: boolean, unit: 'run' | 'round'): StepNote => {
-      const note: StepNote = { kind: 'stepped-up', percent: next, unit }
-      cleanStreak.current = 0
-      keepTempo({ percent: next, auto })
-      setStepNote(note)
-      return note
-    },
-    [keepTempo]
-  )
-
-  // The end of one round of the loop: the next round starts at once, from the start of the section. A good Watch or
-  // Learn round steps the tempo up first (not when Bar changed it during the round). Listen starts the engine song again.
-  const endRound = useCallback(() => {
-    const now = latestRef.current
-    if (!now.looping) return
-    if (now.activity !== 'watch' && now.activity !== 'learn' && now.activity !== 'listen') return
-    setRound((n) => n + 1)
-    if (now.activity === 'listen') {
-      // The same restart as a tempo change: the clock waits at the start until the engine answers.
-      restartListen(speedRef.current, now.songEvents, now.listenStart)
-      return
-    }
-    // Every note nobody played is now missed, and the counts are read at once (not after the next render).
-    finishMatching()
-    const summary = readSummary()
-    const streak = nextStreak(now.mode, summary)
-    const next = nextTempoAfterRun({
-      percent: now.tempo.percent,
-      auto: now.tempo.auto,
-      changedByHand: changedByHand.current,
-      mode: now.mode,
-      summary,
-      streak
-    })
-    let spd = speedRef.current
-    if (next === undefined) {
-      setStepNote(onceMoreNote(now.tempo, now.mode, summary, streak, 'round'))
-    } else {
-      applyStepUp(next, now.tempo.auto, 'round')
-      spd = speedOf(next)
-    }
-    changedByHand.current = false
-    // Every jump of the clock is followed by the matcher and the waiter starting again from the new place.
-    // Learn's clock may be stopped at the last step: play() starts it again at the new speed.
-    clock.seek(now.practiceStart)
-    restartMatching(now.activity === 'learn' ? now.practiceStart + learnRestartOffsetS(windowS) : now.practiceStart)
-    restartWaiter(now.practiceStart)
-    clock.play(spd)
-  }, [clock, restartListen, finishMatching, readSummary, applyStepUp, restartMatching, restartWaiter, latestRef, speedRef, windowS, nextStreak, onceMoreNote])
-  useEffect(() => {
-    roundEnder.current = endRound
-  }, [endRound])
-
-  // The clock is playing and has reached the end of the section. Safe to call from every place that sees the end
-  // (the 25 ms timer, the frame loop, the sheet's timer): the first call jumps back, and then the clock is no longer
-  // past the end, so the others do nothing. A Learn round with steps left ends on its last step, not on the clock.
-  const endRoundIfReached = useCallback(() => {
-    const now = latestRef.current
-    if (!now.looping || !clock.isPlaying) return
-    // The waiter cannot let the clock pass a step that is not done, so only when no step is left does the clock decide.
-    if (now.activity === 'learn' && now.waitSteps.length > 0 && !waiterDoneRef.current()) return
-    if (clock.nowSeconds() < now.endLimit) return
-    endRound()
-  }, [clock, endRound, latestRef, waiterDoneRef])
-
   // A Watch or Learn run reached the end of the song. Once per run: every note nobody played is now missed, the run
   // is scored from the matcher's counts and compared with the best of this song, mode and hands (the better is kept),
   // and a good run makes the next one a step faster. The summary is read once, for both.
@@ -391,17 +204,8 @@ export function usePlayRun({
     scoreChecked.current = true
     const summary = readSummary()
     const now = latestRef.current
-    const streak = nextStreak(now.mode, summary)
     // What the end of the run decided about the tempo: stepped up, or "once more", or nothing. Made once, here.
-    const next = nextTempoAfterRun({
-      percent: now.tempo.percent,
-      auto: now.tempo.auto,
-      changedByHand: changedByHand.current,
-      mode: now.mode,
-      summary,
-      streak
-    })
-    const note = next === undefined ? onceMoreNote(now.tempo, now.mode, summary, streak, 'run') : applyStepUp(next, now.tempo.auto, 'run')
+    const { note } = settleTempo(summary, 'run')
     // A run where no key was pressed is not scored: it is not saved as a 0% best.
     const score = keysPressed(summary) ? scoreRun(summary, activity, now.tempo.percent) : undefined
     if (score === undefined) {
@@ -419,8 +223,7 @@ export function usePlayRun({
       const otherHandDone = otherBest !== undefined && otherBest.tempoPercent === 100 && meetsBestBar(otherBest)
       setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, stepNote: note, otherHandDone, auto: now.tempo.auto, slips })
     }
-    if (next === undefined) setStepNote(note)
-  }, [activity, song.id, hands.choice, finishMatching, readSummary, readSlipTimes, measureStarts, applyStepUp, latestRef, nextStreak, onceMoreNote])
+  }, [activity, song.id, hands.choice, finishMatching, readSummary, readSlipTimes, measureStarts, latestRef, settleTempo])
 
   const onEnd = useCallback(() => {
     if (latestRef.current.looping) {
@@ -439,14 +242,6 @@ export function usePlayRun({
     if (activity !== 'finished') scoreChecked.current = false
   }, [activity])
 
-  // While the loop is on and the song moves, look for the end of the section 40 times a second.
-  const loopWatching = looping && (activity === 'watch' || activity === 'learn' || activity === 'listen')
-  useEffect(() => {
-    if (!loopWatching) return
-    const timer = setInterval(endRoundIfReached, 25)
-    return () => clearInterval(timer)
-  }, [loopWatching, endRoundIfReached])
-
   // Bar picks a tempo. A song that moves changes speed at once; Listen starts the engine song again from here.
   const changeTempo = useCallback(
     (percent: number) => {
@@ -457,9 +252,7 @@ export function usePlayRun({
         setResult(undefined)
         backToStart()
       }
-      startFresh()
-      // After startFresh: the run in progress never steps the tempo up.
-      changedByHand.current = true
+      tempoChangedByHand()
       keepTempo({ percent, auto: tempo.auto })
       if (activity === 'listen' || activity === 'starting') {
         // Hold the clock where it is until the engine answers, then both go on at the new speed.
@@ -469,7 +262,7 @@ export function usePlayRun({
         clock.setSpeed(spd)
       }
     },
-    [tempo, activity, clock, engineTimed, playedHands, keepTempo, restartListen, backToStart, startFresh]
+    [tempo, activity, clock, engineTimed, playedHands, keepTempo, restartListen, backToStart, tempoChangedByHand]
   )
 
   // Bar picks the hand to practise, or whether the other hand is heard in Listen. Remembered for this song.
@@ -498,45 +291,6 @@ export function usePlayRun({
       }
     },
     [hands, activity, clock, keepHands, engineTimed, beginFor, loop, stopListening, restartListen, speedRef, startFresh]
-  )
-
-  // Bar picks the loop: on or off, or the bars. Remembered for this song. A new loop or range starts the section
-  // again (a running song begins its round 1 at the section start, an idle one stays idle). Turning the loop off lets a
-  // running song go on from where it is.
-  const changeLoop = useCallback(
-    (raw: LoopSetting) => {
-      const next = clampLoop(raw, barCount)
-      if (next.on === loop.on && next.fromBar === loop.fromBar && next.toBar === loop.toBar) return
-      keepLoop(next)
-      // A loop change restarts the count of clean rounds, and the run that follows is a new one.
-      startFresh()
-      const running = activity === 'listen' || activity === 'starting' || activity === 'watch' || activity === 'learn'
-      if (!next.on) {
-        if (activity === 'idle') clock.seek(beginFor(hands.choice, next))
-        if (activity === 'listen' || activity === 'starting') {
-          // The engine song holds only the section: start it again from here with the whole song.
-          restartListen(speedRef.current, songEventsPlan(timed, DEFAULT_VELOCITY, speedRef.current, playedHands).events)
-        }
-        return
-      }
-      const section = loopSpan(next, measureStarts, endS)
-      setRound(1)
-      if (activity === 'listen' || activity === 'starting') {
-        const sectionTimed = { ...timed, notes: inSection(timed.notes, section) }
-        restartListen(speedRef.current, songEventsPlan(sectionTimed, DEFAULT_VELOCITY, speedRef.current, playedHands).events, listenStartFor(section))
-      } else if (running) {
-        // Watch or Learn: the matcher and the waiter start again with the new notes in the effect below, after the render.
-        // Learn's clock may be stopped at a step: play() starts it again.
-        clock.seek(beginFor(hands.choice, next))
-        clock.play(speedRef.current)
-      } else {
-        clock.pause()
-        stopListening()
-        clock.seek(beginFor(hands.choice, next))
-        setActivity('idle')
-      }
-    },
-    [barCount, loop, keepLoop, activity, clock, beginFor, hands.choice, measureStarts, endS, listenStartFor, timed, playedHands, stopListening, restartListen, speedRef, startFresh]
   )
 
   // "Loop these bars" on a finished run: the loop is set to the bars with the most slips, then the mode that ran starts
@@ -570,24 +324,6 @@ export function usePlayRun({
     restartMatching(clock.nowSeconds())
     restartWaiter(clock.nowSeconds())
   }, [matchNotes, clock, restartMatching, restartWaiter])
-
-  // While Listen plays, check the engine's position every second and move the clock if it drifted.
-  useEffect(() => {
-    if (!listening) return
-    const timer = setInterval(() => {
-      const mine = session.current
-      const clockAtAsk = clock.nowSeconds()
-      window.pianoLearner.song.position().then(
-        (reply) => {
-          if (!reply.ok || mine !== session.current || !clock.isPlaying) return
-          const next = correction(clockAtAsk, reply.positionMs, undefined, speedRef.current)
-          if (next !== undefined) clock.seek(next)
-        },
-        () => undefined
-      )
-    }, 1000)
-    return () => clearInterval(timer)
-  }, [listening, clock, speedRef])
 
   // The counts belong to Watch and Learn.
   const showMatch = (mode === 'watch' || mode === 'learn') && activity !== 'idle' && activity !== 'starting' && activity !== 'listen'
