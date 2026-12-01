@@ -106,6 +106,9 @@ export function waitingText(pitches: readonly number[], notes: readonly NoteTimi
   return `Waiting for you: ${list}.`
 }
 
+/** The status line when a right key came before its note reached the keys. */
+export const EARLY_LINE = 'A bit early: wait until the note reaches the keys.'
+
 /** The one-liner for a song that has no saved setting and has not run yet. It takes the status line, so no room is added. */
 export const FIRST_TIME_LINE = 'New? Choose Hands: Right, then press Learn.'
 

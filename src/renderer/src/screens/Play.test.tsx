@@ -208,6 +208,22 @@ describe('Play with a loop: Learn', () => {
     expect(text()).toContain('Round 2 · Right 0 · Missed 0 · Wrong keys 0')
   })
 
+  it('says "A bit early" once when a right key is pressed before the note reaches the keys, and drops it when the note arrives', async () => {
+    seed('hands', right)
+    seed('loop', { on: true, fromBar: 5, toBar: 6 })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    expect(text()).not.toContain('Waiting for you')
+    await press(78)
+    expect(text()).toContain('A bit early: wait until the note reaches the keys.')
+    await until(() => text().includes('Waiting for you: F♯5 ('))
+    expect(text()).not.toContain('A bit early')
+    // Another early tap later in the same run says nothing more.
+    await press(78)
+    await press(76)
+    expect(text()).not.toContain('A bit early')
+  })
+
   it('with both hands the first step of the section is the one at bar 5, not the song start', async () => {
     seed('loop', { on: true, fromBar: 5, toBar: 5 })
     await showPlay()

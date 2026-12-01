@@ -60,6 +60,15 @@ export function usePlayRun({
   // end-of-round step (set below, once everything it needs exists).
   const latestRef = useLatest({ activity, mode, tempo, looping, endLimit, practiceStart, listenStart, waitSteps, songEvents })
   const roundEnder = useRef<() => void>(() => undefined)
+  // Learn: a right key was pressed before its note reached the keys. The status line says so once per run:
+  // 'showing' until the step is done, then 'said' (never again) until Learn stops.
+  const [early, setEarly] = useState<'none' | 'showing' | 'said'>('none')
+  const [earlyActivity, setEarlyActivity] = useState(activity)
+  if (earlyActivity !== activity) {
+    setEarlyActivity(activity)
+    if (activity !== 'learn') setEarly('none')
+  }
+  const earlyHint = early === 'showing'
   // Watch and Learn: compare the keys Bar plays with the song. It listens to the same key events; it makes no sound.
   const subscribeMidi = useCallback(
     (callback: (events: readonly MidiEvent[]) => void) => window.pianoLearner.midi.onEvents(callback),
@@ -81,6 +90,7 @@ export function usePlayRun({
     windowS,
     onStepDone: (pitches, atS) => {
       matching.credit(pitches, atS)
+      setEarly((prev) => (prev === 'showing' ? 'said' : prev))
       // A Learn round ends when the last step of the section is done.
       const now = latestRef.current
       const lastStep = now.waitSteps[now.waitSteps.length - 1]
@@ -90,6 +100,7 @@ export function usePlayRun({
       // A key of the step that is too early to count (more than 0.3 s) is neither right nor wrong: no mark.
       if (!ok) matching.wrong(pitch, atS)
       else if (counts) matching.rightKey(pitch)
+      else setEarly((prev) => (prev === 'none' ? 'showing' : prev))
     }
   })
   const { restart: restartWaiter, isDone: waiterDone } = waitForKey
@@ -336,6 +347,6 @@ export function usePlayRun({
 
   return {
     clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, showMatch, listenRound,
-    learnWaiting, listen, watch, learn, pause, backToStart, onEnd, changeTempo, changeHands, changeLoop, loopTheseBars
+    earlyHint, learnWaiting, listen, watch, learn, pause, backToStart, onEnd, changeTempo, changeHands, changeLoop, loopTheseBars
   }
 }

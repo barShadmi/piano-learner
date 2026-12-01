@@ -10,7 +10,7 @@ import Keyboard from '../keyboard/Keyboard'
 import SheetView from '../sheet/SheetView'
 import { useWindowHeight } from '../useWindowHeight'
 import styles from './Play.module.css'
-import { FIRST_TIME_LINE, firstTimeShown, loopLegend, noPianoText, waitingText } from './playState'
+import { EARLY_LINE, FIRST_TIME_LINE, firstTimeShown, loopLegend, noPianoText, waitingText } from './playState'
 import PlayControls from './PlayControls'
 import { stepNoteText } from '../../../shared/practice'
 import { finishAnnouncement } from '../../../shared/score'
@@ -121,7 +121,7 @@ function PlaySong({ song }: { song: Song }) {
   const sheetShown = layout !== 'falling'
 
   const run = usePlayRun({ song, settings, keysDown: keys.down, pianoConnected })
-  const { clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, showMatch, listenRound, learnWaiting, onEnd } = run
+  const { clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, showMatch, listenRound, learnWaiting, earlyHint, onEnd } = run
 
   // Check the piano now, and again every 2 seconds. When the piano is not connected, every key and the pedal go up.
   const askPiano = useCallback(() => {
@@ -233,11 +233,13 @@ function PlaySong({ song }: { song: Song }) {
             ? waitingText(waitForKey.waitingFor, shownTimed.notes, clock.nowSeconds())
             : shownResult !== undefined
               ? finishAnnouncement(shownResult, stepNote)
-              : blocked !== undefined && !pianoConnected
-                ? noPianoText(blocked)
-                : firstTimeShown({ savedSetting, started })
-                  ? FIRST_TIME_LINE
-                  : view.status}
+              : earlyHint && activity === 'learn'
+                ? EARLY_LINE
+                : blocked !== undefined && !pianoConnected
+                  ? noPianoText(blocked)
+                  : firstTimeShown({ savedSetting, started })
+                    ? FIRST_TIME_LINE
+                    : view.status}
         </p>
         {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} onLoopBars={onLoopBars} /> : null}
         <ScoreBlock
