@@ -31,6 +31,15 @@ export const COST = {
   impossible: 20,
   /** The same finger on two different pitches. */
   sameFinger: 8,
+  /**
+   * The same finger slides to the next key on a step (2 semitones or less) when one of the two notes is a key
+   * played twice in a row (Twinkle: G G A A G F F E E D D C, the hand sits still on the repeat and moves on).
+   * Dearer than a plain crossing, so it wins only when the crossing would leave the hand no room (the last C
+   * on the thumb), never inside a scale.
+   */
+  repeatSlide: 3.4,
+  /** Extra for a slide on the thumb: the slide belongs on a finger that can spare it, not on the last key. */
+  repeatSlideThumb: 0.1,
   /** Per finger of gap that is bigger than the interval needs (a stretch). */
   gapTooWide: 2,
   /** Per finger of gap that is smaller than the interval needs. */
@@ -135,6 +144,8 @@ interface Group {
   runSpan: number
   /** Pitch range, in semitones, of the whole stepwise stretch around this group (Infinity for a chord). */
   stretchSpan: number
+  /** A single note whose neighbour in time is the same pitch (a key played twice in a row). */
+  repeated: boolean
 }
 
 interface Choice {
@@ -162,10 +173,12 @@ function stepCost(
   b: number,
   fb: Finger,
   sign: number,
-  position = false
+  position = false,
+  slide = false
 ): number {
-  let cost = rawStepCost(a, fa, b, fb, sign)
   const size = Math.abs(b - a)
+  if (slide && fa === fb && size >= 1 && size <= MAX_CROSS_STEP) return COST.repeatSlide + (fa === 1 ? COST.repeatSlideThumb : 0)
+  let cost = rawStepCost(a, fa, b, fb, sign)
   if (!position && size === 1 && fa + fb === 5 && (fa === 2 || fa === 3)) {
     const blackSide = fa === 3 ? a : b
     if (isBlack(sign * blackSide) && !isBlack(sign * (a + b - blackSide))) cost += COST.chromaticTwoThree
@@ -278,11 +291,20 @@ function groupNotes(notes: Note[], mirror: boolean): Group[] {
         start: note.start,
         end: note.start + note.duration,
         runSpan: 0,
-        stretchSpan: Infinity
+        stretchSpan: Infinity,
+        repeated: false
       })
     }
   }
   measureRuns(groups)
+  for (let i = 0; i + 1 < groups.length; i++) {
+    const a = groups[i]
+    const b = groups[i + 1]
+    if (a.notes.length === 1 && b.notes.length === 1 && a.m[0] === b.m[0] && b.start - a.end <= REST_GAP) {
+      a.repeated = true
+      b.repeated = true
+    }
+  }
   return groups
 }
 
@@ -442,7 +464,8 @@ export function suggestFingering(
                 cur.m[ci],
                 choices[g][c].fingers[ci],
                 sign,
-                prev.stretchSpan <= POSITION_RUN_SPAN && cur.stretchSpan <= POSITION_RUN_SPAN
+                prev.stretchSpan <= POSITION_RUN_SPAN && cur.stretchSpan <= POSITION_RUN_SPAN,
+                prev.repeated !== cur.repeated && prev.notes.length === 1 && cur.notes.length === 1
               )
         const total = prevCost[p] + move
         if (total < best) {
