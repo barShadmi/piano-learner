@@ -443,6 +443,10 @@
   color: var(--text);
 }
 
+.resultRowPercentInline {
+  font-weight: 700;
+}
+
 .resultRowText {
   min-width: 0;
 }

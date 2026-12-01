@@ -93,6 +93,10 @@ test('Slips screenshots: result card and row with Loop bars at two window sizes,
       await layoutRadio(layoutName).check({ force: true })
       if (layoutTag === 'falling') await expect(window.locator('[data-result-card]')).toBeVisible()
       else await expect(window.locator('[data-result-row]')).toBeVisible()
+      // The short lines of the row (the long advice of a late Play along run included) are never cut.
+      if (layoutTag !== 'falling') {
+        expect(await window.locator('[data-result-row] [data-row-line]').evaluateAll((els) => els.some((el) => el.scrollWidth > el.clientWidth))).toBe(false)
+      }
       // A Play along run has no slips, so it has no Loop bars button; a Learn run with slips always has one.
       if (withLoop) await expect(loopButton).toBeVisible()
       for (const theme of ['light', 'dark'] as const) {

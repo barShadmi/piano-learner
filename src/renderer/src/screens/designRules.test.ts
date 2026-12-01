@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 // CSS cannot be run in unit tests, so these check the rules in the files; the e2e checks the pixels.
 const play = readFileSync(new URL('./Play.module.css', import.meta.url), 'utf8')
+const keyboard = readFileSync(new URL('../keyboard/Keyboard.module.css', import.meta.url), 'utf8')
 const sheet = readFileSync(new URL('../sheet/SheetView.module.css', import.meta.url), 'utf8')
 
 const block = (css: string, selector: string): string => {
@@ -23,5 +24,14 @@ describe('Practice group', () => {
 describe('sheet host', () => {
   it('has --space-2 above the music, so the tempo mark is not cut', () => {
     expect(block(sheet, '.host')).toMatch(/padding:\s*var\(--space-2\) var\(--space-4\) var\(--space-3\)/)
+  })
+})
+
+describe('look-only key outline', () => {
+  it('uses spacing tokens for its rings, not loose pixel values', () => {
+    const rule = block(keyboard, ".key[data-state='look']")
+    expect(rule).toMatch(/inset 0 0 0 var\(--space-1\) var\(--accent\)/)
+    expect(rule).toMatch(/inset 0 0 0 var\(--space-2\) var\(--surface\)/)
+    expect(rule).not.toMatch(/\d+px/)
   })
 })

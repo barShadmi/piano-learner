@@ -814,7 +814,10 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed(/^Learn/))
     await learnWholeSong()
     const row = host.querySelector('[data-result-row]')!
-    expect(row.textContent).toContain(sentence)
+    // The row shows the short line; the whole sentence is in its title (and in the card and the announcement).
+    expect(row.textContent).toContain('Clean run. Try 60% speed.')
+    expect(row.textContent).not.toContain('when you')
+    expect(host.querySelector('[data-result-row]')?.getAttribute('title')).toContain(sentence)
     expect(row.textContent?.match(/Clean run\./g)).toHaveLength(1)
     expect(host.querySelector('[data-next-step]')).not.toBeNull()
   })
@@ -833,6 +836,21 @@ describe('Play: the score at the end of a run', () => {
     expect(picture.getAttribute('aria-hidden')).toBe('true')
     expect(picture.contains(button)).toBe(false)
     expect(picture.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('the sheet result row for Play along says the percent right and on time in one line, with the short next step', async () => {
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await press(100)
+    await act(async () => falling.props!.onEnd())
+    const row = host.querySelector('[data-result-row]')!
+    const lines = [...row.querySelectorAll('[data-row-line]')].map((el) => el.textContent)
+    expect(lines[0]).toBe('0% right · 0% on time')
+    expect(row.querySelector('[data-score-percent]')?.textContent).toBe('0%')
+    expect(lines).toHaveLength(2)
+    expect(lines[1]!.length).toBeLessThanOrEqual(34)
+    expect(row.querySelector('[data-figure]')).toBeNull()
   })
 
   it('a Play along card has two figures with captions, a Learn card has one', async () => {
@@ -986,11 +1004,13 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed(/^Learn/))
     await learnWholeSong()
     const sentence = 'Clean run. Once more at 50% speed to step up.'
+    // The row shows the short line once; the whole sentence is in its title and not drawn a second time in the status row.
     const shown = [...host.querySelectorAll('*')].filter(
-      (el) => el.children.length === 0 && (el.textContent ?? '').includes(sentence) && !(el.textContent ?? '').startsWith('Song finished')
+      (el) => el.children.length === 0 && (el.textContent ?? '').includes('Once more') && !(el.textContent ?? '').startsWith('Song finished')
     )
     expect(shown).toHaveLength(1)
-    expect(host.querySelector('[data-result-row]')?.textContent).toContain(sentence)
+    expect(host.querySelector('[data-result-row]')?.textContent).toContain('Clean run. Once more.')
+    expect(host.querySelector('[data-result-row]')?.getAttribute('title')).toContain(sentence)
     // The one finish announcement still says it.
     const announced = [...host.querySelectorAll('[role="status"]')].find((el) => (el.textContent ?? '').startsWith('Song finished'))
     expect(announced?.textContent).toContain(sentence)

@@ -1,4 +1,4 @@
-import { bestText, cleanLine, compactCounts, nextStep, scoreParts, type RunResult, type StepAction } from '../../../shared/score'
+import { bestText, cleanLine, nextStep, rowLine, scoreParts, type RunResult, type StepAction } from '../../../shared/score'
 import { loopBarsLabel, slipText } from '../../../shared/slips'
 import styles from './Play.module.css'
 
@@ -19,7 +19,7 @@ export default function ScoreBlock({ line, hidden }: { line: string; hidden: boo
 // that applies it (only when the screen can apply it) and the "Clean run." line (empty when the sentence says it).
 function resultView(result: RunResult, onStep: ((action: StepAction) => void) | undefined) {
   const step = nextStep(result)
-  return { parts: scoreParts(result.score), next: step.text, action: onStep === undefined ? undefined : step.action, clean: cleanLine(result, step) }
+  return { parts: scoreParts(result.score), next: step.text, short: step.short, action: onStep === undefined ? undefined : step.action, clean: cleanLine(result, step) }
 }
 
 // The reward after a finished run in the Falling notes layout: a card over the empty lanes (pointer-events none, takes
@@ -63,28 +63,38 @@ export function ResultCard({ result, onLoopBars, onStep }: { result: RunResult; 
 }
 
 // The same result in two short lines in the status row, for the Sheet and Notes + sheet layouts. The text is aria-hidden.
-// Line 1 holds the counts (with the timing for Play along) and the star for a new best; line 2 says Clean run, the bars
-// with the most slips and the next step. Each line stays on one row (cut with an ellipsis when long); the full text is in
-// the status message. The button is outside the hidden part so the keyboard and screen readers reach it.
+// Line 1 holds the counts (Play along: the percent right and on time) and the star for a new best; line 2 is the SHORT
+// next step (nextStep().short), which always fits. The whole sentence, the slips and the clean line are in the title of the
+// row, the card and the status message. A line that is still too long is cut with an ellipsis; the buttons never are.
+// The buttons are outside the hidden part so the keyboard and screen readers reach them.
 export function ResultRow({ result, onLoopBars, onStep }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
-  const { parts, next, action, clean } = resultView(result, onStep)
+  const { parts, next, short, action, clean } = resultView(result, onStep)
+  const line = rowLine(result.score, result.isNew)
+  // The row shows only short lines that fit; the whole text is in the title, the card and the status message.
+  const whole = [clean, result.slips === undefined ? '' : slipText(result.slips), next].filter((bit) => bit !== '').join(' ')
   return (
     <div className={styles.resultRow}>
-      <div aria-hidden="true" className={styles.resultRowBody} data-result-row="">
-        <p className={styles.resultRowFigure} data-figure="">
-          <span className={styles.resultRowPercent} data-score-percent="">
-            {parts.percent}
-          </span>
-          {parts.label !== '' ? <span className={styles.resultRowCaption}>{parts.label}</span> : null}
-        </p>
-        <div className={styles.resultRowText}>
-          <p>
-            {compactCounts(result.score, result.isNew)}
+      <div aria-hidden="true" className={styles.resultRowBody} data-result-row="" title={whole}>
+        {line.percent === undefined ? (
+          <p className={styles.resultRowFigure} data-figure="">
+            <span className={styles.resultRowPercent} data-score-percent="">
+              {parts.percent}
+            </span>
+            {parts.label !== '' ? <span className={styles.resultRowCaption}>{parts.label}</span> : null}
           </p>
-          <p>
-            {clean !== '' ? `${clean} ` : ''}
-            {result.slips !== undefined ? `${slipText(result.slips, true)} ` : ''}
-            <b>{next}</b>
+        ) : null}
+        <div className={styles.resultRowText}>
+          <p data-row-line="">
+            {line.star}
+            {line.percent !== undefined ? (
+              <b className={styles.resultRowPercentInline} data-score-percent="">
+                {line.percent}
+              </b>
+            ) : null}
+            {line.text}
+          </p>
+          <p data-row-line="">
+            <b>{short}</b>
           </p>
         </div>
       </div>

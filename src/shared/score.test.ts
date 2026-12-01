@@ -8,6 +8,7 @@ import {
   belowSixty,
   cleanLine,
   compactCounts,
+  rowLine,
   finishAnnouncement,
   isBetter,
   meetsBestBar,
@@ -911,5 +912,73 @@ describe('belowSixty: a run with under 60% of the notes right', () => {
     expect(belowSixty(score({ total: 10, hit: 6 }))).toBe(false)
     expect(belowSixty(score({ mode: 'learn', total: 10, hit: 10, firstTry: 5, wrong: 5 }))).toBe(true)
     expect(belowSixty(score({ mode: 'learn', total: 10, hit: 10, firstTry: 6, wrong: 4 }))).toBe(false)
+  })
+})
+
+describe('nextStep short line for the narrow result row', () => {
+  const watch = (over: Partial<RunScore> = {}): RunScore =>
+    score({ mode: 'watch', total: 10, hit: 10, pitchPercent: 100, wrong: 0, onTime: 0, timingPercent: 0, tempoPercent: 100, early: 0, late: 10, ...over })
+  const learn = (over: Partial<RunScore> = {}): RunScore =>
+    score({ mode: 'learn', total: 10, hit: 10, pitchPercent: 100, wrong: 0, onTime: 10, timingPercent: undefined, tempoPercent: 100, ...over })
+
+  it('names being behind or ahead in a short sentence, with the speed step', () => {
+    expect(nextStep(runResult({ score: watch() })).short).toBe('Behind the music: try 90% speed.')
+    expect(nextStep(runResult({ score: watch({ early: 10, late: 0 }) })).short).toBe('Ahead of the music: try 90% speed.')
+    expect(nextStep(runResult({ score: watch({ early: 5, late: 5 }) })).short).toBe('Timing: try 90% speed.')
+  })
+
+  it('keeps the button sentences short but equal in meaning', () => {
+    expect(nextStep(runResult({ score: learn({ tempoPercent: 50 }), stepNote: undefined })).short).toBe('Clean run. Try 60% speed.')
+    expect(nextStep(runResult({ score: learn(), hands: 'right' })).short).toBe('Try the left hand.')
+    expect(nextStep(runResult({ score: learn() })).short).toBe('Now try Play along.')
+    expect(nextStep(runResult({ score: watch({ onTime: 10, timingPercent: 100, late: 0 }) })).short).toBe('Play it once more.')
+  })
+
+  it('advice without a button is short too', () => {
+    expect(nextStep(runResult({ score: learn({ hit: 10, wrong: 1, pitchPercent: 90, firstTry: 9 }) })).short).toBe('Almost clean: once more.')
+    expect(nextStep(runResult({ score: learn({ hit: 8, wrong: 4, pitchPercent: 70, firstTry: 7 }) })).short).toBe('Go slowly and try again.')
+  })
+
+  it('the full sentence is unchanged, and every short line is at most 34 characters', () => {
+    const cases: RunResult[] = [
+      runResult({ score: watch() }),
+      runResult({ score: watch({ early: 10, late: 0 }) }),
+      runResult({ score: learn() }),
+      runResult({ score: learn({ tempoPercent: 50 }) }),
+      runResult({ score: learn({ hit: 8, wrong: 4, pitchPercent: 70, firstTry: 7 }) }),
+      runResult({ score: learn({ hit: 3, pitchPercent: 30, firstTry: 3 }) }),
+      runResult({ score: watch({ hit: 7, pitchPercent: 70, onTime: 7, late: 0 }), hands: 'right' }),
+      runResult({ score: watch({ hit: 7, pitchPercent: 70, onTime: 7, late: 0 }), hands: 'right', otherHandDone: true }),
+      runResult({ score: watch({ hit: 7, pitchPercent: 70, onTime: 7, late: 0 }) }),
+      runResult({ score: learn({ tempoPercent: 50 }), stepNote: ONCE_MORE }),
+      runResult({ score: learn({ tempoPercent: 50 }), stepNote: STEPPED })
+    ]
+    for (const result of cases) {
+      const step = nextStep(result)
+      expect(step.short.length, step.short).toBeGreaterThan(0)
+      expect(step.short.length, step.short).toBeLessThanOrEqual(34)
+    }
+    expect(nextStep(runResult({ score: watch() })).text).toBe(
+      'Every note right. Now the timing. You were behind the music: press as each note touches the keys. Try 90% speed and count the beats.'
+    )
+  })
+
+  it('a short line that starts with Clean run. keeps saysClean in step with the full one', () => {
+    const step = nextStep(runResult({ score: learn({ tempoPercent: 50 }) }))
+    expect(step.saysClean).toBe(true)
+    expect(step.short.startsWith('Clean run.')).toBe(true)
+  })
+})
+
+describe('rowLine: the first line of the narrow result row', () => {
+  it('Play along says the percent right and on time in one short line, and a star for a new best', () => {
+    const run = score({ mode: 'watch', total: 10, hit: 10, pitchPercent: 100, onTime: 0, timingPercent: 0 })
+    expect(rowLine(run, false)).toEqual({ star: '', percent: '100%', text: ' right · 0% on time' })
+    expect(rowLine(run, true).star).toBe('★ ')
+  })
+
+  it('Learn says the right notes and wrong keys, with no percent (the figure beside it has it)', () => {
+    const run = score({ mode: 'learn', total: 8, hit: 8, wrong: 2, pitchPercent: 75, timingPercent: undefined })
+    expect(rowLine(run, false)).toEqual({ star: '', percent: undefined, text: 'Right 8 of 8 · Wrong 2' })
   })
 })

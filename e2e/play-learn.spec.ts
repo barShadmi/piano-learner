@@ -848,6 +848,8 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
           expect(await window.locator('[data-result-card]').count()).toBe(0)
           const rowBox = (await window.locator('[data-result-row]').boundingBox())!
           expect(rowBox.height).toBeLessThanOrEqual(44)
+          // The short lines of the row are never cut (the whole sentence is in the card and the title).
+          expect(await window.locator('[data-result-row] [data-row-line]').evaluateAll((els) => els.some((el) => el.scrollWidth > el.clientWidth))).toBe(false)
         }
         if (shots) {
           for (const theme of ['light', 'dark'] as const) {
@@ -968,6 +970,14 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
         const body = (await window.locator('[data-result-row]').boundingBox())!
         expect(body.height).toBeLessThanOrEqual(44)
         expect(body.x + body.width).toBeLessThanOrEqual(box.x + 1)
+        // The advice line is the short one and is not cut, at 1024x640 and at 1280x800.
+        const cut = (): Promise<boolean> =>
+          window.locator('[data-result-row] [data-row-line]').evaluateAll((els) => els.some((el) => el.scrollWidth > el.clientWidth))
+        expect(await cut()).toBe(false)
+        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
+        await expect.poll(cut, { timeout: 10_000 }).toBe(false)
+        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1024, 640))
+        await expect.poll(cut, { timeout: 10_000 }).toBe(false)
       }
     }
     await layoutRadio('Falling notes').check({ force: true })

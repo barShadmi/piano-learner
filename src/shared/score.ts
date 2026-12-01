@@ -158,6 +158,16 @@ export function compactCounts(score: RunScore, isNew: boolean): string {
   return bits.join(' · ')
 }
 
+/**
+ * The first line of the narrow result row, in pieces: a star for a new best, the percent (Play along only: it has no figure
+ * beside it) and the words. Short enough for one line.
+ */
+export function rowLine(score: RunScore, isNew: boolean): { star: string; percent: string | undefined; text: string } {
+  const star = isNew ? '★ ' : ''
+  if (score.mode === 'learn') return { star, percent: undefined, text: `Right ${score.hit} of ${score.total} · Wrong ${score.wrong}` }
+  return { star, percent: `${score.pitchPercent}%`, text: ` right · ${score.timingPercent ?? 0}% on time` }
+}
+
 const CLEAN = 'Clean run.'
 
 /**
@@ -189,9 +199,14 @@ export function nextStepAction(result: RunResult): StepAction | undefined {
   return nextStep(result).action
 }
 
-/** The next step: its sentence, the button that applies it (when there is one), and whether the sentence starts with "Clean run." itself. */
+/**
+ * The next step: its sentence, a short line for the narrow result row, the button that applies it (when there is one), and
+ * whether the sentence starts with "Clean run." itself. The short line always fits one line of the row; the full sentence stays in
+ * the card and the announcement.
+ */
 export interface NextStep {
   text: string
+  short: string
   action?: StepAction
   saysClean: boolean
 }
@@ -226,7 +241,7 @@ export function nextStep(result: RunResult): NextStep {
   return { ...step, saysClean: step.text.startsWith(CLEAN) }
 }
 
-function pickStep(result: RunResult): { text: string; action?: StepAction } {
+function pickStep(result: RunResult): { text: string; short: string; action?: StepAction } {
   const { score, hands, stepNote, otherHandDone, auto } = result
   const mode = score.mode
   const good = roundWasClean(score, mode)
@@ -235,57 +250,59 @@ function pickStep(result: RunResult): { text: string; action?: StepAction } {
     if (poorHand !== undefined) {
       return {
         text: 'Try one hand first.',
+        short: 'Try one hand first.',
         action: { label: `Learn the ${poorHand} hand at ${OTHER_HAND_PERCENT}% speed`, hands: poorHand, mode: 'learn', tempoPercent: OTHER_HAND_PERCENT, resetStreak: true }
       }
     }
     const everyNoteRight = score.hit === score.total && score.wrong <= 1
     if (mode === 'learn') {
-      if (everyNoteRight) return { text: 'Almost clean. Once more with no wrong keys.' }
+      if (everyNoteRight) return { text: 'Almost clean. Once more with no wrong keys.', short: 'Almost clean: once more.' }
       // The slip bars are named only for a run that was mostly right (under 60% the advice is one hand, above).
-      return { text: result.slips === undefined ? LEARN_NO_SLIPS : `${loopBarsLabel(result.slips)} and go slowly.` }
+      return { text: result.slips === undefined ? LEARN_NO_SLIPS : `${loopBarsLabel(result.slips)} and go slowly.`, short: LEARN_NO_SLIPS }
     }
     if (everyNoteRight) {
       // Every note right: the timing decides. Nearly there (60% of the notes on time) needs one more go at this speed.
-      if (score.onTime * 10 >= score.hit * 6) return { text: 'Almost clean. Once more at this speed.' }
+      if (score.onTime * 10 >= score.hit * 6) return { text: 'Almost clean. Once more at this speed.', short: 'Once more at this speed.' }
       const advice = timingAdvice(score)
+      const when = advice === BEHIND ? 'Behind the music' : advice === AHEAD ? 'Ahead of the music' : 'Timing'
       const lead = advice === '' ? 'Every note right. Now the timing:' : `Every note right. Now the timing. ${advice}`
-      if (score.tempoPercent <= 25) return { text: `${lead} ${advice === '' ? 'count' : 'Count'} the beats.` }
+      if (score.tempoPercent <= 25) return { text: `${lead} ${advice === '' ? 'count' : 'Count'} the beats.`, short: `${when}: count the beats.` }
       const percent = slower(score.tempoPercent)
-      return { text: `${lead} ${advice === '' ? 'try' : 'Try'} ${percent}% speed and count the beats.`, action: tempoStep(mode, percent) }
+      return { text: `${lead} ${advice === '' ? 'try' : 'Try'} ${percent}% speed and count the beats.`, short: `${when}: try ${percent}% speed.`, action: tempoStep(mode, percent) }
     }
-    if (score.tempoPercent <= 25) return { text: SLOWEST }
+    if (score.tempoPercent <= 25) return { text: SLOWEST, short: 'Try again.' }
     // A poor Play along run (under 60% right) names the slower step.
     if (score.hit * 10 < score.total * 6) {
       const percent = slower(score.tempoPercent)
-      return { text: `Try ${percent}% speed next.`, action: tempoStep(mode, percent) }
+      return { text: `Try ${percent}% speed next.`, short: `Try ${percent}% speed next.`, action: tempoStep(mode, percent) }
     }
-    return { text: SLOWER }
+    return { text: SLOWER, short: 'Try again, a bit slower.' }
   }
   if (score.tempoPercent < 100) {
     // The run's own step note decides: once more, or stepped up. With no note (the step-up box is off, or Bar changed the
     // tempo during the run) nothing steps up by itself, so no promise.
-    if (auto && stepNote?.kind === 'once-more') return { text: onceMoreText(score.tempoPercent, 'run') }
-    if (auto && stepNote?.kind === 'stepped-up') return { text: `Try ${faster(score.tempoPercent)}% speed.` }
+    if (auto && stepNote?.kind === 'once-more') return { text: onceMoreText(score.tempoPercent, 'run'), short: 'Clean run. Once more.' }
+    if (auto && stepNote?.kind === 'stepped-up') return { text: `Try ${faster(score.tempoPercent)}% speed.`, short: `Try ${faster(score.tempoPercent)}% speed.` }
     const percent = faster(score.tempoPercent)
-    return { text: `Clean run. Try ${percent}% speed when you're ready.`, action: tempoStep(mode, percent) }
+    return { text: `Clean run. Try ${percent}% speed when you're ready.`, short: `Clean run. Try ${percent}% speed.`, action: tempoStep(mode, percent) }
   }
   if (score.hit === score.total) {
     // One hand at full speed: the other hand next, or both together when the other hand is already learned.
     if (hands !== 'both') {
       if (otherHandDone) {
-        return { text: 'Now try both hands together.', action: { label: `Both hands at ${OTHER_HAND_PERCENT}% speed`, hands: 'both', mode, tempoPercent: OTHER_HAND_PERCENT, resetStreak: true } }
+        return { text: 'Now try both hands together.', short: 'Now try both hands together.', action: { label: `Both hands at ${OTHER_HAND_PERCENT}% speed`, hands: 'both', mode, tempoPercent: OTHER_HAND_PERCENT, resetStreak: true } }
       }
       const other = hands === 'right' ? 'left' : 'right'
-      return { text: `Try the ${other} hand.`, action: { label: `Try the ${other} hand at ${OTHER_HAND_PERCENT}% speed`, hands: other, mode, tempoPercent: OTHER_HAND_PERCENT, resetStreak: true } }
+      return { text: `Try the ${other} hand.`, short: `Try the ${other} hand.`, action: { label: `Try the ${other} hand at ${OTHER_HAND_PERCENT}% speed`, hands: other, mode, tempoPercent: OTHER_HAND_PERCENT, resetStreak: true } }
     }
     // Both hands at full speed: Learn points on to Play along, Play along says to play it once more.
-    if (mode === 'learn') return { text: 'Now try Play along at 50% speed.', action: { label: 'Play along at 50% speed', mode: 'watch', tempoPercent: OTHER_HAND_PERCENT, resetStreak: true } }
-    return { text: `Play it once more ${REMEMBER}.` }
+    if (mode === 'learn') return { text: 'Now try Play along at 50% speed.', short: 'Now try Play along.', action: { label: 'Play along at 50% speed', mode: 'watch', tempoPercent: OTHER_HAND_PERCENT, resetStreak: true } }
+    return { text: `Play it once more ${REMEMBER}.`, short: 'Play it once more.' }
   }
   // Not every note right: only both hands in Play along may "lock it in"; otherwise move the ladder on.
-  if (hands !== 'both') return { text: otherHandDone ? 'Once more, then try both hands together.' : 'Once more, then try the other hand.' }
-  if (mode === 'learn') return { text: 'Once more with every note right.' }
-  return { text: `Nice. Play it once more ${REMEMBER}.` }
+  if (hands !== 'both') return otherHandDone ? { text: 'Once more, then try both hands together.', short: 'Once more, then both hands.' } : { text: 'Once more, then try the other hand.', short: 'Once more, then switch hands.' }
+  if (mode === 'learn') return { text: 'Once more with every note right.', short: 'Once more, every note right.' }
+  return { text: `Nice. Play it once more ${REMEMBER}.`, short: 'Nice. Play it once more.' }
 }
 
 /** The one message read out at the finish: the same words as the card, plus the tempo step-up note when there is one. */
