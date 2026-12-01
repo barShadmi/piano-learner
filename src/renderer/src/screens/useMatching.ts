@@ -27,7 +27,8 @@ export interface UseMatchingOptions {
   notes: readonly MatchNote[]
   /** The notes of the hand Bar does not practise (empty with both hands). Their keys are never wrong keys. */
   others?: readonly MatchNote[]
-  clock: { nowSeconds(): number }
+  /** `speed` is the song speed (1 = normal); missing means 1. */
+  clock: { nowSeconds(): number; speed?: number }
   subscribe: (callback: (events: readonly MidiEvent[]) => void) => () => void
   /** True while Play along (or Learn) runs. Otherwise key presses and the clock are ignored. */
   active: boolean
@@ -165,11 +166,16 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
     return subscribe((events) => {
       if (!live.current.active || !live.current.raw) return
       const at = live.current.clock.nowSeconds()
+      // The batch arrives together, but each key was pressed at its own time: judge each one that long before `at`
+      // (the last key of the batch is judged at `at`), in song-seconds.
+      const lastUs = events.length > 0 ? events[events.length - 1].timeUs : 0
+      const speed = live.current.clock.speed ?? 1
       const pressed = new Map<number, KeyMark>()
       for (const ev of events) {
         if (ev.kind !== 'on' || ev.velocity <= 0) continue
-        if (isOtherHandKey(live.current.notes, live.current.others, ev.note, at, live.current.windowS)) continue
-        const result = matcher.current.press(ev.note, at)
+        const evAt = at - ((lastUs - ev.timeUs) / 1e6) * speed
+        if (isOtherHandKey(live.current.notes, live.current.others, ev.note, evAt, live.current.windowS)) continue
+        const result = matcher.current.press(ev.note, evAt)
         if (result.kind === 'hit') {
           marks.set(result.id, 'hit')
           pressed.set(ev.note, 'hit')

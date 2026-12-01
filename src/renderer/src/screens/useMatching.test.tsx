@@ -28,17 +28,22 @@ function Harness({
   active,
   notes,
   raw,
-  others
+  others,
+  windowS,
+  speed
 }: {
   active: boolean
   notes: readonly MatchNote[]
   raw?: boolean
   others?: readonly MatchNote[]
+  windowS?: number
+  speed?: number
 }) {
   const matching = useMatching({
     notes,
     others,
-    clock: { nowSeconds: () => nowS },
+    clock: { nowSeconds: () => nowS, speed },
+    windowS,
     subscribe: (cb) => {
       listeners.push(cb)
       return () => {
@@ -479,5 +484,47 @@ describe('useMatching first-time counts (Learn)', () => {
     await act(async () => cur().credit([60], 1))
     await act(async () => cur().restart(0))
     expect(cur().readSummary().firstTry).toBe(0)
+  })
+})
+
+describe('useMatching: the events of one batch', () => {
+  const at = (note: number, timeUs: number): MidiEvent => ({ kind: 'on', note, velocity: 80, timeUs })
+  const tight = async (speed?: number): Promise<void> => {
+    const notes: MatchNote[] = [
+      { id: 'a', pitch: 60, startS: 1, durationS: 0.1, hand: 'right' },
+      { id: 'b', pitch: 62, startS: 1.2, durationS: 0.1, hand: 'right' }
+    ]
+    await act(async () => {
+      root.render(<Harness active notes={notes} windowS={0.05} speed={speed} />)
+    })
+  }
+
+  it('two key presses 0.2 s apart in one batch are judged 0.2 song-seconds apart, the last at the batch time', async () => {
+    await tight()
+    nowS = 1.2
+    await send(at(60, 5_000_000), at(62, 5_200_000))
+    expect(cur().marks.get('a')).toBe('hit')
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  it('the gap is in song-seconds: at half speed 0.2 s of real time is 0.1 song-seconds', async () => {
+    await tight(0.5)
+    nowS = 1.1
+    await send(at(60, 5_000_000), at(62, 5_200_000))
+    // The first key is judged at 1.0 (on its note); the last at 1.1, which is outside note b's window.
+    expect(cur().marks.get('a')).toBe('hit')
+    expect(cur().marks.get('b')).toBeUndefined()
+  })
+
+  it('a batch that arrives late still judges its last key at the time of arrival', async () => {
+    await tight()
+    nowS = 1.2
+    // The first key is old (0.2 s before the last one): at 1.0, on its note. The last is judged at 1.2.
+    await send(at(60, 1_000_000), at(62, 1_200_000))
+    expect(cur().marks.get('a')).toBe('hit')
+    expect(cur().marks.get('b')).toBe('hit')
+    nowS = 3
+    await send(at(62, 7_000_000))
+    expect(cur().keyMarks.get(62)).toBe('wrong')
   })
 })
