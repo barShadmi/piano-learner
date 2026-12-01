@@ -30,22 +30,36 @@ describe('chooseLabel', () => {
     })
   })
   describe('with the real digit width (0.62 em) and a thin edge stripe', () => {
-    const real = { md: 16, sm: 12, inset: 4, textWidth: (t: string, size: number) => t.length * size * 0.62 }
-    it('shows hand and finger in a 20 px lane (R3 at 16 px is 19.8 px wide)', () => {
-      expect(chooseLabel('right', 3, 20, 60, real)).toEqual({ kind: 'label', text: 'R3', size: 16 })
+    const real = { md: 15, sm: 13, inset: 4, textWidth: (t: string, size: number) => t.length * size * 0.62 }
+    it('shows hand and finger in a 20 px lane (R3 at 15 px is 18.6 px wide)', () => {
+      expect(chooseLabel('right', 3, 20, 60, real)).toEqual({ kind: 'label', text: 'R3', size: 15 })
     })
     it('shows the digit inside a 14 px lane (a black key at 1280 wide)', () => {
-      // 14 - 2 px stripe = 12 px left: a 16 px digit is 9.9 px wide and fits.
-      expect(chooseLabel('left', 3, 14, 60, real)).toEqual({ kind: 'label', text: '3', size: 16, stripe: 'left' })
+      // 14 - 2 px stripe = 12 px left: a 15 px digit is 9.3 px wide and fits.
+      expect(chooseLabel('left', 3, 14, 60, real)).toEqual({ kind: 'label', text: '3', size: 15, stripe: 'left' })
     })
-    it('shows the digit inside an 11 px lane (a black key at 1024 wide), shrinking one step first', () => {
-      // 11 - 2 = 9 px left: 16 px (9.9) does not fit, 12 px (7.4) does.
-      expect(chooseLabel('right', 3, 11, 60, real)).toEqual({ kind: 'label', text: '3', size: 12, stripe: 'right' })
+    it('shows the digit inside an 11 px lane (a black key at 1024 wide) at the smaller token size', () => {
+      // 11 - 2 = 9 px left: 15 px (9.3) does not fit, 13 px (8.06) does.
+      expect(chooseLabel('right', 3, 11, 60, real)).toEqual({ kind: 'label', text: '3', size: 13, stripe: 'right' })
     })
-    it('shrinks the digit one more step before it goes above the box', () => {
-      // 9 - 2 = 7 px left: 12 px (7.4) does not fit, 9 px (5.6) does.
-      expect(chooseLabel('right', 3, 9, 60, real)).toEqual({ kind: 'label', text: '3', size: 9, stripe: 'right' })
-      expect(chooseLabel('right', 3, 6, 60, real)).toMatchObject({ kind: 'stripe', side: 'right' })
+    it('puts the digit above the box, not at a made-up size, when even the smallest token does not fit inside', () => {
+      // 9 - 2 = 7 px left: the smallest size (13 px) is 8.06 px wide.
+      expect(chooseLabel('right', 3, 9, 60, real)).toEqual({ kind: 'stripe', side: 'right', digit: { text: '3', size: 13 } })
+      expect(chooseLabel('right', 3, 6, 60, real)).toEqual({ kind: 'stripe', side: 'right' })
+    })
+    it('only ever returns a font size that is one of the two type token sizes', () => {
+      const allowed = new Set([real.md, real.sm])
+      for (const hand of ['right', 'left'] as const) {
+        for (const finger of [undefined, 1, 2, 3, 4, 5] as const) {
+          for (let w = 0; w <= 60; w++) {
+            for (let h = 0; h <= 60; h += 2) {
+              const m = chooseLabel(hand, finger, w, h, real)
+              if (m.kind === 'label') expect(allowed.has(m.size)).toBe(true)
+              else if (m.digit) expect(allowed.has(m.digit.size)).toBe(true)
+            }
+          }
+        }
+      }
     })
   })
   it('never shows the hand letter alone for a note that has a finger', () => {

@@ -27,7 +27,8 @@ const FULL: Record<Hand, readonly string[]> = {
   left: ['L', 'L1', 'L2', 'L3', 'L4', 'L5']
 }
 
-/** The thin hand stripe beside a digit-alone label: it lies on the box edge, so the digit keeps the rest of the width. */
+/** The thin hand stripe beside a digit-alone label: it lies on the box edge, so the digit keeps the rest of the width.
+ *  A 2 px line width, like the hit mark's line: there is no hairline token, and it is not a spacing. */
 export const DIGIT_STRIPE_PX = 2
 
 /** How far from its own edge a hand stripe reaches into a note `width` px wide (the stripe and the gap before it). */
@@ -59,8 +60,8 @@ export function chooseLabel(
   if (finger !== undefined) {
     const digit = String(finger)
     const free = width - DIGIT_STRIPE_PX
-    // The digit may shrink one more step (to 3/4 of the smaller size) before it goes above the box.
-    for (const size of [...sizeList, Math.round(sizes.sm * 0.75)]) {
+    // Only the two type token sizes: if the smaller one does not fit inside, the digit goes above the box instead.
+    for (const size of sizeList) {
       if (size + sizes.inset <= height && sizes.textWidth(digit, size) <= free) return { kind: 'label', text: digit, size, stripe: hand }
     }
     if (sizes.sm + sizes.inset <= roomAbove && sizes.textWidth(digit, sizes.sm) <= width) {
