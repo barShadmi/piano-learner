@@ -850,6 +850,8 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
           expect(card.x).toBeGreaterThanOrEqual(lanes.x)
           expect(card.x + card.width).toBeLessThanOrEqual(lanes.x + lanes.width)
           expect(await window.locator('[data-result-card]').evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
+          // It fades in (opacity transition); the global reduced-motion rule shortens that to 1 ms.
+          expect(await window.locator('[data-result-card]').evaluate((el) => getComputedStyle(el).transitionProperty)).toBe('opacity')
           expect(await window.locator('[data-result-row]').count()).toBe(0)
         } else {
           // The compact row: no card over the music, two small lines inside the row's height.

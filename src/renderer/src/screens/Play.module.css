@@ -331,6 +331,14 @@
   border: 2px solid var(--border-strong);
   border-radius: var(--radius-3);
   pointer-events: none;
+  /* It fades in when the run ends. The global reduced-motion rule (base.css) shortens this to 1 ms. */
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+@starting-style {
+  .resultCard {
+    opacity: 0;
+  }
 }
 
 /* The Loop these bars button: a normal 44 px button; it takes the pointer where the card around it does not. */
