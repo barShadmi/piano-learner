@@ -247,9 +247,7 @@ function PlaySong({ song }: { song: Song }) {
               ·
             </span>
           ) : null}
-          <span role={shownResult !== undefined ? undefined : 'status'}>
-            {stepNoteShown ?? ''}
-          </span>
+          <span aria-hidden="true">{stepNoteShown ?? ''}</span>
         </p>
       </div>
       <div className={styles.soundLine}>
@@ -265,6 +263,10 @@ function PlaySong({ song }: { song: Song }) {
                   : firstTimeShown({ savedSetting, started })
                     ? FIRST_TIME_LINE
                     : view.status}
+          {/* A step note that comes up during a run is said here, with the status; the finish announcement has its own. */}
+          {shownResult === undefined && stepNoteShown !== undefined ? (
+            <span className={styles.visuallyHidden}> {stepNoteShown}</span>
+          ) : null}
         </p>
         {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} onLoopBars={onLoopBars} onStep={run.applyStep} /> : null}
         <ScoreBlock

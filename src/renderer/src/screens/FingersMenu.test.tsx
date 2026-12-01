@@ -72,7 +72,7 @@ const open = async (): Promise<void> => {
   await act(async () => trigger().click())
 }
 const button = (name: string): HTMLButtonElement =>
-  [...host.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)!
+  [...host.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').split(', bar ')[0] === name)!
 const select = (name: string): HTMLSelectElement =>
   [...host.querySelectorAll('select')].find((s) => s.getAttribute('aria-label') === name)!
 const press = async (name: string): Promise<void> => {
@@ -294,5 +294,13 @@ describe('FingersMenu', () => {
     expect(host.textContent).toContain('Bar 2')
     await key('ArrowLeft')
     expect(host.textContent).toContain('Bar 1')
+  })
+
+  it('puts the current bar in the names of the bar buttons, and the bar value is not a live region', async () => {
+    await open()
+    expect(host.querySelector('button[aria-label="Previous bar, bar 1"]')).not.toBeNull()
+    await press('Next bar')
+    expect(host.querySelector('button[aria-label="Next bar, bar 2"]')).not.toBeNull()
+    expect(host.querySelector('[role="status"]')).toBeNull()
   })
 })

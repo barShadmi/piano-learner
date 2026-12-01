@@ -17,6 +17,8 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     await expect(window.getByRole('img', { name: 'Piano keyboard' })).toBeVisible()
     await expect(window.locator('[data-note]')).toHaveCount(88)
     await expect(window.getByText('No keys down.')).toBeVisible()
+    // Few live regions: the piano line and the main status line, nothing else.
+    expect(await window.locator('[role="status"]').count()).toBeLessThanOrEqual(2)
 
     // Keyboard only: the way back is the first Tab stop (it is at the left of the title line). The Practice group
     // follows: Slower, Faster, the step-up box, then Hands, Loop and Fingers: 7 stops in the header in all.
@@ -519,9 +521,9 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
-    const tempoValue = window.getByRole('group', { name: 'Speed' }).getByRole('status')
-    const slowerButton = window.getByRole('button', { name: 'Slower', exact: true })
-    const fasterButton = window.getByRole('button', { name: 'Faster', exact: true })
+    const tempoValue = window.getByRole('group', { name: 'Speed' }).getByText(/^Speed \d+%$/)
+    const slowerButton = window.getByRole('button', { name: /^Slower/ })
+    const fasterButton = window.getByRole('button', { name: /^Faster/ })
     const stepUp = window.getByRole('checkbox', { name: 'Speed up after 2 clean runs', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
@@ -670,8 +672,8 @@ test('Tempo: two good Learn runs in a row step up the tempo', async () => {
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
-    const tempoValue = window.getByRole('group', { name: 'Speed' }).getByRole('status')
-    const slowerButton = window.getByRole('button', { name: 'Slower', exact: true })
+    const tempoValue = window.getByRole('group', { name: 'Speed' }).getByText(/^Speed \d+%$/)
+    const slowerButton = window.getByRole('button', { name: /^Slower/ })
     const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const finishedLine = window.getByRole('status').filter({ hasText: /72 right notes and 0 wrong keys\./ })
@@ -1175,7 +1177,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     const toGroup = window.getByRole('group', { name: 'To bar', exact: true })
     await expect(fromGroup.getByRole('status')).toHaveText('Bar 1')
     await expect(toGroup.getByRole('status')).toHaveText('Bar 8')
-    const toPrevious = window.getByRole('button', { name: 'To bar: previous', exact: true })
+    const toPrevious = window.getByRole('button', { name: /^To bar: previous/ })
     for (const label of ['Bar 7', 'Bar 6', 'Bar 5', 'Bar 4', 'Bar 3', 'Bar 2']) {
       await toPrevious.press('Enter')
       await expect(toGroup.getByRole('status')).toHaveText(label)

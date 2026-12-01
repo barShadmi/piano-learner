@@ -125,19 +125,19 @@ function FingersMenu({
             <button
               type="button"
               className={`button button-secondary ${styles.loopStep}`}
-              aria-label="Previous bar"
+              aria-label={`Previous bar, bar ${shownBar}`}
               aria-disabled={shownBar <= 1}
               onClick={() => shownBar > 1 && setBar(shownBar - 1)}
             >
               −
             </button>
-            <span className={styles.loopValue} role="status">
+            <span className={styles.loopValue}>
               Bar {shownBar}
             </span>
             <button
               type="button"
               className={`button button-secondary ${styles.loopStep}`}
-              aria-label="Next bar"
+              aria-label={`Next bar, bar ${shownBar}`}
               aria-disabled={shownBar >= last}
               onClick={() => shownBar < last && setBar(shownBar + 1)}
             >

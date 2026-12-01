@@ -39,7 +39,7 @@ const open = async (): Promise<void> => {
   await act(async () => trigger().click())
 }
 const button = (name: string): HTMLButtonElement =>
-  [...host.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name || b.textContent === name)!
+  [...host.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? '').split(', bar ')[0] === name || b.textContent === name)!
 const click = async (el: HTMLElement): Promise<void> => {
   await act(async () => el.click())
 }
@@ -194,5 +194,16 @@ describe('LoopMenu', () => {
     await key('To bar: next', 'ArrowRight')
     await key('To bar: next', 'End')
     expect(changes).toEqual([])
+  })
+
+  it('puts the current bar in the names of the stepper buttons, and the bar value is not a live region', async () => {
+    await render({ on: true, fromBar: 3, toBar: 6 })
+    await open()
+    const names = [...host.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))
+    expect(names).toContain('From bar: previous, bar 3')
+    expect(names).toContain('From bar: next, bar 3')
+    expect(names).toContain('To bar: previous, bar 6')
+    expect(names).toContain('To bar: next, bar 6')
+    expect(host.querySelector('[role="status"]')).toBeNull()
   })
 })

@@ -55,7 +55,7 @@ export default function PlayControls({
         <button
           type="button"
           className={`button button-secondary ${styles.tempoStep}`}
-          aria-label="Slower"
+          aria-label={`Slower, speed now ${tempo.percent}%`}
           aria-disabled={atBottom}
           title={atBottom ? AT_BOTTOM : undefined}
           aria-description={atBottom ? AT_BOTTOM : undefined}
@@ -63,13 +63,13 @@ export default function PlayControls({
         >
           −
         </button>
-        <span className={styles.tempoValue} role="status">
+        <span className={styles.tempoValue}>
           Speed {tempo.percent}%
         </span>
         <button
           type="button"
           className={`button button-secondary ${styles.tempoStep}`}
-          aria-label="Faster"
+          aria-label={`Faster, speed now ${tempo.percent}%`}
           aria-disabled={atTop}
           title={atTop ? AT_TOP : undefined}
           aria-description={atTop ? AT_TOP : undefined}

@@ -33,19 +33,19 @@ function Stepper({
         <button
           type="button"
           className={`button button-secondary ${styles.loopStep}`}
-          aria-label={`${label}: previous`}
+          aria-label={`${label}: previous, bar ${value}`}
           aria-disabled={!canBack}
           onClick={() => canBack && onSet(value - 1)}
         >
           −
         </button>
-        <span className={styles.loopValue} role="status">
+        <span className={styles.loopValue}>
           Bar {value}
         </span>
         <button
           type="button"
           className={`button button-secondary ${styles.loopStep}`}
-          aria-label={`${label}: next`}
+          aria-label={`${label}: next, bar ${value}`}
           aria-disabled={!canForward}
           onClick={() => canForward && onSet(value + 1)}
         >
