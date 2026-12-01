@@ -56,3 +56,25 @@ L3c (teacher): beam eighths: OSMD `autoBeam: true` (check how the options are se
 
 ## L4 (Keyboard.module.css, Play.module.css only)
 L4a (design): `.black .lookDot` is `--space-3` and a `--space-2` bar in `--key-white` along the bottom of a look black key. L4b: `.black[data-state='right'], .black[data-state='left'] { border-width: 2px; }`. L4c: `.resultButtons` inside the card start at the text's left edge (`justify-content: flex-start`; keep centred in the row). L4d (a11y): forced-colors: look key `outline: var(--space-1) solid Highlight; outline-offset: calc(-1 * var(--space-1))`, `.lookDot { forced-color-adjust: none; background: CanvasText }`, `.black .lookDot { background: Canvas }`.
+
+---
+# Round 9 (Opus) scores: code 9, design 9, student 9, teacher 9, words 9, accessibility 9, performance 10. No Blocking item.
+Polish fixed as batches M1 to M4 (the shared visually-hidden class is already done).
+
+## M1 (lessons.ts, Lesson.tsx, FingersMenu.tsx and their tests)
+M1a (words, teacher, student, design): eighths step lines: "An eighth note is half a beat. Two eighth notes fill one beat. Count 1 and 2 and 3 4." / "On its own, an eighth note has a flag. Side by side, eighth notes are joined by a thick line, called a beam. The beam can be above or below the notes." / "The small block on the top staff, after the notes, is a rest: 2 beats with no note. Keep counting 3, 4 in your head." / "The block hanging under a line on the bottom staff is a whole rest: the left hand rests the whole bar."
+M1b (words): black keys step 4: drop "Canon in D is in D major."; "The 'in D' in the name means the song is built around the note D. Musicians call this D major." then "Every F and C is played as F♯ and C♯. The two ♯ signs at the start of each staff say this. They are called the key signature."
+M1c (a11y): every ♯ a screen reader meets in a lesson is spoken: step titles (inside the h2, so focus stays on it), body lines and hints (`SpokenText` with a `sharpWords` helper: replace /([A-G])♯/g by '$1 sharp' in the hidden copy; a lone ♯ stays), and the `data-place` span in FingersMenu rows; test that the "Play C♯" heading's accessible text says "C sharp".
+M1d (code): Lesson.tsx takes the hidden class from `../styles/a11y.module.css` (new shared file, already there), not from the keyboard CSS module.
+
+## M2 (score.ts, practice.ts, useMatching.ts, Play.tsx call, tests, Play.test.tsx)
+M2a (words, student): `matchStatusText` takes the mode: in Learn "Right first time N · Wrong keys N" (same first-press figure as the card; with a loop "Round N · Right first time N · Wrong keys N"), no "Missed"; Play along unchanged. Unit tests for both modes.
+M2b (words): Learn figure caption is lower case 'right first time'; `stepUpText` round case "Two clean rounds. Speed is now 60%."; update tests and e2e text that expects "Nice round".
+M2c (code): rename the stale test in score.test.ts:557; in Play.test.tsx the once-more test also checks that no element outside the announcement contains 'One more clean run', in the sheet and in the falling layout.
+
+## M3 (ScoreBlock.tsx, Play.module.css, Keyboard.module.css, Play.test.tsx only for a new test)
+M3a (design, student): the result buttons sit under the next-step text inside the card: `aria-hidden` moves from `.resultBody` to `.figures` and `.scoreCol`; the buttons share a column with `.scoreCol` so their left edge equals its left edge (test within 1 px); the row layout is unchanged.
+M3b (design): `.black .lookDot { bottom: var(--space-4) }` so the dot and the bar are separate marks (drop the dot to `--space-2` if it still touches the ring at 1280).
+
+## M4 (sheet/SheetView.tsx and test)
+M4a (code): clear `failedFor` and set 'ready' at the end of any successful tick (`failedFor !== '' && wantedKey !== failedFor`), not only in the swap branch; test: render throws at bar 20, seek(0) back into the first window, one frame, no alert.
