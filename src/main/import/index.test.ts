@@ -46,7 +46,7 @@ describe('importSongFile', () => {
   it('reports a file that is not what its name says', async () => {
     expect(await importSongFile(file('h.mid', 'not midi'))).toEqual({
       ok: false,
-      error: 'This file could not be read as MIDI.'
+      error: 'This file could not be read as MIDI. Try another file ending in .mid, .musicxml or .mxl.'
     })
   })
 

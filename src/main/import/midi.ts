@@ -13,7 +13,7 @@ const MAX_MEASURES = 20000
 
 const KEY_NAMES = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#']
 
-const NOT_MIDI = 'This file could not be read as MIDI.'
+const NOT_MIDI = 'This file could not be read as MIDI. Try another file ending in .mid, .musicxml or .mxl.'
 const NO_NOTES = 'This file has no notes. Pick another file.'
 
 function baseName(path: string): string {
