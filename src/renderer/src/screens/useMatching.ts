@@ -167,8 +167,8 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
       if (!live.current.active || !live.current.raw) return
       const at = live.current.clock.nowSeconds()
       // The batch arrives together, but each key was pressed at its own time: judge each one that long before `at`
-      // (the last key of the batch is judged at `at`), in song-seconds.
-      const lastUs = events.length > 0 ? events[events.length - 1].timeUs : 0
+      // (the newest key of the batch is judged at `at`), in song-seconds.
+      const lastUs = events.reduce((latest, ev) => Math.max(latest, ev.timeUs), 0)
       const speed = live.current.clock.speed ?? 1
       const pressed = new Map<number, KeyMark>()
       for (const ev of events) {

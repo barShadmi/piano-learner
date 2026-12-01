@@ -516,6 +516,14 @@ describe('useMatching: the events of one batch', () => {
     expect(cur().marks.get('b')).toBeUndefined()
   })
 
+  it('a batch in reversed order: the newest key is judged at the batch time, no key in the future', async () => {
+    await tight()
+    nowS = 1.2
+    await send(at(62, 5_200_000), at(60, 5_000_000))
+    expect(cur().marks.get('a')).toBe('hit')
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
   it('a batch that arrives late still judges its last key at the time of arrival', async () => {
     await tight()
     nowS = 1.2
