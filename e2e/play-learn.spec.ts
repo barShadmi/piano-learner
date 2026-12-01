@@ -664,7 +664,7 @@ test('Tempo: two good Learn runs in a row step up the tempo', async () => {
     const slowerButton = window.getByRole('button', { name: /^Slower/ })
     const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
-    const finishedLine = window.getByRole('status').filter({ hasText: /72 right notes and 0 wrong keys\./ })
+    const finishedLine = window.getByRole('status').filter({ hasText: /72 of 72 notes, 0 wrong keys\./ })
 
     // Slower four times: 100% to 60%.
     for (const label of ['Speed 90%', 'Speed 80%', 'Speed 70%', 'Speed 60%']) {
@@ -694,7 +694,7 @@ test('Tempo: two good Learn runs in a row step up the tempo', async () => {
 
     // The first clean run only asks for one more at the same speed: the tempo stays at 60%.
     await learnWholeSong()
-    await expect(finishedLine).toContainText('Clean run. Once more at 60% speed to speed up.')
+    await expect(finishedLine).toContainText('Clean run. One more clean run at 60% speed, then it goes faster.')
     await expect(window.getByText('Two clean runs', { exact: false })).toHaveCount(0)
     await expect(tempoValue).toHaveText('Speed 60%')
 
@@ -737,7 +737,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     const finishedLine = window.getByRole('status').filter({ hasText: /Song finished\./ })
     const bestLine = window.getByRole('status').filter({ hasText: /(New best|Best Learn run)/ })
     const finishedText =
-      '8 right notes and 0 wrong keys.'
+      '8 of 8 notes, 0 wrong keys.'
 
     // Learn, then press each right-hand key as its stop names it, until the run ends.
     const playRunToEnd = async (): Promise<void> => {
@@ -970,7 +970,7 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
         .toBe(true)
     }
     await expect(finishedLine).toBeVisible({ timeout: 30_000 })
-    await expect(finishedLine).toContainText('8 right notes and 2 wrong keys.')
+    await expect(finishedLine).toContainText('7 of 8 notes, 2 wrong keys.')
     await expect(finishedLine).toContainText(/Most slips in bar \d+/)
     await expect(finishedLine).not.toContainText('Clean run.')
 
@@ -1157,7 +1157,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
       // Let go of both keys once the stop has moved on, as a real piano would.
       await releaseKeys(app, [left!.pitch, ...rightKeys])
     }
-    await expect(window.getByRole('status').filter({ hasText: /Song finished\./ })).toContainText('8 right notes and', { timeout: 20_000 })
+    await expect(window.getByRole('status').filter({ hasText: /Song finished\./ })).toContainText('8 of 8 notes,', { timeout: 20_000 })
 
     // Leaving Play and opening the song again remembers Hands: Right.
     await window.getByRole('link', { name: 'Back to your songs' }).click()
