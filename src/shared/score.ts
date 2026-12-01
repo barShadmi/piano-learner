@@ -190,7 +190,7 @@ function nextStep(result: RunResult): { text: string; action?: StepAction } {
   const mode = score.mode
   const good = roundWasClean(score, mode)
   if (!good) {
-    const poorHand = hands === 'both' && score.hit * 10 < score.total * 6 ? oneHandFirst(result.handNotes) : undefined
+    const poorHand = mode === 'watch' && hands === 'both' && score.hit * 10 < score.total * 6 ? oneHandFirst(result.handNotes) : undefined
     if (poorHand !== undefined) {
       return { text: 'Try one hand first.', action: { label: `Try the ${poorHand} hand first`, hands: poorHand, resetStreak: true } }
     }

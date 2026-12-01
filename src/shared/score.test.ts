@@ -825,6 +825,11 @@ describe('Both hands and under 60% right: try one hand first', () => {
     expect(nextStepAction(runResult({ score: poor(), handNotes: { right: 10, left: 30 } }))).toMatchObject({ label: 'Try the left hand first', hands: 'left' })
   })
 
+  it('never fires for a Learn run', () => {
+    const learnPoor = score({ mode: 'learn', total: 100, hit: 50, pitchPercent: 50, wrong: 0, onTime: 50, timingPercent: undefined, tempoPercent: 70 })
+    expect(nextStepTextReal(runResult({ score: learnPoor, handNotes: { right: 20, left: 20 } }))).toBe('Loop these bars and go slowly.')
+  })
+
   it('does not fire at 60%, with one hand, or when only one hand has notes', () => {
     expect(nextStepTextReal(runResult({ score: poor({ hit: 60, pitchPercent: 60 }) }))).toBe('Try again a bit slower, or loop the hardest bars.')
     expect(nextStepTextReal(runResult({ score: poor(), hands: 'right' }))).toBe('Try 60% speed next.')
