@@ -592,7 +592,7 @@ describe('useMatching: the events of one batch', () => {
     expect(cur().marks.get('b')).toBe('hit')
   })
 
-  it('a huge timeUs in the first batch is judged at arrival and the offset recovers within 4 batches', async () => {
+  it('a huge timeUs in the first batch is judged at arrival and the offset recovers within 5 batches', async () => {
     await tight()
     clockNow(5_000)
     nowS = 1
@@ -602,11 +602,14 @@ describe('useMatching: the events of one batch', () => {
     await send(offAt(6_000_000))
     clockNow(7_000)
     await send(offAt(7_000_000))
+    clockNow(7_500)
+    await send(offAt(7_500_000))
     clockNow(8_090)
     nowS = 1.29
     await send(at(62, 8_000_000))
     expect(cur().marks.get('b')).toBe('hit')
     expect(Number.isFinite(cur().readSummary().hit)).toBe(true)
+    expect(cur().readSummary()).toMatchObject({ hit: 2, onTime: 2 })
   })
 
   it('timeUs 0, a negative one and NaN after a normal batch are judged at arrival and do not move the offset', async () => {
@@ -651,7 +654,7 @@ describe('useMatching: the events of one batch', () => {
     expect(cur().marks.get('b')).toBe('hit')
   })
 
-  it('a first stamp of 1 (a 60 s gap) is recovered within 4 batches', async () => {
+  it('a first stamp of 1 (a 60 s gap) is recovered within 5 batches', async () => {
     await tight()
     clockNow(60_000)
     nowS = 1
@@ -661,11 +664,32 @@ describe('useMatching: the events of one batch', () => {
     await send(offAt(61_000_000))
     clockNow(62_000)
     await send(offAt(62_000_000))
-    // The 4th batch is 90 ms late and is corrected.
+    clockNow(62_500)
+    await send(offAt(62_500_000))
+    // The 5th batch is 90 ms late and is corrected.
     clockNow(63_090)
     nowS = 1.29
     await send(at(62, 63_000_000))
     expect(cur().marks.get('b')).toBe('hit')
+    expect(cur().readSummary()).toMatchObject({ hit: 2, onTime: 2 })
+  })
+
+  it('a first batch stamped 1 s in the future is corrected by the next normal batches: the late key is on time', async () => {
+    await tight()
+    clockNow(5_000)
+    nowS = 1
+    await send(at(60, 5_000_000 + 1_000_000))
+    expect(cur().marks.get('a')).toBe('hit')
+    // Normal batches (no delay, stamps equal the clock) pass; the offset climbs back to the true gap.
+    for (let i = 1; i <= 12; i++) {
+      clockNow(5_000 + i * 100)
+      await send(offAt(5_000_000 + i * 100_000))
+    }
+    clockNow(6_490)
+    nowS = 1.29
+    await send(at(62, 6_400_000))
+    expect(cur().marks.get('b')).toBe('hit')
+    expect(cur().readSummary()).toMatchObject({ hit: 2, onTime: 2 })
   })
 
   it('one batch delivered 6 s late does not turn the correction off', async () => {
