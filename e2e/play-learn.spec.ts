@@ -988,6 +988,8 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
     await expect(window.getByRole('button', { name: 'Learn', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(window.locator('[data-result-card]')).toHaveCount(0)
     await expect(button).toHaveCount(0)
+    // Keyboard focus moved to the Loop button in the header (the clicked button went away with the result).
+    await expect.poll(() => window.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '')).toMatch(/^Loop: \d/)
   } finally {
     await app.close()
   }

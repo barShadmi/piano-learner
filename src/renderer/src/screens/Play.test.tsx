@@ -608,6 +608,17 @@ describe('Play: the score at the end of a run', () => {
     expect(buttonNamed(/^Loop bars? \d+/)).toBeUndefined()
   })
 
+  it('after Loop these bars the keyboard focus is on the Loop button in the header', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await endAfterWrongKey()
+    const button = buttonNamed(/^Loop bars? \d+/)
+    button.focus()
+    await click(button)
+    const active = document.activeElement as HTMLElement
+    expect(active.getAttribute('aria-label') ?? '').toMatch(/^Loop: \d/)
+  })
+
   it('after a clean full-speed left-hand run with a saved right-hand best, the next step is both hands together', async () => {
     seed('hands', { choice: 'left', other: 'hear' })
     localStorage.setItem(

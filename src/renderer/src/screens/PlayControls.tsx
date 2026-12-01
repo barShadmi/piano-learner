@@ -1,3 +1,4 @@
+import type { RefObject } from 'react'
 import type { HandsSetting } from '../../../shared/hands'
 import type { LoopSetting } from '../../../shared/loop'
 import { faster, slower, TEMPO_STEPS } from '../../../shared/tempo'
@@ -24,7 +25,8 @@ export default function PlayControls({
   measures,
   onFinger,
   onResetBar,
-  handHint
+  handHint,
+  loopButtonRef
 }: {
   tempo: { percent: number; auto: boolean }
   onTempo: (percent: number) => void
@@ -39,6 +41,7 @@ export default function PlayControls({
   onFinger: (noteId: string, finger: Finger) => void
   onResetBar: (noteIds: string[]) => void
   handHint?: string
+  loopButtonRef?: RefObject<HTMLButtonElement | null>
 }) {
   const atBottom = tempo.percent <= TEMPO_STEPS[0]
   const noNotesFor = (['left', 'right'] as const).filter((hand) => !fingeredNotes.some((n) => n.hand === hand))
@@ -84,7 +87,7 @@ export default function PlayControls({
         </label>
       </div>
       <HandsMenu hands={hands} onChange={onHands} belowId="play-legend" noNotesFor={noNotesFor} />
-      <LoopMenu loop={loop} barCount={barCount} onChange={onLoop} belowId="play-legend" />
+      <LoopMenu buttonRef={loopButtonRef} loop={loop} barCount={barCount} onChange={onLoop} belowId="play-legend" />
       <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} belowId="play-legend" handHint={handHint} />
     </div>
   )

@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import { defaultLoop, type LoopSetting } from '../../../shared/loop'
 import { loopAriaLabel, loopLabel } from './playState'
 import styles from './Play.module.css'
@@ -59,16 +59,20 @@ function LoopMenu({
   loop,
   barCount,
   onChange,
-  belowId
+  belowId,
+  buttonRef
 }: {
   loop: LoopSetting
   barCount: number
   onChange: (next: LoopSetting) => void
   belowId?: string
+  /** The header button, so the screen can move focus to it (after "Loop these bars"). */
+  buttonRef?: RefObject<HTMLButtonElement | null>
 }) {
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
-  const button = useRef<HTMLButtonElement>(null)
+  const ownButton = useRef<HTMLButtonElement>(null)
+  const button = buttonRef ?? ownButton
 
   const placement = usePanelPlacement(open, button, belowId)
 

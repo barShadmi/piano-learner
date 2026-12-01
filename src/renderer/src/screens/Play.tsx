@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { MidiStatusReply } from '../../../shared/audio'
 import type { PlayLayout } from '../../../shared/layout'
 import { validateSong, type Finger, type Hand, type Song } from '../../../shared/song'
@@ -173,7 +173,15 @@ function PlaySong({ song }: { song: Song }) {
   const connected = pianoConnected
   // "Loop these bars": only when there are slips and the loop is not already exactly on them.
   const slipBarsShown = shownResult !== undefined && loopTheseBarsShown(shownResult.slips, loop, barCount) ? shownResult.slips : undefined
-  const onLoopBars = slipBarsShown === undefined ? undefined : () => run.loopTheseBars(slipBarsShown)
+  const loopButton = useRef<HTMLButtonElement>(null)
+  // The "Loop these bars" button goes away with the result, so focus moves to the Loop button in the header.
+  const onLoopBars =
+    slipBarsShown === undefined
+      ? undefined
+      : () => {
+          run.loopTheseBars(slipBarsShown)
+          loopButton.current?.focus()
+        }
   // In the sheet layouts the result row already says the next step. The once-more note is the same sentence, so it is
   // shown there only, not again in the status row. The announcement still says it once.
   const stepNoteShown =
@@ -215,6 +223,7 @@ function PlaySong({ song }: { song: Song }) {
           onFinger={changeFinger}
           onResetBar={resetBarFingers}
           handHint={leftHandHint(zones)}
+          loopButtonRef={loopButton}
         />
       </Header>
       <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.backToStart} />
