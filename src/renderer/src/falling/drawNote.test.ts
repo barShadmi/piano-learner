@@ -114,8 +114,8 @@ describe('drawNote', () => {
     expect(s.label.visible).toBe(true)
     expect(s.label.text).toBe('2')
     expect(calls(s)).toContain('rect')
-    // The right-hand stripe is on the right edge, so the digit sits left of the lane's middle, inside the box.
-    expect(s.label.x).toBeLessThan(7)
+    // The right-hand stripe is a 2 px line on the right edge, so the digit is centred in the other 12 px.
+    expect(s.label.x).toBe(6)
     expect(s.label.y).toBe(120 - theme.labels.inset)
   })
 

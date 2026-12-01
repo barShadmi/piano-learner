@@ -29,11 +29,24 @@ describe('chooseLabel', () => {
       size: 12
     })
   })
-  it('draws the finger digit alone with the hand edge stripe when hand and finger do not fit a 13 px lane', () => {
-    // R3 at 14 is 14 px wide; the digit is 7 px and the stripe band 6 px, so 13 px holds both.
-    const lane = { md: 16, sm: 14, inset: 4, textWidth }
-    expect(chooseLabel('right', 3, 13, 60, lane)).toEqual({ kind: 'label', text: '3', size: 14, stripe: 'right' })
-    expect(chooseLabel('left', 3, 13, 60, lane)).toEqual({ kind: 'label', text: '3', size: 14, stripe: 'left' })
+  describe('with the real digit width (0.62 em) and a thin edge stripe', () => {
+    const real = { md: 16, sm: 12, inset: 4, textWidth: (t: string, size: number) => t.length * size * 0.62 }
+    it('shows hand and finger in a 20 px lane (R3 at 16 px is 19.8 px wide)', () => {
+      expect(chooseLabel('right', 3, 20, 60, real)).toEqual({ kind: 'label', text: 'R3', size: 16 })
+    })
+    it('shows the digit inside a 14 px lane (a black key at 1280 wide)', () => {
+      // 14 - 2 px stripe = 12 px left: a 16 px digit is 9.9 px wide and fits.
+      expect(chooseLabel('left', 3, 14, 60, real)).toEqual({ kind: 'label', text: '3', size: 16, stripe: 'left' })
+    })
+    it('shows the digit inside an 11 px lane (a black key at 1024 wide), shrinking one step first', () => {
+      // 11 - 2 = 9 px left: 16 px (9.9) does not fit, 12 px (7.4) does.
+      expect(chooseLabel('right', 3, 11, 60, real)).toEqual({ kind: 'label', text: '3', size: 12, stripe: 'right' })
+    })
+    it('shrinks the digit one more step before it goes above the box', () => {
+      // 9 - 2 = 7 px left: 12 px (7.4) does not fit, 9 px (5.6) does.
+      expect(chooseLabel('right', 3, 9, 60, real)).toEqual({ kind: 'label', text: '3', size: 9, stripe: 'right' })
+      expect(chooseLabel('right', 3, 6, 60, real)).toMatchObject({ kind: 'stripe', side: 'right' })
+    })
   })
   it('never shows the hand letter alone for a note that has a finger', () => {
     for (let w = 0; w <= 60; w += 1) {
@@ -44,8 +57,8 @@ describe('chooseLabel', () => {
   it('puts a stripe on the right edge of a right-hand note too narrow for a letter', () => {
     expect(chooseLabel('right', 3, 5, 60, sizes)).toEqual({ kind: 'stripe', side: 'right' })
   })
-  it('puts a stripe on the left edge of a left-hand note that is too short, e.g. 13 px tall, and the finger digit above it', () => {
-    expect(chooseLabel('left', 3, 40, 13, sizes)).toEqual({ kind: 'stripe', side: 'left', digit: { text: '3', size: 12 } })
+  it('puts a stripe on the left edge of a left-hand note that is too short, e.g. 12 px tall, and the finger digit above it', () => {
+    expect(chooseLabel('left', 3, 40, 12, sizes)).toEqual({ kind: 'stripe', side: 'left', digit: { text: '3', size: 12 } })
   })
   it('keeps the stripe alone for a short note with no finger', () => {
     expect(chooseLabel('left', undefined, 40, 13, sizes)).toEqual({ kind: 'stripe', side: 'left' })
@@ -56,8 +69,8 @@ describe('chooseLabel', () => {
   })
   it('puts no digit above a short note when the note above is too close for it', () => {
     // The digit needs 12 + 4 = 16 px above the note.
-    expect(chooseLabel('right', 2, 40, 13, sizes, 15)).toEqual({ kind: 'stripe', side: 'right' })
-    expect(chooseLabel('right', 2, 40, 13, sizes, 16)).toEqual({ kind: 'stripe', side: 'right', digit: { text: '2', size: 12 } })
+    expect(chooseLabel('right', 2, 40, 12, sizes, 15)).toEqual({ kind: 'stripe', side: 'right' })
+    expect(chooseLabel('right', 2, 40, 12, sizes, 16)).toEqual({ kind: 'stripe', side: 'right', digit: { text: '2', size: 12 } })
   })
   it('never leaves the hand to colour alone, for any hand, finger and note size', () => {
     for (const hand of ['right', 'left'] as const) {

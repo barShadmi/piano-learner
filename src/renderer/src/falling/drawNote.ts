@@ -3,7 +3,7 @@
 import { BitmapText, Container, Graphics } from 'pixi.js'
 import type { NoteTiming } from '../../../shared/timedNotes'
 import { dashedRectSegments } from './dashes'
-import { chooseLabel, stripeBand } from './label'
+import { DIGIT_STRIPE_PX, chooseLabel, stripeBand } from './label'
 import { markBox } from './markBox'
 import type { NoteMark } from './noteMarks'
 import { FONT_BASE_PX, FONT_NAME, type Theme } from './pixiSetup'
@@ -70,7 +70,7 @@ export function drawNote(s: Slot, n: NoteTiming, w: number, h: number, mark: Not
   s.label.visible = !faded && (choice.kind === 'label' || choice.digit !== undefined)
   // The hand's edge stripe: always on a stripe note, and beside a digit-alone label. The mark and that digit keep to the room beside it.
   const stripeSide = choice.kind === 'stripe' ? choice.side : choice.stripe
-  const band = stripeSide === undefined ? 0 : stripeBand(w, t.labels.inset)
+  const band = stripeSide === undefined ? 0 : choice.kind === 'stripe' ? stripeBand(w, t.labels.inset) : DIGIT_STRIPE_PX
   const freeX = stripeSide === 'left' ? band : 0
   const freeW = w - band
   // A faded note (not asked of Bar) is a plain faint block: the label, stripe and mark go too, so colour is never the only sign.
@@ -92,8 +92,8 @@ export function drawNote(s: Slot, n: NoteTiming, w: number, h: number, mark: Not
     }
   } else {
     if (choice.stripe !== undefined) {
-      const sw = Math.min(t.labels.inset, w / 3)
-      s.g.rect(choice.stripe === 'right' ? w - sw / 2 - sw : sw / 2, 0, sw, h).fill(textColour)
+      // A thin line on the box edge (it overlaps the edge), so the digit keeps nearly the whole lane.
+      s.g.rect(choice.stripe === 'right' ? w - DIGIT_STRIPE_PX : 0, 0, DIGIT_STRIPE_PX, h).fill(textColour)
     }
     s.label.text = choice.text
     s.label.style.fontSize = choice.size
