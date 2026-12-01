@@ -1809,3 +1809,75 @@ describe('the left-hand hint follows the notes that are shown', () => {
     expect(panel()).toContain('you do not need to hold the notes')
   })
 })
+
+describe('Listen with the sound off', () => {
+  const soundOff = (): void => {
+    ;(window as unknown as { pianoLearner: { audio: { state: () => Promise<unknown> } } }).pianoLearner.audio.state = () => Promise.resolve({ phase: 'off' })
+  }
+  const listenButton = (): HTMLButtonElement => buttonNamed(/Listen$/)
+
+  it('keeps Listen lit, counts nothing and says only that the sound is off', async () => {
+    soundOff()
+    await showPlay()
+    await click(listenButton())
+    await run(500)
+    expect(listenButton().getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('false')
+    expect(text()).toContain('Sound is off. Press Open Sound to turn it on.')
+    expect(text()).not.toContain('Missed')
+    expect(host.querySelector('a[href="#/sound"]')?.textContent).toBe('Open Sound')
+    expect(playCalls).toHaveLength(0)
+  })
+
+  it('ends without a score, a "Finished" line or "No keys were played"', async () => {
+    soundOff()
+    await showPlay()
+    await click(listenButton())
+    await run(500)
+    await act(async () => falling.props!.onEnd())
+    expect(text()).not.toContain('Finished:')
+    expect(text()).not.toContain('0 of')
+    expect(text()).not.toContain('No keys were played')
+    expect(text()).not.toContain('Missed')
+    expect(listenButton().getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('does the same when the engine refuses the song', async () => {
+    ;(window as unknown as { pianoLearner: { song: { play: () => Promise<unknown> } } }).pianoLearner.song.play = () =>
+      Promise.resolve({ ok: false, error: 'No sound device.' })
+    await showPlay()
+    await click(listenButton())
+    await run(5000)
+    expect(listenButton().getAttribute('aria-pressed')).toBe('true')
+    expect(text()).toContain('No sound device.')
+    expect(text()).not.toContain('Missed')
+  })
+})
+
+describe('Play along finished with no key pressed', () => {
+  it('says no keys were played and never "0 of"', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await act(async () => falling.props!.onEnd())
+    expect(text()).toContain('No keys were played')
+    expect(text()).not.toContain('0 of')
+    expect(text()).not.toContain('Finished:')
+  })
+})
+
+describe('the right-hand hint', () => {
+  const handsPanel = async (): Promise<string> => {
+    await click(buttonNamed(/^Hands/))
+    return host.querySelector('#play-hands-panel')?.textContent ?? ''
+  }
+  it('shows for Canon when the right hand is asked', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    expect(await handsPanel()).toContain('Right hand: this song moves past five keys.')
+  })
+  it('is not shown when only the left hand is practised', async () => {
+    seed('hands', { choice: 'left', other: 'hear' })
+    await showPlay()
+    expect(await handsPanel()).not.toContain('Right hand:')
+  })
+})

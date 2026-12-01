@@ -88,7 +88,7 @@ export function onceMoreText(percent: number, unit: 'run' | 'round' = 'run'): st
 
 export function stepUpText(percent: number, unit: 'run' | 'round' = 'run'): string {
   // A loop round starts the next one at once, so it is "Now"; a finished run is "Next time".
-  return unit === 'round' ? `Two clean rounds. Speed is now ${percent}%.` : `Nice run. Next time: ${percent}% speed.`
+  return unit === 'round' ? `Two clean rounds. Speed is now ${percent}%.` : `Two clean runs. Speed is now ${percent}%.`
 }
 
 /**

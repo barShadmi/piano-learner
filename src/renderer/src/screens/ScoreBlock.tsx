@@ -23,8 +23,8 @@ function resultView(result: RunResult, onStep: ((action: StepAction) => void) | 
 }
 
 // The reward after a finished run in the Falling notes layout: a card over the empty lanes (pointer-events none, takes
-// no room). It is a picture of the result only (aria-hidden): the one status message of the finish is the hidden
-// status in Play, so nothing is read twice. "New best" has a star as well as words, so colour is not the only sign.
+// no room). The figures and the text are aria-hidden pictures; the buttons under the text are real controls. The one
+// status message of the finish is in Play, so nothing is read twice. "New best" has a star as well as words, so colour is not the only sign.
 export function ResultCard({ result, onLoopBars, onStep }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
   // A next step that can be applied is also a button beside "Loop these bars"; its sentence stays visible above it.
   // The buttons sit inside the card in the text column, under the next-step text, so their left edge is the text's; the overlay fades card and buttons in together.

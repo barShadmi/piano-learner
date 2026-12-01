@@ -66,3 +66,27 @@ export function leftHandHint(zones: HandZones, leftBeats?: readonly number[]): s
   const allShort = leftBeats !== undefined && leftBeats.length > 0 && leftBeats.every((beats) => beats <= SHORT_BEATS)
   return allShort ? LEFT_HAND_LET_GO : LEFT_HAND_TRAVELS
 }
+
+type FingeredNote = { pitch: number; finger?: number; start?: number }
+
+function rightHandCrossText(finger: number | undefined): string {
+  const which = finger === 3 ? 'finger 3' : 'a finger'
+  return `Right hand: this song moves past five keys. Where ${which} follows your thumb, bring it over the thumb and keep the thumb loose. Follow the finger numbers.`
+}
+
+/**
+ * What to say about the right hand, or '' for none. Only a crossing needs words: a finger that is not the thumb landing on a
+ * lower key straight after the thumb (it goes over), or the thumb landing on a higher key straight after a higher finger
+ * (the thumb goes under). `notes` are the right-hand notes with the fingering that is shown; they are read in time order.
+ */
+export function rightHandHint(notes: readonly FingeredNote[]): string {
+  const ordered = notes.some((n) => n.start !== undefined) ? [...notes].sort((a, b) => (a.start ?? 0) - (b.start ?? 0)) : notes
+  for (let i = 1; i < ordered.length; i++) {
+    const before = ordered[i - 1]!
+    const now = ordered[i]!
+    if (before.finger === undefined || now.finger === undefined) continue
+    if (before.finger === 1 && now.finger > 1 && now.pitch < before.pitch) return rightHandCrossText(now.finger)
+    if (before.finger > 1 && now.finger === 1 && now.pitch > before.pitch) return rightHandCrossText(undefined)
+  }
+  return ''
+}

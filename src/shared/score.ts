@@ -252,7 +252,11 @@ function pickStep(result: RunResult): { text: string; short: string; action?: St
     if (mode === 'learn') {
       if (everyNoteRight) return { text: 'Almost clean. Once more with no wrong keys.', short: 'Almost clean: once more.' }
       // The slip bars are named only for a run that was mostly right (under 60% the advice is one hand, above).
-      return { text: result.slips === undefined ? LEARN_NO_SLIPS : `${loopBarsLabel(result.slips)} and go slowly.`, short: LEARN_NO_SLIPS }
+      // The short line names the same bars as the Loop button beside it ("Loop bar 5, slowly."), so it fits one row line.
+      return {
+        text: result.slips === undefined ? LEARN_NO_SLIPS : `${loopBarsLabel(result.slips)} and go slowly.`,
+        short: result.slips === undefined ? LEARN_NO_SLIPS : `${loopBarsLabel(result.slips)}, slowly.`
+      }
     }
     if (everyNoteRight) {
       // Every note right: the timing decides. Nearly there (60% of the notes on time) needs one more go at this speed.

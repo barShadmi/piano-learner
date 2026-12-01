@@ -256,7 +256,7 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
           </div>
           {hasVisual ? (
             <div className={styles.visual}>
-              {step.staff ? <MiniStaff key={step.id} notes={step.staff.notes} letters={step.staff.letters} /> : null}
+              {step.staff ? <MiniStaff key={step.id} notes={step.staff.notes} letters={step.staff.letters} keyFifths={step.staff.keyFifths} /> : null}
               {hasKeyboard ? (
                 <Keyboard
                   lit={lit}

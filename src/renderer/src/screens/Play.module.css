@@ -330,7 +330,8 @@
   }
 }
 
-/* The box: the picture of the result, and under it the buttons. */
+/* The box: the figures and text are aria-hidden pictures of the result; under them are the real buttons. The one status
+   message of the finish is in Play. */
 .resultCard {
   box-sizing: border-box;
   max-width: 100%;
@@ -453,11 +454,9 @@
   max-width: 60ch;
 }
 
+/* The text lines of the card: the width is set by .resultCol, which holds them and the buttons. */
 .scoreCol {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
-  max-width: 60ch;
 }
 
 .scoreMain {

@@ -646,6 +646,11 @@ describe('nextStep text after one clean round', () => {
     expect(nextStep(runResult({ score: learn({ wrong: 5, tempoPercent: 25 }), slips: { fromBar: 3, toBar: 4 } })).text).toBe('Loop bars 3 and 4 and go slowly.')
   })
 
+  it('the short row line of a Learn run with slips is the loop button label, then slowly', () => {
+    expect(nextStep(runResult({ score: learn({ wrong: 5, tempoPercent: 70 }), slips: { fromBar: 5, toBar: 5 } })).short).toBe('Loop bar 5, slowly.')
+    expect(nextStep(runResult({ score: learn({ wrong: 5, tempoPercent: 25 }), slips: { fromBar: 12, toBar: 13 } })).short).toBe('Loop bars 12 and 13, slowly.')
+  })
+
   it('a Learn run that is not clean and has no slips says to go slowly and try again', () => {
     expect(nextStep(runResult({ score: learn({ wrong: 5, tempoPercent: 70 }), hands: 'both', stepNote: STEPPED })).text).toBe('Go slowly and try again.')
   })

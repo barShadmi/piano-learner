@@ -73,8 +73,8 @@ export function useListenEngine({
       if (reply.ok) {
         setHeard(undefined)
       } else {
-        setActivity('watch')
-        setMode('watch')
+        // Still Listen: the notes fall silently, nothing is matched or counted, and the status gives the reason.
+        setActivity('listen')
         setHeard(reply.error)
       }
       clock.play(spd)
@@ -106,8 +106,8 @@ export function useListenEngine({
       (state) => {
         if (mine !== session.current) return
         if (!soundIsRunning(state)) {
-          setActivity('watch')
-          setMode('watch')
+          // Still Listen (not Play along): no matching, no Missed count, no score at the end.
+          setActivity('listen')
           setHeard(SOUND_OFF)
           clock.play(spd)
           return

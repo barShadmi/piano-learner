@@ -340,11 +340,22 @@ describe('C7 lesson content', () => {
     const steps = lessonById('black-keys')!.steps
     const words = (id: string): string => steps.find((s) => s.id === id)!.text.join(' ')
     expect(words('c-sharp')).toBe('C♯ is the black key just right of middle C. Play it with your right hand.')
-    expect(words('sharp')).toContain('A sharp (written ♯) is the black key just right of a white key, like F♯ just right of F.')
+    expect(lessonById('black-keys')!.steps.find((x) => x.id === 'sharp')!.title).toBe('Sharps: the black key to the right')
+    expect(words('sharp')).toContain('The ♯ sign is called a sharp. It means the black key just right of a white key, like F♯ just right of F.')
     expect(words('sharp')).toContain('E and B have no black key on their right. The next key up is the white F or C.')
     expect(words('d-major')).toBe(
-      "The 'in D' in the name means the song is built around the note D. Musicians call this D major. Every F and C is played as F♯ and C♯. The two ♯ signs at the start of each staff say this. They are called the key signature."
+      "The 'in D' in the name means the song is built around the note D. Musicians call this D major. Every F and every C is played as F♯ and C♯. The two ♯ signs at the start of each staff say this. They are called the key signature."
     )
+  })
+
+  it('draws the D major key signature on the d-major step, with F♯4 and C♯5 and the keyboard kept', () => {
+    const step = lessonById('black-keys')!.steps.find((x) => x.id === 'd-major')!
+    expect(step.staff?.keyFifths).toBe(2)
+    expect(step.staff?.notes).toEqual([
+      { pitch: 66, hand: 'right', start: 0, duration: 2 },
+      { pitch: 73, hand: 'right', start: 2, duration: 2 }
+    ])
+    expect(step.show?.notes).toEqual([61, 66])
   })
 
   it('does not list sharp names on the first black-keys step: the octave note moves to the second step', () => {

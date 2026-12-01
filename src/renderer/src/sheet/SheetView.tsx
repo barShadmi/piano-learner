@@ -235,7 +235,7 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
 
         let pumpedFor = ''
         // The window whose drawing failed: not tried again on every frame, only when the cursor needs another window.
-        let failedFor = ''
+        let failedFor: string | undefined
         const tick = (): void => {
           const seconds = clock.nowSeconds()
           if (seconds !== lastSeconds) stuckSince = undefined
@@ -246,9 +246,11 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
           bar = barAt(beat)
           const wanted = barWindow(bar, totalBars)
           const wantedKey = wanted ? `${wanted.from}-${wanted.to}` : ''
+          // A short song has no window, so a failure there is never skipped: its cursor is tried again on the next frame.
+          const skipping = failedFor !== undefined && wanted !== undefined && wantedKey === failedFor
           try {
             // A window that failed is left alone, cursor included, until the cursor needs another one.
-            if (failedFor !== '' && wantedKey === failedFor) {
+            if (skipping) {
               // nothing
             } else if (wanted && (wanted.from !== front.drawn?.from || wanted.to !== front.drawn?.to)) {
               // The cursor left the bars that are drawn. Use the window drawn ahead when it is the one needed; otherwise draw it now.
@@ -273,8 +275,8 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
               keepInView()
             }
             // Any tick that got through on another window than the failed one clears the alert.
-            if (failedFor !== '' && wantedKey !== failedFor) {
-              failedFor = ''
+            if (failedFor !== undefined && !skipping) {
+              failedFor = undefined
               setStatus('ready')
             }
           } catch (error) {

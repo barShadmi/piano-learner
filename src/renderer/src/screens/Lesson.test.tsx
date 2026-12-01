@@ -497,7 +497,7 @@ describe('a lesson', () => {
     await show(<Lesson lessonId="black-keys" />)
     expect(host.textContent).not.toContain('♯ (sharp) means')
     await click('Next')
-    expect(host.textContent).toContain('A sharp (written ♯) is the black key just right of a white key')
+    expect(host.textContent).toContain('The ♯ sign is called a sharp. It means the black key just right of a white key')
   })
 
   it('shows the black keys on the first black-keys step without their names, and says the octave note on the second', async () => {

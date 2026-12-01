@@ -26,7 +26,9 @@ const fake = vi.hoisted(() => ({
   instances: [] as Array<{ cursorAt: number; windowBase: number }>,
   inTick: false,
   // When true, render() throws (a drawing that fails half way).
-  renderThrows: false
+  renderThrows: false,
+  // When true, the next cursor step throws once, then the flag clears itself.
+  nextThrowsOnce: false
 }))
 
 vi.mock('opensheetmusicdisplay', () => {
@@ -38,6 +40,10 @@ vi.mock('opensheetmusicdisplay', () => {
     }
     next() {
       fake.log.push('next')
+      if (fake.nextThrowsOnce) {
+        fake.nextThrowsOnce = false
+        throw new Error('next failed')
+      }
       fake.cursorAt = ++this.owner.cursorAt
     }
     reset() {
@@ -168,6 +174,7 @@ beforeEach(() => {
   fake.staffEls = []
   fake.instances = []
   fake.renderThrows = false
+  fake.nextThrowsOnce = false
   idle = []
   vi.stubGlobal('requestIdleCallback', (f: () => void) => idle.push(f))
   vi.stubGlobal('cancelIdleCallback', () => {
@@ -384,6 +391,18 @@ describe('SheetView', () => {
     await show(song, {})
     expect(right.hasAttribute('data-faded')).toBe(false)
   })
+  it('takes the alert away on the next frame when a cursor step of a short song failed once', async () => {
+    await show()
+    fake.nextThrowsOnce = true
+    clock.seek(1) // the cursor must step from 0 to 1: that step throws
+    await frame()
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('The music could not be drawn.')
+    // The next frame steps the cursor, and that works: the alert goes.
+    await frame()
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(fake.cursorAt).toBe(1)
+  })
+
   describe('a long song', () => {
     // 40 bars of 4 beats at 60 bpm, one note per bar: bar b starts at second 4 * b and is cursor step b.
     const long: Song = {

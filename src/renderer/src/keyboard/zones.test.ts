@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import canon from '../../../shared/song/samples/canon-opening.json'
-import { handZones, LEFT_HAND_LET_GO, LEFT_HAND_TRAVELS, leftHandHint, zoneText } from './zones'
+import { handZones, LEFT_HAND_LET_GO, LEFT_HAND_TRAVELS, leftHandHint, rightHandHint, zoneText } from './zones'
 
 type N = { pitch: number; hand: 'left' | 'right' }
 
@@ -135,5 +135,37 @@ describe('leftHandHint', () => {
   it('is empty with no left hand, or for the right hand alone', () => {
     expect(leftHandHint({ right: { low: 60, high: 90 } }, [0.5])).toBe('')
     expect(leftHandHint({})).toBe('')
+  })
+})
+
+describe('rightHandHint', () => {
+  const run = (pitches: number[], fingers: Array<1 | 2 | 3 | 4 | 5 | undefined>) =>
+    pitches.map((pitch, i) => ({ pitch, finger: fingers[i], start: i }))
+
+  it('says to bring a finger over the thumb for the opening of Canon (fingers 3 2 1 3 2 1 2 3)', () => {
+    const notes = run([78, 76, 74, 73, 71, 69, 71, 73], [3, 2, 1, 3, 2, 1, 2, 3])
+    expect(rightHandHint(notes)).toBe(
+      'Right hand: this song moves past five keys. Where finger 3 follows your thumb, bring it over the thumb and keep the thumb loose. Follow the finger numbers.'
+    )
+    expect(rightHandHint(notes)).toContain('Where finger 3 follows your thumb')
+  })
+
+  it('says nothing for a five-finger tune', () => {
+    const up = run([60, 62, 64, 65, 67, 65, 64, 62, 60], [1, 2, 3, 4, 5, 4, 3, 2, 1])
+    expect(rightHandHint(up)).toBe('')
+  })
+
+  it('says "a finger" when it is not finger 3 that crosses', () => {
+    const notes = run([64, 60, 62], [1, 2, 3])
+    expect(rightHandHint(notes)).toContain('Where a finger follows your thumb')
+  })
+
+  it('also catches the thumb passing under a higher finger', () => {
+    expect(rightHandHint(run([60, 62, 64, 65], [1, 2, 3, 1]))).not.toBe('')
+  })
+
+  it('says nothing when there are no fingers or no notes', () => {
+    expect(rightHandHint([])).toBe('')
+    expect(rightHandHint(run([60, 55], [undefined, undefined]))).toBe('')
   })
 })

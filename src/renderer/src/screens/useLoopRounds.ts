@@ -59,7 +59,7 @@ export function useLoopRounds({
   // Clean rounds in a row for this song (in memory only). Two in a row step the tempo up; a tempo change by hand, a
   // restart, a hands or loop change, or a round that was not clean starts the count again.
   const cleanStreak = useRef(0)
-  // What the end of a run or round decided about the tempo: "Nice run. Next time: 70% speed." after a step-up, or the
+  // What the end of a run or round decided about the tempo: "Two clean runs. Speed is now 70%." after a step-up, or the
   // once-more note. One typed value, made here only; it stays until the next run or tempo change.
   const [stepNote, setStepNote] = useState<StepNote | undefined>(undefined)
   // A new run begins: the tempo-change flag, the note and (unless `keepStreak`) the count of clean rounds start again. The

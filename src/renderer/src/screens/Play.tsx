@@ -6,7 +6,7 @@ import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import FallingNotes from '../falling/FallingNotes'
 import { mergeLit } from '../keyboard/lit'
 import { applyEvents, keysDownLine, type KeysState } from '../keyboard/keysDown'
-import { leftHandHint } from '../keyboard/zones'
+import { leftHandHint, rightHandHint } from '../keyboard/zones'
 import Keyboard from '../keyboard/Keyboard'
 import SheetView from '../sheet/SheetView'
 import { useWindowHeight } from '../useWindowHeight'
@@ -111,6 +111,12 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
     const shownLeft = new Set(shownTimed.notes.filter((n) => n.hand === 'left').map((n) => n.id))
     return fingered.notes.filter((n) => shownLeft.has(n.id)).map((n) => n.duration)
   }, [fingered, shownTimed])
+  // The shown right-hand notes with their fingers: they decide whether the right-hand hint is said (only when that hand is asked).
+  const rightNotes = useMemo(() => {
+    if (hands.choice === 'left') return []
+    const shownRight = new Set(shownTimed.notes.filter((n) => n.hand === 'right').map((n) => n.id))
+    return fingered.notes.filter((n) => shownRight.has(n.id))
+  }, [fingered, shownTimed, hands.choice])
 
   // undefined until the first answer from the main process.
   const [piano, setPiano] = useState<MidiStatusReply | undefined>(undefined)
@@ -252,7 +258,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           measures={song.measures}
           onFinger={changeFinger}
           onResetBar={resetBarFingers}
-          handHint={leftHandHint(zones, leftBeats)}
+          handHint={[leftHandHint(zones, leftBeats), rightHandHint(rightNotes)].filter((line) => line !== '').join(' ')}
           loopButtonRef={loopButton}
           handsButtonRef={handsButton}
           speedButtonRef={speedButton}
@@ -312,7 +318,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
         {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} onLoopBars={onLoopBars} onStep={onStep} /> : null}
         <ScoreBlock
           hidden={shownResult !== undefined}
-          line={showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? round : undefined, activity === 'learn' ? 'learn' : 'watch') : listenRound}
+          line={noKeysPlayed ? '' : showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? round : undefined, activity === 'learn' ? 'learn' : 'watch') : listenRound}
         />
         {view.soundLink || piano?.ok === false || noKeysPlayed ? (
           <a href="#/sound" className="button button-secondary">

@@ -47,4 +47,15 @@ describe('staffInWords', () => {
       'Staff with the notes. Right hand: a quarter note on C4, a quarter note on D4, a quarter note on E4, then a rest. Left hand: a quarter note on C3, a quarter note on D3, a quarter note on E3, then a rest.'
     )
   })
+
+  it('says the key signature when there is one, for the d-major step', () => {
+    const step = lessonById('black-keys')!.steps.find((s) => s.id === 'd-major')!
+    expect(staffInWords(step.staff!.notes, step.staff!.keyFifths)).toBe(
+      'Staff with two sharps at the start, F sharp and C sharp, and the notes. Right hand: a half note on F sharp 4, a half note on C sharp 5.'
+    )
+  })
+
+  it('does not mention a key signature when keyFifths is 0 or missing', () => {
+    expect(staffInWords([right(60, 0, 4)], 0)).toBe('Staff with the notes. Right hand: a whole note on C4.')
+  })
 })

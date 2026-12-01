@@ -17,6 +17,9 @@ import { EMPTY_TRACK, keyAgeS, nextOffset, usableStamp, type OffsetTrack } from 
 
 export type KeyMark = 'hit' | 'wrong'
 
+/** The matcher's counts plus `firstTry`, the Learn figure (notes right first time so far). */
+export type LiveSummary = MatchSummary & { firstTry: number }
+
 /** How long a mark stays on a key. */
 // The same second as the badge fade in Keyboard.module.css, so a mark never pops out in the middle of the fade.
 const KEY_MARK_MS = 1000
@@ -40,7 +43,7 @@ export interface UseMatchingOptions {
 
 export interface Matching {
   /** The published counts; `firstTry` is the Learn figure (notes right first time so far). */
-  summary: MatchSummary & { firstTry: number }
+  summary: LiveSummary
   /** Marks on the song notes, for the falling notes. Changes without a React render. */
   marks: NoteMarks
   /** Marks on the piano keys for a moment after a press. */
@@ -56,7 +59,7 @@ export interface Matching {
    * how many notes had the right key as their first press (a wrong key before it takes the note out; a key of a chord
    * pressed right before the wrong one still counts).
    */
-  readSummary: () => MatchSummary & { firstTry: number }
+  readSummary: () => LiveSummary
   /** The times of the slips of the run so far (missed and late notes, wrong keys), read from the matcher itself. */
   readSlipTimes: () => number[]
   /**
@@ -70,7 +73,7 @@ export interface Matching {
   rightKey: (pitch: number) => void
 }
 
-function sameSummary(a: MatchSummary & { firstTry: number }, b: MatchSummary & { firstTry: number }): boolean {
+function sameSummary(a: LiveSummary, b: LiveSummary): boolean {
   return (
     a.firstTry === b.firstTry &&
     a.total === b.total &&
@@ -108,7 +111,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
   const [marks] = useState(() => new NoteMarks())
   const [first] = useState(() => createMatcher(notes, { windowS }))
   const matcher = useRef<Matcher>(first)
-  const [summary, setSummary] = useState<MatchSummary & { firstTry: number }>(() => ({ ...first.summary(), firstTry: 0 }))
+  const [summary, setSummary] = useState<LiveSummary>(() => ({ ...first.summary(), firstTry: 0 }))
   const [keyMarks, setKeyMarks] = useState<ReadonlyMap<number, KeyMark>>(() => new Map())
   const [keySeq, setKeySeq] = useState<ReadonlyMap<number, number>>(() => new Map())
   const seqCounter = useRef(0)
@@ -125,10 +128,13 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
   const live = useLatest({ active, clock, notes, others, raw, windowS })
   const keyTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
 
+  // The counts right now, read from the matcher itself.
+  const current = useCallback((): LiveSummary => ({ ...matcher.current.summary(), firstTry: firstTry.current }), [])
+
   const publish = useCallback(() => {
-    const next = { ...matcher.current.summary(), firstTry: firstTry.current }
+    const next = current()
     setSummary((prev) => (sameSummary(prev, next) ? prev : next))
-  }, [])
+  }, [current])
 
   const markKeys = useCallback((pressed: Map<number, KeyMark>) => {
     setKeyMarks((prev) => {
@@ -296,7 +302,7 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
     [markKeys]
   )
 
-  const readSummary = useCallback(() => ({ ...matcher.current.summary(), firstTry: firstTry.current }), [])
+  const readSummary = current
   const readSlipTimes = useCallback(
     () => slipTimes(matcher.current.results(), new Map(live.current.notes.map((n) => [n.id, n.startS])), matcher.current.wrongPresses()),
     [live]

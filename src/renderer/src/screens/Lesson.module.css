@@ -54,6 +54,7 @@
 
 .note {
   margin: 0;
+  max-width: 64ch;
   font-size: var(--text-md);
   color: var(--text-muted);
 }
@@ -120,6 +121,7 @@
 
 .litKeys {
   margin: 0;
+  max-width: 64ch;
   font-size: var(--text-md);
   color: var(--text-muted);
 }

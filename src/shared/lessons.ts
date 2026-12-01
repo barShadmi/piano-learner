@@ -20,6 +20,8 @@ export interface LessonStep {
   staff?: {
     /** Print the letter (C, D, E ...) under each note. */
     letters?: boolean
+    /** Key signature: sharps count up, flats count down. 2 is D major. Default 0. */
+    keyFifths?: number
     notes: { pitch: number; hand: 'right' | 'left'; start: number; duration: number }[]
   }
   /** Said when Bar presses the same letter in another octave instead of the one asked for. */
@@ -330,9 +332,9 @@ export const LESSONS: readonly Lesson[] = [
       },
       {
         id: 'sharp',
-        title: 'A sharp is the black key to the right',
+        title: 'Sharps: the black key to the right',
         text: [
-          'A sharp (written ♯) is the black key just right of a white key, like F♯ just right of F.',
+          'The ♯ sign is called a sharp. It means the black key just right of a white key, like F♯ just right of F.',
           'E and B have no black key on their right. The next key up is the white F or C.',
           'Play F, then F♯.'
         ],
@@ -353,9 +355,16 @@ export const LESSONS: readonly Lesson[] = [
         title: 'Canon is in D major',
         text: [
           "The 'in D' in the name means the song is built around the note D. Musicians call this D major.",
-          'Every F and C is played as F♯ and C♯. The two ♯ signs at the start of each staff say this. They are called the key signature.'
+          'Every F and every C is played as F♯ and C♯. The two ♯ signs at the start of each staff say this. They are called the key signature.'
         ],
-        show: { notes: [61, 66], hand: 'right' }
+        show: { notes: [61, 66], hand: 'right' },
+        staff: {
+          keyFifths: 2,
+          notes: [
+            { pitch: 66, hand: 'right', start: 0, duration: 2 },
+            { pitch: 73, hand: 'right', start: 2, duration: 2 }
+          ]
+        }
       },
       {
         id: 'd-position',

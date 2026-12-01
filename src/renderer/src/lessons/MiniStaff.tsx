@@ -11,12 +11,12 @@ type Status = 'drawing' | 'ready' | 'failed'
 
 const COULD_NOT_DRAW = 'The notes could not be drawn as a staff.'
 
-function lessonSong(notes: StaffNotes): Song {
+function lessonSong(notes: StaffNotes, keyFifths: number): Song {
   return {
     formatVersion: 1,
     id: 'lesson-staff',
     title: 'Lesson',
-    keyFifths: 0,
+    keyFifths,
     measures: [{ index: 0, start: 0, timeSignature: { beats: 4, beatUnit: 4 } }],
     tempos: [{ start: 0, bpm: 60 }],
     notes: notes.map((n, i) => ({ id: `n${i}`, pitch: n.pitch, start: n.start, duration: n.duration, hand: n.hand })),
@@ -64,12 +64,14 @@ function handPhrase(notes: StaffNotes): string {
 }
 
 // "Right hand: four eighth notes on C4, then a rest. Left hand: ..." Notes in the order they are played.
-export function staffInWords(notes: StaffNotes): string {
+export function staffInWords(notes: StaffNotes, keyFifths = 0): string {
   const part = (hand: 'right' | 'left'): string | undefined => {
     const mine = notes.filter((n) => n.hand === hand)
     return mine.length > 0 ? `${hand === 'right' ? 'Right hand' : 'Left hand'}: ${handPhrase(mine)}.` : undefined
   }
-  return ['Staff with the notes.', part('right'), part('left')].filter(Boolean).join(' ')
+  const opening =
+    keyFifths === 2 ? 'Staff with two sharps at the start, F sharp and C sharp, and the notes.' : 'Staff with the notes.'
+  return [opening, part('right'), part('left')].filter(Boolean).join(' ')
 }
 
 // Puts the letter of each pitched note under it, as a lyric. A lyric goes last inside its note.
@@ -100,10 +102,18 @@ function fitToContent(host: HTMLElement): void {
   }
 }
 
-export default function MiniStaff({ notes, letters = false }: { notes: StaffNotes; letters?: boolean }) {
+export default function MiniStaff({
+  notes,
+  letters = false,
+  keyFifths = 0
+}: {
+  notes: StaffNotes
+  letters?: boolean
+  keyFifths?: number
+}) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('drawing')
-  const song = useMemo(() => lessonSong(notes), [notes])
+  const song = useMemo(() => lessonSong(notes, keyFifths), [notes, keyFifths])
 
   useEffect(() => {
     const host = hostRef.current
@@ -154,7 +164,7 @@ export default function MiniStaff({ notes, letters = false }: { notes: StaffNote
     <div className={styles.staff} data-mini-staff={status}>
       <div
         ref={hostRef}
-        {...(status === 'ready' ? { role: 'img', 'aria-label': staffInWords(notes) } : {})}
+        {...(status === 'ready' ? { role: 'img', 'aria-label': staffInWords(notes, keyFifths) } : {})}
       />
       {status === 'drawing' ? <p className={styles.note}>Drawing the notes…</p> : null}
       {status === 'failed' ? (

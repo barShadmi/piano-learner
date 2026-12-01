@@ -367,8 +367,9 @@ test('Listen asks for the song to be heard; with no sound it says why and the fa
       timeout: 10_000
     })
     await expect(window.getByRole('link', { name: 'Open Sound' })).toHaveAttribute('href', '#/sound')
-    // The song runs without sound: Watch shows as the mode that is on and Pause works.
-    await expect(window.getByRole('button', { name: 'Play along', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    // The song runs without sound: Listen stays the mode that is on (no Play along, no score) and Pause works.
+    await expect(window.getByRole('button', { name: 'Listen', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.getByRole('button', { name: 'Play along', exact: true })).toHaveAttribute('aria-pressed', 'false')
     await expect(window.getByRole('button', { name: 'Pause' })).toHaveAttribute('aria-disabled', 'false')
 
     // The notes keep falling without sound.
@@ -445,7 +446,7 @@ test('Watch checks the keys against the song: a check on a hit, a cross on a wro
 })
 
 // Learn: the song stops at each note and waits. The sample's first note is a left-hand D3 (note 50) at song time 0,
-// and the next note is A3 (note 57), so the waiting line names D3 first, then A3.
+// the next stop is A3 (note 57) at 0.5 s, and the one after is D4 (note 62), so the waiting line names D3, then A3, then D4.
 test('Learn waits for the keys: the song holds at a note, a wrong key does not release it, and the right key moves it on', async () => {
   test.setTimeout(90_000)
   const app = await launch()
@@ -457,7 +458,7 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
-    const matchLine = window.locator('[data-match-line]').filter({ hasText: /Right \d+/ })
+    const matchLine = window.locator('[data-match-line]').filter({ hasText: /Right (first time )?\d+/ })
 
     // The Learn button is at least 44 px high and is off until pressed.
     const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
@@ -481,24 +482,35 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
     })
     if (shots) await window.screenshot({ path: path.join(shots, 'learn-light.png') })
 
-    // A wrong key does not release the song: it is counted and the waiting line stays.
-    await pressKeys(app, [40])
-    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right first time 0 · Wrong keys 1$/ })).toBeVisible({
+    // The right key moves the song on: the hit is counted (right first time 1) and the waiting line changes to the next note (A3).
+    await pressKeys(app, [50])
+    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right first time 1 · Wrong keys 0$/ })).toBeVisible({
       timeout: 3000
     })
-    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible()
+    await expect(waitLine).toHaveText(/^Waiting for you: A3 \(/, { timeout: 5000 })
+    // The fake piano keeps keys held (a real one lets go): let go, so the next key starts from nothing held.
+    await releaseKeys(app, [50])
+
+    // A wrong key at A3 does not release the song: it is counted and the waiting line stays on A3.
+    await pressKeys(app, [40])
+    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right first time 1 · Wrong keys 1$/ })).toBeVisible({
+      timeout: 3000
+    })
+    await expect(waitLine).toHaveText(/^Waiting for you: A3 \(/)
+    await releaseKeys(app, [40])
 
     await window.evaluate(() => {
       document.documentElement.dataset.theme = 'dark'
     })
     if (shots) await window.screenshot({ path: path.join(shots, 'learn-dark.png') })
 
-    // The right key moves the song on: the hit is counted and the waiting line changes to the next note (A3).
-    await pressKeys(app, [50])
-    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right first time 0 · Wrong keys 1$/ })).toBeVisible({
+    // The right key for A3 moves the song on: the count stays (1 right first time, 1 wrong key) and the waiting line changes to D4.
+    await pressKeys(app, [57])
+    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right first time 1 · Wrong keys 1$/ })).toBeVisible({
       timeout: 3000
     })
-    await expect(waitLine).toHaveText(/^Waiting for you: A3 \(/, { timeout: 5000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: D4 \(/, { timeout: 5000 })
+    await releaseKeys(app, [57])
 
     // Restart song clears the counts and the waiting line.
     await window.getByRole('button', { name: 'Restart song' }).click()
@@ -994,6 +1006,12 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
         expect(card.y + card.height).toBeLessThanOrEqual(lanes.y + lanes.height)
         expect(box.y).toBeGreaterThanOrEqual(card.y)
         expect(box.y + box.height).toBeLessThanOrEqual(card.y + card.height)
+        // The buttons line up with the text column: their left edge is the score column's (the column is aria-hidden, but it has a box).
+        const scoreCol = (await window.locator('[data-score-col]').boundingBox())!
+        for (const buttonBox of await window.locator('[data-result-card] button').all()) {
+          const at = (await buttonBox.boundingBox())!
+          expect(Math.abs(at.x - scoreCol.x)).toBeLessThanOrEqual(1)
+        }
       } else {
         // In the row the button is a whole 44 px control inside the row, and the text beside it is not cut by it.
         const body = (await window.locator('[data-result-row]').boundingBox())!
@@ -1122,17 +1140,23 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     // The fake piano keeps keys held (a real one lets go): let go, so the next key starts from nothing held.
     await releaseKeys(app, [50])
 
-    // A key that neither hand has is a wrong key.
-    await pressKeys(app, [100])
-    await expect(matchLine).toHaveText('Right first time 0 · Wrong keys 1', { timeout: 3000 })
-    await expect(waitLine).toHaveText(/^Waiting for you: F♯5 \(/)
-    await releaseKeys(app, [100])
-
-    // The right-hand key moves the song on to the next right-hand note (E5).
+    // The right-hand key for F♯5 is hit first: the count reads right first time 1, and the song moves on to E5.
     await pressKeys(app, [78])
-    await expect(matchLine).toHaveText('Right first time 0 · Wrong keys 1', { timeout: 3000 })
+    await expect(matchLine).toHaveText('Right first time 1 · Wrong keys 0', { timeout: 3000 })
     await expect(waitLine).toHaveText(/^Waiting for you: E5 \(/, { timeout: 5000 })
     await releaseKeys(app, [78])
+
+    // A key that neither hand has is a wrong key, at E5: the count reads right first time 1, wrong keys 1, and the song waits on E5.
+    await pressKeys(app, [100])
+    await expect(matchLine).toHaveText('Right first time 1 · Wrong keys 1', { timeout: 3000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: E5 \(/)
+    await releaseKeys(app, [100])
+
+    // The right-hand key for E5 moves the song on to the next right-hand note (D5); the counts stay the same.
+    await pressKeys(app, [76])
+    await expect(matchLine).toHaveText('Right first time 1 · Wrong keys 1', { timeout: 3000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: D5 \(/, { timeout: 5000 })
+    await releaseKeys(app, [76])
 
     // A second run to the end. At each stop a left-hand key sounding then is pressed first (not asked, not wrong),
     // then the right-hand key. It ends with all 8 right-hand notes hit and no wrong key.
