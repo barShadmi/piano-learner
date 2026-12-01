@@ -14,7 +14,9 @@ export type LabelSizes = {
 }
 
 export type Mark =
-  | { kind: 'label'; text: string; size: number }
+  // `stripe` is set when the text is the finger digit alone (hand and finger did not fit the lane): the hand is then shown
+  // by an edge stripe on its own side, and the digit sits in the room left beside the stripe.
+  | { kind: 'label'; text: string; size: number; stripe?: Hand }
   // Too small for any text: an edge stripe shows the hand (right edge for right, left edge for left).
   // A short note with a finger also shows the finger digit just above its box (the hand stays in the stripe).
   | { kind: 'stripe'; side: Hand; digit?: { text: string; size: number } }
@@ -25,9 +27,15 @@ const FULL: Record<Hand, readonly string[]> = {
   left: ['L', 'L1', 'L2', 'L3', 'L4', 'L5']
 }
 
+/** How far from its own edge a hand stripe reaches into a note `width` px wide (the stripe and the gap before it). */
+export function stripeBand(width: number, inset: number): number {
+  return Math.min(inset, width / 3) * 1.5
+}
+
 /**
- * Tries, in order: hand and finger at the larger size, the same at the smaller size,
- * the hand letter alone at the larger size, then at the smaller size. Otherwise an edge stripe, so the hand is never colour alone.
+ * Tries, in order: hand and finger at the larger size, then at the smaller size. A note with a finger whose lane is too
+ * narrow for that shows the finger digit alone inside the box, with the hand edge stripe beside it. A note with no finger
+ * shows the hand letter alone (larger, then smaller size). Otherwise an edge stripe, so the hand is never colour alone.
  * A stripe note that has a finger also gets its digit above the box, when the digit fits the lane width and `roomAbove`
  * (the free px between this note's top and the note above it in the same lane) holds the digit and its gap.
  */
@@ -42,14 +50,15 @@ export function chooseLabel(
   const letter = FULL[hand][0]
   const full = finger === undefined ? letter : FULL[hand][finger]
   const sizeList = [sizes.md, sizes.sm]
-  const texts = full === letter ? [letter] : [full, letter]
-  for (const text of texts) {
-    for (const size of sizeList) {
-      if (size + sizes.inset <= height && sizes.textWidth(text, size) <= width) return { kind: 'label', text, size }
-    }
+  for (const size of sizeList) {
+    if (size + sizes.inset <= height && sizes.textWidth(full, size) <= width) return { kind: 'label', text: full, size }
   }
   if (finger !== undefined) {
     const digit = String(finger)
+    const free = width - stripeBand(width, sizes.inset)
+    for (const size of sizeList) {
+      if (size + sizes.inset <= height && sizes.textWidth(digit, size) <= free) return { kind: 'label', text: digit, size, stripe: hand }
+    }
     if (sizes.sm + sizes.inset <= roomAbove && sizes.textWidth(digit, sizes.sm) <= width) {
       return { kind: 'stripe', side: hand, digit: { text: digit, size: sizes.sm } }
     }

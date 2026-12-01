@@ -108,6 +108,27 @@ describe('drawNote', () => {
     expect(s.label.y).toBe(-theme.labels.inset)
   })
 
+  it('a note whose lane is too narrow for hand and finger shows the digit alone inside the box with the hand stripe', () => {
+    const s = makeSlot()
+    drawNote(s, note(), 14, 120, undefined, false, theme, 0)
+    expect(s.label.visible).toBe(true)
+    expect(s.label.text).toBe('2')
+    expect(calls(s)).toContain('rect')
+    // The right-hand stripe is on the right edge, so the digit sits left of the lane's middle, inside the box.
+    expect(s.label.x).toBeLessThan(7)
+    expect(s.label.y).toBe(120 - theme.labels.inset)
+  })
+
+  it('a note with a label keeps its hit mark clear of the label, and a box too short for both omits the mark', () => {
+    const tall = makeSlot()
+    drawNote(tall, note(), 14, 120, 'hit', false, theme, 0)
+    expect(calls(tall).filter((c) => c === 'lineTo')).toHaveLength(2)
+    // 12 px digit + 4 inset = 16 px reserved; a 20 px box has no room for a mark above it.
+    const short = makeSlot()
+    drawNote(short, note(), 14, 20, 'hit', false, theme, 0)
+    expect(calls(short).filter((c) => c === 'lineTo')).toHaveLength(0)
+  })
+
   it('a short note with the next note right above it keeps the stripe and no digit', () => {
     const s = makeSlot()
     drawNote(s, note(), 40, 10, undefined, false, theme, 0, 5)

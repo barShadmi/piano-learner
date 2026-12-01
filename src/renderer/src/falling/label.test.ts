@@ -29,13 +29,17 @@ describe('chooseLabel', () => {
       size: 12
     })
   })
-  it('drops the finger and keeps the hand letter when R3 does not fit', () => {
-    // The letter alone at 16 needs 8 px; R3 at 12 needs 12 px.
-    expect(chooseLabel('right', 3, 10, 60, sizes)).toEqual({
-      kind: 'label',
-      text: 'R',
-      size: 16
-    })
+  it('draws the finger digit alone with the hand edge stripe when hand and finger do not fit a 13 px lane', () => {
+    // R3 at 14 is 14 px wide; the digit is 7 px and the stripe band 6 px, so 13 px holds both.
+    const lane = { md: 16, sm: 14, inset: 4, textWidth }
+    expect(chooseLabel('right', 3, 13, 60, lane)).toEqual({ kind: 'label', text: '3', size: 14, stripe: 'right' })
+    expect(chooseLabel('left', 3, 13, 60, lane)).toEqual({ kind: 'label', text: '3', size: 14, stripe: 'left' })
+  })
+  it('never shows the hand letter alone for a note that has a finger', () => {
+    for (let w = 0; w <= 60; w += 1) {
+      const m = chooseLabel('right', 3, w, 60, sizes)
+      if (m.kind === 'label') expect(m.text === 'R' || m.text === 'L').toBe(false)
+    }
   })
   it('puts a stripe on the right edge of a right-hand note too narrow for a letter', () => {
     expect(chooseLabel('right', 3, 5, 60, sizes)).toEqual({ kind: 'stripe', side: 'right' })
@@ -62,6 +66,7 @@ describe('chooseLabel', () => {
           for (let h = 0; h <= 60; h += 3) {
             const m = chooseLabel(hand, finger, w, h, sizes)
             if (m.kind === 'stripe') expect(m.side).toBe(hand)
+            else if (m.stripe !== undefined) expect(m.stripe).toBe(hand)
             else expect(m.text.startsWith(hand === 'right' ? 'R' : 'L')).toBe(true)
           }
         }

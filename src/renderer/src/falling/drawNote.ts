@@ -3,7 +3,7 @@
 import { BitmapText, Container, Graphics } from 'pixi.js'
 import type { NoteTiming } from '../../../shared/timedNotes'
 import { dashedRectSegments } from './dashes'
-import { chooseLabel } from './label'
+import { chooseLabel, stripeBand } from './label'
 import { markBox } from './markBox'
 import type { NoteMark } from './noteMarks'
 import { FONT_BASE_PX, FONT_NAME, type Theme } from './pixiSetup'
@@ -68,6 +68,11 @@ export function drawNote(s: Slot, n: NoteTiming, w: number, h: number, mark: Not
   const choice = chooseLabel(n.hand, n.finger, w, h, t.labels, roomAbove)
   const textColour = n.hand === 'right' ? t.rightText : t.leftText
   s.label.visible = !faded && (choice.kind === 'label' || choice.digit !== undefined)
+  // The hand's edge stripe: always on a stripe note, and beside a digit-alone label. The mark and that digit keep to the room beside it.
+  const stripeSide = choice.kind === 'stripe' ? choice.side : choice.stripe
+  const band = stripeSide === undefined ? 0 : stripeBand(w, t.labels.inset)
+  const freeX = stripeSide === 'left' ? band : 0
+  const freeW = w - band
   // A faded note (not asked of Bar) is a plain faint block: the label, stripe and mark go too, so colour is never the only sign.
   if (faded) {
     s.label.text = ''
@@ -86,20 +91,24 @@ export function drawNote(s: Slot, n: NoteTiming, w: number, h: number, mark: Not
       s.label.y = -t.labels.inset
     }
   } else {
+    if (choice.stripe !== undefined) {
+      const sw = Math.min(t.labels.inset, w / 3)
+      s.g.rect(choice.stripe === 'right' ? w - sw / 2 - sw : sw / 2, 0, sw, h).fill(textColour)
+    }
     s.label.text = choice.text
     s.label.style.fontSize = choice.size
     s.label.tint = textColour
-    s.label.x = w / 2
+    s.label.x = freeX + freeW / 2
     s.label.y = h - t.labels.inset
   }
   if (mark !== undefined && !faded) {
     // A check (hit) or a cross (missed) at the top of the note, below any label. Shape, not colour, tells them apart.
     const reserve = choice.kind === 'label' ? choice.size + t.labels.inset : 0
     // A short note shrinks the mark and its padding (markBox), so it still shows one when it has no room for a label.
-    const box = markBox(w, h, reserve, t.labels, t.markMin)
+    const box = markBox(freeW, h, reserve, t.labels, t.markMin)
     if (box !== undefined) {
       const { size, pad } = box
-      const x0 = (w - size) / 2
+      const x0 = freeX + (freeW - size) / 2
       const y0 = pad
       if (mark === 'hit') {
         s.g.moveTo(x0, y0 + size * 0.55).lineTo(x0 + size * 0.4, y0 + size).lineTo(x0 + size, y0)
