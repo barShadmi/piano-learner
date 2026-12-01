@@ -1512,6 +1512,13 @@ test('at the smallest window the falling notes area is at least 250 px tall', as
       window.locator('[data-frames]').evaluate((el) => el.getBoundingClientRect().height)
     const idle = await area()
     expect(idle).toBeGreaterThanOrEqual(250)
+    // Wider letters (a different font, or letter-spacing 0.06em) with the engine unreachable: the piano line must stay on the
+    // hint row, so the area still has its 250 px. (The longest piano line is the one shown here.)
+    await expect(window.getByText(/^Can't reach the piano\./)).toBeVisible()
+    const wide = await window.addStyleTag({ content: 'body, body * { letter-spacing: 0.06em !important }' })
+    await expect.poll(area, { timeout: 10_000 }).toBeGreaterThanOrEqual(250)
+    await wide.evaluate((el) => (el as Element).remove())
+    await expect.poll(area, { timeout: 10_000 }).toBe(idle)
     // A failed Listen shows its reason and the Open Sound link: the area must not move.
     await window.getByRole('button', { name: 'Listen', exact: true }).click()
     await expect(window.getByRole('link', { name: 'Open Sound' })).toBeVisible({ timeout: 10_000 })
