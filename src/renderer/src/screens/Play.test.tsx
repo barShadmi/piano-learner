@@ -899,6 +899,19 @@ describe('Play: the score at the end of a run', () => {
     expect(text()).toContain('let go of each note as you play the next. Move up through each group of four, then jump back down for the next group. You do not need to hold them.')
   })
 
+  it('the Hands panel shows the same left-hand hint under the choices, and the right hand alone has none', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Hands/))
+    const panel = (): string => host.querySelector('#play-hands-panel')?.textContent ?? ''
+    expect(panel()).toContain('Left hand: let go of each note as you play the next.')
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/^Hands/))
+    expect(panel()).not.toContain('let go of each note')
+  })
+
   it('the right hand alone gets no left-hand hint', async () => {
     seed('hands', { choice: 'right', other: 'hear' })
     await showPlay()

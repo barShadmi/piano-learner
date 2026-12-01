@@ -22,7 +22,7 @@
   position: relative;
   box-sizing: border-box;
   width: 100%;
-  padding: 0 var(--space-4) var(--space-3);
+  padding: var(--space-2) var(--space-4) var(--space-3);
 }
 
 /* The hidden second host: the next bars of a long song are drawn into it ahead of time and it is swapped in at the boundary.

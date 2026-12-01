@@ -23,7 +23,8 @@ function Segmented<T extends string>({
   value,
   options,
   onChange,
-  disabledOptions
+  disabledOptions,
+  describedBy
 }: {
   labelledBy: string
   name: string
@@ -32,9 +33,11 @@ function Segmented<T extends string>({
   onChange: (value: T) => void
   /** Choices that cannot be picked, with the reason shown as the title. */
   disabledOptions?: ReadonlyMap<T, string>
+  /** The id of the text that explains the choices (why one cannot be picked). */
+  describedBy?: string
 }) {
   return (
-    <div role="radiogroup" aria-labelledby={labelledBy} className={styles.viewSwitch}>
+    <div role="radiogroup" aria-labelledby={labelledBy} aria-describedby={describedBy} className={styles.viewSwitch}>
       {options.map(([option, text]) => (
         <label key={option} className={styles.viewOption} title={disabledOptions?.get(option)}>
           <input
@@ -62,6 +65,7 @@ function HandsMenu({
   onChange,
   belowId,
   noNotesFor,
+  handHint,
   buttonRef
 }: {
   hands: HandsSetting
@@ -69,6 +73,8 @@ function HandsMenu({
   belowId?: string
   /** Hands the song has no notes for. Such a hand cannot be picked (unless it is the one already chosen). */
   noNotesFor?: readonly Hand[]
+  /** The left-hand hint, when the song's left hand travels. It is shown in the panel, which is drawn over the notes and takes no room. */
+  handHint?: string
   /** The header button, so the screen can move focus to it (after a next-step button changed the hand). */
   buttonRef?: RefObject<HTMLButtonElement | null>
 }) {
@@ -76,6 +82,8 @@ function HandsMenu({
   for (const hand of noNotesFor ?? []) {
     if (hands.choice !== hand) disabledOptions.set(hand, `This song has no ${hand}-hand notes`)
   }
+  const missing = (noNotesFor ?? []).filter((hand) => hands.choice !== hand)
+  const reason = missing.length === 0 ? undefined : `This song has no ${missing.join(' or ')}-hand notes.`
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const ownButton = useRef<HTMLButtonElement>(null)
@@ -124,7 +132,7 @@ function HandsMenu({
         <div id="play-hands-panel" role="group" aria-label="Hands" tabIndex={-1} className={styles.handsPanel} style={placement}>
           <div className={styles.handsRow}>
             <span className={styles.handsLabel} id="play-hands-label">
-              Practice
+              Hands
             </span>
             <Segmented
               labelledBy="play-hands-label"
@@ -132,9 +140,16 @@ function HandsMenu({
               value={hands.choice}
               options={HAND_OPTIONS}
               disabledOptions={disabledOptions}
+              describedBy={reason === undefined ? undefined : 'play-hands-reason'}
               onChange={(choice) => onChange({ ...hands, choice })}
             />
           </div>
+          {reason !== undefined ? (
+            <p className={styles.panelHint} id="play-hands-reason">
+              {reason}
+            </p>
+          ) : null}
+          {handHint ? <p className={styles.panelHint}>{handHint}</p> : null}
           {hands.choice !== 'both' ? (
             <div className={styles.handsRow}>
               <span className={styles.handsLabel} id="play-other-label">

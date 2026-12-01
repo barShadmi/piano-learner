@@ -92,7 +92,7 @@ export default function PlayControls({
           Speed up after 2 clean runs
         </label>
       </div>
-      <HandsMenu buttonRef={handsButtonRef} hands={hands} onChange={onHands} belowId="play-legend" noNotesFor={noNotesFor} />
+      <HandsMenu buttonRef={handsButtonRef} hands={hands} onChange={onHands} belowId="play-legend" noNotesFor={noNotesFor} handHint={handHint} />
       <LoopMenu buttonRef={loopButtonRef} loop={loop} barCount={barCount} onChange={onLoop} belowId="play-legend" />
       <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} belowId="play-legend" handHint={handHint} />
     </div>

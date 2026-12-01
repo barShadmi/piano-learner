@@ -87,6 +87,9 @@
 /* The Practice cluster: one group, side by side, in a quiet frame with its own label. It wraps when the window is narrow. */
 .practice {
   box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  align-self: flex-start;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

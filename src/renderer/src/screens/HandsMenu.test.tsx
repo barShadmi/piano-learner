@@ -47,7 +47,7 @@ describe('HandsMenu', () => {
     expect(panel()!.getAttribute('aria-label')).toBe('Hands')
     const groups = [...host.querySelectorAll('[role="radiogroup"]')]
     expect(groups.map((g) => document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent)).toEqual([
-      'Practice',
+      'Hands',
       'Other hand in Listen'
     ])
   })
@@ -93,9 +93,9 @@ describe('HandsMenu', () => {
       )
     await render('both')
     await open()
-    expect(labels()).toEqual(['Practice'])
+    expect(labels()).toEqual(['Hands'])
     await render('left')
-    expect(labels()).toEqual(['Practice', 'Other hand in Listen'])
+    expect(labels()).toEqual(['Hands', 'Other hand in Listen'])
   })
 
   it('disables a hand the song has no notes for, with a title that says why, and keeps the others on', async () => {
@@ -116,5 +116,33 @@ describe('HandsMenu', () => {
     })
     await open()
     expect(host.querySelector('input[value="right"]')!.closest('label')!.getAttribute('title')).toBe('This song has no right-hand notes')
+  })
+
+  it('says in visible text under the choices why a hand cannot be picked, and the choices point to it', async () => {
+    await act(async () => {
+      root.render(<HandsMenu hands={{ choice: 'right', other: 'hear' }} noNotesFor={['left']} onChange={() => undefined} />)
+    })
+    await open()
+    const reason = [...host.querySelectorAll('#play-hands-panel p')].find((p) => p.textContent === 'This song has no left-hand notes.')
+    expect(reason).toBeDefined()
+    const group = host.querySelector('[role="radiogroup"]')!
+    expect(group.getAttribute('aria-describedby')).toBe(reason!.id)
+    // It comes after the choices, in the same panel.
+    expect(group.compareDocumentPosition(reason!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('has no reason text and no aria-describedby when every hand has notes', async () => {
+    await open()
+    expect(host.querySelector('[role="radiogroup"]')!.hasAttribute('aria-describedby')).toBe(false)
+    expect(panel()!.textContent).not.toContain('no left-hand notes')
+  })
+
+  it('shows the left-hand hint in the panel when the song gives one, and not otherwise', async () => {
+    await open()
+    expect(panel()!.textContent).not.toContain('let go of each note')
+    await act(async () => {
+      root.render(<HandsMenu hands={{ choice: 'right', other: 'hear' }} handHint="Left hand: let go of each note." onChange={() => undefined} />)
+    })
+    expect(panel()!.textContent).toContain('Left hand: let go of each note.')
   })
 })
