@@ -120,6 +120,8 @@ export interface ScoreParts {
   percent: string
   /** What the big percent measures when it needs saying (Learn: first-try accuracy); empty for Play along. */
   label: string
+  /** The big figures with a short caption under each: Play along has right notes and on time, Learn has one. */
+  figures: ReadonlyArray<{ value: string; caption: string }>
   counts: string
   timing: string
 }
@@ -131,9 +133,18 @@ export function scoreParts(score: RunScore): ScoreParts {
       : score.hit === 0
         ? 'On time: none played.'
         : `On time: ${score.onTime} of ${score.hit} (${score.timingPercent ?? 0}%). Early ${score.early}, late ${score.late}.`
+  const percent = `${score.pitchPercent}%`
+  const label = score.mode === 'learn' ? 'Right first time' : ''
   return {
-    percent: `${score.pitchPercent}%`,
-    label: score.mode === 'learn' ? 'Right first time' : '',
+    percent,
+    label,
+    figures:
+      score.mode === 'learn'
+        ? [{ value: percent, caption: label }]
+        : [
+            { value: percent, caption: 'right notes' },
+            { value: `${score.timingPercent ?? 0}%`, caption: 'on time' }
+          ],
     counts: `Right notes: ${score.hit} of ${score.total}. Wrong keys: ${score.wrong}.`,
     timing
   }

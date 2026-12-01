@@ -700,14 +700,16 @@ describe('Play: the score at the end of a run', () => {
     expect(lit).toHaveLength(0)
   })
 
-  it('the sheet result row shows the percent once, with the label next to it', async () => {
+  it('the sheet result row shows the percent once, with the label as its caption', async () => {
     localStorage.setItem(`layout:${SONG}`, 'both')
     await showPlay()
     await click(buttonNamed(/^Learn/))
     await learnWholeSong()
     const row = host.querySelector('[data-result-row]')!
-    expect(row.textContent).toContain('Right first time · Right ')
+    expect(row.querySelector('[data-figure]')?.textContent).toBe('100%Right first time')
+    expect(row.textContent).toContain('Right 72 of 72')
     expect(row.textContent?.match(/100%/g)).toHaveLength(1)
+    expect(row.textContent?.match(/Right first time/g)).toHaveLength(1)
   })
 
   it('a right-hand best saved at a slower tempo does not count as done: the next step is still the other hand', async () => {
@@ -815,6 +817,37 @@ describe('Play: the score at the end of a run', () => {
     expect(row.textContent).toContain(sentence)
     expect(row.textContent?.match(/Clean run\./g)).toHaveLength(1)
     expect(host.querySelector('[data-next-step]')).not.toBeNull()
+  })
+
+  it('the result buttons sit inside the card box under the text, and the overlay fades the card and the buttons together', async () => {
+    seed('tempo', { percent: 50, auto: false })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    const overlay = host.querySelector('[data-result-overlay]')!
+    const box = overlay.querySelector('[data-result-box]')!
+    const button = host.querySelector('[data-next-step]')!
+    expect(box.contains(button)).toBe(true)
+    // The text is the hidden picture; the button is not inside it, and it comes after it.
+    const picture = box.querySelector('[data-result-card]')!
+    expect(picture.getAttribute('aria-hidden')).toBe('true')
+    expect(picture.contains(button)).toBe(false)
+    expect(picture.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('a Play along card has two figures with captions, a Learn card has one', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await press(100)
+    await act(async () => falling.props!.onEnd())
+    const figures = (): string[] => [...host.querySelectorAll('[data-result-card] [data-figure]')].map((el) => el.textContent ?? '')
+    expect(figures()).toEqual(['0%right notes', '0%on time'])
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await learnWholeSong()
+    expect(figures()).toEqual(['100%Right first time'])
   })
 
   it('the next-step button for a hand that starts earlier begins at that hand\'s first note', async () => {

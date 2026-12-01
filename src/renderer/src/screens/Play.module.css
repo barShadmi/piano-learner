@@ -316,29 +316,63 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
   pointer-events: none;
+  /* The whole overlay (card and buttons) fades in when the run ends. The global reduced-motion rule (base.css) shortens this to 1 ms. */
+  transition: opacity var(--dur-fast) var(--ease);
 }
 
+@starting-style {
+  .resultOverlay {
+    opacity: 0;
+  }
+}
+
+/* The box: the picture of the result, and under it the buttons. */
 .resultCard {
   box-sizing: border-box;
   max-width: 100%;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
   background: var(--surface);
   border: 2px solid var(--border-strong);
   border-radius: var(--radius-3);
   pointer-events: none;
-  /* It fades in when the run ends. The global reduced-motion rule (base.css) shortens this to 1 ms. */
-  transition: opacity var(--dur-fast) var(--ease);
 }
 
-@starting-style {
-  .resultCard {
-    opacity: 0;
-  }
+.resultBody {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 100%;
+}
+
+/* One figure (Learn) or two of the same size (Play along), each with its caption under it. */
+.figures {
+  flex: 0 0 auto;
+  display: flex;
+  gap: var(--space-4);
+}
+
+.figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.figureValue {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text);
+}
+
+.figureCaption {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 
 /* The Loop these bars button: a normal 44 px button; it takes the pointer where the card around it does not. */
@@ -348,6 +382,12 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* In the status row the buttons sit beside the text, so they have no room above them. */
+.resultRow .resultButtons {
+  margin-top: 0;
 }
 
 .loopBars {
@@ -364,18 +404,35 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  /* Room before the layout switch, so the button never touches it. */
+  padding-right: var(--space-6);
 }
 
 .resultRowBody {
-  flex: 1 1 0;
+  /* The button keeps to the text: the body is only as wide as its text (cut with an ellipsis when long). */
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-3);
 }
 
-.resultRowPercent {
+.resultRowFigure {
   margin: 0;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.resultRowCaption {
+  font-size: var(--text-sm);
+  line-height: 1;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.resultRowPercent {
   flex: 0 0 auto;
   font-size: var(--text-lg);
   font-weight: 700;
@@ -396,15 +453,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.scorePercent {
-  margin: 0;
-  flex: 0 0 auto;
-  font-size: var(--text-2xl);
-  font-weight: 700;
-  line-height: 1;
-  color: var(--text);
 }
 
 .scoreCol {

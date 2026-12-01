@@ -27,28 +27,37 @@ function resultView(result: RunResult, onStep: ((action: StepAction) => void) | 
 // status in Play, so nothing is read twice. "New best" has a star as well as words, so colour is not the only sign.
 export function ResultCard({ result, onLoopBars, onStep }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
   // A next step that can be applied is also a button beside "Loop these bars"; its sentence stays visible above it.
+  // The buttons sit inside the card under the text; the overlay fades card and buttons in together.
   const { parts, next, action, clean } = resultView(result, onStep)
   return (
-    <div className={styles.resultOverlay}>
-      <div aria-hidden="true" className={styles.resultCard} data-result-card="">
-        <p className={styles.scorePercent} data-score-percent="">
-          {parts.percent}
-        </p>
-        <div className={styles.scoreCol}>
-          {parts.label !== '' ? <p className={styles.scoreLine}>{parts.label}</p> : null}
-          <p className={styles.scoreMain}>{parts.counts}</p>
-          {clean !== '' || result.slips !== undefined ? (
-            <p className={styles.scoreMain}>{[clean, result.slips === undefined ? '' : slipText(result.slips)].filter((bit) => bit !== '').join(' ')}</p>
-          ) : null}
-          <p className={styles.scoreLine}>{parts.timing}</p>
-          <p className={styles.scoreMain}>
-            {result.isNew ? '★ ' : ''}
-            {bestText(result.best, result.isNew, result.hands, result.score.mode)}
-          </p>
-          <p className={styles.scoreNext}>{next}</p>
+    <div className={styles.resultOverlay} data-result-overlay="">
+      <div className={styles.resultCard} data-result-box="">
+        <div aria-hidden="true" className={styles.resultBody} data-result-card="">
+          <div className={styles.figures}>
+            {parts.figures.map((figure, i) => (
+              <p key={figure.caption} className={styles.figure} data-figure="">
+                <span className={styles.figureValue} data-score-percent={i === 0 ? '' : undefined}>
+                  {figure.value}
+                </span>
+                <span className={styles.figureCaption}>{figure.caption}</span>
+              </p>
+            ))}
+          </div>
+          <div className={styles.scoreCol}>
+            <p className={styles.scoreMain}>{parts.counts}</p>
+            {clean !== '' || result.slips !== undefined ? (
+              <p className={styles.scoreMain}>{[clean, result.slips === undefined ? '' : slipText(result.slips)].filter((bit) => bit !== '').join(' ')}</p>
+            ) : null}
+            <p className={styles.scoreLine}>{parts.timing}</p>
+            <p className={styles.scoreMain}>
+              {result.isNew ? '★ ' : ''}
+              {bestText(result.best, result.isNew, result.hands, result.score.mode)}
+            </p>
+            <p className={styles.scoreNext}>{next}</p>
+          </div>
         </div>
+        <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} />
       </div>
-      <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} />
     </div>
   )
 }
@@ -62,12 +71,14 @@ export function ResultRow({ result, onLoopBars, onStep }: { result: RunResult; o
   return (
     <div className={styles.resultRow}>
       <div aria-hidden="true" className={styles.resultRowBody} data-result-row="">
-        <p className={styles.resultRowPercent} data-score-percent="">
-          {parts.percent}
+        <p className={styles.resultRowFigure} data-figure="">
+          <span className={styles.resultRowPercent} data-score-percent="">
+            {parts.percent}
+          </span>
+          {parts.label !== '' ? <span className={styles.resultRowCaption}>{parts.label}</span> : null}
         </p>
         <div className={styles.resultRowText}>
           <p>
-            {parts.label !== '' ? `${parts.label} · ` : ''}
             {compactCounts(result.score, result.isNew)}
           </p>
           <p>

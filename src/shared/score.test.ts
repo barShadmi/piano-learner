@@ -563,6 +563,7 @@ describe('scoreParts', () => {
     expect(scoreParts(run)).toEqual({
       percent: '100%',
       label: 'Right first time',
+      figures: [{ value: '100%', caption: 'Right first time' }],
       counts: 'Right notes: 14 of 14. Wrong keys: 0.',
       timing: 'Learn waits for you, so timing is not scored.'
     })
@@ -579,6 +580,22 @@ describe('scoreParts', () => {
     const text = finishAnnouncement(runResult({ score: run, hands: 'both' }))
     expect(text).toContain('Song finished. 25% right first time: 8 right notes and 37 wrong keys.')
     expect(text).not.toContain('Clean run.')
+  })
+
+  it('Play along has two figures with captions, right notes and on time; Learn has one', () => {
+    const run = scoreRun(watchSummary(), 'watch', 100)!
+    expect(scoreParts(run).figures).toEqual([
+      { value: '86%', caption: 'right notes' },
+      { value: '83%', caption: 'on time' }
+    ])
+    const none = scoreRun(watchSummary({ hit: 0, onTime: 0, early: 0, late: 0 }), 'watch', 100)!
+    expect(scoreParts(none).figures).toEqual([
+      { value: '0%', caption: 'right notes' },
+      { value: '0%', caption: 'on time' }
+    ])
+    expect(scoreParts(scoreRun(learnSummary({ total: 8, hit: 8, wrong: 37, firstTry: 2 }), 'learn', 100)!).figures).toEqual([
+      { value: '25%', caption: 'Right first time' }
+    ])
   })
 
   it('gives the on-time note for Play along, and says so when no note was played', () => {
