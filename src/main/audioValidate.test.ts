@@ -112,7 +112,7 @@ describe('parseSongPlay', () => {
     const input = { events: [ok], fromMs: 5, loop: { startMs: 0, endMs: 1000 } }
     expect(parseSongPlay(input)).toEqual({ ok: true, value: input })
     const day = 86_400_000
-    expect(parseSongPlay({ events: [], loop: { startMs: day - 1, endMs: day } }).ok).toBe(true)
+    expect(parseSongPlay({ events: [], loop: { startMs: day - 10, endMs: day } }).ok).toBe(true)
   })
 
   it('leaves the loop out when none is given', () => {
@@ -143,6 +143,15 @@ describe('parseSongPlay', () => {
       const parsed = parseSongPlay({ events: [], loop })
       expect(parsed, JSON.stringify(loop)).toEqual({ ok: false, error: expect.stringContaining('loop') })
     }
+  })
+
+  it('refuses a loop shorter than 10 milliseconds and accepts exactly 10', () => {
+    expect(parseSongPlay({ events: [], loop: { startMs: 0, endMs: 0.5 } })).toEqual({
+      ok: false,
+      error: 'The song loop must be at least 10 milliseconds long.'
+    })
+    expect(parseSongPlay({ events: [], loop: { startMs: 100, endMs: 109.9 } }).ok).toBe(false)
+    expect(parseSongPlay({ events: [], loop: { startMs: 100, endMs: 110 } }).ok).toBe(true)
   })
 
   it('starts at 0 when no start point is given, and allows an empty song', () => {

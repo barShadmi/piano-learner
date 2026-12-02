@@ -37,15 +37,42 @@ def _fail(out, req_id, message):
 
 
 def _read_line(stdin):
-    """Return (line, too_long). A too-long line is drained and discarded."""
+    """Return (text, too_long). A too-long line is drained and discarded.
+
+    On a binary stream the limit counts bytes. A text stream (used by tests)
+    is counted in encoded bytes too.
+    """
     line = stdin.readline(MAX_LINE + 1)
-    if len(line) > MAX_LINE and not line.endswith("\n"):
-        while True:
-            rest = stdin.readline(MAX_LINE)
-            if rest == "" or rest.endswith("\n"):
+    binary = isinstance(line, bytes)
+    nl = b"\n" if binary else "\n"
+    size = len(line) if binary else len(line.encode("utf-8", errors="replace"))
+    if size > MAX_LINE or (len(line) > MAX_LINE and not line.endswith(nl)):
+        while not line.endswith(nl):
+            line = stdin.readline(MAX_LINE)
+            if len(line) == 0:
                 break
         return "", True
+    if binary:
+        line = line.decode("utf-8", errors="replace")
     return line, False
+
+
+def _clean_id(value):
+    """Only a real integer id is echoed back; anything else becomes null."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return None
+
+
+def protect_stdout():
+    """Keep the real stdout for protocol lines; send fd 1 to stderr.
+
+    Native code that writes to file descriptor 1 then lands on stderr.
+    Returns a text stream on the saved descriptor.
+    """
+    saved = os.dup(1)
+    os.dup2(2, 1)
+    return open(saved, "w", encoding="utf-8", newline="\n", closefd=True)
 
 
 def run(stdin, out, guard_stdout=False):
@@ -65,13 +92,13 @@ def run(stdin, out, guard_stdout=False):
                 continue
             try:
                 request = json.loads(line)
-            except ValueError:
+            except Exception:
                 _fail(out, None, "That request was not valid JSON.")
                 continue
             if not isinstance(request, dict):
                 _fail(out, None, "A request must be a JSON object.")
                 continue
-            req_id = request.get("id")
+            req_id = _clean_id(request.get("id"))
             cmd = request.get("cmd")
             args = request.get("args")
             if not isinstance(args, dict):
@@ -98,12 +125,15 @@ def run(stdin, out, guard_stdout=False):
 
 
 def main():
-    if hasattr(sys.stdin, "reconfigure"):
-        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
-    out = sys.stdout
-    if hasattr(out, "reconfigure"):
-        out.reconfigure(encoding="utf-8")
-    run(sys.stdin, out, guard_stdout=True)
+    stdin = getattr(sys.stdin, "buffer", sys.stdin)
+    out = protect_stdout()
+    try:
+        run(stdin, out, guard_stdout=True)
+    finally:
+        try:
+            out.flush()
+        except Exception:
+            pass
     return 0
 
 

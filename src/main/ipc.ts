@@ -2,6 +2,7 @@ import { app, ipcMain, shell, type BrowserWindow } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
+import { isStorageKey } from '../shared/history'
 import type { MidiEvent } from '../shared/audio'
 import type { LatencySaveReply } from '../shared/latency'
 import type { VolumeReply } from '../shared/audio'
@@ -152,19 +153,10 @@ export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile }
   })
 }
 
-const MAX_STORAGE_KEY_CHARS = 200
 const MAX_STORAGE_VALUE_CHARS = 100000
 const DEFAULT_LIST_LIMIT = 100
 const MAX_LIST_LIMIT = 500
 const MAX_SONG_ID_CHARS = 200
-
-function isStorageKey(key: unknown): key is string {
-  return (
-    typeof key === 'string' &&
-    key.length <= MAX_STORAGE_KEY_CHARS &&
-    (key.startsWith('pianoLearner.') || key.startsWith('meta.'))
-  )
-}
 
 // Bar's saved settings and his run history (the SQLite file). Every argument is checked here, and a database
 // problem never reaches the screen: the app keeps working from the screen's own copy. `storage:all` is
@@ -221,7 +213,7 @@ export function registerHistoryIpc(db: HistoryDb): void {
   })
 }
 
-const SCAN_BEING_READ ='This scan is still being read. Stop it first or wait.'
+const SCAN_BEING_READ = 'This scan is still being read. Stop it first or wait.'
 
 export interface ScansIpcOptions {
   /** The scans folder in the user data folder. */

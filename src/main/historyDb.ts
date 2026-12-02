@@ -3,7 +3,7 @@
 // database never stops the app: the caller just gets false or an empty answer.
 import { existsSync, renameSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import type { HistoryRun, StorageSnapshot } from '../shared/history'
+import { isStorageKey, type HistoryRun, type StorageSnapshot } from '../shared/history'
 
 const SCHEMA_VERSION = 1
 const MAX_KEYS = 2000
@@ -34,6 +34,11 @@ interface RunRow {
 }
 
 function createTables(db: DatabaseSync): void {
+  // 0 is a new file, 1 is ours; anything else was made by something else and is not touched.
+  const found = db.prepare('PRAGMA user_version').get() as { user_version: number }
+  if (found.user_version !== 0 && found.user_version !== SCHEMA_VERSION) {
+    throw new Error(`Unknown database version ${found.user_version}`)
+  }
   db.exec(`
     CREATE TABLE IF NOT EXISTS kv (
       key TEXT PRIMARY KEY,
@@ -59,6 +64,9 @@ function openAndPrepare(file: string): DatabaseSync {
   const db = new DatabaseSync(file)
   try {
     createTables(db)
+    // A fine header does not mean fine data pages.
+    const check = db.prepare('PRAGMA quick_check').get() as { quick_check: string }
+    if (check.quick_check !== 'ok') throw new Error('The database is damaged')
     return db
   } catch (error) {
     try {
@@ -88,10 +96,6 @@ function open(file: string): DatabaseSync | undefined {
 
 function isText(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.length >= 1 && value.length <= max
-}
-
-function validKey(key: unknown): key is string {
-  return isText(key, 200) && (key.startsWith('pianoLearner.') || key.startsWith('meta.'))
 }
 
 interface CheckedRun {
@@ -151,7 +155,7 @@ export function openHistoryDb(file: string): HistoryDb {
     },
 
     kvSet(key, value) {
-      if (!validKey(key) || typeof value !== 'string' || value.length > MAX_VALUE) return false
+      if (!isStorageKey(key) || typeof value !== 'string' || value.length > MAX_VALUE || value.includes('\u0000')) return false
       return guard(false, (d) => {
         const known = d.prepare('SELECT 1 AS one FROM kv WHERE key = ?').get(key)
         if (!known) {
@@ -167,7 +171,7 @@ export function openHistoryDb(file: string): HistoryDb {
     },
 
     kvRemove(key) {
-      if (!validKey(key)) return false
+      if (!isStorageKey(key)) return false
       return guard(false, (d) => {
         d.prepare('DELETE FROM kv WHERE key = ?').run(key)
         return true

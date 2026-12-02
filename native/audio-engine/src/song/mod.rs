@@ -186,14 +186,19 @@ fn due_us(start_us: u64, time_ms: f64, from_ms: f64) -> u64 {
     start_us.saturating_add(((time_ms - from_ms) * 1000.0) as u64)
 }
 
+/// A shorter loop would make the song thread spin.
+const MIN_LOOP_MS: f64 = 10.0;
+
 /// Which loop range is allowed: both ends real times, start before end.
 fn check_loop(range: Option<(f64, f64)>) -> Result<(), String> {
     let Some((start, end)) = range else { return Ok(()) };
     let ok = start.is_finite() && end.is_finite() && start >= 0.0 && start < end && end <= MAX_TIME_MS;
-    if ok {
-        Ok(())
-    } else {
+    if !ok {
         Err("The loop start must come before its end.".to_string())
+    } else if end - start < MIN_LOOP_MS {
+        Err("The loop must be at least 10 milliseconds long.".to_string())
+    } else {
+        Ok(())
     }
 }
 

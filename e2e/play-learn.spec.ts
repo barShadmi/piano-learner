@@ -1033,7 +1033,14 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
     const slipsText = (await finishedLine.first().textContent()) ?? ''
     const bars = /Most slips in bars? (\d+)(?: and (\d+))?[. ]/.exec(slipsText)!
     await button.click()
-    const saved = await window.evaluate(() => JSON.parse(localStorage.getItem('loop:canon-opening') ?? 'null') as unknown)
+    // Writes go to the main process without waiting, so poll until the saved loop shows up.
+    const readSaved = (): Promise<unknown> =>
+      window.evaluate(() => {
+        const text = (window as unknown as { pianoLearner: { storage: { all(): Record<string, string> } } }).pianoLearner.storage.all()['loop:canon-opening']
+        return text === undefined ? null : (JSON.parse(text) as unknown)
+      })
+    await expect.poll(readSaved, { timeout: 10_000 }).not.toBeNull()
+    const saved = await readSaved()
     expect(saved).toEqual({ on: true, fromBar: Number(bars[1]), toBar: Number(bars[2] ?? bars[1]) })
     await expect(window.getByRole('button', { name: 'Learn', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(window.locator('[data-result-card]')).toHaveCount(0)

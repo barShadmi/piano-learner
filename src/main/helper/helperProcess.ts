@@ -145,7 +145,11 @@ export function createHelper(options: HelperOptions): Helper {
     const p = pending.get(m.id)
     if (!p) return // late or unknown: ignore
     if (typeof m.progress === 'number') {
-      p.onProgress?.(m.progress, typeof m.note === 'string' ? m.note : undefined)
+      try {
+        p.onProgress?.(m.progress, typeof m.note === 'string' ? m.note : undefined)
+      } catch {
+        log('A progress listener failed; the request goes on.')
+      }
       return
     }
     if (m.ok === true) {

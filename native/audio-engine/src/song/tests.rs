@@ -583,6 +583,16 @@ fn bad_loop_ranges_are_refused_and_the_current_song_goes_on() {
 }
 
 #[test]
+fn a_loop_shorter_than_ten_milliseconds_is_refused() {
+    let (player, _log) = real_player();
+    for range in [(0.0, 0.5), (100.0, 109.9)] {
+        let err = player.play(vec![ev(0.0, 72, true)], 0.0, Some(range)).unwrap_err();
+        assert_eq!(err, "The loop must be at least 10 milliseconds long.", "{range:?}");
+    }
+    assert!(player.play(vec![ev(0.0, 72, true)], 0.0, Some((100.0, 110.0))).is_ok());
+}
+
+#[test]
 fn stopping_during_a_loop_releases_the_held_notes_and_ends_the_position() {
     let (player, log) = real_player();
     player.play(vec![ev(0.0, 60, true), ev(0.0, 64, true), ev(50_000.0, 60, false)], 0.0, Some((0.0, 60_000.0))).unwrap();

@@ -1,8 +1,9 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { STORAGE_KEY_PREFIXES } from '../shared/history'
 import { openHistoryDb, type HistoryDb } from './historyDb'
 
 const good = { songId: 'song-1', mode: 'practice', hands: 'both', tempoPercent: 100, score: { stars: 3 } }
@@ -54,7 +55,23 @@ describe('historyDb', () => {
     expect(db.listRuns(undefined, 10)).toHaveLength(1)
   })
 
-  it('refuses keys that do not start with pianoLearner. or meta., and values over 100000 chars', () => {
+  it('saves a key of each known prefix and keeps them after closing and opening again', () => {
+    db = openHistoryDb(file)
+    const keys = STORAGE_KEY_PREFIXES.map((p) => `${p}canon-opening`)
+    for (const key of keys) expect(db.kvSet(key, '{"a":1}')).toBe(true)
+    db.close()
+    db = openHistoryDb(file)
+    expect(Object.keys(db.kvAll()).sort()).toEqual([...keys].sort())
+  })
+
+  it('refuses NUL characters in a key or a value', () => {
+    db = openHistoryDb(file)
+    expect(db.kvSet('pianoLearner.a\u0000b', '1')).toBe(false)
+    expect(db.kvSet('pianoLearner.a', 'x\u0000y')).toBe(false)
+    expect(db.kvAll()).toEqual({})
+  })
+
+  it('refuses keys with an unknown prefix, and values over 100000 chars', () => {
     db = openHistoryDb(file)
     expect(db.kvSet('other.key', '1')).toBe(false)
     expect(db.kvSet('pianoLearner.big', 'x'.repeat(100001))).toBe(false)
@@ -64,7 +81,16 @@ describe('historyDb', () => {
 
   it('refuses a 2001st key but still updates an existing one', () => {
     db = openHistoryDb(file)
-    for (let i = 0; i < 2000; i++) expect(db.kvSet(`pianoLearner.k${i}`, 'v')).toBe(true)
+    db.close()
+    // Fill the file in one transaction (a test-only shortcut), then open it normally.
+    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
+    const raw = new DatabaseSync(file)
+    raw.exec('BEGIN')
+    const insert = raw.prepare('INSERT INTO kv (key, value, updated_at) VALUES (?, ?, 0)')
+    for (let i = 0; i < 2000; i++) insert.run(`pianoLearner.k${i}`, 'v')
+    raw.exec('COMMIT')
+    raw.close()
+    db = openHistoryDb(file)
     expect(db.kvSet('pianoLearner.extra', 'v')).toBe(false)
     expect(db.kvSet('pianoLearner.k0', 'new')).toBe(true)
     const all = db.kvAll()
@@ -127,6 +153,45 @@ describe('historyDb', () => {
     expect(db.kvAll()).toEqual({ 'pianoLearner.a': '1' })
     const names = readdirSync(dir)
     expect(names.some((n) => n.startsWith('pianolearner.db.broken-'))).toBe(true)
+  })
+
+  it('moves aside a file whose header is fine but whose data pages are corrupt', () => {
+    db = openHistoryDb(file)
+    for (let i = 0; i < 300; i++) db.kvSet(`pianoLearner.k${i}`, 'value '.repeat(50))
+    db.close()
+    db = undefined
+    const bytes = readFileSync(file)
+    expect(bytes.length).toBeGreaterThan(8192)
+    // Keep the first page (header and table list), scribble over every page after it.
+    for (let i = 4096; i < bytes.length; i++) bytes[i] = (i * 7) % 251
+    writeFileSync(file, bytes)
+    db = openHistoryDb(file)
+    expect(readdirSync(dir).some((n) => n.startsWith('pianolearner.db.broken-'))).toBe(true)
+    expect(db.kvAll()).toEqual({})
+    expect(db.kvSet('pianoLearner.a', '1')).toBe(true)
+  })
+
+  it('moves aside a file with an unknown schema version, and leaves version 1 alone', () => {
+    const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
+    db = openHistoryDb(file)
+    db.kvSet('pianoLearner.keep', '1')
+    db.close()
+    db = openHistoryDb(file)
+    expect(db.kvAll()).toEqual({ 'pianoLearner.keep': '1' })
+    db.close()
+    db = undefined
+    const raw = new DatabaseSync(file)
+    raw.exec('PRAGMA user_version = 7')
+    raw.close()
+    db = openHistoryDb(file)
+    expect(db.kvAll()).toEqual({})
+    expect(readdirSync(dir).some((n) => n.startsWith('pianolearner.db.broken-'))).toBe(true)
+    db.close()
+    db = undefined
+    const again = new DatabaseSync(file)
+    const row = again.prepare('PRAGMA user_version').get() as { user_version: number }
+    again.close()
+    expect(row.user_version).toBe(1)
   })
 
   it('does not throw when the file cannot be created at all', () => {

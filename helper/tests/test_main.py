@@ -117,6 +117,41 @@ class LoopTests(unittest.TestCase):
             json.loads(line)
         self.assertIn("hello from a library", err_text)
 
+    def test_deeply_nested_json_fails_and_loop_goes_on(self):
+        replies, _ = run_lines("[" * 200000 + "\n" + req(20, "version"))
+        self.assertEqual(len(replies), 2)
+        self.assertFalse(replies[0]["ok"])
+        self.assertIsNone(replies[0]["id"])
+        self.assertEqual(replies[1]["id"], 20)
+        self.assertTrue(replies[1]["ok"])
+
+    def test_only_a_real_int_id_is_echoed(self):
+        lines = (
+            '{"id": true, "cmd": "version"}\n'
+            '{"id": NaN, "cmd": "version"}\n'
+            '{"id": "7", "cmd": "version"}\n'
+            '{"id": 1.5, "cmd": "version"}\n'
+            '{"id": 21, "cmd": "version"}\n'
+        )
+        replies, raw = run_lines(lines)
+        self.assertEqual([r["id"] for r in replies], [None, None, None, None, 21])
+        self.assertNotIn("NaN", raw)
+
+    def test_line_limit_counts_bytes_on_a_binary_stdin(self):
+        # 600000 two-byte characters: under the limit in characters, over in bytes.
+        big = ("\u00e9" * 600000 + "\n").encode("utf-8")
+        out = io.StringIO()
+        main.run(io.BytesIO(big + req(22, "version").encode()), out)
+        replies = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual(len(replies), 2)
+        self.assertIn("too long", replies[0]["error"])
+        self.assertEqual(replies[1]["id"], 22)
+
+    def test_normal_lines_work_on_a_binary_stdin(self):
+        out = io.StringIO()
+        main.run(io.BytesIO((req(23, "version") + req(24, "version")).encode()), out)
+        self.assertEqual([json.loads(l)["id"] for l in out.getvalue().splitlines()], [23, 24])
+
     def test_quit_ends_loop(self):
         replies, _ = run_lines(req(12, "quit") + req(13, "version"))
         self.assertEqual([r["id"] for r in replies], [12])
@@ -165,6 +200,28 @@ class SubprocessTests(unittest.TestCase):
             self.assertEqual(p.returncode, 0)
         finally:
             p.kill()
+
+    def test_native_write_to_fd1_does_not_break_the_protocol(self):
+        code = (
+            "import os, sys\n"
+            "sys.path.insert(0, %r)\n"
+            "import main\n"
+            "out = main.protect_stdout()\n"
+            "os.write(1, b'native noise\\n')\n"
+            "main.run(sys.stdin.buffer, out)\n" % HELPER
+        )
+        p = subprocess.Popen(
+            [sys.executable, "-I", "-B", "-c", code],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            cwd=HELPER, env={"PYTHONDONTWRITEBYTECODE": "1"})
+        try:
+            out, err = p.communicate(req(1, "version").encode(), timeout=10)
+        finally:
+            p.kill()
+        lines = out.decode().splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(json.loads(lines[0])["id"], 1)
+        self.assertIn(b"native noise", err)
 
     def test_real_process_stdout_only_has_protocol_lines(self):
         p = self.start()

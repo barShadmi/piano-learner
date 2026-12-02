@@ -1,5 +1,7 @@
 import { MAX_SONG_EVENTS, MAX_SONG_TIME_MS, type Backend, type SongEvent, type SongPlayArgs, type StartConfig, type ToneArgs } from '../shared/audio'
 
+const MIN_LOOP_MS = 10
+
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
 const backends: readonly string[] = ['wasapi-exclusive', 'wasapi-shared', 'asio', 'cpal']
@@ -96,6 +98,9 @@ export function parseSongPlay(input: unknown): Parsed<SongPlayArgs> {
     const { startMs, endMs } = loop
     if (!isNumberIn(startMs, 0, MAX_SONG_TIME_MS) || !isNumberIn(endMs, 0, MAX_SONG_TIME_MS) || startMs >= endMs) {
       return { ok: false, error: loopError }
+    }
+    if (endMs - startMs < MIN_LOOP_MS) {
+      return { ok: false, error: 'The song loop must be at least 10 milliseconds long.' }
     }
     checkedLoop = { startMs, endMs }
   }

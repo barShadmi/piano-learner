@@ -72,6 +72,12 @@ describe('history ipc', () => {
     ])
   })
 
+  it('storage:set saves a key of every prefix the screens use', () => {
+    const keys = ['score:a', 'tempo:a', 'hands:a', 'loop:a', 'layout:a', 'fingers:a']
+    for (const key of keys) listeners.get('storage:set')!({}, key, 'v')
+    expect(db.calls.kvSet.map((c) => c[0])).toEqual(keys)
+  })
+
   it('storage:set refuses other keys, non-text values and values over 100000 characters', () => {
     const set = listeners.get('storage:set')!
     set({}, 'other.x', 'v')

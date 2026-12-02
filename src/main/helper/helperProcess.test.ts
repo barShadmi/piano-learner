@@ -130,6 +130,20 @@ describe('createHelper', () => {
     expect(seen).toEqual([[0.5, 'half']])
   })
 
+  it('logs an onProgress callback that throws and keeps the request going', async () => {
+    const { helper, children, log } = setup()
+    const p = helper.request('long', {}, {
+      onProgress: () => {
+        throw new Error('boom')
+      }
+    })
+    const id = children[0].sent()[0].id
+    expect(() => children[0].reply({ id, progress: 0.5, note: 'half' })).not.toThrow()
+    expect(log).toHaveBeenCalled()
+    children[0].reply({ id, ok: true, result: 2 })
+    await expect(p).resolves.toBe(2)
+  })
+
   it('ignores a reply for an unknown id', async () => {
     const { helper, children } = setup()
     const p = helper.request('ping', {})

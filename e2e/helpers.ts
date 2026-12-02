@@ -31,7 +31,15 @@ export async function connectFakePiano(app: Awaited<ReturnType<typeof electron.l
 }
 // A new song now starts at 50%. The tests below were written for full speed, so they save 100% for the sample first.
 export async function pinFullSpeed(window: Page): Promise<void> {
-  await window.evaluate(() => localStorage.setItem('tempo:canon-opening', JSON.stringify({ percent: 100, auto: true })))
+  // The screens read their settings from a copy made at start, so save it to the database and reload to pick it up.
+  await window.evaluate(() =>
+    (window as unknown as { pianoLearner: { storage: { set(k: string, v: string): void } } }).pianoLearner.storage.set(
+      'tempo:canon-opening',
+      JSON.stringify({ percent: 100, auto: true })
+    )
+  )
+  await window.reload()
+  await window.waitForLoadState('domcontentloaded')
 }
 // Sends piano key presses to the window the way the main process does for a real piano. No sound is made.
 export async function pressKeys(app: Awaited<ReturnType<typeof electron.launch>>, notes: number[]): Promise<void> {

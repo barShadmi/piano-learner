@@ -1,5 +1,5 @@
 import type { SettingStorage } from '../../shared/localSetting'
-import type { StorageSnapshot } from '../../shared/history'
+import { isStorageKey, type StorageSnapshot } from '../../shared/history'
 
 // The saved settings. In the app they live in the database (main process), which the preload exposes as window.pianoLearner.storage.
 // The screens need a synchronous API, so the rows are read once into a cache, and every change updates the cache at once
@@ -15,8 +15,6 @@ interface StorageBridge {
 // One cache per bridge object, so a bridge is read once and a new bridge (in tests) starts empty.
 const caches = new WeakMap<StorageBridge, SettingStorage>()
 
-// Keys saved before the database existed: the lessons, the best runs and the per-song settings.
-const OLD_PREFIXES = ['pianoLearner.', 'score:', 'tempo:', 'hands:', 'loop:', 'layout:', 'fingers:']
 const MIGRATED = 'meta.migrated'
 
 /** The browser's storage, or a stand-in that remembers nothing when it cannot be reached. */
@@ -35,7 +33,7 @@ function oldSettings(): Record<string, string> {
     const storage = window.localStorage
     for (let i = 0; i < storage.length; i++) {
       const key = storage.key(i)
-      if (key === null || !OLD_PREFIXES.some((prefix) => key.startsWith(prefix))) continue
+      if (key === null || !isStorageKey(key)) continue
       const value = storage.getItem(key)
       if (value !== null) found[key] = value
     }
