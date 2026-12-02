@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MidiEvent } from '../../../shared/audio'
+import type { RunInput } from '../../../shared/history'
 import { appStorage } from '../appStorage'
 import { useLatest } from '../useLatest'
 import { engineHands, type HandChoice, type HandsSetting } from '../../../shared/hands'
@@ -17,6 +18,21 @@ import { useLoopRounds } from './useLoopRounds'
 import { useMatching } from './useMatching'
 import { useWaitForKey } from './useWaitForKey'
 import type { PlaySettings } from './usePlaySettings'
+
+// The history (the database) keeps every scored run. The screen never waits for it: a missing API, a refused row or an error
+// is ignored, and the run is still shown as before.
+interface HistoryBridge {
+  addRun(run: RunInput): Promise<boolean>
+}
+function recordRun(run: RunInput): void {
+  try {
+    const history = (window as unknown as { pianoLearner?: { history?: HistoryBridge } }).pianoLearner?.history
+    if (history === undefined) return
+    history.addRun(run).catch(() => undefined)
+  } catch {
+    // Ignored on purpose: the history is a record, not part of the run.
+  }
+}
 
 /** Which control a next-step button changes, in the order focus should go: hands, else speed, else the mode. Nothing when it changes nothing. */
 export type StepChange = 'hands' | 'tempo' | 'mode'
@@ -237,6 +253,7 @@ export function usePlayRun({
     if (score === undefined) {
       setResult(undefined)
     } else {
+      recordRun({ songId: song.id, mode: score.mode, hands: hands.choice, tempoPercent: score.tempoPercent, score })
       // Only a run with at least 80% right notes can take the best slot; a weaker run is shown but never stored.
       const old = loadBest(appStorage(), song.id, activity, hands.choice)
       const isNew = meetsBestBar(score) && (old === undefined || isBetter(score, old))

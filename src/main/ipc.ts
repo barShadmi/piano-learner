@@ -469,7 +469,7 @@ export function registerAudioIpc(audio: AudioController, currentSettings: () => 
   ipcMain.handle('song:play', (_event, input: unknown) => {
     const parsed = parseSongPlay(input)
     if (!parsed.ok) return parsed
-    return audio.playSong(parsed.value.events, parsed.value.fromMs)
+    return audio.playSong(parsed.value.events, parsed.value.fromMs, parsed.value.loop)
   })
   ipcMain.handle('song:stop', () => audio.stopSong())
   ipcMain.handle('song:position', () => audio.songPosition())

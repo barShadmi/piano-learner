@@ -96,9 +96,13 @@ export type SongEvent = {
   on: boolean
 }
 
+// Play from startMs to endMs again and again.
+export type SongLoop = { startMs: number; endMs: number }
+
 export type SongPlayArgs = {
   events: SongEvent[]
   fromMs: number
+  loop?: SongLoop
 }
 
 // The most events one song may have (the engine refuses more).

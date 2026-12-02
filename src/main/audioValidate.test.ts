@@ -108,6 +108,43 @@ describe('parseSongPlay', () => {
     expect(parseSongPlay(input)).toEqual({ ok: true, value: input })
   })
 
+  it('accepts a loop and passes it on', () => {
+    const input = { events: [ok], fromMs: 5, loop: { startMs: 0, endMs: 1000 } }
+    expect(parseSongPlay(input)).toEqual({ ok: true, value: input })
+    const day = 86_400_000
+    expect(parseSongPlay({ events: [], loop: { startMs: day - 1, endMs: day } }).ok).toBe(true)
+  })
+
+  it('leaves the loop out when none is given', () => {
+    const parsed = parseSongPlay({ events: [], loop: undefined })
+    expect(parsed).toEqual({ ok: true, value: { events: [], fromMs: 0 } })
+    expect('loop' in (parsed as { value: object }).value).toBe(false)
+  })
+
+  it('refuses a bad loop with a plain message', () => {
+    const bad: unknown[] = [
+      null,
+      5,
+      'x',
+      [],
+      {},
+      { startMs: 0 },
+      { endMs: 10 },
+      { startMs: -1, endMs: 10 },
+      { startMs: 10, endMs: 10 },
+      { startMs: 20, endMs: 10 },
+      { startMs: 0, endMs: 86_400_001 },
+      { startMs: NaN, endMs: 10 },
+      { startMs: 0, endMs: Infinity },
+      { startMs: '0', endMs: 10 },
+      { startMs: 0, endMs: 10, extra: 1 }
+    ]
+    for (const loop of bad) {
+      const parsed = parseSongPlay({ events: [], loop })
+      expect(parsed, JSON.stringify(loop)).toEqual({ ok: false, error: expect.stringContaining('loop') })
+    }
+  })
+
   it('starts at 0 when no start point is given, and allows an empty song', () => {
     expect(parseSongPlay({ events: [] })).toEqual({ ok: true, value: { events: [], fromMs: 0 } })
   })

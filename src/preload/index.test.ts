@@ -120,6 +120,22 @@ describe('scan lines bridge', () => {
   })
 })
 
+describe('song play bridge', () => {
+  const events = [{ timeMs: 0, note: 60, velocity: 80, on: true }]
+  const play = (...args: unknown[]) =>
+    (bridge.api as { song: { play: (...a: unknown[]) => Promise<unknown> } }).song.play(...args)
+
+  it('sends the loop with the events and the start point', async () => {
+    await play(events, 10, { startMs: 100, endMs: 400 })
+    expect(bridge.invoke).toHaveBeenLastCalledWith('song:play', { events, fromMs: 10, loop: { startMs: 100, endMs: 400 } })
+  })
+
+  it('sends no loop when none is given', async () => {
+    await play(events, 10)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('song:play', { events, fromMs: 10, loop: undefined })
+  })
+})
+
 describe('unfinished scans bridge', () => {
   it('asks for the list with no input, and removes a scan by its id only', async () => {
     await scans.unfinished()

@@ -86,8 +86,9 @@ declare global {
         listRuns(songId?: string, limit?: number): Promise<HistoryRun[]>
       }
       song: {
-        /** The engine plays the song (replacing one that is playing), starting `fromMs` into it. */
-        play(events: SongEvent[], fromMs: number): Promise<SongReply>
+        /** The engine plays the song (replacing one that is playing), starting `fromMs` into it.
+         *  With `loop`, it plays from `loop.startMs` to `loop.endMs` again and again. */
+        play(events: SongEvent[], fromMs: number, loop?: { startMs: number; endMs: number }): Promise<SongReply>
         stop(): Promise<SongReply>
         /** Where the song is in ms, or null when none plays. */
         position(): Promise<SongPositionReply>

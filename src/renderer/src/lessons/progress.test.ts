@@ -92,7 +92,7 @@ describe('with the app bridge (the database)', () => {
   const rows: Record<string, string> = {}
   beforeEach(() => {
     for (const key of Object.keys(rows)) delete rows[key]
-    ;(window as unknown as { piano: unknown }).piano = {
+    ;(window as unknown as { pianoLearner: unknown }).pianoLearner = {
       storage: {
         all: () => ({ ...rows }),
         set: (key: string, value: string) => {
@@ -105,7 +105,7 @@ describe('with the app bridge (the database)', () => {
     }
   })
   afterEach(() => {
-    delete (window as unknown as { piano?: unknown }).piano
+    delete (window as unknown as { pianoLearner?: unknown }).pianoLearner
   })
 
   it('saves a done lesson in the database, not in localStorage', () => {

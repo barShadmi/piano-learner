@@ -383,8 +383,22 @@ pub struct JsSongEvent {
 /// Events may come in any order; they are played by time. Bad input (a note
 /// outside 21..108, a velocity outside 1..127, a time that is negative or not
 /// a number, more than 200000 events) throws and changes nothing.
+///
+/// Give both `loop_start_ms` and `loop_end_ms` to repeat that part of the song
+/// with no gap until it is stopped (the start must come before the end). Give
+/// neither to play once. Giving only one throws.
 #[napi]
-pub fn play_song(events: Vec<JsSongEvent>, from_ms: f64) -> Result<()> {
+pub fn play_song(
+    events: Vec<JsSongEvent>,
+    from_ms: f64,
+    loop_start_ms: Option<f64>,
+    loop_end_ms: Option<f64>,
+) -> Result<()> {
+    let loop_range = match (loop_start_ms, loop_end_ms) {
+        (Some(start), Some(end)) => Some((start, end)),
+        (None, None) => None,
+        _ => return Err(plain("A loop needs both a start and an end.".to_string())),
+    };
     if events.len() > MAX_EVENTS {
         return Err(plain(format!("A song can have at most {MAX_EVENTS} events.")));
     }
@@ -393,7 +407,7 @@ pub fn play_song(events: Vec<JsSongEvent>, from_ms: f64) -> Result<()> {
         .map(|e| SongEvent::from_raw(e.time_ms, e.note, e.velocity, e.on))
         .collect::<std::result::Result<Vec<_>, String>>()
         .map_err(plain)?;
-    SONG.play(events, from_ms).map_err(plain)
+    SONG.play(events, from_ms, loop_range).map_err(plain)
 }
 
 /// Stop the song and release the notes it holds. Fine when nothing plays.

@@ -88,6 +88,42 @@ describe('audio:start', () => {
   })
 })
 
+describe('song:play', () => {
+  const events = [
+    { timeMs: 0, note: 60, velocity: 80, on: true },
+    { timeMs: 500, note: 60, velocity: 0, on: false }
+  ]
+  let played: unknown[][]
+
+  beforeEach(() => {
+    handlers.clear()
+    played = []
+    const audio = createAudioController({ engine: fakeEngine })
+    audio.playSong = (...args: unknown[]) => {
+      played.push(args)
+      return { ok: true }
+    }
+    registerAudioIpc(audio, () => defaultSettings(process.platform))
+  })
+
+  it('passes a valid loop to the controller', async () => {
+    const reply = await handlers.get('song:play')!({}, { events, fromMs: 10, loop: { startMs: 100, endMs: 400 } })
+    expect(reply).toEqual({ ok: true })
+    expect(played).toEqual([[events, 10, { startMs: 100, endMs: 400 }]])
+  })
+
+  it('refuses a bad loop without calling the controller', async () => {
+    const reply = await handlers.get('song:play')!({}, { events, fromMs: 0, loop: { startMs: 400, endMs: 100 } })
+    expect(reply).toEqual({ ok: false, error: expect.stringContaining('loop') })
+    expect(played).toEqual([])
+  })
+
+  it('plays without a loop as before', async () => {
+    await handlers.get('song:play')!({}, { events, fromMs: 10 })
+    expect(played).toEqual([[events, 10, undefined]])
+  })
+})
+
 describe('scan IPC', () => {
   let root: string
   let folder: string

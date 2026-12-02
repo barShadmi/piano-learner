@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { MidiEvent, SongEvent, StartConfig, ToneArgs } from '../shared/audio'
+import type { MidiEvent, SongEvent, SongLoop, StartConfig, ToneArgs } from '../shared/audio'
 import type { SoundSettings } from '../shared/settings'
 import type { Draft } from '../shared/review'
 import type { HistoryRun, RunInput, StorageSnapshot } from '../shared/history'
@@ -71,7 +71,8 @@ const midi = {
 
 // Listen mode. The native engine plays the song; the screens only start it, stop it and read where it is.
 const song = {
-  play: (events: SongEvent[], fromMs: number) => ipcRenderer.invoke('song:play', { events, fromMs }),
+  play: (events: SongEvent[], fromMs: number, loop?: SongLoop) =>
+    ipcRenderer.invoke('song:play', { events, fromMs, loop }),
   stop: () => ipcRenderer.invoke('song:stop'),
   position: () => ipcRenderer.invoke('song:position')
 }

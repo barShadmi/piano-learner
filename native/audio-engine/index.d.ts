@@ -125,8 +125,12 @@ export interface PianoStatus {
  * Events may come in any order; they are played by time. Bad input (a note
  * outside 21..108, a velocity outside 1..127, a time that is negative or not
  * a number, more than 200000 events) throws and changes nothing.
+ *
+ * Give both `loop_start_ms` and `loop_end_ms` to repeat that part of the song
+ * with no gap until it is stopped (the start must come before the end). Give
+ * neither to play once. Giving only one throws.
  */
-export declare function playSong(events: Array<SongEvent>, fromMs: number): void
+export declare function playSong(events: Array<SongEvent>, fromMs: number, loopStartMs?: number | undefined | null, loopEndMs?: number | undefined | null): void
 
 /** Play a short sine tone (440 Hz for 1 second unless told otherwise). */
 export declare function playTestTone(frequencyHz?: number | undefined | null, seconds?: number | undefined | null): void

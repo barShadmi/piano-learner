@@ -186,9 +186,34 @@ fn due_us(start_us: u64, time_ms: f64, from_ms: f64) -> u64 {
     start_us.saturating_add(((time_ms - from_ms) * 1000.0) as u64)
 }
 
+/// Which loop range is allowed: both ends real times, start before end.
+fn check_loop(range: Option<(f64, f64)>) -> Result<(), String> {
+    let Some((start, end)) = range else { return Ok(()) };
+    let ok = start.is_finite() && end.is_finite() && start >= 0.0 && start < end && end <= MAX_TIME_MS;
+    if ok {
+        Ok(())
+    } else {
+        Err("The loop start must come before its end.".to_string())
+    }
+}
+
+/// Where a song that began at `from_ms` is after `pos_ms` of song time went by,
+/// wrapped into the loop range when there is one.
+fn wrap_position(pos_ms: f64, loop_range: Option<(f64, f64)>) -> f64 {
+    match loop_range {
+        Some((start, end)) if pos_ms >= end => start + (pos_ms - end) % (end - start),
+        _ => pos_ms,
+    }
+}
+
 /// Play `events` (sorted by time) starting at `from_ms`, where `start_us` on
 /// `clock` is the moment of `from_ms`. Returns when the song is over or
 /// `cancel` is set. Either way every note it still holds is released.
+///
+/// With `loop_range = Some((start_ms, end_ms))` only events before `end_ms`
+/// play. At `end_ms` the held notes are released and the song goes back to
+/// `start_ms`, timed from the virtual boundary (not from "now"), so no gap or
+/// drift builds up. It then goes on until `cancel` is set.
 pub fn run_song(
     clock: &dyn Clock,
     sink: &dyn SongSink,
@@ -196,17 +221,45 @@ pub fn run_song(
     from_ms: f64,
     start_us: u64,
     cancel: &AtomicBool,
+    loop_range: Option<(f64, f64)>,
 ) {
     // Releases what is still held however this function ends, a panic included.
     let mut guard = ReleaseOnDrop { clock, sink, held: [0u8; 128] };
     let held = &mut guard.held;
+    let mut from_ms = from_ms;
+    let mut start_us = start_us;
+    if let Some((start, end)) = loop_range {
+        if from_ms >= end {
+            from_ms = start;
+        }
+    }
     let mut next = events.partition_point(|e| e.time_ms < from_ms);
     let spin_us = clock.spin_us();
-    while next < events.len() {
+    loop {
         if cancel.load(Ordering::Acquire) {
             break;
         }
-        let e = events[next];
+        let event = events.get(next).filter(|e| loop_range.is_none_or(|(_, end)| e.time_ms < end));
+        let Some(e) = event.copied() else {
+            // Out of events: a plain song is over, a loop waits for its end and starts again.
+            let Some((loop_start, loop_end)) = loop_range else { break };
+            let due = due_us(start_us, loop_end, from_ms);
+            let now = clock.now_us();
+            if now < due {
+                let wait = due - now;
+                if wait > spin_us {
+                    clock.sleep_us(wait - spin_us);
+                } else {
+                    clock.spin();
+                }
+                continue;
+            }
+            release_held(clock, sink, held);
+            start_us = due;
+            from_ms = loop_start;
+            next = events.partition_point(|e| e.time_ms < from_ms);
+            continue;
+        };
         let due = due_us(start_us, e.time_ms, from_ms);
         let now = clock.now_us();
         if now < due {
@@ -245,6 +298,23 @@ pub fn run_song(
     }
 }
 
+/// Sends a note off for every held note, trying again when the ring refuses,
+/// and forgets them all.
+fn release_held(clock: &dyn Clock, sink: &dyn SongSink, held: &mut [u8; 128]) {
+    for (note, count) in held.iter_mut().enumerate() {
+        if *count == 0 {
+            continue;
+        }
+        *count = 0;
+        for _ in 0..RELEASE_TRIES {
+            if sink.send(Command::NoteOff { note: note as u8 }) {
+                break;
+            }
+            clock.sleep_us(RETRY_US);
+        }
+    }
+}
+
 /// Sends a note off for every note still held when `run_song` ends. On a
 /// panic it is best effort: a sink that panics again is caught.
 struct ReleaseOnDrop<'a> {
@@ -255,22 +325,13 @@ struct ReleaseOnDrop<'a> {
 
 impl Drop for ReleaseOnDrop<'_> {
     fn drop(&mut self) {
-        let (clock, sink, held) = (self.clock, self.sink, &self.held);
+        let (clock, sink) = (self.clock, self.sink);
+        let held = &mut self.held;
         let release = std::panic::AssertUnwindSafe(|| {
             // A stop leaves the clock's wake signal set (Windows), which would make
             // every retry below return at once and drop a refused note off.
             clock.clear_wake();
-            for (note, count) in held.iter().enumerate() {
-                if *count == 0 {
-                    continue;
-                }
-                for _ in 0..RELEASE_TRIES {
-                    if sink.send(Command::NoteOff { note: note as u8 }) {
-                        break;
-                    }
-                    clock.sleep_us(RETRY_US);
-                }
-            }
+            release_held(clock, sink, held);
         });
         let _ = std::panic::catch_unwind(release);
     }
@@ -282,6 +343,7 @@ struct Active {
     handle: JoinHandle<()>,
     start_us: u64,
     from_ms: f64,
+    loop_range: Option<(f64, f64)>,
 }
 
 impl Active {
@@ -325,9 +387,16 @@ impl SongPlayer {
 
     /// Start `events` at `from_ms` into the song. A song that is already
     /// playing is stopped first and its held notes released. Bad input is
-    /// refused and leaves the current song alone.
-    pub fn play(&self, mut events: Vec<SongEvent>, from_ms: f64) -> Result<(), String> {
+    /// refused and leaves the current song alone. With `loop_range` (start and
+    /// end in ms) the song repeats that part with no gap until it is stopped.
+    pub fn play(&self, mut events: Vec<SongEvent>, from_ms: f64, loop_range: Option<(f64, f64)>) -> Result<(), String> {
         check(&events, from_ms)?;
+        check_loop(loop_range)?;
+        // Past the end of the loop the song begins at the loop start.
+        let from_ms = match loop_range {
+            Some((start, end)) if from_ms >= end => start,
+            _ => from_ms,
+        };
         // By time; at the same time a note off goes before a note on.
         events.sort_by(|a, b| a.time_ms.total_cmp(&b.time_ms).then(a.on.cmp(&b.on)));
         let mut slot = self.active();
@@ -347,11 +416,11 @@ impl SongPlayer {
                     clock.thread_begin();
                     // Runs on a panic too: the song is over either way.
                     let _end = Finish { clock: &*clock, done: &done };
-                    run_song(&*clock, &*sink, events, from_ms, start_us, &cancel);
+                    run_song(&*clock, &*sink, events, from_ms, start_us, &cancel, loop_range);
                 })
                 .map_err(|e| format!("The song could not start: {e}."))?
         };
-        *slot = Some(Active { cancel, done, handle, start_us, from_ms });
+        *slot = Some(Active { cancel, done, handle, start_us, from_ms, loop_range });
         Ok(())
     }
 
@@ -372,7 +441,7 @@ impl SongPlayer {
             return None;
         }
         let elapsed_us = self.clock.now_us().saturating_sub(a.start_us);
-        Some(a.from_ms + elapsed_us as f64 / 1000.0)
+        Some(wrap_position(a.from_ms + elapsed_us as f64 / 1000.0, a.loop_range))
     }
 }
 

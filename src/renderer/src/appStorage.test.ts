@@ -8,7 +8,7 @@ type Bridge = {
   remove: (key: string) => void
 }
 
-// A stand-in for the preload's window.piano.storage. It keeps its own copy of the saved rows.
+// A stand-in for the preload's window.pianoLearner.storage. It keeps its own copy of the saved rows.
 function fakeBridge(start: Record<string, string> = {}): Bridge & { rows: Record<string, string>; sets: string[]; removes: string[] } {
   const rows = { ...start }
   const sets: string[] = []
@@ -30,13 +30,13 @@ function fakeBridge(start: Record<string, string> = {}): Bridge & { rows: Record
 }
 
 function useBridge(bridge: Bridge): void {
-  ;(window as unknown as { piano: { storage: Bridge } }).piano = { storage: bridge }
+  ;(window as unknown as { pianoLearner: { storage: Bridge } }).pianoLearner = { storage: bridge }
 }
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-  delete (window as unknown as { piano?: unknown }).piano
+  delete (window as unknown as { pianoLearner?: unknown }).pianoLearner
   localStorage.clear()
 })
 
