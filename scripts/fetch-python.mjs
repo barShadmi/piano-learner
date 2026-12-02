@@ -9,11 +9,9 @@ import { unzipSync } from 'fflate'
 
 export const PYTHON_URL = 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip'
 
-// TODO: set this to the real SHA-256 of python-3.12.10-embed-amd64.zip (copy it from
-// python.org or from the "Computed SHA-256" line this script prints). It is empty on
-// purpose: a wrong or invented value would hide a bad download. While empty, the
-// script prints the computed hash and stops.
-export const EXPECTED_SHA256 = ''
+// The SHA-256 of python-3.12.10-embed-amd64.zip, taken from the first CI download over HTTPS from python.org.
+// A different download stops the script.
+export const EXPECTED_SHA256 = '4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3'
 
 export function sha256Hex(bytes) {
   return createHash('sha256').update(bytes).digest('hex')
