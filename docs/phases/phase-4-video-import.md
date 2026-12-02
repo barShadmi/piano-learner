@@ -3,7 +3,7 @@
 Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to builder-plus.
 
 ## Tasks
-- [ ] Bundled Python helper started by the app (B+)
+- [x] Bundled Python helper started by the app (B+)
 - [ ] YouTube link download, or a video file (B)
 - [ ] Calibration screen: keyboard box, mark C, pick the two hand colours (B+) [interaction-design]
 - [ ] Frame scan: each key on and off, split by hand (B+, hard)

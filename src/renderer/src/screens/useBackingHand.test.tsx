@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SongEvent, SongLoop } from '../../../shared/audio'
 import { SongClock } from '../falling/clock'
 import type { Activity } from './playState'
-import { useBackingHand } from './useBackingHand'
+import { learnSegment, useBackingHand } from './useBackingHand'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -23,6 +23,8 @@ interface Props {
   events: SongEvent[]
   loop?: SongLoop
   round: number
+  stepStarts?: number[]
+  restartKey?: number
 }
 const BASE: Props = { activity: 'learn', enabled: true, holding: false, speed: 1, events: EVENTS, round: 1 }
 
@@ -35,6 +37,7 @@ let stopCalls: number
 let sound: () => Promise<{ phase: string }>
 let position: () => Promise<{ ok: true; positionMs: number | null } | { ok: false; error: string }>
 let stopBacking: () => void
+let stateCalls: number
 
 function Harness(props: Props) {
   const back = useBackingHand({ clock, ...props })
@@ -73,10 +76,11 @@ beforeEach(() => {
   clock = new SongClock({ now: () => realMs })
   playCalls = []
   stopCalls = 0
+  stateCalls = 0
   sound = () => Promise.resolve({ phase: 'on' })
   position = () => Promise.resolve({ ok: false, error: 'no' })
   ;(window as unknown as { pianoLearner: unknown }).pianoLearner = {
-    audio: { state: () => sound() },
+    audio: { state: () => { stateCalls++; return sound() } },
     song: {
       play: (events: SongEvent[], fromMs: number, loop?: SongLoop) => {
         playCalls.push({ events, fromMs, loop })
@@ -102,12 +106,12 @@ afterEach(() => {
 
 describe('useBackingHand', () => {
   it('starts the backing song from the clock position when Learn runs', async () => {
-    clock.seek(3)
+    clock.seek(0)
     clock.play(1)
     await start()
     expect(playCalls).toHaveLength(1)
-    expect(playCalls[0].events).toBe(EVENTS)
-    expect(playCalls[0].fromMs).toBe(3000)
+    expect(playCalls[0].events).toEqual(EVENTS)
+    expect(playCalls[0].fromMs).toBe(0)
     expect(playCalls[0].loop).toBeUndefined()
   })
 
@@ -125,22 +129,105 @@ describe('useBackingHand', () => {
     expect(playCalls).toHaveLength(0)
   })
 
-  it('stops while Learn holds at a step, and starts again from the clock position when the hold ends', async () => {
-    clock.seek(1)
+  it('Learn plays the backing in segments: a chord at the next step is not sent before the hold ends, and is played from exactly that step when it is done', async () => {
+    const chord: SongEvent[] = [
+      { timeMs: 1000, note: 40, velocity: 80, on: true },
+      { timeMs: 1500, note: 40, velocity: 0, on: false },
+      { timeMs: 2000, note: 48, velocity: 80, on: true },
+      { timeMs: 2000, note: 52, velocity: 80, on: true },
+      { timeMs: 2500, note: 48, velocity: 0, on: false },
+      { timeMs: 2500, note: 52, velocity: 0, on: false },
+      { timeMs: 4000, note: 55, velocity: 80, on: true },
+      { timeMs: 4500, note: 55, velocity: 0, on: false }
+    ]
+    clock.seek(0)
     clock.play(1)
-    await start()
+    await start({ events: chord, stepStarts: [2, 4] })
     expect(playCalls).toHaveLength(1)
-    await update({ holding: true })
-    expect(stopCalls).toBe(1)
-    // The clock stands still at the step during the hold.
+    // Only what comes before the step at 2 s.
+    expect(playCalls[0].events).toEqual(chord.slice(0, 2))
+    // The song stops at the step: the clock waits at exactly 2 s.
+    await run(2000)
     clock.pause()
-    clock.seek(2.5)
+    clock.seek(2)
+    await update({ holding: true })
+    // The engine is not stopped at the hold (a crossing note keeps ringing) and nothing new is sent.
     await run(1000)
+    expect(stopCalls).toBe(0)
     expect(playCalls).toHaveLength(1)
+    // The step is done a little after the clock was stopped; the clock has moved on by some ms.
     clock.play(1)
+    await run(0)
+    realMs += 30
     await update({ holding: false })
     expect(playCalls).toHaveLength(2)
-    expect(playCalls[1].fromMs).toBe(2500)
+    expect(playCalls[1].fromMs).toBe(2000)
+    expect(playCalls[1].events).toEqual(chord.slice(2, 6))
+  })
+
+  it('a segment holds the note-offs of notes that cross the next step', () => {
+    const events: SongEvent[] = [
+      { timeMs: 3000, note: 60, velocity: 80, on: true },
+      { timeMs: 5000, note: 60, velocity: 0, on: false },
+      { timeMs: 4000, note: 62, velocity: 80, on: true },
+      { timeMs: 4200, note: 62, velocity: 0, on: false }
+    ].sort((a, b) => a.timeMs - b.timeMs)
+    const seg = learnSegment(events, 2, 4, 1)
+    expect(seg.map((e) => [e.note, e.on])).toEqual([[60, true], [60, false]])
+    expect(learnSegment(events, 4, undefined, 1).map((e) => [e.note, e.on])).toEqual([[62, true], [62, false]])
+  })
+
+  it('a segment is cut in engine time, so a slower tempo scales its limits', () => {
+    const events: SongEvent[] = [
+      { timeMs: 2000, note: 60, velocity: 80, on: true },
+      { timeMs: 3000, note: 60, velocity: 0, on: false },
+      { timeMs: 4000, note: 62, velocity: 80, on: true },
+      { timeMs: 5000, note: 62, velocity: 0, on: false }
+    ]
+    // Half speed: song time 1 s is engine 2 s, song time 2 s is engine 4 s.
+    expect(learnSegment(events, 1, 2, 0.5).map((e) => e.note)).toEqual([60, 60])
+  })
+
+  it('Learn: a step done early (no hold) still starts the next segment from that step', async () => {
+    const ev: SongEvent[] = [
+      { timeMs: 500, note: 40, velocity: 80, on: true },
+      { timeMs: 800, note: 40, velocity: 0, on: false },
+      { timeMs: 1500, note: 41, velocity: 80, on: true },
+      { timeMs: 1800, note: 41, velocity: 0, on: false }
+    ]
+    clock.seek(0)
+    clock.play(1)
+    await start({ events: ev, stepStarts: [1, 3] })
+    expect(playCalls).toHaveLength(1)
+    expect(playCalls[0].events).toEqual(ev.slice(0, 2))
+    await run(1200)
+    expect(playCalls).toHaveLength(2)
+    expect(playCalls[1].fromMs).toBe(1000)
+    expect(playCalls[1].events).toEqual(ev.slice(2))
+  })
+
+  it('asks the sound state once per run, so a restart does not wait for it', async () => {
+    clock.seek(1)
+    await start({ activity: 'watch' })
+    await update({ speed: 0.5, events: OTHER_EVENTS })
+    expect(playCalls).toHaveLength(2)
+    expect(stateCalls).toBe(1)
+  })
+
+  it('starts again when the restart key changes (the song engine was stopped by someone else)', async () => {
+    clock.seek(1)
+    await start({ activity: 'watch' })
+    await update({ restartKey: 1 })
+    expect(playCalls).toHaveLength(2)
+  })
+
+  it('switching from Learn to Play along plays the whole backing from the clock', async () => {
+    clock.seek(1)
+    clock.play(1)
+    await start({ stepStarts: [2] })
+    await update({ activity: 'watch' })
+    expect(playCalls).toHaveLength(2)
+    expect(playCalls[1].events).toBe(EVENTS)
   })
 
   it('stops when the song is paused, finished or idle', async () => {
@@ -164,7 +251,7 @@ describe('useBackingHand', () => {
 
   it('starts again with the new events and speed after a tempo change', async () => {
     clock.seek(2)
-    await start()
+    await start({ activity: 'watch' })
     await update({ speed: 0.5, events: OTHER_EVENTS })
     expect(playCalls).toHaveLength(2)
     expect(playCalls[1].events).toBe(OTHER_EVENTS)

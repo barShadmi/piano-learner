@@ -108,9 +108,11 @@ describe('HandsMenu', () => {
   it('says under the Other hand choice what Hear it does', async () => {
     await open()
     const lines = [...panel()!.querySelectorAll('p')].map((p) => p.textContent)
-    expect(lines).toContain("Hear it plays the other hand's notes while you practise.")
+    expect(lines).toContain("Hear it: the app plays the other hand's notes while you practise.")
     const group = host.querySelectorAll('[role="radiogroup"]')[1]
-    const hint = [...panel()!.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Hear it plays'))!
+    const hint = [...panel()!.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Hear it:'))!
+    expect(group.getAttribute('aria-describedby')).toBe(hint.id)
+    expect(host.querySelectorAll(`#${hint.id}`)).toHaveLength(1)
     expect(group.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
@@ -119,7 +121,7 @@ describe('HandsMenu', () => {
       root.render(<HandsMenu hands={{ choice: 'both', other: 'hear' }} onChange={() => undefined} />)
     })
     await open()
-    expect(panel()!.textContent).not.toContain('Hear it plays')
+    expect(panel()!.textContent).not.toContain('Hear it:')
   })
 
   it('disables a hand the song has no notes for, with a title that says why, and keeps the others on', async () => {

@@ -165,10 +165,13 @@ function HandsMenu({
                   name="play-other-hand"
                   value={hands.other}
                   options={OTHER_OPTIONS}
+                  describedBy="play-other-hint"
                   onChange={(other) => onChange({ ...hands, other })}
                 />
               </div>
-              <p className={styles.panelHint}>Hear it plays the other hand&apos;s notes while you practise.</p>
+              <p className={styles.panelHint} id="play-other-hint">
+                Hear it: the app plays the other hand&apos;s notes while you practise.
+              </p>
             </>
           ) : null}
         </div>

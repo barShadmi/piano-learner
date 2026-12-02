@@ -2072,7 +2072,11 @@ describe('the other hand as a backing track', () => {
     await click(buttonNamed(/^Learn/))
     await run(3000)
     expect(playCalls.length).toBeGreaterThan(0)
-    expect(playCalls[0][0]).toEqual(leftOnlyAtFull)
+    // Learn plays one step at a time: the first segment is a part of the left-hand notes, and only of them.
+    const first = playCalls[0][0] as unknown[]
+    expect(first.length).toBeGreaterThan(0)
+    expect(first.length).toBeLessThan((leftOnlyAtFull as unknown[]).length)
+    for (const e of first) expect(leftOnlyAtFull).toContainEqual(e)
   })
 
   it('plays no backing when the other hand is muted or both hands are practised', async () => {
@@ -2166,6 +2170,57 @@ describe('the other hand as a backing track', () => {
     // The backing does not start again under Listen.
     await run(3000)
     expect(playCalls).toHaveLength(playsBefore + 1)
+  })
+
+  it('Play along says the other hand plays for you, and keeps the old words when it is muted', async () => {
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await run(300)
+    expect(text()).toContain('You play along. The other hand plays for you.')
+    act(() => root.unmount())
+    root = createRoot(host)
+    seed('hands', { choice: 'right', other: 'mute' })
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await run(300)
+    expect(text()).toContain('You play along. The song is silent.')
+  })
+
+  it('switching from Learn to Play along keeps the backing playing', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await run(300)
+    await click(buttonNamed(/Play along$/))
+    await run(300)
+    const last = playCalls[playCalls.length - 1]
+    expect(last[0]).toEqual(leftOnlyAtFull)
+    const plays = playCalls.length
+    await run(3000)
+    expect(playCalls).toHaveLength(plays)
+  })
+
+  it('Learn: the backing after a hold starts with nothing that belongs after the next step', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await until(() => text().includes('Waiting for you:'))
+    await run(100)
+    const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())!
+    const byName = new Map((falling.props!.timed.notes as unknown as Array<{ pitch: number }>).map((n) => [noteName(n.pitch), n.pitch]))
+    const at = playCalls.length
+    await press(...m[1].replace(/ \([^)]*\)/g, '').split(/, | and /).map((nm) => byName.get(nm)!))
+    await run(100)
+    expect(playCalls.length).toBe(at + 1)
+    const segment = playCalls[at][0] as Array<{ timeMs: number; on: boolean }>
+    const fromMs = playCalls[at][1]
+    // Every note-on lies inside one step: from the start of the segment to less than a few seconds on, never the whole song.
+    const ons = segment.filter((e) => e.on)
+    expect(ons.every((e) => e.timeMs >= fromMs)).toBe(true)
+    expect(segment.length).toBeLessThan((leftOnlyAtFull as unknown[]).length)
   })
 
   it('with the sound off sends nothing and shows no error text', async () => {

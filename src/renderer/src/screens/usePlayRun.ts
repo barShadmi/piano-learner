@@ -154,9 +154,14 @@ export function usePlayRun({
     () => (activity === 'watch' && looping && practiceStart >= 0 ? listenLoop(practiceStart, span.endS, speed) : undefined),
     [activity, looping, practiceStart, span, speed]
   )
+  // Learn plays the backing one step at a time: the start of each step Bar waits for.
+  const stepStarts = useMemo(() => waitSteps.map((step) => step.startS), [waitSteps])
+  // Bumped by watch() and learn(), which stop the engine song: the backing then starts again.
+  const [backingRestart, setBackingRestart] = useState(0)
+  const backingOn = otherHand !== undefined && hands.other === 'hear'
   const { stopBacking } = useBackingHand({
-    clock, activity, enabled: otherHand !== undefined && hands.other === 'hear', holding: waitForKey.holding, speed,
-    events: backingEvents, loop: backingLoop, round
+    clock, activity, enabled: backingOn, holding: waitForKey.holding, speed,
+    events: backingEvents, loop: backingLoop, round, stepStarts, restartKey: backingRestart
   })
 
   // The end of a round, the loop and the clean-round count (useLoopRounds).
@@ -196,6 +201,7 @@ export function usePlayRun({
     setStarted(true)
     // Watch only: this always silences a Listen that is on or waiting to begin. The notes keep moving.
     stopListening()
+    setBackingRestart((n) => n + 1)
     setActivity('watch')
     setMode('watch')
     // After the end, Watch begins again from the lead-in.
@@ -221,6 +227,7 @@ export function usePlayRun({
     setStarted(true)
     // Like Watch: no engine song. The song moves, and stops at each note until its keys are pressed.
     stopListening()
+    setBackingRestart((n) => n + 1)
     setActivity('learn')
     setMode('learn')
     if (clock.nowSeconds() >= endLimit || clock.nowSeconds() < practiceStart) clock.seek(practiceStart)
@@ -239,7 +246,7 @@ export function usePlayRun({
     if (resuming && waitForKey.holding) clock.setSpeed(speed)
     else clock.play(speed)
   }, [activity, mode, clock, speed, practiceStart, endLimit, windowS, stopListening, restartMatching, restartWaiter, waitForKey.holding, pianoConnected, startFresh])
-  const view = playView({ activity, reason: heard, mode, silentEnd: silentLast })
+  const view = playView({ activity, reason: heard, mode, silentEnd: silentLast, otherHandPlays: backingOn && backingEvents.length > 0 })
   const pause = useCallback(() => {
     if (view.pauseDisabled) return
     clock.pause()

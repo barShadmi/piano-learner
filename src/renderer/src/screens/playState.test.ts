@@ -24,6 +24,15 @@ describe('leadInEnd', () => {
   })
 })
 
+describe('playView with the other hand playing', () => {
+  it('says the other hand plays for you in Play along, and keeps the old words otherwise', () => {
+    expect(playView({ activity: 'watch', otherHandPlays: true }).status).toBe('You play along. The other hand plays for you.')
+    expect(playView({ activity: 'watch', otherHandPlays: false }).status).toBe('You play along. The song is silent.')
+    expect(playView({ activity: 'watch' }).status).toBe('You play along. The song is silent.')
+    expect(playView({ activity: 'learn', otherHandPlays: true }).status).toBe('Playing: it waits for you.')
+  })
+})
+
 describe('playView', () => {
   const idle = playView({ activity: 'idle' })
   it('says nothing and has nothing pressed before the first press', () => {

@@ -68,3 +68,16 @@ Data: best runs live only in localStorage; move them with lessons progress to SQ
 ## From round 5/6
 - The idle OSMD render still costs one 80-110 ms frame gap about every 8 bars in songs over 24 bars; a real fix needs OSMD to render in a worker or in smaller pieces.
 - Sheet windows kept drawn while stopped: MAX_WINDOWS is 6. Measured with a 120-bar song in Notes + sheet (renderer working set, xvfb): 3 windows about 204-212 MB, 6 windows about 242 MB (+30 to 38 MB, under the 100 MB limit). Drawing ahead beyond the 6th window is not done.
+
+
+## Done after the gate (PR 43)
+- Best runs, settings and lesson progress now live in SQLite (`pianolearner.db`); every finished run is saved too (phase 5 charts it).
+- Listen loops inside the engine: no gap at the loop join. From round 2 a loop that starts before bar 1 begins at 0 (no 2 s lead-in).
+- The other hand plays as a backing track in Learn (segment per step) and Play along.
+- The Python helper is built and bundled (phase 4 task 1). Fingering stays in TypeScript on purpose.
+
+## Left from PR 43
+- The button hint "Play along: song silent, you play." in Play.tsx is not true when the other hand is heard.
+- A Listen round can in theory be counted twice when the 1 s position check lands exactly on a wrap with more than 20 ms drift (low risk).
+- Learn backing: a tempo change in the middle of a hold restarts from the clock, so notes between the step and the clock are skipped.
+- A Learn backing note that crosses the next step rings until Bar plays that step, then is cut.
