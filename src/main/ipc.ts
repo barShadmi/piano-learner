@@ -51,7 +51,9 @@ import {
   type ScanRemoveReply,
   type UnfinishedScan
 } from '../shared/scans'
+import type { HistoryRun } from '../shared/history'
 import type { AudioController } from './audioController'
+import type { HistoryDb } from './historyDb'
 import type { ClaudeCheck } from './claude/check'
 import type { ScanRunner } from './claude/scanRunner'
 import type { SimplifyRunner } from './claude/simplifyRunner'
@@ -150,7 +152,76 @@ export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile }
   })
 }
 
-const SCAN_BEING_READ = 'This scan is still being read. Stop it first or wait.'
+const MAX_STORAGE_KEY_CHARS = 200
+const MAX_STORAGE_VALUE_CHARS = 100000
+const DEFAULT_LIST_LIMIT = 100
+const MAX_LIST_LIMIT = 500
+const MAX_SONG_ID_CHARS = 200
+
+function isStorageKey(key: unknown): key is string {
+  return (
+    typeof key === 'string' &&
+    key.length <= MAX_STORAGE_KEY_CHARS &&
+    (key.startsWith('pianoLearner.') || key.startsWith('meta.'))
+  )
+}
+
+// Bar's saved settings and his run history (the SQLite file). Every argument is checked here, and a database
+// problem never reaches the screen: the app keeps working from the screen's own copy. `storage:all` is
+// synchronous (the screen asks once at start); the others are fire and forget or plain questions.
+export function registerHistoryIpc(db: HistoryDb): void {
+  ipcMain.on('storage:all', (event) => {
+    try {
+      event.returnValue = db.kvAll()
+    } catch (error) {
+      console.error('The saved settings could not be read:', error)
+      event.returnValue = {}
+    }
+  })
+  ipcMain.on('storage:set', (_event, key: unknown, value: unknown) => {
+    if (!isStorageKey(key) || typeof value !== 'string' || value.length > MAX_STORAGE_VALUE_CHARS) return
+    try {
+      db.kvSet(key, value)
+    } catch (error) {
+      console.error('A setting could not be saved:', error)
+    }
+  })
+  ipcMain.on('storage:remove', (_event, key: unknown) => {
+    if (!isStorageKey(key)) return
+    try {
+      db.kvRemove(key)
+    } catch (error) {
+      console.error('A setting could not be removed:', error)
+    }
+  })
+  ipcMain.handle('history:add', (_event, run: unknown): boolean => {
+    try {
+      return db.addRun(run)
+    } catch (error) {
+      console.error('The run could not be saved:', error)
+      return false
+    }
+  })
+  ipcMain.handle('history:list', (_event, input: unknown): HistoryRun[] => {
+    const { songId, limit } = (typeof input === 'object' && input !== null ? input : {}) as {
+      songId?: unknown
+      limit?: unknown
+    }
+    const song = typeof songId === 'string' && songId.length <= MAX_SONG_ID_CHARS ? songId : undefined
+    const count =
+      typeof limit === 'number' && Number.isFinite(limit)
+        ? Math.min(MAX_LIST_LIMIT, Math.max(1, Math.floor(limit)))
+        : DEFAULT_LIST_LIMIT
+    try {
+      return db.listRuns(song, count)
+    } catch (error) {
+      console.error('The runs could not be listed:', error)
+      return []
+    }
+  })
+}
+
+const SCAN_BEING_READ ='This scan is still being read. Stop it first or wait.'
 
 export interface ScansIpcOptions {
   /** The scans folder in the user data folder. */

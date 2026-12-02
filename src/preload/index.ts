@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { MidiEvent, SongEvent, StartConfig, ToneArgs } from '../shared/audio'
 import type { SoundSettings } from '../shared/settings'
 import type { Draft } from '../shared/review'
+import type { HistoryRun, RunInput, StorageSnapshot } from '../shared/history'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
 import type {
   SimplifyProgress,
@@ -83,6 +84,24 @@ const latency = {
   showFile: () => ipcRenderer.invoke('latency:open-folder')
 }
 
+// Bar's saved settings. `all` is one synchronous call, made once at start to fill the screen's copy; `set` and
+// `remove` are fire and forget. The main process checks every key and value and keeps them in the history database.
+const storage = {
+  all: (): StorageSnapshot => {
+    const reply: unknown = ipcRenderer.sendSync('storage:all')
+    return typeof reply === 'object' && reply !== null ? (reply as StorageSnapshot) : {}
+  },
+  set: (key: string, value: string): void => ipcRenderer.send('storage:set', key, value),
+  remove: (key: string): void => ipcRenderer.send('storage:remove', key)
+}
+
+// The history of finished runs. The main process checks the run and the list questions.
+const history = {
+  addRun: (run: RunInput): Promise<boolean> => ipcRenderer.invoke('history:add', run),
+  listRuns: (songId?: string, limit?: number): Promise<HistoryRun[]> =>
+    ipcRenderer.invoke('history:list', { songId, limit })
+}
+
 // The song library. The screens only ask for the list, one song by id, or an import (the file dialog is in the main process).
 const songs = {
   list: (): Promise<SongSummary[]> => ipcRenderer.invoke('songs:list'),
@@ -157,13 +176,15 @@ const simplify = {
   }
 }
 
-// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, song, songs, scans, scanner and simplify.
+// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, storage, history, song, songs, scans, scanner and simplify.
 const api = {
   version: '0.0.1',
   audio,
   latency,
   midi,
   settings,
+  storage,
+  history,
   song,
   songs,
   scans,

@@ -87,3 +87,42 @@ describe('clearDone', () => {
     expect(() => clearDone()).not.toThrow()
   })
 })
+
+describe('with the app bridge (the database)', () => {
+  const rows: Record<string, string> = {}
+  beforeEach(() => {
+    for (const key of Object.keys(rows)) delete rows[key]
+    ;(window as unknown as { piano: unknown }).piano = {
+      storage: {
+        all: () => ({ ...rows }),
+        set: (key: string, value: string) => {
+          rows[key] = value
+        },
+        remove: (key: string) => {
+          delete rows[key]
+        }
+      }
+    }
+  })
+  afterEach(() => {
+    delete (window as unknown as { piano?: unknown }).piano
+  })
+
+  it('saves a done lesson in the database, not in localStorage', () => {
+    markDone('middle-c')
+    expect(JSON.parse(rows[KEY])).toEqual(['middle-c'])
+    expect(localStorage.getItem(KEY)).toBeNull()
+  })
+
+  it('reads the done lessons the database holds', () => {
+    rows[KEY] = JSON.stringify(['two-staffs', 'nope'])
+    expect(readDone()).toEqual(new Set(['two-staffs']))
+  })
+
+  it('forgets every done lesson in the database', () => {
+    rows[KEY] = JSON.stringify(['middle-c'])
+    clearDone()
+    expect(rows[KEY]).toBeUndefined()
+    expect(readDone()).toEqual(new Set())
+  })
+})

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readSetting, readText, writeSetting, writeText, type SettingStorage } from './localSetting'
+import { readSetting, readText, removeText, writeSetting, writeText, type SettingStorage } from './localSetting'
 
 function memory(start: Record<string, string> = {}): SettingStorage & { data: Record<string, string> } {
   const data = { ...start }
@@ -75,5 +75,33 @@ describe('readText and writeText', () => {
   it('give null or do nothing when the storage throws', () => {
     expect(readText(broken, 'k')).toBeNull()
     expect(() => writeText(broken, 'k', 'x')).not.toThrow()
+  })
+})
+
+describe('removeText', () => {
+  it('removes the key when the storage can remove', () => {
+    const removed: string[] = []
+    const store: SettingStorage = {
+      ...memory({ k: 'v' }),
+      removeItem: (key) => {
+        removed.push(key)
+      }
+    }
+    removeText(store, 'k')
+    expect(removed).toEqual(['k'])
+  })
+
+  it('does nothing when the storage has no removeItem', () => {
+    expect(() => removeText(memory({ k: 'v' }), 'k')).not.toThrow()
+  })
+
+  it('does not throw when the storage throws', () => {
+    const throwing: SettingStorage = {
+      ...broken,
+      removeItem: () => {
+        throw new Error('no storage')
+      }
+    }
+    expect(() => removeText(throwing, 'k')).not.toThrow()
   })
 })

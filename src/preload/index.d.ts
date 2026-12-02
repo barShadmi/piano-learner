@@ -14,6 +14,7 @@ import type {
   VolumeReply
 } from '../shared/audio'
 import type { LatencyClearReply, LatencyOpenReply, LatencyReply, LatencySaveReply } from '../shared/latency'
+import type { HistoryRun, RunInput, StorageSnapshot } from '../shared/history'
 import type { SettingsSetReply, SoundSettings } from '../shared/settings'
 import type { Draft } from '../shared/review'
 import type {
@@ -70,6 +71,19 @@ declare global {
       settings: {
         get(): Promise<SoundSettings>
         set(next: SoundSettings): Promise<SettingsSetReply>
+      }
+      storage: {
+        /** Every saved setting, read once at start (one synchronous call). */
+        all(): StorageSnapshot
+        /** Saves a setting. Keys start with `pianoLearner.` or `meta.`. Does not wait. */
+        set(key: string, value: string): void
+        remove(key: string): void
+      }
+      history: {
+        /** Saves a finished run. True when it was saved; false when it was refused or could not be saved. */
+        addRun(run: RunInput): Promise<boolean>
+        /** The saved runs, newest first, of one song or of all songs. `limit` is 1 to 500 (default 100). */
+        listRuns(songId?: string, limit?: number): Promise<HistoryRun[]>
       }
       song: {
         /** The engine plays the song (replacing one that is playing), starting `fromMs` into it. */
