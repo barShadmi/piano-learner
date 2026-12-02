@@ -110,7 +110,8 @@ function scanName(scan: UnfinishedScan): string {
   return scan.title ? scan.title : `Scan from ${scanWhen(scan)}`
 }
 
-const pagesText = (count: number): string => `${count} ${count === 1 ? 'page' : 'pages'}`
+const pagesText = (count: number, video?: boolean): string =>
+  video ? 'from a video' : `${count} ${count === 1 ? 'page' : 'pages'}`
 
 function notesText(count: number): string {
   return `${count} ${count === 1 ? 'note' : 'notes'}`
@@ -333,6 +334,9 @@ export default function Library() {
           <a href="#/scan" className="button button-secondary">
             Scan sheet music
           </a>
+          <a href="#/video" className="button button-secondary">
+            Import video
+          </a>
           <a href="#/sound" className="button button-secondary">
             Sound
           </a>
@@ -353,14 +357,14 @@ export default function Library() {
             {scans.map((scan) => {
               const name = scanName(scan)
               // What a screen reader says for the buttons, so two scans with one name are told apart.
-              const label = `${name}${scan.title ? `, ${scanWhen(scan)}` : ''}, ${pagesText(scan.pageCount)}, ${stepText(scan)}`
+              const label = `${name}${scan.title ? `, ${scanWhen(scan)}` : ''}, ${pagesText(scan.pageCount, scan.video)}, ${stepText(scan)}`
               return (
                 <li key={scan.id} className={styles.row}>
                   <span className={styles.rowTitle}>
                     {name}
                     <span className={styles.rowMeta}>
                       {' '}
-                      {scan.title ? `· ${scanWhen(scan)} ` : ''}· {pagesText(scan.pageCount)} · {stepText(scan)}
+                      {scan.title ? `· ${scanWhen(scan)} ` : ''}· {pagesText(scan.pageCount, scan.video)} · {stepText(scan)}
                     </span>
                   </span>
                   <span className={styles.rowActions}>
@@ -578,7 +582,7 @@ export default function Library() {
             <hr className={styles.separator} />
             <p className={styles.empty}>
               You have no songs of your own yet. Press Import file to add a MIDI or MusicXML file, or
-              Scan sheet music to add a PDF or photos. Videos come later.
+              Scan sheet music to add a PDF or photos, or Import video to add a falling-note video.
             </p>
             <p className={styles.empty}>
               New to the piano? Start with the lessons. <a href="#/lessons" className="button button-secondary">Beginner lessons</a>

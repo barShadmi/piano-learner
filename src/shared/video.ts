@@ -56,6 +56,30 @@ export type VideoFrameReply =
 export type VideoScanReply = { ok: true; notes: VideoNote[] } | VideoError
 export type VideoCancelReply = { ok: true }
 
+/** Where a video song came from. Both are optional, and each is plain text up to MAX_VIDEO_SOURCE_TEXT characters. */
+export interface VideoSource {
+  url?: string
+  fileName?: string
+}
+export const MAX_VIDEO_SOURCE_TEXT = 500
+/** The title a video song has when Bar gave none. */
+export const DEFAULT_VIDEO_TITLE = 'Video song'
+export type VideoSaveDraftReply = { ok: true; scanId: string } | VideoError
+
+/** A clean copy of the source (only url and fileName, as text), or undefined when it is not valid or has neither. */
+export function checkVideoSource(value: unknown): VideoSource | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const { url, fileName } = value as Record<string, unknown>
+  const out: VideoSource = {}
+  for (const [key, text] of [['url', url], ['fileName', fileName]] as const) {
+    if (text === undefined) continue
+    if (typeof text !== 'string' || text.length > MAX_VIDEO_SOURCE_TEXT) return undefined
+    if (text.trim() !== '') out[key] = text
+  }
+  // A video song needs at least one of the two, because the song format asks for it.
+  return out.url === undefined && out.fileName === undefined ? undefined : out
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function isVideoId(value: unknown): value is string {

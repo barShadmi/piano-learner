@@ -120,6 +120,8 @@ export interface UnfinishedScan {
   /** Only when a read stopped half way: how many lines are read, and how many there are. */
   linesRead?: number
   linesTotal?: number
+  /** Only there (true) for a scan read from a video. It has no pages. */
+  video?: true
 }
 
 /** The result of removing a whole scan. */
@@ -128,7 +130,8 @@ export type ScanRemoveReply = { ok: true } | { ok: false; error: string }
 /** The result of saving the review draft of a scan. */
 export type ReviewSaveReply = { ok: true } | { ok: false; error: string }
 /** The saved draft of a scan, or null when none was saved (or the file was broken). */
-export type ReviewReadReply = { ok: true; draft: Draft | null } | { ok: false; error: string }
+/** `video` is only there (true) when the draft was read from a video, so there is no sheet picture. */
+export type ReviewReadReply = { ok: true; draft: Draft | null; video?: true } | { ok: false; error: string }
 /** The result of saving the reviewed song to the library. */
 export type SaveReviewedReply = { ok: true; song: SongSummary } | { ok: false; error: string }
 

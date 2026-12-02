@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { basename, extname, isAbsolute, join } from 'node:path'
+import { MAX_SONG_TEXT } from '../../shared/scans'
 import type { BrowserWindow, Dialog, IpcMain } from 'electron'
 import type { Helper, RequestOptions } from '../helper/helperProcess'
 import {
   HIGHEST_PITCH,
   LOWEST_PITCH,
+  DEFAULT_VIDEO_TITLE,
   VIDEO_BAD_CALIBRATION,
   VIDEO_BAD_ID,
   VIDEO_BAD_TIME,
@@ -13,6 +15,7 @@ import {
   VIDEO_BUSY,
   VIDEO_EXTENSIONS,
   checkCalibration,
+  checkVideoSource,
   isVideoId,
   isYoutubeUrl,
   type VideoCancelReply,
@@ -22,8 +25,10 @@ import {
   type VideoPickReply,
   type VideoProbeReply,
   type VideoProgress,
+  type VideoSaveDraftReply,
   type VideoScanReply
 } from '../../shared/video'
+import { checkReviewDraft, createScan, removeScan, saveReviewDraft, saveVideoMarker } from '../scanStore'
 import { createVideoStore } from './videoStore'
 
 export interface VideoIpcOptions {
@@ -38,6 +43,7 @@ const MSG_WRONG_TYPE = 'Pick a video file (mp4, mkv, webm or mov).'
 const MSG_CANCELLED = 'The video job was cancelled.'
 const MSG_BAD_ANSWER = 'The video helper gave an answer the app could not read.'
 const MSG_NO_PICTURE = 'The picture could not be read.'
+const MSG_NOT_SAVED = 'The notes could not be saved. Try reading the video again.'
 const MSG_BAD_PATH = 'The downloaded video could not be found.'
 const MAX_TIME_S = 24 * 60 * 60
 const MAX_NOTES = 200_000
@@ -68,6 +74,7 @@ function checkNotes(value: unknown): VideoNote[] | undefined {
 export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: VideoIpcOptions): void {
   const videosFolder = join(options.userData, 'videos')
   const tempFolder = join(options.userData, 'video-tmp')
+  const scansFolder = join(options.userData, 'scans')
   const store = createVideoStore(videosFolder)
   let helper: Helper | undefined
   let busy = false
@@ -197,6 +204,29 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
     const notes = checkNotes(done.value)
     if (!notes) return { ok: false, error: MSG_BAD_ANSWER }
     return { ok: true, notes }
+  })
+
+  // Puts the notes read from a video into a new scan folder, as a review draft with a video marker, so the
+  // review screen opens it like a scan. The notes, title and source are all checked here. No helper is needed.
+  ipcMain.handle('video:saveDraft', async (_event, input: unknown): Promise<VideoSaveDraftReply> => {
+    if (!isRecord(input)) return { ok: false, error: MSG_NOT_SAVED }
+    const { title, draft, source } = input
+    if (typeof title !== 'string' || title.length > MAX_SONG_TEXT) return { ok: false, error: MSG_NOT_SAVED }
+    const checkedSource = checkVideoSource(source)
+    const checkedDraft = checkReviewDraft(draft)
+    if (!checkedSource || !checkedDraft) return { ok: false, error: MSG_NOT_SAVED }
+    const named = {
+      ...checkedDraft,
+      song: { ...checkedDraft.song, title: title.trim() || DEFAULT_VIDEO_TITLE, source: { kind: 'video' as const, ...checkedSource } }
+    }
+    const scanId = await createScan(scansFolder)
+    const marker = await saveVideoMarker(scansFolder, scanId, checkedSource)
+    const saved = marker.ok ? await saveReviewDraft(scansFolder, scanId, named) : marker
+    if (!saved.ok) {
+      await removeScan(scansFolder, scanId)
+      return { ok: false, error: MSG_NOT_SAVED }
+    }
+    return { ok: true, scanId }
   })
 
   ipcMain.handle('video:cancel', async (): Promise<VideoCancelReply> => {

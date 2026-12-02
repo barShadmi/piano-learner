@@ -36,8 +36,9 @@ const CHORD_WINDOW_S = 0.055
 const STEP = 0.25
 /** The tempo search looks at an eighth-note grid, which is half a beat. */
 const SEARCH_STEP = 0.5
-/** A tiny push towards slower tempos when two fit equally well. */
-const SLOW_PREFERENCE = 0.0004
+/** A tiny push towards a usual tempo (near 100) when two tempos fit equally well, like 50 and 100. */
+const USUAL_BPM = 100
+const USUAL_PREFERENCE = 0.003
 /** Note lengths in beats: sixteenth up to two bars. */
 /** Note ends in videos come a little early: a note shows about this share of its true length. */
 const SHOWN_LENGTH = 0.9
@@ -125,7 +126,7 @@ export function songFromVideoNotes(input: VideoNote[], options: VideoSongOptions
     for (let b = MIN_BPM; b <= MAX_BPM; b++) {
       const step = (60 / b) * SEARCH_STEP
       const { error } = fitGrid(times, step)
-      const score = error + SLOW_PREFERENCE * (b - MIN_BPM)
+      const score = error + USUAL_PREFERENCE * Math.abs(Math.log(b / USUAL_BPM))
       if (score < bestScore) {
         bestScore = score
         bestError = error

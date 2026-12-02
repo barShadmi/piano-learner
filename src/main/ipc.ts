@@ -74,6 +74,7 @@ import {
   listPages,
   listUnfinishedScans,
   markScanFinished,
+  readVideoSource,
   readCleanChoice,
   readLineImage,
   readLines,
@@ -89,6 +90,7 @@ import {
   scanExists
 } from './scanStore'
 import { saveSettings } from './settingsStore'
+import { DEFAULT_VIDEO_TITLE } from '../shared/video'
 
 export interface SongsIpcOptions {
   /** The songs folder in the user data folder. */
@@ -130,7 +132,9 @@ export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile }
     const saved = await readReviewDraft(scansFolder, checked.scanId)
     if (!saved.ok) return saved
     if (!saved.draft) return { ok: false, error: REVIEW_NOT_FOUND }
-    const title = checked.title || DEFAULT_SCAN_TITLE
+    // A scan read from a video has its marker, and its song comes from a video, not a sheet.
+    const videoSource = await readVideoSource(scansFolder, checked.scanId)
+    const title = checked.title || (videoSource ? DEFAULT_VIDEO_TITLE : DEFAULT_SCAN_TITLE)
     // The composer Bar typed replaces the draft's; a blank one leaves it out (an undefined key is not saved).
     // A draft never joins a family: only the main process sets groupId (and level, when it makes a simpler version).
     const song = {
@@ -139,7 +143,7 @@ export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile }
       level: undefined,
       title,
       composer: checked.composer,
-      source: { kind: 'sheet' as const, fileName: title }
+      source: videoSource ? { kind: 'video' as const, ...videoSource } : { kind: 'sheet' as const, fileName: title }
     }
     try {
       const saved = saveSong(folder, song)

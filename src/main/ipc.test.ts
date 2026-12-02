@@ -10,6 +10,7 @@ import {
   SCAN_NOT_FOUND,
   type ScanProgress
 } from '../shared/scans'
+import { saveVideoMarker } from './scanStore'
 import { createAudioController, type Engine } from './audioController'
 import type { ClaudeCheck } from './claude/check'
 import type { ScanRunner } from './claude/scanRunner'
@@ -938,6 +939,18 @@ describe('review IPC', () => {
     const file = JSON.parse(readFileSync(join(songsFolder, `${id}.json`), 'utf8')) as Record<string, unknown>
     expect(file.source).toEqual({ kind: 'sheet', fileName: 'Scanned sheet' })
     expect('composer' in file).toBe(false)
+  })
+
+  it('gives a song from a video scan the video source from its marker, and a plain title when it has none', async () => {
+    const scanId = await makeScan()
+    await call('scans:saveReview', { scanId, draft: draft() })
+    await saveVideoMarker(scansFolder, scanId, { url: 'https://youtu.be/abc', fileName: 'clip.mp4' })
+    const reply = await call('songs:saveReviewed', { scanId, title: '   ' })
+    expect(reply).toMatchObject({ ok: true, song: { title: 'Video song', kind: 'video' } })
+    const id = (reply.song as { id: string }).id
+    const file = JSON.parse(readFileSync(join(songsFolder, `${id}.json`), 'utf8')) as Record<string, unknown>
+    expect(file.source).toEqual({ kind: 'video', url: 'https://youtu.be/abc', fileName: 'clip.mp4' })
+    expect(validateSong(file).ok).toBe(true)
   })
 
   it('saves a new song each time, and never changes the saved draft', async () => {

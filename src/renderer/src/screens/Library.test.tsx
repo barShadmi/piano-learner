@@ -122,6 +122,26 @@ const link = (name: string): HTMLAnchorElement | undefined =>
   [...host.querySelectorAll('a')].find((a) => nameOf(a) === name)
 const rows = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>('li')]
 
+describe('Import video', () => {
+  it('is a link to the video start screen, after Import file and Scan sheet music', async () => {
+    await show()
+    await act(async () => {})
+
+    expect(link('Import video')?.getAttribute('href')).toBe('#/video')
+    expect(link('Import video')?.classList.contains('button-secondary')).toBe(true)
+    const names = [...host.querySelectorAll('button, a.button')].map(nameOf)
+    expect(names.indexOf('Import video')).toBeGreaterThan(names.indexOf('Scan sheet music'))
+    expect(names.indexOf('Import video')).toBeLessThan(names.indexOf('Sound'))
+  })
+
+  it('is named in the empty message instead of "Videos come later"', async () => {
+    await show()
+    await act(async () => {})
+    expect(text()).toContain('Import video to add a falling-note video')
+    expect(text()).not.toContain('Videos come later')
+  })
+})
+
 describe('Your songs list', () => {
   it('shows the sample first and a single song with one Play link and no level buttons', async () => {
     list = [{ id: SCANNED, title: 'Page one', noteCount: 9, level: 'full', groupId: SCANNED, kind: 'sheet' }]

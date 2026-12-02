@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow, Dialog, IpcMain } from 'electron'
 import type { Helper, RequestOptions } from '../helper/helperProcess'
-import { VIDEO_BAD_CALIBRATION, VIDEO_BAD_ID, VIDEO_BAD_TIME, VIDEO_BAD_URL, VIDEO_BUSY } from '../../shared/video'
+import { draftFromVideoSong } from '../../shared/videoDraft'
+import { songFromVideoNotes } from '../../shared/videoSong'
+import { readReviewDraft, readVideoSource, listUnfinishedScans } from '../scanStore'
+import { DEFAULT_VIDEO_TITLE, VIDEO_BAD_CALIBRATION, VIDEO_BAD_ID, VIDEO_BAD_TIME, VIDEO_BAD_URL, VIDEO_BUSY } from '../../shared/video'
 import { registerVideoIpc } from './videoIpc'
 
 type Reply = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -76,13 +79,14 @@ afterEach(() => {
 })
 
 describe('registration', () => {
-  it('registers the six channels and does not make the helper yet', () => {
+  it('registers the seven channels and does not make the helper yet', () => {
     expect([...handlers.keys()].sort()).toEqual([
       'video:cancel',
       'video:download',
       'video:frame',
       'video:pick',
       'video:probe',
+      'video:saveDraft',
       'video:scan'
     ])
     expect(helperMade).toBe(0)
@@ -336,6 +340,76 @@ describe('video:cancel', () => {
 
   it('is harmless when nothing is running and does not make the helper', async () => {
     expect(await call('video:cancel')).toEqual({ ok: true })
+    expect(helperMade).toBe(0)
+  })
+})
+
+describe('video:saveDraft', () => {
+  const scansFolder = (): string => join(userData, 'scans')
+  const draftOf = () =>
+    draftFromVideoSong(
+      songFromVideoNotes(
+        [
+          { pitch: 60, startS: 0, endS: 0.5, hand: 'right' },
+          { pitch: 48, startS: 0.6, endS: 1.1, hand: 'left' }
+        ],
+        { title: 'Read title', source: { kind: 'video', fileName: 'a.mp4' } }
+      ).song
+    )
+
+  it('makes a scan with the draft and the video marker, and gives its id', async () => {
+    const reply = await call('video:saveDraft', {
+      title: '  My tune ',
+      draft: draftOf(),
+      source: { fileName: 'clip.mp4' }
+    })
+    expect(reply).toEqual({ ok: true, scanId: expect.any(String) })
+    const scanId = reply.scanId as string
+    expect(await readVideoSource(scansFolder(), scanId)).toEqual({ fileName: 'clip.mp4' })
+    const saved = await readReviewDraft(scansFolder(), scanId)
+    expect(saved).toMatchObject({ ok: true, video: true, draft: { song: { title: 'My tune' } } })
+    expect(await listUnfinishedScans(scansFolder())).toMatchObject([
+      { id: scanId, title: 'My tune', step: 'check', video: true }
+    ])
+  })
+
+  it('uses a plain title when the title is blank', async () => {
+    const reply = await call('video:saveDraft', { title: '   ', draft: draftOf(), source: { fileName: 'a.mp4' } })
+    expect(reply.ok).toBe(true)
+    const saved = await readReviewDraft(scansFolder(), reply.scanId as string)
+    expect(saved.ok && saved.draft?.song.title).toBe(DEFAULT_VIDEO_TITLE)
+  })
+
+  it('writes the source into the song, so the saved song says it came from a video', async () => {
+    const reply = await call('video:saveDraft', {
+      title: 'T',
+      draft: draftOf(),
+      source: { url: 'https://youtu.be/abc' }
+    })
+    const saved = await readReviewDraft(scansFolder(), reply.scanId as string)
+    expect(saved.ok && saved.draft?.song.source).toEqual({ kind: 'video', url: 'https://youtu.be/abc' })
+  })
+
+  it('refuses bad input and leaves no scan folder behind', async () => {
+    const good = { title: 'T', draft: draftOf(), source: { fileName: 'a.mp4' } }
+    const bad: unknown[] = [
+      undefined,
+      'nonsense',
+      { ...good, title: 5 },
+      { ...good, title: 'x'.repeat(201) },
+      { ...good, draft: undefined },
+      { ...good, draft: { ...good.draft, song: {} } },
+      { ...good, source: 'x' },
+      { ...good, source: {} },
+      { ...good, source: { fileName: 'x'.repeat(501) } },
+      { ...good, source: undefined }
+    ]
+    for (const input of bad) expect((await call('video:saveDraft', input)).ok).toBe(false)
+    expect(existsSync(scansFolder()) ? readdirSync(scansFolder()) : []).toEqual([])
+  })
+
+  it('does not need the helper', async () => {
+    await call('video:saveDraft', { title: 'T', draft: draftOf(), source: { fileName: 'a.mp4' } })
     expect(helperMade).toBe(0)
   })
 })

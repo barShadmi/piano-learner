@@ -122,6 +122,7 @@ const COULD_NOT_START = 'The song could not start.'
 
 export default function Review({ scanId }: { scanId: string }) {
   const [phase, setPhase] = useState<'loading' | 'empty' | 'ready'>('loading')
+  const [isVideo, setIsVideo] = useState(false)
   const [history, setHistory] = useState<History<Draft> | null>(null)
   const [title, setTitle] = useState('')
   const [composer, setComposer] = useState('')
@@ -244,6 +245,9 @@ export default function Review({ scanId }: { scanId: string }) {
       try {
         const saved = await window.pianoLearner.scans.review(scanId)
         if (!alive.current) return
+        // A scan read from a video has no pages to read again and no sheet picture.
+        const fromVideo = saved.ok && saved.video === true
+        setIsVideo(fromVideo)
         if (saved.ok && saved.draft && saved.draft.lines.length > 0) {
           lastSaved.current = {
             present: saved.draft,
@@ -251,6 +255,11 @@ export default function Review({ scanId }: { scanId: string }) {
             composer: saved.draft.song.composer ?? ''
           }
           open(saved.draft)
+          return
+        }
+        if (fromVideo) {
+          setMessage(NOT_OPENED)
+          setPhase('empty')
           return
         }
         const result = await window.pianoLearner.scanner.result(scanId)
@@ -408,7 +417,7 @@ export default function Review({ scanId }: { scanId: string }) {
   const span = present?.lines[lineIndex]
   const pictureKey = span ? `${span.page}:${span.line}` : undefined
   useEffect(() => {
-    if (!span || !pictureKey || asked.current.has(pictureKey)) return
+    if (isVideo || !span || !pictureKey || asked.current.has(pictureKey)) return
     asked.current.add(pictureKey)
     void (async () => {
       let url: string | null = null
@@ -423,7 +432,7 @@ export default function Review({ scanId }: { scanId: string }) {
       }
       if (alive.current) setPictures((old) => ({ ...old, [pictureKey]: url }))
     })()
-  }, [scanId, span, pictureKey])
+  }, [scanId, span, pictureKey, isVideo])
 
   // Moves keyboard focus to the note chosen with the arrow keys, or to the neighbour of a deleted note.
   useEffect(() => {
@@ -440,9 +449,15 @@ export default function Review({ scanId }: { scanId: string }) {
           Check the notes
         </h1>
         <div className={styles.actions}>
-          <a href={`#/scan/${scanId}/read`} className="button button-secondary">
-            Back to reading
-          </a>
+          {isVideo ? (
+            <a href="#/" className="button button-secondary">
+              Back to the library
+            </a>
+          ) : (
+            <a href={`#/scan/${scanId}/read`} className="button button-secondary">
+              Back to reading
+            </a>
+          )}
         </div>
       </div>
         <p className={styles.note}>Opening the notes…</p>
@@ -457,9 +472,15 @@ export default function Review({ scanId }: { scanId: string }) {
           Check the notes
         </h1>
         <div className={styles.actions}>
-          <a href={`#/scan/${scanId}/read`} className="button button-secondary">
-            Back to reading
-          </a>
+          {isVideo ? (
+            <a href="#/" className="button button-secondary">
+              Back to the library
+            </a>
+          ) : (
+            <a href={`#/scan/${scanId}/read`} className="button button-secondary">
+              Back to reading
+            </a>
+          )}
         </div>
       </div>
         <section className={styles.panel}>
@@ -467,9 +488,15 @@ export default function Review({ scanId }: { scanId: string }) {
             {message || 'No notes were read yet. Read the music first, then come back here to check the notes.'}
           </p>
           <div className={styles.controls}>
-            <a href={`#/scan/${scanId}/read`} className="button">
-              Go to Read the music
-            </a>
+            {isVideo ? (
+              <a href="#/" className="button">
+                Back to the library
+              </a>
+            ) : (
+              <a href={`#/scan/${scanId}/read`} className="button">
+                Go to Read the music
+              </a>
+            )}
           </div>
         </section>
       </main>
@@ -767,9 +794,15 @@ export default function Review({ scanId }: { scanId: string }) {
           Check the notes
         </h1>
         <div className={styles.actions}>
-          <a href={`#/scan/${scanId}/read`} className="button button-secondary">
-            Back to reading
-          </a>
+          {isVideo ? (
+            <a href="#/" className="button button-secondary">
+              Back to the library
+            </a>
+          ) : (
+            <a href={`#/scan/${scanId}/read`} className="button button-secondary">
+              Back to reading
+            </a>
+          )}
         </div>
       </div>
       <p className={styles.status} role="status">
@@ -864,8 +897,10 @@ export default function Review({ scanId }: { scanId: string }) {
 
         <div className={styles.columns}>
           <div className={styles.pictureColumn}>
-            <h2 className={styles.heading}>{span ? `Your sheet: page ${span.page}, line ${span.line}` : 'Your sheet'}</h2>
-            {picture ? (
+            <h2 className={styles.heading}>{isVideo ? 'Your song' : span ? `Your sheet: page ${span.page}, line ${span.line}` : 'Your sheet'}</h2>
+            {isVideo ? (
+              <p className={styles.note}>This song was read from a video, so there is no picture of the sheet.</p>
+            ) : picture ? (
               <img
                 className={styles.picture}
                 src={picture}

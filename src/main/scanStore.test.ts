@@ -27,12 +27,14 @@ import {
   readLines,
   readPage,
   readReviewDraft,
+  readVideoSource,
   removeClean,
   removePage,
   saveClean,
   saveLines,
   savePages,
   saveReviewDraft,
+  saveVideoMarker,
   scanExists
 } from './scanStore'
 
@@ -1019,5 +1021,72 @@ describe('removeScan', () => {
   it('refuses a scan that is not there', async () => {
     mkdirSync(folder, { recursive: true })
     expect(await removeScan(folder, '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6')).toEqual({ ok: false, error: SCAN_NOT_FOUND })
+  })
+})
+
+describe('video scans', () => {
+  it('saves the marker and reads the source back', async () => {
+    const scanId = await createScan(folder)
+    expect(await saveVideoMarker(folder, scanId, { url: 'https://youtu.be/abc', fileName: 'clip.mp4' })).toEqual({ ok: true })
+    expect(await readVideoSource(folder, scanId)).toEqual({ url: 'https://youtu.be/abc', fileName: 'clip.mp4' })
+    expect(JSON.parse(readFileSync(join(folder, scanId, 'video.json'), 'utf8'))).toEqual({
+      source: { url: 'https://youtu.be/abc', fileName: 'clip.mp4' }
+    })
+  })
+
+  it('has no source for a scan without the marker, a broken marker or a bad id', async () => {
+    const scanId = await createScan(folder)
+    expect(await readVideoSource(folder, scanId)).toBeUndefined()
+    writeFileSync(join(folder, scanId, 'video.json'), '{ nope')
+    expect(await readVideoSource(folder, scanId)).toBeUndefined()
+    writeFileSync(join(folder, scanId, 'video.json'), JSON.stringify({ source: { fileName: 'x'.repeat(501) } }))
+    expect(await readVideoSource(folder, scanId)).toBeUndefined()
+    expect(await readVideoSource(folder, '../x')).toBeUndefined()
+  })
+
+  it('refuses a source that is too long, not text, or a scan that is not there', async () => {
+    const scanId = await createScan(folder)
+    expect(await saveVideoMarker(folder, scanId, { fileName: 'x'.repeat(501) })).toEqual({ ok: false, error: REVIEW_NOT_SAVED })
+    expect(await saveVideoMarker(folder, scanId, { url: 5 as unknown as string })).toEqual({ ok: false, error: REVIEW_NOT_SAVED })
+    expect(await saveVideoMarker(folder, scanId, {})).toEqual({ ok: false, error: REVIEW_NOT_SAVED })
+    expect(await saveVideoMarker(folder, scanId, { url: '  ', fileName: '' })).toEqual({ ok: false, error: REVIEW_NOT_SAVED })
+    expect(await saveVideoMarker(folder, scanId, 'x' as never)).toEqual({ ok: false, error: REVIEW_NOT_SAVED })
+    expect(readdirSync(join(folder, scanId))).toEqual([])
+    expect(await saveVideoMarker(folder, '../x', { fileName: 'a.mp4' })).toEqual({ ok: false, error: SCAN_NOT_FOUND })
+    expect(await saveVideoMarker(folder, '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6', { fileName: 'a.mp4' })).toEqual({ ok: false, error: SCAN_NOT_FOUND })
+  })
+
+  it('keeps only the known text fields of the source', async () => {
+    const scanId = await createScan(folder)
+    await saveVideoMarker(folder, scanId, { fileName: 'a.mp4', path: 'C:/secret' } as never)
+    expect(await readVideoSource(folder, scanId)).toEqual({ fileName: 'a.mp4' })
+  })
+
+  it('tells the review that the draft is from a video', async () => {
+    const scanId = await createScan(folder)
+    await saveReviewDraft(folder, scanId, reviewDraft())
+    expect(await readReviewDraft(folder, scanId)).toEqual({ ok: true, draft: reviewDraft() })
+    await saveVideoMarker(folder, scanId, { fileName: 'a.mp4' })
+    expect(await readReviewDraft(folder, scanId)).toEqual({ ok: true, draft: reviewDraft(), video: true })
+  })
+
+  it('lists a video scan with a draft as a scan to check, with its title and no pages', async () => {
+    const scanId = await createScan(folder)
+    await saveReviewDraft(folder, scanId, reviewDraft('My video tune'))
+    await saveVideoMarker(folder, scanId, { fileName: 'a.mp4' })
+    const found = await listUnfinishedScans(folder)
+    expect(found).toEqual([
+      { id: scanId, title: 'My video tune', createdAt: expect.any(Number), pageCount: 0, step: 'check', video: true }
+    ])
+  })
+
+  it('leaves a video scan out once a song is saved from it, and still leaves out an empty folder', async () => {
+    const scanId = await createScan(folder)
+    await createScan(folder)
+    await saveReviewDraft(folder, scanId, reviewDraft())
+    await saveVideoMarker(folder, scanId, { url: 'https://youtu.be/abc' })
+    expect(await listUnfinishedScans(folder)).toHaveLength(1)
+    await markScanFinished(folder, scanId)
+    expect(await listUnfinishedScans(folder)).toEqual([])
   })
 })

@@ -136,6 +136,7 @@ let root: Root
 let host: HTMLElement
 let saved: Draft[]
 let savedDraft: Draft | null
+let fromVideo: boolean
 let saveReply: ReviewSaveReply
 let reviewedReply: SaveReviewedReply
 let reviewedCalls: Array<{ scanId: string; title: string; composer?: string }>
@@ -163,6 +164,7 @@ beforeEach(() => {
   osmd.rules = []
   saved = []
   savedDraft = null
+  fromVideo = false
   reviewGate = undefined
   saveHandler = undefined
   midiListeners = []
@@ -184,7 +186,7 @@ beforeEach(() => {
     scans: {
       review: async (): Promise<ReviewReadReply> => {
         await reviewGate
-        return { ok: true, draft: savedDraft }
+        return { ok: true, draft: savedDraft, ...(fromVideo ? { video: true as const } : {}) }
       },
       saveReview: (_id: string, draft: Draft) => {
         saved.push(draft)
@@ -842,6 +844,58 @@ describe('Review screen', () => {
         vi.advanceTimersByTime(2000)
       })
       expect(saved).toHaveLength(0)
+    })
+  })
+
+  describe('a song read from a video', () => {
+    const readHref = `#/scan/${SCAN}/read`
+    const links = (): string[] => [...host.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '')
+
+    beforeEach(() => {
+      fromVideo = true
+      savedDraft = buildDraft(READINGS, { id: SONG, title: 'My video tune', fileName: 'clip.mp4' })
+      resultReply = { ok: true, result: null, running: false }
+    })
+
+    it('says in plain words that there is no sheet picture, and does not ask for one', async () => {
+      await show()
+      expect(text()).toContain('This song was read from a video, so there is no picture of the sheet.')
+      expect(host.querySelector('img')).toBeNull()
+      expect(lineImages).toEqual([])
+    })
+
+    it('still lets Bar edit the notes and save the song', async () => {
+      await show()
+      expect(chips()).toHaveLength(5)
+      await clickChip('D4')
+      expect(button('One key up')).toBeDefined()
+      expect(disabled('Save to my songs')).toBe(false)
+      await click('Save to my songs')
+      expect(reviewedCalls).toEqual([{ scanId: SCAN, title: 'My video tune', composer: '' }])
+    })
+
+    it('never links to reading the music again, and goes back to the library instead', async () => {
+      await show()
+      expect(links()).not.toContain(readHref)
+      expect(text()).not.toContain('Back to reading')
+      const back = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Back to the library')
+      expect(back?.getAttribute('href')).toBe('#/')
+    })
+
+    it('goes back to the library, not to reading, when the notes could not be opened', async () => {
+      savedDraft = null
+      await show()
+      expect(links()).not.toContain(readHref)
+      expect([...host.querySelectorAll('a')].some((a) => a.textContent === 'Back to the library')).toBe(true)
+      expect(text()).not.toContain('Read the music first')
+    })
+
+    it('keeps the sheet picture and the reading links for a scan that is not from a video', async () => {
+      fromVideo = false
+      await show()
+      expect(lineImages).toHaveLength(1)
+      expect(links()).toContain(readHref)
+      expect(text()).not.toContain('read from a video')
     })
   })
 

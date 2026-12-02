@@ -1,6 +1,7 @@
 import { isScanId } from '../../shared/scans'
 import { isLessonId } from '../../shared/lessons'
 import { isSongId } from '../../shared/songs'
+import { isVideoId } from '../../shared/video'
 
 // The screens the app knows about. Anything else is 'not-found'.
 export type Screen =
@@ -15,6 +16,9 @@ export type Screen =
   | 'review'
   | 'lessons'
   | 'lesson'
+  | 'video'
+  | 'video-calibrate'
+  | 'video-scan'
   | 'not-found'
 
 // An empty hash, a lone '#' or '#/' is the start page (the library).
@@ -27,6 +31,8 @@ export function screenFor(fullHash: string): Screen {
   if (hash === '#/play') return 'play'
   if (hash === '#/scan') return 'scan'
   if (hash === '#/lessons') return 'lessons'
+  if (hash === '#/video') return 'video'
+  if (videoIdFor(hash) !== undefined) return hash.endsWith('/scan') ? 'video-scan' : 'video-calibrate'
   if (lessonIdFor(hash) !== undefined) return 'lesson'
   if (songIdFor(hash) !== undefined) return 'play'
   if (scanIdFor(hash) !== undefined) {
@@ -51,6 +57,9 @@ const SCREEN_NAMES: Record<Screen, string> = {
   review: 'Check the notes',
   lessons: 'Beginner lessons',
   lesson: 'Lesson',
+  video: 'Import video',
+  'video-calibrate': 'Mark the keyboard',
+  'video-scan': 'Read the video',
   'not-found': 'Screen not found'
 }
 
@@ -103,4 +112,10 @@ export function lessonIdFor(hash: string): string | undefined {
   if (!hash.startsWith(prefix)) return undefined
   const id = hash.slice(prefix.length)
   return isLessonId(id) ? id : undefined
+}
+
+// The video id in '#/video/<video id>' or '#/video/<video id>/scan', or undefined for '#/video' and anything else.
+export function videoIdFor(hash: string): string | undefined {
+  const match = /^#\/video\/([^/]+)(\/scan)?$/.exec(hash)
+  return match !== null && isVideoId(match[1]) ? match[1] : undefined
 }

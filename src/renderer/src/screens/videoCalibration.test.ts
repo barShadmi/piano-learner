@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest'
+import {
+  KEY_PRESETS,
+  cLabels,
+  guessKeys,
+  meanColour,
+  moveEdge,
+  parseNoteName
+} from './videoCalibration'
+
+describe('parseNoteName', () => {
+  it('reads plain, sharp and flat names', () => {
+    expect(parseNoteName('A0')).toBe(21)
+    expect(parseNoteName('c4')).toBe(60)
+    expect(parseNoteName('C#4')).toBe(61)
+    expect(parseNoteName('C♯4')).toBe(61)
+    expect(parseNoteName(' Db3 ')).toBe(49)
+    expect(parseNoteName('C8')).toBe(108)
+  })
+  it('gives nothing for text that is not a note', () => {
+    expect(parseNoteName('')).toBeUndefined()
+    expect(parseNoteName('H4')).toBeUndefined()
+    expect(parseNoteName('C')).toBeUndefined()
+    expect(parseNoteName('C4x')).toBeUndefined()
+  })
+})
+
+describe('KEY_PRESETS', () => {
+  it('lists the four keyboard sizes', () => {
+    expect(KEY_PRESETS.map((p) => [p.keys, p.first, p.last])).toEqual([
+      [88, 21, 108],
+      [76, 28, 103],
+      [61, 36, 96],
+      [49, 36, 84]
+    ])
+  })
+})
+
+describe('guessKeys', () => {
+  const box = { left: 0, right: 520, top: 0, bottom: 100 }
+  it('gives equal white keys across the box and all keys of the range', () => {
+    // C4 to C5 is 8 white keys and 5 black keys.
+    const keys = guessKeys(box, 60, 72)
+    expect(keys.filter((k) => !k.black)).toHaveLength(8)
+    expect(keys.filter((k) => k.black)).toHaveLength(5)
+    const whites = keys.filter((k) => !k.black)
+    expect(whites[0].left).toBe(0)
+    expect(whites[7].right).toBeCloseTo(520)
+    expect(whites[0].right - whites[0].left).toBeCloseTo(65)
+  })
+  it('puts a black key across the boundary of its two white keys, 0.6 of a white key wide', () => {
+    const keys = guessKeys(box, 60, 72)
+    const csharp = keys.find((k) => k.pitch === 61)!
+    expect(csharp.right - csharp.left).toBeCloseTo(39)
+    const middle = (csharp.left + csharp.right) / 2
+    expect(Math.abs(middle - 65)).toBeLessThan(10)
+  })
+  it('works when the range starts or ends on a black key', () => {
+    const keys = guessKeys(box, 61, 70)
+    expect(keys.find((k) => k.pitch === 61)).toBeDefined()
+    expect(keys.filter((k) => !k.black)).toHaveLength(5)
+  })
+})
+
+describe('cLabels', () => {
+  it('names every C of the range with its octave, at the middle of its key', () => {
+    const labels = cLabels({ left: 0, right: 520, top: 0, bottom: 100 }, 60, 72)
+    expect(labels.map((l) => l.text)).toEqual(['C4', 'C5'])
+    expect(labels[0].x).toBeCloseTo(32.5)
+  })
+  it('gives C1 to C7 for an 88 key keyboard', () => {
+    const labels = cLabels({ left: 0, right: 1000, top: 0, bottom: 100 }, 21, 108)
+    expect(labels.map((l) => l.text)).toEqual(['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8'])
+  })
+})
+
+describe('meanColour', () => {
+  it('averages a 5 by 5 square around the point', () => {
+    const width = 10
+    const data = new Uint8ClampedArray(width * 10 * 4)
+    for (let i = 0; i < data.length; i += 4) data.set([10, 20, 30, 255], i)
+    // One bright pixel inside the square lifts the mean a little.
+    data.set([35, 20, 30, 255], (5 * width + 5) * 4)
+    expect(meanColour(data, width, 5, 5)).toEqual([11, 20, 30])
+  })
+  it('keeps the square inside the picture at an edge', () => {
+    const width = 4
+    const data = new Uint8ClampedArray(width * 4 * 4)
+    for (let i = 0; i < data.length; i += 4) data.set([200, 100, 50, 255], i)
+    expect(meanColour(data, width, 0, 0)).toEqual([200, 100, 50])
+  })
+})
+
+describe('moveEdge', () => {
+  const box = { left: 100, right: 900, top: 400, bottom: 600 }
+  const size = { width: 1000, height: 700 }
+  it('moves one edge and keeps the others', () => {
+    expect(moveEdge(box, 'left', 10, size)).toEqual({ ...box, left: 110 })
+    expect(moveEdge(box, 'bottom', -10, size)).toEqual({ ...box, bottom: 590 })
+  })
+  it('stays inside the picture and keeps the box at least 8 pixels big', () => {
+    expect(moveEdge(box, 'left', -500, size).left).toBe(0)
+    expect(moveEdge(box, 'right', 500, size).right).toBe(1000)
+    expect(moveEdge(box, 'left', 5000, size).left).toBe(892)
+    expect(moveEdge(box, 'top', 5000, size).top).toBe(592)
+  })
+})

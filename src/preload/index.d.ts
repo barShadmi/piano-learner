@@ -21,7 +21,9 @@ import type {
   VideoPickReply,
   VideoProbeReply,
   VideoProgress,
-  VideoScanReply
+  VideoSaveDraftReply,
+  VideoScanReply,
+  VideoSource
 } from '../shared/video'
 import type { LatencyClearReply, LatencyOpenReply, LatencyReply, LatencySaveReply } from '../shared/latency'
 import type { HistoryRun, RunInput, StorageSnapshot } from '../shared/history'
@@ -172,6 +174,8 @@ declare global {
         frame(videoId: string, timeS: number): Promise<VideoFrameReply>
         /** Reads the falling notes using the marks. Progress arrives through onProgress. */
         scan(videoId: string, calibration: Calibration): Promise<VideoScanReply>
+        /** Puts the notes read from a video into a new scan, so the review screen can open it. */
+        saveDraft(input: { title: string; draft: Draft; source: VideoSource }): Promise<VideoSaveDraftReply>
         /** Stops the video job that is running. The next request starts the helper again. */
         cancel(): Promise<VideoCancelReply>
         /** Progress events for downloads and scans. Returns a function that stops the listening. */

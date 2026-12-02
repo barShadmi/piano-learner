@@ -10,7 +10,9 @@ import type {
   VideoPickReply,
   VideoProbeReply,
   VideoProgress,
-  VideoScanReply
+  VideoSaveDraftReply,
+  VideoScanReply,
+  VideoSource
 } from '../shared/video'
 import type { HistoryRun, RunInput, StorageSnapshot } from '../shared/history'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
@@ -197,6 +199,8 @@ const video = {
     ipcRenderer.invoke('video:frame', { videoId, timeS }),
   scan: (videoId: string, calibration: Calibration): Promise<VideoScanReply> =>
     ipcRenderer.invoke('video:scan', { videoId, calibration }),
+  saveDraft: (input: { title: string; draft: Draft; source: VideoSource }): Promise<VideoSaveDraftReply> =>
+    ipcRenderer.invoke('video:saveDraft', input),
   cancel: (): Promise<VideoCancelReply> => ipcRenderer.invoke('video:cancel'),
   onProgress: (callback: (event: VideoProgress) => void): (() => void) => {
     const listener = (_event: unknown, progress: VideoProgress): void => callback(progress)
