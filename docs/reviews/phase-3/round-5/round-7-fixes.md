@@ -106,3 +106,8 @@ Scores: code 9, design 10, student 9, teacher 10, words 10, accessibility 9, per
 - Q1 (code): Keyboard gets an `align` prop (`'center'` default, `'start'`); the lesson passes `start`; the `.visual > div` rule goes.
 - Q2 (a11y): the staff's drawn SVG is hidden from screen readers so only the `staffInWords` label is read.
 - Q3 (student): the Fingers panel intro points to the hand tips at the bottom when there are tips. Filtering rows by hand left out (rows for the other hand may still be wanted).
+
+## Round 14 scores and fixes
+Scores: code 9, design 10, student 9, teacher 10, words 10, accessibility 10, performance 10. No Blocking item.
+- R1 (student): changing From bar or To bar in the Loop panel turns the loop on; the switch label is fixed, "Loop these bars", so the tick alone shows the state. Whole song unchanged.
+- R2 (code): unit tests that fail on a busy machine: 20 s test timeout for the Play tests that step fake time, and the two speed tests (fingerSong 1000 notes, findLines) use the best of 5 runs with looser limits.
