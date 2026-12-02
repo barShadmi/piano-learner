@@ -100,3 +100,9 @@ Scores: code 9, design 9, student 9, teacher 10, words 9, accessibility 9, perfo
 - P2 (student, code): any silent Listen (sound off or engine refused the song) ends with "Song finished with no sound. Press Open Sound, then Listen." and the link; refusal test checks the end line.
 - P3 (code, words, design): hints travel as a string array (handHints) through PlayControls, HandsMenu, FingersMenu; right-hand hint uses "Going down, bring finger N over your thumb to the next key, and keep the thumb loose." / "Going up, pass your thumb under your hand to the next key." / both; Fingers panel shows the hints under the rows so the finger rows stay in view.
 - P4 (a11y, design): sharpWords turns any left-over ♯ into "sharp" for the spoken copy; lesson keyboard and staff share a left edge at 1920.
+
+## Round 13 scores and fixes
+Scores: code 9, design 10, student 9, teacher 10, words 10, accessibility 9, performance 10. No Blocking item.
+- Q1 (code): Keyboard gets an `align` prop (`'center'` default, `'start'`); the lesson passes `start`; the `.visual > div` rule goes.
+- Q2 (a11y): the staff's drawn SVG is hidden from screen readers so only the `staffInWords` label is read.
+- Q3 (student): the Fingers panel intro points to the hand tips at the bottom when there are tips. Filtering rows by hand left out (rows for the other hand may still be wanted).
