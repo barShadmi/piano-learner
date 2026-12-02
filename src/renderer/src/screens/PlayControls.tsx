@@ -26,7 +26,7 @@ export default function PlayControls({
   measures,
   onFinger,
   onResetBar,
-  handHint,
+  handHints,
   loopButtonRef,
   handsButtonRef,
   speedButtonRef
@@ -43,7 +43,8 @@ export default function PlayControls({
   measures: readonly Measure[]
   onFinger: (noteId: string, finger: Finger) => void
   onResetBar: (noteIds: string[]) => void
-  handHint?: string
+  /** One line per hand, left first; empty or missing: none. */
+  handHints?: readonly string[]
   loopButtonRef?: RefObject<HTMLButtonElement | null>
   /** The Hands button and the Speed minus button, so the screen can move focus to the one a next-step button changed. */
   handsButtonRef?: RefObject<HTMLButtonElement | null>
@@ -104,9 +105,9 @@ export default function PlayControls({
           Speed up after 2 clean runs
         </label>
       </div>
-      <HandsMenu buttonRef={handsButtonRef} hands={hands} onChange={onHands} belowId="play-legend" noNotesFor={noNotesFor} handHint={handHint} />
+      <HandsMenu buttonRef={handsButtonRef} hands={hands} onChange={onHands} belowId="play-legend" noNotesFor={noNotesFor} handHints={handHints} />
       <LoopMenu buttonRef={loopButtonRef} loop={loop} barCount={barCount} onChange={onLoop} belowId="play-legend" />
-      <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} belowId="play-legend" handHint={handHint} />
+      <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} belowId="play-legend" handHints={handHints} />
     </div>
   )
 }

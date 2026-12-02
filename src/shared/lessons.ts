@@ -393,10 +393,12 @@ export const LESSONS: readonly Lesson[] = [
 
 /**
  * The words a screen reader says for a line with sharps: each sharp after its letter is 'sharp', and a digit after it
- * stays apart ('C♯4' is 'C sharp 4'). A ♯ with no letter before it is left as it is.
+ * stays apart ('C♯4' is 'C sharp 4'). A ♯ with no letter before it is also 'sharp' ('the two ♯ signs' is 'the two sharp signs').
  */
 export function sharpWords(text: string): string {
-  return text.replace(/([A-G])♯(\d?)/g, (_match, letter: string, digit: string) => `${letter} sharp${digit ? ` ${digit}` : ''}`)
+  return text
+    .replace(/([A-G])♯(\d?)/g, (_match, letter: string, digit: string) => `${letter} sharp${digit ? ` ${digit}` : ''}`)
+    .replace(/♯/g, 'sharp')
 }
 
 /** The lesson with this id, or undefined when there is none. */

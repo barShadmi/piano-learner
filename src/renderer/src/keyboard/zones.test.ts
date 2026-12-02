@@ -143,10 +143,10 @@ describe('rightHandHint', () => {
     pitches.map((pitch, i) => ({ pitch, finger: fingers[i], start: i }))
   const START = 'Right hand: this song uses more than five keys, so your fingers cross.'
   const END = 'Follow the R zone and the finger numbers.'
-  const OVER_3 = `${START} Where finger 3 follows your thumb, bring it over the thumb and keep the thumb loose. ${END}`
-  const OVER_ANY = `${START} Where a finger follows your thumb, bring it over the thumb and keep the thumb loose. ${END}`
-  const UNDER = `${START} Where your thumb follows a higher finger, pass the thumb under your hand to the next key. ${END}`
-  const BOTH = `${START} Going down, bring finger 3 over the thumb. Going up, pass the thumb under your hand. ${END}`
+  const OVER_3 = `${START} Going down, bring finger 3 over your thumb to the next key, and keep the thumb loose. ${END}`
+  const OVER_ANY = `${START} Going down, bring a finger over your thumb to the next key, and keep the thumb loose. ${END}`
+  const UNDER = `${START} Going up, pass your thumb under your hand to the next key. ${END}`
+  const BOTH = `${START} Going down, bring finger 3 over your thumb. Going up, pass your thumb under your hand. ${END}`
 
   it('says to bring finger 3 over the thumb for the opening of Canon (fingers 3 2 1 3 2 1 2 3)', () => {
     expect(rightHandHint(run([78, 76, 74, 73, 71, 69, 71, 73], [3, 2, 1, 3, 2, 1, 2, 3]))).toBe(OVER_3)

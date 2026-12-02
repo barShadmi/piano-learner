@@ -505,8 +505,27 @@ describe('sharpWords (what a screen reader says for a sharp)', () => {
     expect(sharpWords('Every F and C is played as F♯ and C♯.')).toBe('Every F and C is played as F sharp and C sharp.')
   })
 
-  it('leaves a lone sharp sign and text without sharps as they are', () => {
-    expect(sharpWords('A sharp (written ♯) is the black key')).toBe('A sharp (written ♯) is the black key')
+  it('leaves text without sharps as it is', () => {
+    expect(sharpWords('A sharp (written sharp) is the black key')).toBe('A sharp (written sharp) is the black key')
     expect(sharpWords('Play it with your right hand.')).toBe('Play it with your right hand.')
+  })
+
+  it('says a sharp sign with no letter before it as "sharp"', () => {
+    expect(sharpWords('The two ♯ signs at the start of each staff')).toBe('The two sharp signs at the start of each staff')
+    expect(sharpWords('the F and the C have no ♯ beside them')).toBe('the F and the C have no sharp beside them')
+  })
+
+  it('never leaves a ♯ in any spoken lesson copy', () => {
+    const spoken: string[] = []
+    for (const lesson of LESSONS) {
+      spoken.push(lesson.title, lesson.summary)
+      for (const step of lesson.steps) {
+        spoken.push(step.title, ...step.text)
+        if (step.otherOctaveHint) spoken.push(step.otherOctaveHint)
+        if (step.findHint) spoken.push(step.findHint)
+      }
+    }
+    const withSign = spoken.map((text) => sharpWords(text)).filter((text) => text.includes('♯'))
+    expect(withSign).toEqual([])
   })
 })

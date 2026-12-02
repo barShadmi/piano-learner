@@ -1847,7 +1847,7 @@ describe('Listen with the sound off', () => {
     expect(text()).not.toContain('Missed')
     expect(listenButton().getAttribute('aria-pressed')).toBe('true')
     // Nothing was heard, so the end line does not say "again".
-    expect(text()).toContain('Song finished. The sound was off: press Open Sound, then Listen.')
+    expect(text()).toContain('Song finished with no sound. Press Open Sound, then Listen.')
     expect(text()).not.toContain('to hear it again')
     expect(host.querySelector('a[href="#/sound"]')?.textContent).toBe('Open Sound')
   })
@@ -1861,6 +1861,11 @@ describe('Listen with the sound off', () => {
     expect(listenButton().getAttribute('aria-pressed')).toBe('true')
     expect(text()).toContain('No sound device.')
     expect(text()).not.toContain('Missed')
+    await act(async () => falling.props!.onEnd())
+    // Same end as a Listen with the sound off: the line says what to do, and links to Open Sound.
+    expect(text()).toContain('Song finished with no sound. Press Open Sound, then Listen.')
+    expect(text()).not.toContain('to hear it again')
+    expect(host.querySelector('a[href="#/sound"]')?.textContent).toBe('Open Sound')
   })
 })
 
@@ -1885,7 +1890,7 @@ describe('the right-hand hint', () => {
   it('shows for Canon when the right hand is asked', async () => {
     seed('hands', { choice: 'right', other: 'hear' })
     await showPlay()
-    expect(await handsPanel()).toContain('Right hand: this song uses more than five keys, so your fingers cross. Where finger 3 follows your thumb, bring it over the thumb')
+    expect(await handsPanel()).toContain('Right hand: this song uses more than five keys, so your fingers cross. Going down, bring finger 3 over your thumb')
   })
   it('is not shown when only the left hand is practised', async () => {
     seed('hands', { choice: 'left', other: 'hear' })

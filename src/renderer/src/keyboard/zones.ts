@@ -75,12 +75,12 @@ const RIGHT_END = 'Follow the R zone and the finger numbers.'
 function rightHandCrossText(over: number | undefined, under: boolean): string {
   const which = over === 3 ? 'finger 3' : 'a finger'
   if (over !== undefined && under) {
-    return `${RIGHT_START} Going down, bring ${which} over the thumb. Going up, pass the thumb under your hand. ${RIGHT_END}`
+    return `${RIGHT_START} Going down, bring ${which} over your thumb. Going up, pass your thumb under your hand. ${RIGHT_END}`
   }
   if (over !== undefined) {
-    return `${RIGHT_START} Where ${which} follows your thumb, bring it over the thumb and keep the thumb loose. ${RIGHT_END}`
+    return `${RIGHT_START} Going down, bring ${which} over your thumb to the next key, and keep the thumb loose. ${RIGHT_END}`
   }
-  return `${RIGHT_START} Where your thumb follows a higher finger, pass the thumb under your hand to the next key. ${RIGHT_END}`
+  return `${RIGHT_START} Going up, pass your thumb under your hand to the next key. ${RIGHT_END}`
 }
 
 /**

@@ -236,6 +236,9 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
         let pumpedFor = ''
         // The window whose drawing failed: not tried again on every frame, only when the cursor needs another window.
         let failedFor: string | undefined
+        // A short song has no window: the step target that failed, and how many times it has failed at that target.
+        // One retry is allowed (a step can fail once by chance); after two failures the target is skipped until it changes.
+        let failedTarget: { target: number; tries: number } | undefined
         const tick = (): void => {
           const seconds = clock.nowSeconds()
           if (seconds !== lastSeconds) stuckSince = undefined
@@ -246,8 +249,12 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
           bar = barAt(beat)
           const wanted = barWindow(bar, totalBars)
           const wantedKey = wanted ? `${wanted.from}-${wanted.to}` : ''
-          // A short song has no window, so a failure there is never skipped: its cursor is tried again on the next frame.
-          const skipping = failedFor !== undefined && wanted !== undefined && wantedKey === failedFor
+          // A short song has no window: it is skipped while its target is the one that failed, so it is tried again only for a new target.
+          const skipping =
+            failedFor !== undefined &&
+            (wanted !== undefined
+              ? wantedKey === failedFor
+              : failedTarget !== undefined && target === failedTarget.target && failedTarget.tries >= 2)
           try {
             // A window that failed is left alone, cursor included, until the cursor needs another one.
             if (skipping) {
@@ -274,9 +281,10 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
               current = target
               keepInView()
             }
-            // Any tick that is not skipped clears the alert.
+            // A tick that is not skipped and did not throw clears the alert.
             if (failedFor !== undefined && !skipping) {
               failedFor = undefined
+              failedTarget = undefined
               setStatus('ready')
             }
           } catch (error) {
@@ -287,11 +295,13 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
             // A short song has no window: the cursor may be part way along a run of steps. Put it back on the first step,
             // so the next frame steps the full distance from a known place instead of from the partial step.
             if (wanted === undefined) {
+              const tries = failedTarget?.target === target ? failedTarget.tries + 1 : 1
+              failedTarget = { target, tries }
               try {
                 cursor().reset()
                 current = front.base
               } catch {
-                // The cursor cannot even reset: leave `current` as it is, the failed-window rule below stops the retries.
+                // The cursor cannot even reset: leave `current` as it is. A short song is skipped while its target is unchanged, so the retry waits for the next step; the alert stays and the error is logged once.
               }
             }
           }

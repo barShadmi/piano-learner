@@ -65,7 +65,7 @@ function HandsMenu({
   onChange,
   belowId,
   noNotesFor,
-  handHint,
+  handHints,
   buttonRef
 }: {
   hands: HandsSetting
@@ -73,8 +73,8 @@ function HandsMenu({
   belowId?: string
   /** Hands the song has no notes for. Such a hand cannot be picked (unless it is the one already chosen). */
   noNotesFor?: readonly Hand[]
-  /** The left-hand hint, when the song's left hand travels. It is shown in the panel, which is drawn over the notes and takes no room. */
-  handHint?: string
+  /** One line per hand, left first; empty or missing: none. Shown in the panel, which is drawn over the notes and takes no room. */
+  handHints?: readonly string[]
   /** The header button, so the screen can move focus to it (after a next-step button changed the hand). */
   buttonRef?: RefObject<HTMLButtonElement | null>
 }) {
@@ -149,13 +149,11 @@ function HandsMenu({
               {reason}
             </p>
           ) : null}
-          {handHint
-            ? handHint.split('\n').map((line) => (
-                <p key={line} className={styles.panelHint}>
-                  {line}
-                </p>
-              ))
-            : null}
+          {handHints?.map((line) => (
+            <p key={line} className={styles.panelHint}>
+              {line}
+            </p>
+          ))}
           {hands.choice !== 'both' ? (
             <div className={styles.handsRow}>
               <span className={styles.handsLabel} id="play-other-label">

@@ -72,6 +72,7 @@ describe('playView', () => {
   })
   it('says the sound was off, with the Open Sound link, when a Listen with no sound has finished', () => {
     const v = playView({ activity: 'finished', mode: 'listen', silentEnd: true })
+    expect(SILENT_END_LINE).toBe('Song finished with no sound. Press Open Sound, then Listen.')
     expect(v.status).toBe(SILENT_END_LINE)
     expect(v.soundLink).toBe(true)
     expect(v.listenPressed).toBe(true)

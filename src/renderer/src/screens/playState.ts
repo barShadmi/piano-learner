@@ -42,8 +42,8 @@ export function soundIsRunning(state: { phase: 'starting' | 'on' | 'off' | 'fail
   return state.phase === 'on'
 }
 
-/** The finish line of a Listen run that had no sound (the sound was off). Says what to do: nothing was heard, so not "again". */
-export const SILENT_END_LINE = 'Song finished. The sound was off: press Open Sound, then Listen.'
+/** The finish line of a Listen run that was not heard (the sound was off or the engine refused the song). Says what to do: nothing was heard, so not "again". */
+export const SILENT_END_LINE = 'Song finished with no sound. Press Open Sound, then Listen.'
 
 export interface PlayView {
   status: string

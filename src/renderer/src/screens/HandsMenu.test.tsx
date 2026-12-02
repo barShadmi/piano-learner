@@ -148,7 +148,7 @@ describe('HandsMenu', () => {
     await open()
     expect(panel()!.textContent).not.toContain('let go of each note')
     await act(async () => {
-      root.render(<HandsMenu hands={{ choice: 'right', other: 'hear' }} handHint={'Left hand: let go of each note.\nRight hand: cross over.'} onChange={() => undefined} />)
+      root.render(<HandsMenu hands={{ choice: 'right', other: 'hear' }} handHints={['Left hand: let go of each note.', 'Right hand: cross over.']} onChange={() => undefined} />)
     })
     expect(panel()!.textContent).toContain('Left hand: let go of each note.')
     const lines = [...panel()!.querySelectorAll('p')].map((p) => p.textContent)

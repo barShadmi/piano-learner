@@ -271,11 +271,25 @@ describe('FingersMenu', () => {
     await open()
     expect(host.textContent).not.toContain('let go of each note')
     await act(async () => {
-      root.render(<FingersMenu notes={notes} measures={measures} onChange={() => undefined} onResetBar={() => undefined} handHint={'Left hand: let go of each note.\nRight hand: cross over.'} />)
+      root.render(<FingersMenu notes={notes} measures={measures} onChange={() => undefined} onResetBar={() => undefined} handHints={['Left hand: let go of each note.', 'Right hand: cross over.']} />)
     })
     expect(host.textContent).toContain('Left hand: let go of each note.')
     const lines = [...host.querySelectorAll('p')].map((p) => p.textContent)
     expect(lines).toEqual(expect.arrayContaining(['Left hand: let go of each note.', 'Right hand: cross over.']))
+  })
+
+  it('puts the hand hints below the note rows, so the stepper and the rows come first', async () => {
+    await act(async () => {
+      root.render(<FingersMenu notes={notes} measures={measures} onChange={() => undefined} onResetBar={() => undefined} handHints={['Left hand: let go of each note.']} />)
+    })
+    await act(async () => {
+      host.querySelector('button')!.click()
+    })
+    const follows = (a: Element, b: Element): boolean => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const hint = [...host.querySelectorAll('p')].find((p) => p.textContent === 'Left hand: let go of each note.')!
+    expect(follows(host.querySelector('button[aria-label^="Next bar"]')!, hint)).toBe(true)
+    expect(follows(host.querySelector('[data-row]')!, hint)).toBe(true)
+    expect(host.querySelector('p')!.textContent).toMatch(/^Pick a finger/)
   })
 
   it('keys on the bar stepper: left and down go back, right and up go forward, Home and End jump, and the ends are respected', async () => {

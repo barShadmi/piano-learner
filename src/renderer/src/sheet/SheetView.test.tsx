@@ -30,7 +30,9 @@ const fake = vi.hoisted(() => ({
   // When true, the next cursor step throws once, then the flag clears itself.
   nextThrowsOnce: false,
   // When a number, this many cursor steps go through, then the one after throws once, then the field clears itself.
-  nextThrowsAfter: undefined as number | undefined
+  nextThrowsAfter: undefined as number | undefined,
+  // When true, every cursor step throws, until the flag is cleared by the test.
+  nextAlwaysThrows: false
 }))
 
 vi.mock('opensheetmusicdisplay', () => {
@@ -42,6 +44,7 @@ vi.mock('opensheetmusicdisplay', () => {
     }
     next() {
       fake.log.push('next')
+      if (fake.nextAlwaysThrows) throw new Error('next failed')
       if (fake.nextThrowsOnce) {
         fake.nextThrowsOnce = false
         throw new Error('next failed')
@@ -185,6 +188,7 @@ beforeEach(() => {
   fake.renderThrows = false
   fake.nextThrowsOnce = false
   fake.nextThrowsAfter = undefined
+  fake.nextAlwaysThrows = false
   idle = []
   vi.stubGlobal('requestIdleCallback', (f: () => void) => idle.push(f))
   vi.stubGlobal('cancelIdleCallback', () => {
@@ -424,6 +428,46 @@ describe('SheetView', () => {
     await frame()
     expect(host.querySelector('[role="alert"]')).toBeNull()
     expect(fake.cursorAt).toBe(3)
+  })
+
+  it('walks a short song cursor at most twice for a target whose steps keep failing, not on every frame', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await show()
+    fake.nextAlwaysThrows = true
+    fake.log = []
+    clock.seek(3)
+    await frame()
+    // The first walk failed at its first step. The next frame retries once, and that fails too.
+    await frame()
+    expect(fake.log.filter((l) => l === 'next')).toHaveLength(2)
+    fake.log = []
+    // Then the target is skipped: frames at the same target make no walk at all.
+    for (let i = 0; i < 3; i++) await frame()
+    expect(fake.log.filter((l) => l === 'next')).toHaveLength(0)
+    expect(host.querySelector('[role="alert"]')).not.toBeNull()
+    expect(logged).toHaveBeenCalledTimes(1)
+    logged.mockRestore()
+  })
+
+  it('tries a short song cursor again when the target moves on, and clears the alert once a step works', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await show()
+    fake.nextAlwaysThrows = true
+    clock.seek(3)
+    await frame()
+    fake.log = []
+    // A new target: the walk is tried again, and the step fails again.
+    clock.seek(2)
+    await frame()
+    expect(fake.log.filter((l) => l === 'next')).toHaveLength(1)
+    expect(host.querySelector('[role="alert"]')).not.toBeNull()
+    // The steps work again: the next new target walks the cursor there and the alert goes.
+    fake.nextAlwaysThrows = false
+    clock.seek(3)
+    await frame()
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(fake.cursorAt).toBe(3)
+    logged.mockRestore()
   })
 
   describe('a long song', () => {

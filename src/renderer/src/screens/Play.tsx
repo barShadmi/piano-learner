@@ -118,10 +118,10 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
     return fingered.notes.filter((n) => shownRight.has(n.id))
   }, [fingered, shownTimed, hands.choice])
 
-  // The hand hints, one line per hand, joined with a line break (PlayControls passes a string; the menus split it again).
+  // The hand hints, one line per hand, left first (none when a hand needs no words).
   // Worked out when the song, the zones or the hands change, not on every key event.
-  const handHint = useMemo(
-    () => [leftHandHint(zones, leftBeats), rightHandHint(rightNotes)].filter((line) => line !== '').join('\n'),
+  const handHints = useMemo<readonly string[]>(
+    () => [leftHandHint(zones, leftBeats), rightHandHint(rightNotes)].filter((line) => line !== ''),
     [zones, leftBeats, rightNotes]
   )
 
@@ -265,7 +265,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           measures={song.measures}
           onFinger={changeFinger}
           onResetBar={resetBarFingers}
-          handHint={handHint}
+          handHints={handHints}
           loopButtonRef={loopButton}
           handsButtonRef={handsButton}
           speedButtonRef={speedButton}
