@@ -82,7 +82,7 @@ export function loopBarsLabel(bars: SlipBars): string {
   return bars.fromBar === bars.toBar ? `Loop bar ${bars.fromBar}` : `Loop bars ${bars.fromBar} and ${bars.toBar}`
 }
 
-/** The "Loop these bars" button shows when there are slips, the loop is not already on exactly those bars, and they are not the whole song. */
+/** The result card's loop button shows when there are slips, the loop is not already on exactly those bars, and they are not the whole song. */
 export function loopTheseBarsShown(bars: SlipBars | undefined, loop: LoopSetting, barCount: number): boolean {
   if (bars === undefined) return false
   if (loop.on && loop.fromBar === bars.fromBar && loop.toBar === bars.toBar) return false

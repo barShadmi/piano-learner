@@ -731,7 +731,7 @@ describe('findLines with no music', () => {
 })
 
 describe('findLines speed', () => {
-  it('handles a noisy 2400 px wide page with 6 piano systems in under 5 seconds', () => {
+  it('handles a noisy 2400 px wide page with 6 piano systems in under 2 seconds', () => {
     const page = makePage({
       width: 2400,
       height: 3400,
@@ -742,15 +742,15 @@ describe('findLines speed', () => {
       antialias: true,
       light: (x, y) => 0.7 + 0.3 * (x / 2400) - 0.1 * (y / 3400)
     })
-    // The fastest of 5 runs: a busy machine slows single runs, but not all of them.
+    // The fastest of 3 runs: a busy machine slows single runs, but not all of them.
     let best = Infinity
-    for (let run = 0; run < 5; run++) {
+    for (let run = 0; run < 3; run++) {
       const started = Date.now()
       const found = findLines(page.gray)
       best = Math.min(best, Date.now() - started)
       expect(found.lines).toHaveLength(6)
     }
-    expect(best).toBeLessThan(5000)
+    expect(best).toBeLessThan(2000)
   })
 })
 

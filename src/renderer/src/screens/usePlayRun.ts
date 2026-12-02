@@ -326,7 +326,7 @@ export function usePlayRun({
     [hands, activity, clock, keepHands, engineTimed, beginFor, loop, stopListening, restartListen, speedRef, startFresh]
   )
 
-  // "Loop these bars" on a finished run: the loop is set to the bars with the most slips, then the mode that ran starts
+  // The result card's loop button on a finished run: the loop is set to the bars with the most slips, then the mode that ran starts
   // again. The start waits for the render after changeLoop, so Play along and Learn see the new section and a fresh state.
   const startAgain = useRef<ScoreMode | undefined>(undefined)
   const loopTheseBars = useCallback(
@@ -341,7 +341,7 @@ export function usePlayRun({
     [activity, result, barCount, loop, changeLoop]
   )
   // The next-step button on a finished run: hands, tempo and mode are set together and that mode starts again. The tempo
-  // and hands handlers start the count of clean rounds again; the start waits for the render, like "Loop these bars".
+  // and hands handlers start the count of clean rounds again; the start waits for the render, like the result card's loop button.
   const applyStep = useCallback(
     (action: StepAction): StepChange | undefined => {
       if (activity !== 'finished' || result === undefined) return undefined

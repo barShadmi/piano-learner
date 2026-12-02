@@ -1298,8 +1298,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     expect(secondStep).toBeDefined()
     await pressKeys(app, [50])
     await expect.poll(async () => (await readWait()) ?? '', { timeout: 10_000 }).toMatch(/^Waiting for you: [A-G]/)
-    await expect.poll(async () => (await readWait()) ?? '', { timeout: 10_000 }).not.toMatch(/^Waiting for you: D3 \(/)
-    expect(pitchesOf((await readWait()) ?? '')).toEqual([secondStep])
+    await expect.poll(async () => pitchesOf((await readWait()) ?? ''), { timeout: 10_000 }).toEqual([secondStep])
 
     await window.evaluate(() => {
       document.documentElement.dataset.theme = 'dark'

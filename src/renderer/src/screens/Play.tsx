@@ -191,10 +191,10 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
   }, [layout, clock, endS, onEnd])
 
   const connected = pianoConnected
-  // "Loop these bars": only when there are slips and the loop is not already exactly on them.
+  // The result card's loop button: only when there are slips and the loop is not already exactly on them.
   const slipBarsShown = shownResult !== undefined && loopTheseBarsShown(shownResult.slips, loop, barCount) ? shownResult.slips : undefined
   const loopButton = useRef<HTMLButtonElement>(null)
-  // The "Loop these bars" button goes away with the result, so focus moves to the Loop button in the header.
+  // The result card's loop button goes away with the result, so focus moves to the Loop button in the header.
   const onLoopBars =
     slipBarsShown === undefined
       ? undefined

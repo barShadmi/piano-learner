@@ -111,3 +111,7 @@ Scores: code 9, design 10, student 9, teacher 10, words 10, accessibility 9, per
 Scores: code 9, design 10, student 9, teacher 10, words 10, accessibility 10, performance 10. No Blocking item.
 - R1 (student): changing From bar or To bar in the Loop panel turns the loop on; the switch label is fixed, "Loop these bars", so the tick alone shows the state. Whole song unchanged.
 - R2 (code): unit tests that fail on a busy machine: 20 s test timeout for the Play tests that step fake time, and the two speed tests (fingerSong 1000 notes, findLines) use the best of 5 runs with looser limits.
+
+## Round 15 scores and fixes
+Scores: code 9, design (pending), student 10, teacher (pending), words 10, accessibility 10, performance 9.
+Fixed: S1 fingerSong limit back to 50 ms; lines test back to 2 s (best of 3); S2 testTimeout moved from vitest.config to Play.test.tsx; S3 e2e wait poll on the exact answer; S4 comments no longer call the result-card button "Loop these bars".

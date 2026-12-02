@@ -43,7 +43,7 @@ function LoopMenu({
   barCount: number
   onChange: (next: LoopSetting) => void
   belowId?: string
-  /** The header button, so the screen can move focus to it (after "Loop these bars"). */
+  /** The header button, so the screen can move focus to it (after the result card's button that loops the slip bars). */
   buttonRef?: RefObject<HTMLButtonElement | null>
 }) {
   const [open, setOpen] = useState(false)

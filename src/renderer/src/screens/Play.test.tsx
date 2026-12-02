@@ -11,6 +11,9 @@ import { leftHandHint, rightHandHint } from '../keyboard/zones'
 import Play from './Play'
 import { stepChange } from './usePlayRun'
 
+// These tests step fake time through whole runs; a busy machine can make them finish late.
+vi.setConfig({ testTimeout: 20_000 })
+
 const falling = vi.hoisted(() => ({
   props: undefined as undefined | { onEnd: () => void; onSounding: (byPitch: ReadonlyMap<number, 'right' | 'left'>, fingers: ReadonlyMap<number, 1 | 2 | 3 | 4 | 5>) => void; timed: { notes: Array<{ startS: number }>; maxDurationS: number } }
 }))
