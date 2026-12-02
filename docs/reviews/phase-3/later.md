@@ -77,7 +77,7 @@ Data: best runs live only in localStorage; move them with lessons progress to SQ
 - The Python helper is built and bundled (phase 4 task 1). Fingering stays in TypeScript on purpose.
 
 ## Left from PR 43
-- The button hint "Play along: song silent, you play." in Play.tsx is not true when the other hand is heard.
+- Learn backing: a step done early starts its segment 20 to 40 ms late; a tempo change during a hold cuts a ringing note; the other hand's notes on the very last step of a Learn loop round do not sound; the sound state is asked once per run.
 - A Listen round can in theory be counted twice when the 1 s position check lands exactly on a wrap with more than 20 ms drift (low risk).
 - Learn backing: a tempo change in the middle of a hold restarts from the clock, so notes between the step and the clock are skipped.
 - A Learn backing note that crosses the next step rings until Bar plays that step, then is cut.

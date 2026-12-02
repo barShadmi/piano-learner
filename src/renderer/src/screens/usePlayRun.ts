@@ -159,7 +159,7 @@ export function usePlayRun({
   // Bumped by watch() and learn(), which stop the engine song: the backing then starts again.
   const [backingRestart, setBackingRestart] = useState(0)
   const backingOn = otherHand !== undefined && hands.other === 'hear'
-  const { stopBacking } = useBackingHand({
+  const { stopBacking, unavailable: backingUnavailable } = useBackingHand({
     clock, activity, enabled: backingOn, holding: waitForKey.holding, speed,
     events: backingEvents, loop: backingLoop, round, stepStarts, restartKey: backingRestart
   })
@@ -246,7 +246,7 @@ export function usePlayRun({
     if (resuming && waitForKey.holding) clock.setSpeed(speed)
     else clock.play(speed)
   }, [activity, mode, clock, speed, practiceStart, endLimit, windowS, stopListening, restartMatching, restartWaiter, waitForKey.holding, pianoConnected, startFresh])
-  const view = playView({ activity, reason: heard, mode, silentEnd: silentLast, otherHandPlays: backingOn && backingEvents.length > 0 })
+  const view = playView({ activity, reason: heard, mode, silentEnd: silentLast, otherHandPlays: backingOn && backingEvents.length > 0 && !backingUnavailable })
   const pause = useCallback(() => {
     if (view.pauseDisabled) return
     clock.pause()

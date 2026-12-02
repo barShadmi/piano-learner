@@ -1611,19 +1611,19 @@ describe('Play mode buttons: words', () => {
   it('names the silent mode Play along, and each mode button describes only its own sentence', async () => {
     await showPlay()
     expect(buttonNamed(/Play along$/)).toBeDefined()
-    expect(buttonNamed(/song silent/)).toBeUndefined()
+    expect(buttonNamed(/song silent|song is silent/)).toBeUndefined()
     expect(buttonNamed(/Watch \(no sound\)/)).toBeUndefined()
     // The short name keeps the whole idea in its title and its description.
-    expect(buttonNamed(/Play along$/).getAttribute('title')).toBe('Play along: the song is silent, you play it.')
+    expect(buttonNamed(/Play along$/).getAttribute('title')).toBe('Play along: you play the song yourself.')
     const describedBy = (name: RegExp): string => {
       const ids = (buttonNamed(name).getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
       expect(ids).toHaveLength(1)
       return document.getElementById(ids[0])?.textContent ?? ''
     }
     expect(describedBy(/^Listen$/)).toBe('Listen: hear the song.')
-    expect(describedBy(/Play along$/)).toBe('Play along: song silent, you play.')
+    expect(describedBy(/Play along$/)).toBe('Play along: you play the song yourself.')
     expect(describedBy(/^Learn$/)).toBe('Learn: waits for you.')
-    expect(text()).toContain('Listen: hear the song. Play along: song silent, you play. Learn: waits for you.')
+    expect(text()).toContain('Listen: hear the song. Play along: you play the song yourself. Learn: waits for you.')
   })
 
   it('says You play along. The song is silent. while Play along runs', async () => {
@@ -2170,6 +2170,16 @@ describe('the other hand as a backing track', () => {
     // The backing does not start again under Listen.
     await run(3000)
     expect(playCalls).toHaveLength(playsBefore + 1)
+  })
+
+  it('Play along does not claim the other hand plays when the sound is off', async () => {
+    ;(window as unknown as { pianoLearner: { audio: { state: () => Promise<unknown> } } }).pianoLearner.audio.state = () => Promise.resolve({ phase: 'off' })
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await run(300)
+    expect(text()).not.toContain('The other hand plays for you.')
+    expect(text()).toContain('You play along. The song is silent.')
   })
 
   it('Play along says the other hand plays for you, and keeps the old words when it is muted', async () => {

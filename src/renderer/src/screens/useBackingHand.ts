@@ -17,6 +17,14 @@ export const BACKING_DRIFT_S = 0.06
  * play() releases it. Nothing at or after `nextS` is a note-on, so nothing can sound before its step. `nextS` undefined: to the
  * end of the song. The events are in engine time (song time divided by `speed`), so the limits are scaled the same way.
  */
+/**
+ * Where the engine starts for a step at `fromS`: rounded like the event times (see songEventsPlan), so a note that begins
+ * exactly at the step is never earlier than the start. engineStart does not round, which would skip such a note.
+ */
+export function learnFromMs(fromS: number, speed: number): number {
+  return Math.max(0, Math.round((fromS * 1000) / speed))
+}
+
 export function learnSegment(events: readonly SongEvent[], fromS: number, nextS: number | undefined, speed: number): SongEvent[] {
   const fromMs = Math.round((fromS * 1000) / speed)
   const nextMs = nextS === undefined ? Infinity : Math.round((nextS * 1000) / speed)
@@ -88,6 +96,10 @@ export function useBackingHand({
   const wasHolding = useRef(false)
   // Bumped when the backing drifted: the main effect runs again and starts from the clock.
   const [kick, setKick] = useState(0)
+  // True when the sound is off or the engine refused the song: nothing of the backing is heard (for the words on screen).
+  const [unavailable, setUnavailable] = useState(false)
+  // A run that is over forgets it (set while rendering, the way React allows for state that follows a prop).
+  if (!active && unavailable) setUnavailable(false)
 
   const stopBacking = useCallback(() => {
     session.current++
@@ -129,10 +141,16 @@ export function useBackingHand({
           (reply) => {
             if (mine !== session.current) return
             if (reply.ok) heard.current = true
-            else live.current = false
+            else {
+              live.current = false
+              setUnavailable(true)
+            }
           },
           () => {
-            if (mine === session.current) live.current = false
+            if (mine === session.current) {
+              live.current = false
+              setUnavailable(true)
+            }
           }
         )
       }
@@ -145,13 +163,16 @@ export function useBackingHand({
             send(Math.max(0, Math.round((clock.nowSeconds() * 1000) / spd)))
           }, start.waitMs)
         } else {
-          send(start.fromMs)
+          send(learnFromMs(fromS, spd))
         }
       }
       // The sound state is asked once per run. When the sound is off, say nothing: the backing is just absent.
       if (soundOn.current !== undefined) {
         if (soundOn.current) go()
-        else live.current = false
+        else {
+          live.current = false
+          setUnavailable(true)
+        }
         return
       }
       window.pianoLearner.audio.state().then(
@@ -159,10 +180,16 @@ export function useBackingHand({
           soundOn.current = soundIsRunning(state)
           if (mine !== session.current) return
           if (soundOn.current) go()
-          else live.current = false
+          else {
+            live.current = false
+            setUnavailable(true)
+          }
         },
         () => {
-          if (mine === session.current) live.current = false
+          if (mine === session.current) {
+            live.current = false
+            setUnavailable(true)
+          }
         }
       )
     },
@@ -191,7 +218,8 @@ export function useBackingHand({
     const was = wasHolding.current
     wasHolding.current = holding
     if (!active || !learning) {
-      holdS.current = undefined
+      // A paused hold keeps its step time: the clock stays stopped there, and the step may be done after the resume.
+      if (!holding) holdS.current = undefined
       return
     }
     if (holding && !was) holdS.current = clock.nowSeconds()
@@ -237,5 +265,5 @@ export function useBackingHand({
     return () => clearInterval(timer)
   }, [checkDrift, clock, speed, loop, kick])
 
-  return { stopBacking }
+  return { stopBacking, unavailable }
 }

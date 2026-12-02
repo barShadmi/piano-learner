@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SongEvent, SongLoop } from '../../../shared/audio'
 import { SongClock } from '../falling/clock'
 import type { Activity } from './playState'
-import { learnSegment, useBackingHand } from './useBackingHand'
+import { learnFromMs, learnSegment, useBackingHand } from './useBackingHand'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -41,10 +41,11 @@ let stateCalls: number
 
 function Harness(props: Props) {
   const back = useBackingHand({ clock, ...props })
+  const shownText = back.unavailable ? 'unavailable' : ''
   useEffect(() => {
     stopBacking = back.stopBacking
   })
-  return null
+  return <>{shownText}</>
 }
 const show = async (over: Partial<Props> = {}, current: Props = { ...BASE, ...over }): Promise<void> => {
   await act(async () => {
@@ -206,6 +207,77 @@ describe('useBackingHand', () => {
     expect(playCalls[1].events).toEqual(ev.slice(2))
   })
 
+  it('a hold, a pause and a resume still starts the segment at exactly the step with its same-beat notes', async () => {
+    const ev: SongEvent[] = [
+      { timeMs: 2000, note: 48, velocity: 80, on: true },
+      { timeMs: 2000, note: 52, velocity: 80, on: true },
+      { timeMs: 2500, note: 48, velocity: 0, on: false },
+      { timeMs: 2500, note: 52, velocity: 0, on: false }
+    ]
+    clock.seek(0)
+    clock.play(1)
+    await start({ events: ev, stepStarts: [2, 4] })
+    await run(2000)
+    clock.pause()
+    clock.seek(2)
+    await update({ holding: true })
+    await update({ activity: 'paused' })
+    await run(500)
+    realMs += 40
+    await update({ activity: 'learn' })
+    clock.play(1)
+    expect(playCalls).toHaveLength(1)
+    realMs += 25
+    await update({ holding: false })
+    expect(playCalls).toHaveLength(2)
+    expect(playCalls[1].fromMs).toBe(2000)
+    expect(playCalls[1].events).toEqual(ev)
+  })
+
+  it('every segment starts at or before its first note-on, for odd tempos and step times', () => {
+    for (const bpm of [60, 72, 90, 100, 120]) {
+      for (const speed of [0.5, 0.6, 0.7, 0.8, 0.9, 1]) {
+        for (let k = 1; k < 24; k++) {
+          const stepS = (k * 30) / bpm
+          const events: SongEvent[] = [
+            { timeMs: Math.round((stepS * 1000) / speed), note: 50, velocity: 80, on: true },
+            { timeMs: Math.round(((stepS + 0.2) * 1000) / speed), note: 50, velocity: 0, on: false }
+          ]
+          const seg = learnSegment(events, stepS, undefined, speed)
+          expect(seg).toHaveLength(2)
+          expect(seg[0].timeMs).toBeGreaterThanOrEqual(learnFromMs(stepS, speed))
+        }
+      }
+    }
+  })
+
+  it('sends the rounded start to the engine, so a same-beat note at a tempo like 60 percent is not skipped', async () => {
+    const ev: SongEvent[] = [
+      { timeMs: 833, note: 48, velocity: 80, on: true },
+      { timeMs: 1200, note: 48, velocity: 0, on: false }
+    ]
+    clock.seek(0.1)
+    clock.play(0.6)
+    await start({ events: ev, speed: 0.6, stepStarts: [0.5, 4] })
+    await run(100)
+    clock.pause()
+    clock.seek(0.5)
+    await update({ holding: true })
+    clock.play(0.6)
+    await update({ holding: false })
+    const last = playCalls[playCalls.length - 1]
+    expect(last.events[0].timeMs).toBeGreaterThanOrEqual(last.fromMs)
+    expect(last.fromMs).toBe(833)
+  })
+
+  it('says the backing is unavailable when the sound is off', async () => {
+    sound = () => Promise.resolve({ phase: 'off' })
+    clock.seek(1)
+    await start({ activity: 'watch' })
+    await run(50)
+    expect(host.textContent).toBe('unavailable')
+  })
+
   it('asks the sound state once per run, so a restart does not wait for it', async () => {
     clock.seek(1)
     await start({ activity: 'watch' })
@@ -307,7 +379,6 @@ describe('useBackingHand', () => {
     await run(100)
     expect(playCalls).toHaveLength(0)
     expect(stopCalls).toBe(0)
-    expect(host.textContent).toBe('')
   })
 
   it('ignores a late sound answer from an older start', async () => {
