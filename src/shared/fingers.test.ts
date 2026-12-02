@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import type { SettingStorage } from './localSetting'
 import {
   clearFingers,
   loadFingers,
   saveFingers,
   setFinger,
-  type FingerMap,
-  type FingersStorage
+  type FingerMap
 } from './fingers'
 import type { Finger } from './song/types'
 
 /** A storage that keeps values in a Map, like localStorage would. */
-function memoryStorage(initial: Record<string, string> = {}): FingersStorage & {
+function memoryStorage(initial: Record<string, string> = {}): SettingStorage & {
   data: Map<string, string>
 } {
   const data = new Map(Object.entries(initial))
@@ -24,7 +24,7 @@ function memoryStorage(initial: Record<string, string> = {}): FingersStorage & {
 }
 
 /** A storage where every call throws, like a locked-down browser profile. */
-const brokenStorage: FingersStorage = {
+const brokenStorage: SettingStorage = {
   getItem: () => {
     throw new Error('no storage')
   },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { handZones, zoneText } from './zones'
+import canon from '../../../shared/song/samples/canon-opening.json'
+import { handZones, LEFT_HAND_LET_GO, LEFT_HAND_TRAVELS, leftHandHint, rightHandHint, zoneText } from './zones'
 
 type N = { pitch: number; hand: 'left' | 'right' }
 
@@ -88,5 +89,90 @@ describe('zoneText', () => {
 
   it('is empty when there are no zones', () => {
     expect(zoneText({})).toBe('')
+  })
+
+  it('says sharps as words, so a screen reader does not read the sign', () => {
+    expect(zoneText({ right: { low: 60, high: 78 } })).toBe('Right hand plays from C4 to F sharp 5.')
+    expect(zoneText({ left: { low: 61, high: 61 } })).toBe('Left hand plays C sharp 4.')
+  })
+})
+
+describe('leftHandHint', () => {
+  it('gives the let-go text for Canon: short left-hand notes in a hand wider than an octave', () => {
+    const left = canon.notes
+      .filter((n) => n.hand === 'left')
+      .map((n) => ({ pitch: n.pitch, hand: 'left' as const, duration: n.duration }))
+    const zones = handZones(left)
+    expect(zones.left!.high - zones.left!.low).toBeGreaterThan(12)
+    expect(left.every((n) => n.duration <= 0.5)).toBe(true)
+    expect(leftHandHint(zones, left.map((n) => n.duration))).toBe(LEFT_HAND_LET_GO)
+    expect(LEFT_HAND_LET_GO).toBe(
+      'Left hand: you do not need to hold the notes. Let go of each one as you play the next. Move up through each group of four, then jump back down.'
+    )
+  })
+
+  it('gives the travel text for a whole-note bass wider than an octave', () => {
+    expect(leftHandHint({ left: { low: 38, high: 55 } }, [4, 4])).toBe(LEFT_HAND_TRAVELS)
+    expect(LEFT_HAND_TRAVELS).toBe(
+      'Left hand: your hand moves to new places in this song. Follow the L zone and the finger numbers.'
+    )
+  })
+
+  it('gives the travel text when any left-hand note is longer than half a beat', () => {
+    expect(leftHandHint({ left: { low: 38, high: 55 } }, [0.5, 2])).toBe(LEFT_HAND_TRAVELS)
+  })
+
+  it('gives the travel text when the durations are not known', () => {
+    expect(leftHandHint({ left: { low: 38, high: 55 } })).toBe(LEFT_HAND_TRAVELS)
+  })
+
+  it('is empty for a span of 12 or less, whatever the note lengths', () => {
+    expect(leftHandHint({ left: { low: 38, high: 50 } }, [0.5, 0.5])).toBe('')
+    expect(leftHandHint({ left: { low: 38, high: 50 } }, [4])).toBe('')
+    expect(leftHandHint({ left: { low: 38, high: 50 } })).toBe('')
+  })
+
+  it('is empty with no left hand, or for the right hand alone', () => {
+    expect(leftHandHint({ right: { low: 60, high: 90 } }, [0.5])).toBe('')
+    expect(leftHandHint({})).toBe('')
+  })
+})
+
+describe('rightHandHint', () => {
+  const run = (pitches: number[], fingers: Array<1 | 2 | 3 | 4 | 5 | undefined>) =>
+    pitches.map((pitch, i) => ({ pitch, finger: fingers[i], start: i }))
+  const START = 'Right hand: this song uses more than five keys, so your fingers cross.'
+  const END = 'Follow the R zone and the finger numbers.'
+  const OVER_3 = `${START} Going down, bring finger 3 over your thumb to the next key, and keep the thumb loose. ${END}`
+  const OVER_ANY = `${START} Going down, bring a finger over your thumb to the next key, and keep the thumb loose. ${END}`
+  const UNDER = `${START} Going up, pass your thumb under your hand to the next key. ${END}`
+  const BOTH = `${START} Going down, bring finger 3 over your thumb. Going up, pass your thumb under your hand. ${END}`
+
+  it('says to bring finger 3 over the thumb for the opening of Canon (fingers 3 2 1 3 2 1 2 3)', () => {
+    expect(rightHandHint(run([78, 76, 74, 73, 71, 69, 71, 73], [3, 2, 1, 3, 2, 1, 2, 3]))).toBe(OVER_3)
+  })
+
+  it('says to pass the thumb under for a rising run fingered 1 2 3 1 2 3 4 5', () => {
+    expect(rightHandHint(run([60, 62, 64, 65, 67, 69, 71, 72], [1, 2, 3, 1, 2, 3, 4, 5]))).toBe(UNDER)
+  })
+
+  it('says nothing for a five-finger tune', () => {
+    const up = run([60, 62, 64, 65, 67, 65, 64, 62, 60], [1, 2, 3, 4, 5, 4, 3, 2, 1])
+    expect(rightHandHint(up)).toBe('')
+  })
+
+  it('says "a finger" when it is not finger 3 that crosses over', () => {
+    expect(rightHandHint(run([64, 60, 62], [1, 2, 3]))).toBe(OVER_ANY)
+  })
+
+  it('gives one line with both movements when the song has both crossings', () => {
+    // 1 then 3 on a lower key goes over; 2 then 1 on a higher key goes under.
+    const both = run([74, 73, 71, 72], [1, 3, 2, 1])
+    expect(rightHandHint(both)).toBe(BOTH)
+  })
+
+  it('says nothing when there are no fingers or no notes', () => {
+    expect(rightHandHint([])).toBe('')
+    expect(rightHandHint(run([60, 55], [undefined, undefined]))).toBe('')
   })
 })

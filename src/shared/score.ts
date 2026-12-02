@@ -4,9 +4,9 @@
 import type { HandChoice } from './hands'
 import { readSetting, writeSetting, type SettingStorage } from './localSetting'
 import type { MatchSummary } from './matching'
-import { CLEAN_ROUNDS_TO_STEP_UP, faster, roundWasClean, slower } from './tempo'
-import { onceMoreText } from './practice'
-import { slipText, type SlipBars } from './slips'
+import { faster, roundWasClean, slower } from './tempo'
+import { onceMoreText, type StepNote } from './practice'
+import { loopBarsLabel, slipText, type SlipBars } from './slips'
 
 /** Only Watch and Learn are scored. Listen has no score. */
 export type ScoreMode = 'watch' | 'learn'
@@ -20,16 +20,21 @@ export interface RunScore {
   hit: number
   /**
    * Play along: hit out of total, as a whole percent. Learn waits for the right key, so every note ends up hit: there it is
-   * the first-try accuracy, hit out of (hit + wrong keys).
+   * "right first time", the notes whose first key press was right (`firstTry`) out of all notes.
    */
   pitchPercent: number
+  /**
+   * Learn: how many notes had the right key as their first press. Missing in a best saved before this count existed;
+   * `firstTryOf` works it out from the other counts then.
+   */
+  firstTry?: number
   /** Notes played on time (within the on-time window). */
   onTime: number
   early: number
   late: number
   /** onTime out of hit, as a whole percent. */
   timingPercent?: number
-  /** Keys pressed that were not asked for. */
+  /** Keys pressed that were not asked for (a count of presses, not of notes). */
   wrong: number
   /** The tempo the run was played at, in percent of the written tempo. */
   tempoPercent: number
@@ -44,18 +49,28 @@ export interface RunResult {
   best: RunScore | undefined
   isNew: boolean
   hands: HandChoice
-  /** Clean rounds in a row including this run, for the next-step line. */
-  streak: number
+  /** What the end of this run decided about the tempo (once more, or stepped up); undefined when nothing. */
+  stepNote: StepNote | undefined
   /** True when the other hand already has a best run (80% or more, at full speed) in this mode. */
   otherHandDone: boolean
   /** True when the tempo step-up box is on. */
   auto: boolean
   /** The bar or two bars with the most slips; undefined when no note was missed and no key was wrong. */
   slips: SlipBars | undefined
+  /** How many notes each hand plays in the song; missing when not known. Used for the "one hand first" step. */
+  handNotes?: { right: number; left: number }
 }
 
-/** The part of localStorage we use. Any object with these two methods works. */
-export type ScoreStorage = SettingStorage
+/** A next step Bar can apply with one button: the settings it sets together. A missing field is left as it is. */
+export interface StepAction {
+  /** The button text, e.g. "Try the left hand at 50% speed". */
+  label: string
+  hands?: HandChoice
+  mode?: ScoreMode
+  tempoPercent?: number
+  /** True: the count of clean rounds starts again (every action changes hands, mode or tempo). */
+  resetStreak: true
+}
 
 const MODES: readonly ScoreMode[] = ['watch', 'learn']
 const LABEL: Record<ScoreMode, string> = { watch: 'Play along', learn: 'Learn' }
@@ -64,28 +79,38 @@ function percent(part: number, whole: number): number {
   return Math.round((100 * part) / whole)
 }
 
-// Learn: right notes out of right notes plus wrong keys. Nothing pressed at all is 0.
-function firstTryPercent(hit: number, wrong: number): number {
-  return hit + wrong === 0 ? 0 : percent(hit, hit + wrong)
+/**
+ * Learn: the notes whose first key press was right. A score saved before the count existed has none: each wrong key
+ * spoiled at most one note, so the right notes minus the wrong keys is the most that can be said for sure.
+ */
+function firstTryOf(score: Pick<RunScore, 'hit' | 'wrong' | 'firstTry'>): number {
+  return score.firstTry ?? Math.max(0, score.hit - score.wrong)
+}
+
+// Learn: notes right first time out of all notes. No notes is 0.
+function firstTryPercent(firstTry: number, total: number): number {
+  return total === 0 ? 0 : percent(firstTry, total)
 }
 
 /**
  * The score of a finished run. Undefined when nothing was asked for. Timing is only scored for
  * Watch, and only when at least one note was hit.
  */
-export function scoreRun(summary: MatchSummary, mode: ScoreMode, tempoPercent: number): RunScore | undefined {
+export function scoreRun(summary: MatchSummary & { firstTry?: number }, mode: ScoreMode, tempoPercent: number): RunScore | undefined {
   if (summary.total === 0) return undefined
+  const firstTry = firstTryOf({ hit: summary.hit, wrong: summary.wrong, firstTry: summary.firstTry })
   const run: RunScore = {
     mode,
     total: summary.total,
     hit: summary.hit,
-    pitchPercent: mode === 'learn' ? firstTryPercent(summary.hit, summary.wrong) : percent(summary.hit, summary.total),
+    pitchPercent: mode === 'learn' ? firstTryPercent(firstTry, summary.total) : percent(summary.hit, summary.total),
     onTime: summary.onTime,
     early: summary.early,
     late: summary.late,
     wrong: summary.wrong,
     tempoPercent
   }
+  if (mode === 'learn') run.firstTry = firstTry
   if (mode === 'watch' && summary.hit > 0) run.timingPercent = percent(summary.onTime, summary.hit)
   return run
 }
@@ -95,6 +120,8 @@ export interface ScoreParts {
   percent: string
   /** What the big percent measures when it needs saying (Learn: first-try accuracy); empty for Play along. */
   label: string
+  /** The big figures with a short caption under each: Play along has right notes and on time, Learn has one. */
+  figures: ReadonlyArray<{ value: string; caption: string }>
   counts: string
   timing: string
 }
@@ -106,102 +133,198 @@ export function scoreParts(score: RunScore): ScoreParts {
       : score.hit === 0
         ? 'On time: none played.'
         : `On time: ${score.onTime} of ${score.hit} (${score.timingPercent ?? 0}%). Early ${score.early}, late ${score.late}.`
+  const percent = `${score.pitchPercent}%`
+  const label = score.mode === 'learn' ? 'Right first time' : ''
   return {
-    percent: `${score.pitchPercent}%`,
-    label: score.mode === 'learn' ? 'Right first time' : '',
-    counts: `Right notes: ${score.hit} of ${score.total}. Wrong keys: ${score.wrong}.`,
+    percent,
+    label,
+    figures:
+      score.mode === 'learn'
+        ? [{ value: percent, caption: 'right first time' }]
+        : [
+            { value: percent, caption: 'right notes' },
+            { value: `${score.timingPercent ?? 0}%`, caption: 'on time' }
+          ],
+    // Learn counts the first-press figure the percent comes from; Play along counts the right notes.
+    counts:
+      score.mode === 'learn'
+        ? `Right first time: ${firstTryOf(score)} of ${score.total}. Wrong keys: ${score.wrong}.`
+        : `Right notes: ${score.hit} of ${score.total}. Wrong keys: ${score.wrong}.`,
     timing
   }
 }
 
-/** The counts in one short line for the narrow result row: "Right 8 of 8 · Wrong 0 · On time 5 of 8 · ★ New best". */
-export function compactCounts(score: RunScore, isNew: boolean): string {
-  const bits = [`Right ${score.hit} of ${score.total}`, `Wrong ${score.wrong}`]
-  if (score.mode === 'watch') bits.push(`On time ${score.onTime} of ${score.hit}`)
-  if (isNew) bits.push('★ New best')
-  return bits.join(' · ')
+/**
+ * The first line of the narrow result row, in pieces: a star for a new best, the percent and the words. Play along and
+ * Learn have the same shape: "★ 90% right · 70% on time", "★ 90% right first time · 2 wrong". Short enough for one line.
+ */
+export function rowLine(score: RunScore, isNew: boolean): { star: string; percent: string; text: string } {
+  const star = isNew ? '★ ' : ''
+  // The wrong keys are named only when there were some: a clean run needs no count, and the line stays short on a wide font.
+  if (score.mode === 'learn') return { star, percent: `${score.pitchPercent}%`, text: ` right first time${score.wrong > 0 ? ` · ${score.wrong} wrong ${score.wrong === 1 ? 'key' : 'keys'}` : ''}` }
+  return { star, percent: `${score.pitchPercent}%`, text: ` right · ${score.timingPercent ?? 0}% on time` }
 }
 
 const CLEAN = 'Clean run.'
+const TWO_CLEAN = 'Two clean runs.'
 
 /**
- * "Clean run." for a finished run that is clean by the step-up rule (roundWasClean), else an empty string. Also empty when the next-step line already
- * starts with it (the once-more note), so the words are never said twice.
+ * "Clean run." for a finished run that is clean by the step-up rule (roundWasClean), else an empty string. Also empty when the next-step sentence already
+ * says it (`saysClean`), so the words are never said twice. Pass the step when it was already worked out for this render.
  */
-export function cleanLine(score: RunScore, nextStep: string): string {
-  return roundWasClean(score, score.mode) && !nextStep.startsWith(CLEAN) ? CLEAN : ''
+export function cleanLine(result: RunResult, step: NextStep = nextStep(result)): string {
+  return roundWasClean(result.score, result.score.mode) && !step.saysClean ? CLEAN : ''
 }
 
 const SLOWER = 'Try again a bit slower, or loop the hardest bars.'
 const SLOWEST = 'Try again, or loop the hardest bars.'
 // Learn waits for the right key, so a slower tempo does little: the slips are what to practise.
-const LEARN_LOOP = 'Loop these bars and go slowly.'
+const LEARN_NO_SLIPS = 'Go slowly and try again.'
+const REMEMBER = 'so you remember it'
+const BEHIND = 'You were behind the music: press as each note reaches the keys.'
+const AHEAD = 'You were ahead: wait for each note to reach the keys.'
+// When every note was right the lead says it, then names the timing.
+const LATE_LEAD = 'Every note right, but late. Press as each note reaches the keys.'
+const EARLY_LEAD = 'Every note right, but early. Wait for each note to reach the keys.'
 
 /**
- * One next step after a finished run, from simple rules (the counts are compared, never the rounded percents).
- * A run is clean by exactly the same rule as the tempo step-up (roundWasClean), so the card and the step-up never disagree. Easy to extend: add a rule before the last line.
+ * One next step after a finished run, from simple rules (the counts are compared, never the rounded percents). It is
+ * `nextStep` below: the sentence, a short line for the narrow row, and the button that applies it when there is one.
+ * A run is clean by exactly the same rule as the tempo step-up (roundWasClean), so the card and the step-up never disagree.
+ * Easy to extend: add a rule before the last line of `pickStep`.
  */
-export function nextStepText(score: RunScore, hands: HandChoice, streak: number, otherHandDone: boolean, auto: boolean): string {
-  const good = roundWasClean(score, score.mode)
+/**
+ * The next step: its sentence, a short line for the narrow result row, the button that applies it (when there is one), and
+ * whether the sentence starts with "Clean run." itself. The short line always fits one line of the row; the full sentence stays in
+ * the card and the announcement.
+ */
+export interface NextStep {
+  text: string
+  short: string
+  action?: StepAction
+  saysClean: boolean
+}
+
+const OTHER_HAND_PERCENT = 50
+const tempoStep = (mode: ScoreMode, percent: number): StepAction => ({ label: `Try ${percent}% speed`, mode, tempoPercent: percent, resetStreak: true })
+
+/** True when under 60% of the notes were right (counts compared): Play along by right notes, Learn by right first time. */
+export function belowSixty(score: Pick<RunScore, 'mode' | 'total' | 'hit' | 'wrong' | 'firstTry'>): boolean {
+  const right = score.mode === 'learn' ? firstTryOf(score) : score.hit
+  return right * 10 < score.total * 6
+}
+
+/**
+ * The hand to try first when both hands went badly: always the right hand (the melody), whatever the left hand's count. Not
+ * offered when a hand has no notes: the song is then one-handed and "both" already is that hand.
+ */
+function oneHandFirst(handNotes: RunResult['handNotes']): HandChoice | undefined {
+  if (handNotes === undefined) return 'right'
+  return handNotes.right === 0 || handNotes.left === 0 ? undefined : 'right'
+}
+
+/** Play along: names being behind or ahead when that is what most notes were; '' when neither. */
+function timingAdvice(score: RunScore): 'late' | 'early' | '' {
+  if (score.late * 2 >= score.hit && score.late > score.early) return 'late'
+  if (score.early * 2 >= score.hit && score.early > score.late) return 'early'
+  return ''
+}
+
+export function nextStep(result: RunResult): NextStep {
+  const step = pickStep(result)
+  return { ...step, saysClean: step.text.startsWith(CLEAN) || step.text.startsWith(TWO_CLEAN) }
+}
+
+function pickStep(result: RunResult): { text: string; short: string; action?: StepAction } {
+  const { score, hands, stepNote, otherHandDone, auto } = result
+  const mode = score.mode
+  const good = roundWasClean(score, mode)
   if (!good) {
+    const poorHand = hands === 'both' && belowSixty(score) ? oneHandFirst(result.handNotes) : undefined
+    if (poorHand !== undefined) {
+      return {
+        text: 'Try one hand first.',
+        short: 'Try one hand first.',
+        action: { label: `Learn the ${poorHand} hand at ${OTHER_HAND_PERCENT}% speed`, hands: poorHand, mode: 'learn', tempoPercent: OTHER_HAND_PERCENT, resetStreak: true }
+      }
+    }
     const everyNoteRight = score.hit === score.total && score.wrong <= 1
-    if (score.mode === 'learn') return everyNoteRight ? 'Almost clean. Once more with no wrong keys.' : LEARN_LOOP
+    if (mode === 'learn') {
+      if (everyNoteRight) return { text: 'Almost clean. Once more with no wrong keys.', short: 'Almost clean: once more.' }
+      // The slip bars are named only for a run that was mostly right (under 60% the advice is one hand, above).
+      // The short line names the same bars as the Loop button beside it ("Loop bar 5, slowly."), so it fits one row line.
+      return {
+        text: result.slips === undefined ? LEARN_NO_SLIPS : `${loopBarsLabel(result.slips)} and go slowly.`,
+        short: result.slips === undefined ? LEARN_NO_SLIPS : `${loopBarsLabel(result.slips)}, slowly.`
+      }
+    }
     if (everyNoteRight) {
       // Every note right: the timing decides. Nearly there (60% of the notes on time) needs one more go at this speed.
-      if (score.onTime * 10 >= score.hit * 6) return 'Almost clean. Once more at this speed.'
-      if (score.tempoPercent <= 25) return 'Every note right. Now the timing: count the beats.'
-      return `Every note right. Now the timing: try ${slower(score.tempoPercent)}% speed and count the beats.`
+      if (score.onTime * 10 >= score.hit * 6) return { text: 'Almost clean. Once more at this speed.', short: 'Once more at this speed.' }
+      const advice = timingAdvice(score)
+      const when = advice === 'late' ? 'Behind the music' : advice === 'early' ? 'Ahead of the music' : 'Timing'
+      const lead = advice === 'late' ? LATE_LEAD : advice === 'early' ? EARLY_LEAD : 'Every note right. Now the timing:'
+      if (score.tempoPercent <= 25) return { text: `${lead} ${advice === '' ? 'count' : 'Count'} the beats.`, short: `${when}: count the beats.` }
+      const percent = slower(score.tempoPercent)
+      return { text: `${lead} ${advice === '' ? 'try' : 'Try'} ${percent}% speed and count the beats.`, short: `${when}: try ${percent}% speed.`, action: tempoStep(mode, percent) }
     }
-    if (score.tempoPercent <= 25) return SLOWEST
+    if (score.tempoPercent <= 25) return { text: SLOWEST, short: 'Try again.' }
     // A poor Play along run (under 60% right) names the slower step.
-    if (score.hit * 10 < score.total * 6) return `Try ${slower(score.tempoPercent)}% speed next.`
-    return SLOWER
+    if (score.hit * 10 < score.total * 6) {
+      const percent = slower(score.tempoPercent)
+      return { text: `Try ${percent}% speed next.`, short: `Try ${percent}% speed next.`, action: tempoStep(mode, percent) }
+    }
+    // Mostly right but not on time: name being behind or ahead first, then the slower step with its button.
+    const advice = timingAdvice(score)
+    const named = advice === 'late' ? `${BEHIND} ` : advice === 'early' ? `${AHEAD} ` : ''
+    return { text: `${named}${SLOWER}`, short: 'Try again, a bit slower.', action: tempoStep(mode, slower(score.tempoPercent)) }
   }
   if (score.tempoPercent < 100) {
-    // With the step-up box off nothing steps up by itself, so no once-more promise.
-    if (!auto) return `Clean run. Try ${faster(score.tempoPercent)}% speed when you're ready.`
-    if (streak < CLEAN_ROUNDS_TO_STEP_UP) return onceMoreText(score.tempoPercent, 'run')
-    return `Try ${faster(score.tempoPercent)}% speed.`
+    // The run's own step note decides: once more, or stepped up. With no note (the step-up box is off, or Bar changed the
+    // tempo during the run) nothing steps up by itself, so no promise.
+    if (auto && stepNote?.kind === 'once-more') return { text: onceMoreText(score.tempoPercent, 'run'), short: 'Clean run. Once more.' }
+    if (auto && stepNote?.kind === 'stepped-up') {
+      const now = `${TWO_CLEAN} Speed is now ${faster(score.tempoPercent)}%.`
+      return { text: now, short: now }
+    }
+    const percent = faster(score.tempoPercent)
+    return { text: `Clean run. Try ${percent}% speed when you're ready.`, short: `Clean run. Try ${percent}% speed.`, action: tempoStep(mode, percent) }
   }
   if (score.hit === score.total) {
     // One hand at full speed: the other hand next, or both together when the other hand is already learned.
     if (hands !== 'both') {
-      if (otherHandDone) return 'Now try both hands together.'
-      return hands === 'right' ? 'Try the left hand.' : 'Try the right hand.'
+      if (otherHandDone) {
+        return { text: 'Now try both hands together.', short: 'Now try both hands together.', action: { label: `Both hands at ${OTHER_HAND_PERCENT}% speed`, hands: 'both', mode, tempoPercent: OTHER_HAND_PERCENT, resetStreak: true } }
+      }
+      const other = hands === 'right' ? 'left' : 'right'
+      return { text: `Try the ${other} hand.`, short: `Try the ${other} hand.`, action: { label: `Try the ${other} hand at ${OTHER_HAND_PERCENT}% speed`, hands: other, mode, tempoPercent: OTHER_HAND_PERCENT, resetStreak: true } }
     }
-    // Both hands at full speed: Learn points on to Play along, Play along locks it in.
-    return score.mode === 'learn' ? 'Now try Play along at 50% speed.' : 'Play it once more to lock it in.'
+    // Both hands at full speed: Learn points on to Play along, Play along says to play it once more.
+    if (mode === 'learn') return { text: 'Now try Play along at 50% speed.', short: 'Now try Play along.', action: { label: 'Play along at 50% speed', mode: 'watch', tempoPercent: OTHER_HAND_PERCENT, resetStreak: true } }
+    return { text: `Play it once more ${REMEMBER}.`, short: 'Play it once more.' }
   }
   // Not every note right: only both hands in Play along may "lock it in"; otherwise move the ladder on.
-  if (hands !== 'both') return otherHandDone ? 'Once more, then try both hands together.' : 'Once more, then try the other hand.'
-  if (score.mode === 'learn') return 'Once more with every note right.'
-  return 'Nice. Play it once more to lock it in.'
+  if (hands !== 'both') return otherHandDone ? { text: 'Once more, then try both hands together.', short: 'Once more, then both hands.' } : { text: 'Once more, then try the other hand.', short: 'Once more, then switch hands.' }
+  if (mode === 'learn') return { text: 'Once more with every note right.', short: 'Once more, every note right.' }
+  return { text: `Nice. Play it once more ${REMEMBER}.`, short: 'Nice. Play it once more.' }
 }
 
 /** The one message read out at the finish: the same words as the card, plus the tempo step-up note when there is one. */
-export function finishAnnouncement(
-  score: RunScore,
-  best: RunScore | undefined,
-  isNew: boolean,
-  hands: HandChoice,
-  stepNote: string | undefined,
-  streak: number,
-  slips: SlipBars | undefined,
-  otherHandDone: boolean,
-  auto: boolean
-): string {
+export function finishAnnouncement(result: RunResult): string {
+  const { score, best, isNew, hands, slips } = result
   const parts = scoreParts(score)
-  const next = nextStepText(score, hands, streak, otherHandDone, auto)
+  const step = nextStep(result)
+  const next = step.text
   // Learn ties the percent to the counts it comes from; Play along keeps "Right notes: X of Y".
   const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
   const head =
     score.mode === 'learn'
-      ? [`${parts.percent} ${parts.label.toLowerCase()}: ${plural(score.hit, 'right note')} and ${plural(score.wrong, 'wrong key')}.`]
+      ? [`${parts.percent} ${parts.label.toLowerCase()}: ${firstTryOf(score)} of ${plural(score.total, 'note')}, ${plural(score.wrong, 'wrong key')}.`]
       : [`${parts.percent}.`, parts.counts]
   const text = [
     'Song finished.',
     ...head,
-    cleanLine(score, next),
+    cleanLine(result, step),
     slips === undefined ? '' : slipText(slips),
     parts.timing,
     bestText(best, isNew, hands, score.mode),
@@ -209,17 +332,17 @@ export function finishAnnouncement(
   ]
     .filter((bit) => bit !== '')
     .join(' ')
-  // The once-more note is also the next-step line: say it once.
-  return stepNote === undefined || text.endsWith(stepNote) ? text : `${text} ${stepNote}`
+  // Both step notes are also the next-step line (the once-more note, or "Two clean runs. Speed is now N%."): say it once.
+  return text
 }
 
 /**
  * A run can be a best run only with at least 80 percent right (counts compared, never the rounded percent). Play along:
- * right notes out of the notes asked for. Learn: right notes out of right notes plus wrong keys (first try).
+ * right notes out of the notes asked for, and at least 60 percent of those on time. Learn: the notes right first time out of all notes.
  */
 export function meetsBestBar(score: RunScore): boolean {
-  if (score.mode === 'learn') return score.hit > 0 && score.hit * 10 >= (score.hit + score.wrong) * 8
-  return score.hit * 10 >= score.total * 8
+  if (score.mode === 'learn') return score.total > 0 && firstTryOf(score) * 10 >= score.total * 8
+  return score.hit * 10 >= score.total * 8 && score.onTime * 10 >= score.hit * 6
 }
 
 /**
@@ -258,34 +381,37 @@ function isStoredScore(value: unknown): value is RunScore {
   if (!isPercent(v.pitchPercent) || !isPercent(v.tempoPercent)) return false
   if (!isCount(v.onTime) || !isCount(v.early) || !isCount(v.late) || !isCount(v.wrong)) return false
   if (v.timingPercent !== undefined && !isPercent(v.timingPercent)) return false
+  if (v.firstTry !== undefined && (!isCount(v.firstTry) || v.firstTry > v.total)) return false
   return true
 }
 
 /** The best saved run of a song in a mode with a hands choice. Missing or bad data gives undefined. */
-export function loadBest(storage: ScoreStorage, songId: string, mode: ScoreMode, hands: HandChoice): RunScore | undefined {
+export function loadBest(storage: SettingStorage, songId: string, mode: ScoreMode, hands: HandChoice): RunScore | undefined {
   return readSetting<RunScore>(storage, keyFor(songId, mode, hands), (parsed) => {
     if (!isStoredScore(parsed) || parsed.mode !== mode) return undefined
+    // A Learn best holds its first-try count (or, from an older version, none): the percent is worked out again from it.
+    const firstTry = firstTryOf(parsed)
     const best: RunScore = {
       mode: parsed.mode,
       total: parsed.total,
       hit: parsed.hit,
-      // Learn bests saved before the first-try percent hold hit out of total: work it out again from the counts.
-      pitchPercent: parsed.mode === 'learn' ? firstTryPercent(parsed.hit, parsed.wrong) : parsed.pitchPercent,
+      pitchPercent: parsed.mode === 'learn' ? firstTryPercent(firstTry, parsed.total) : parsed.pitchPercent,
       onTime: parsed.onTime,
       early: parsed.early,
       late: parsed.late,
       wrong: parsed.wrong,
       tempoPercent: parsed.tempoPercent
     }
+    if (parsed.mode === 'learn') best.firstTry = firstTry
     if (parsed.timingPercent !== undefined) best.timingPercent = parsed.timingPercent
-    // A Learn best under the 80% bar (by the first-try rule) is no best.
-    if (best.mode === 'learn' && !meetsBestBar(best)) return undefined
+    // A best under the bar (Learn by the first-try rule, Play along by right notes and timing) is no best.
+    if (!meetsBestBar(best)) return undefined
     return best
   })
 }
 
 /** Save the best run of a song in the run's mode and hands choice. Storage errors are ignored. */
-export function saveBest(storage: ScoreStorage, songId: string, score: RunScore, hands: HandChoice): void {
+export function saveBest(storage: SettingStorage, songId: string, score: RunScore, hands: HandChoice): void {
   const stored: RunScore = {
     mode: score.mode,
     total: score.total,
@@ -297,6 +423,7 @@ export function saveBest(storage: ScoreStorage, songId: string, score: RunScore,
     wrong: score.wrong,
     tempoPercent: score.tempoPercent
   }
+  if (score.firstTry !== undefined) stored.firstTry = score.firstTry
   if (score.timingPercent !== undefined) stored.timingPercent = score.timingPercent
   writeSetting(storage, keyFor(songId, score.mode, hands), stored)
 }
@@ -304,7 +431,7 @@ export function saveBest(storage: ScoreStorage, songId: string, score: RunScore,
 /** The line that shows a best run. isNew says it beat the old best. */
 export function bestText(best: RunScore | undefined, isNew: boolean, hands: HandChoice, mode: ScoreMode): string {
   const right = mode === 'learn' ? 'right first time' : 'right'
-  if (best === undefined) return `Best run: none yet (needs 80% ${right}).`
+  if (best === undefined) return `Best run: none yet (needs 80% ${right}${mode === 'learn' ? '' : ' and 60% on time'}).`
   const timing = best.mode === 'watch' ? `, ${best.timingPercent ?? 0}% on time` : ''
   const body = `${best.pitchPercent}% ${right}${timing}, at ${best.tempoPercent}% speed.`
   const only = hands === 'both' ? '' : `${hands} hand only`

@@ -1,48 +1,23 @@
 // The falling notes: one PixiJS (WebGL) canvas. It only draws. It never makes sound.
 // Notes come from a pool of reusable Pixi objects, so a frame only moves, shows or hides them.
 import { useEffect, useRef, useState } from 'react'
-import { Application, BitmapFont, BitmapText, Container, Graphics } from 'pixi.js'
+import { Application, Container, Graphics } from 'pixi.js'
 // Pixi's own CSP-safe build of its shader code. Without it Pixi fails to start under our script-src 'self' rule (no eval).
 import 'pixi.js/unsafe-eval'
 import { keyboardLayout } from '../keyboard/layout'
 import type { Finger, Hand } from '../../../shared/song/types'
 import type { SongClock } from './clock'
-import { parseHex, pickTextColour } from './colors'
-import { dashedRectSegments } from './dashes'
-import { chooseLabel, type LabelSizes } from './label'
-import { markBox } from './markBox'
-import type { NoteMark, NoteMarks } from './noteMarks'
+import { gapsAbove } from './label'
+import { drawNote, makeSlot, type Slot } from './drawNote'
+import type { NoteMarks } from './noteMarks'
+import { installLabelFont, readTheme } from './pixiSetup'
 import { SoundingTracker } from './sounding'
-import type { NoteTiming, TimedNotes } from '../../../shared/timedNotes'
+import type { TimedNotes } from '../../../shared/timedNotes'
 import { visibleFrom, visibleRange, visibleTo } from './visible'
 import styles from './FallingNotes.module.css'
 
 export const LOOKAHEAD_S = 3
-const FONT_NAME = 'NoteLabel'
-// The label font is drawn at this size once, then set to the token sizes. Glyph widths are measured at it.
-const FONT_BASE_PX = 32
-const LABEL_CHARS = '0123456789RL'
-// Width of each label character at FONT_BASE_PX, measured once after the font is installed.
-const glyphWidth = new Float64Array(128)
-let glyphsMeasured = false
-// How wide a label text is at a font size. Reads the table, makes nothing.
-const labelTextWidth = (text: string, size: number): number => {
-  let w = 0
-  for (let i = 0; i < text.length; i++) w += glyphWidth[text.charCodeAt(i)]
-  return (w * size) / FONT_BASE_PX
-}
-// The label font is installed once for the whole app run (the colour is a tint, so a theme change needs no new font).
-let fontInstalled = false
 const WHITE_KEYS = 52
-// The hit check and missed cross: line width and how faded a missed note is (no tokens for these).
-const MARK_LINE_PX = 2
-const MISSED_ALPHA = 0.55
-// A note of the hand Bar does not practise: its fill is this faint, with a dashed edge and no label, stripe or mark
-// (no token for an alpha or a dash length).
-const FADED_ALPHA = 0.4
-const DASH_PX = 4
-const DASH_GAP_PX = 3
-
 // Where each pitch sits, in white-key units. Built once; the draw loop only reads it.
 const PITCH_X = new Float64Array(128)
 const PITCH_W = new Float64Array(128)
@@ -51,36 +26,6 @@ for (const k of keyboardLayout()) {
   PITCH_X[k.note] = k.x
   PITCH_W[k.note] = k.width
   PITCH_BLACK[k.note] = k.black ? 1 : 0
-}
-
-type Slot = {
-  box: Container
-  g: Graphics
-  label: BitmapText
-  note: NoteTiming | null
-  seen: boolean
-  // What the Graphics shows now, so it is redrawn only when one of these changes.
-  w: number
-  h: number
-  version: number
-  black: number
-  mark: NoteMark | undefined
-  faded: boolean
-}
-
-type Theme = {
-  right: number
-  left: number
-  rightText: number
-  leftText: number
-  edge: number
-  line: number
-  radius: number
-  font: string
-  // Label sizes and inset from the tokens (--text-md, --text-sm, --space-1), in px.
-  labels: LabelSizes
-  /** Smallest check or cross worth drawing, from --space-2, in px. */
-  markMin: number
 }
 
 type Props = {
@@ -96,57 +41,6 @@ type Props = {
   marks?: NoteMarks
   /** The hand Bar does not practise: its notes are drawn faded and without a label. Undefined draws every note in full. */
   fadedHand?: Hand
-}
-
-function cssValue(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-}
-
-// Reads the colours from the CSS tokens. Undefined when one of them is missing or not a hex colour.
-function readTheme(): Theme | undefined {
-  const right = parseHex(cssValue('--hand-right'))
-  const left = parseHex(cssValue('--hand-left'))
-  const surface = parseHex(cssValue('--surface'))
-  const text = parseHex(cssValue('--text'))
-  const line = parseHex(cssValue('--border'))
-  const radius = parseFloat(cssValue('--radius-1'))
-  const font = cssValue('--font-sans')
-  const textMd = parseFloat(cssValue('--text-md'))
-  const textSm = parseFloat(cssValue('--text-sm'))
-  const space1 = parseFloat(cssValue('--space-1'))
-  const space2 = parseFloat(cssValue('--space-2'))
-  if (
-    right === undefined ||
-    left === undefined ||
-    surface === undefined ||
-    text === undefined ||
-    line === undefined ||
-    !Number.isFinite(radius) ||
-    !Number.isFinite(textMd) ||
-    !Number.isFinite(textSm) ||
-    !Number.isFinite(space1) ||
-    !Number.isFinite(space2) ||
-    font === ''
-  ) {
-    return undefined
-  }
-  return {
-    right,
-    left,
-    rightText: pickTextColour(right, surface, text),
-    leftText: pickTextColour(left, surface, text),
-    edge: surface,
-    line,
-    radius,
-    font,
-    markMin: space2,
-    labels: {
-      md: textMd,
-      sm: textSm,
-      inset: space1,
-      textWidth: labelTextWidth
-    }
-  }
 }
 
 // The most note slots that can be needed at once: the longest visibleRange over the whole song.
@@ -216,30 +110,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         return
       }
       let themeVersion = 0
-      if (!fontInstalled) {
-        BitmapFont.install({
-          name: FONT_NAME,
-          style: {
-            fontFamily: theme.font,
-            fontSize: FONT_BASE_PX,
-            fontWeight: '700',
-            fill: 0xffffff
-          },
-          chars: [['0', '9'], 'RL']
-        })
-        fontInstalled = true
-      }
-      if (!glyphsMeasured) {
-        for (const c of LABEL_CHARS) {
-          const probe = new BitmapText({
-            text: c,
-            style: { fontFamily: FONT_NAME, fontSize: FONT_BASE_PX }
-          })
-          glyphWidth[c.charCodeAt(0)] = probe.width
-          probe.destroy()
-        }
-        glyphsMeasured = true
-      }
+      installLabelFont(theme.font)
 
       wrap.appendChild(app.canvas)
       const lines = new Graphics()
@@ -251,6 +122,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       let timed = timedRef.current
       let tracker = new SoundingTracker(timed)
       let notes = timed.notes
+      let gaps = gapsAbove(notes)
       let poolSize = 0
       let slots: Slot[] = []
       const buildPool = (n: number): void => {
@@ -258,29 +130,9 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         poolSize = n
         slots = []
         for (let i = 0; i < poolSize; i++) {
-          const box = new Container()
-          const g = new Graphics()
-          const label = new BitmapText({
-            text: '',
-            style: { fontFamily: FONT_NAME, fontSize: FONT_BASE_PX }
-          })
-          label.anchor.set(0.5, 1)
-          box.addChild(g, label)
-          box.visible = false
-          whiteLayer.addChild(box)
-          slots.push({
-            box,
-            g,
-            label,
-            note: null,
-            seen: false,
-            w: -1,
-            h: -1,
-            version: -1,
-            black: 0,
-            mark: undefined,
-            faded: false
-          })
+          const slot = makeSlot()
+          whiteLayer.addChild(slot.box)
+          slots.push(slot)
         }
       }
       const ensurePool = (n: number): void => {
@@ -317,6 +169,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         if (next === timed) return
         timed = next
         notes = next.notes
+        gaps = gapsAbove(notes)
         tracker = new SoundingTracker(next)
         buildPool(maxVisible(next))
         lastNowS = Number.NaN
@@ -365,66 +218,6 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         attributeFilter: ['data-theme']
       })
 
-      // Draw one note's rectangle (and its label) into its slot. Only when something about it changed.
-      const restyle = (s: Slot, n: NoteTiming, w: number, h: number, mark: NoteMark | undefined, faded: boolean): void => {
-        const t = theme!
-        s.w = w
-        s.h = h
-        s.version = themeVersion
-        s.mark = mark
-        s.faded = faded
-        const colour = n.hand === 'right' ? t.right : t.left
-        const r = Math.max(0, Math.min(t.radius, w / 2, h / 2))
-        s.g.clear()
-        if (faded) {
-          // A faded note: a faint fill and a dashed edge in its hand's colour. The dashes are a shape cue (the left zone on the
-          // keyboard is dashed too), so the fade is not shown by lightness alone.
-          s.g.roundRect(0, 0, w, h, r).fill({ color: colour, alpha: FADED_ALPHA })
-          for (const [x1, y1, x2, y2] of dashedRectSegments(w, h, DASH_PX, DASH_GAP_PX)) s.g.moveTo(x1, y1).lineTo(x2, y2)
-          s.g.stroke({ width: 1, color: colour })
-        } else {
-          s.g.roundRect(0, 0, w, h, r).fill(colour).stroke({ width: 1, color: t.edge, alignment: 1 })
-        }
-        const choice = chooseLabel(n.hand, n.finger, w, h, t.labels)
-        const textColour = n.hand === 'right' ? t.rightText : t.leftText
-        s.label.visible = choice.kind === 'label' && !faded
-        // A faded note (not asked of Bar) is a plain faint block: the label, stripe and mark go too, so colour is never the only sign.
-        if (faded) {
-          s.label.text = ''
-        } else if (choice.kind === 'stripe') {
-          // No room for text: a full-height stripe on the hand's own edge (right hand right, left hand left).
-          // It sits half a stripe in from the edge, so the note's own colour shows on both sides of it.
-          const sw = Math.min(t.labels.inset, w / 3)
-          const gap = sw / 2
-          s.g.rect(choice.side === 'right' ? w - gap - sw : gap, 0, sw, h).fill(textColour)
-        } else {
-          s.label.text = choice.text
-          s.label.style.fontSize = choice.size
-          s.label.tint = textColour
-          s.label.x = w / 2
-          s.label.y = h - t.labels.inset
-        }
-        if (mark !== undefined && !faded) {
-          // A check (hit) or a cross (missed) at the top of the note, below any label. Shape, not colour, tells them apart.
-          const reserve = choice.kind === 'label' ? choice.size + t.labels.inset : 0
-          // A short note shrinks the mark and its padding (markBox), so it still shows one when it has no room for a label.
-          const box = markBox(w, h, reserve, t.labels, t.markMin)
-          if (box !== undefined) {
-            const { size, pad } = box
-            const x0 = (w - size) / 2
-            const y0 = pad
-            if (mark === 'hit') {
-              s.g.moveTo(x0, y0 + size * 0.55).lineTo(x0 + size * 0.4, y0 + size).lineTo(x0 + size, y0)
-            } else {
-              s.g.moveTo(x0, y0).lineTo(x0 + size, y0 + size).moveTo(x0 + size, y0).lineTo(x0, y0 + size)
-            }
-            s.g.stroke({ width: MARK_LINE_PX, color: textColour, cap: 'round', join: 'round' })
-          }
-        }
-        // A missed note is muted. The cross, not the fade, is what says it.
-        s.box.alpha = !faded && mark === 'missed' ? MISSED_ALPHA : 1
-      }
-
       let frames = 0
       let ended = false
       // A small ring of (time, frames) to work out frames in the last second.
@@ -432,6 +225,9 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
       const ringF = [0, 0]
       let ringAt = 0
       let lastStat = performance.now()
+      // The time of the last frame, and the longest gap between two frames in the current 500 ms window.
+      let lastFrameT = lastStat
+      let maxGap = 0
       let raf = 0
 
       const draw = (nowS: number): void => {
@@ -462,7 +258,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
               ;(s.black ? blackLayer : whiteLayer).addChild(s.box)
             }
             s.note = n
-            restyle(s, n, w, h, mark, faded)
+            drawNote(s, n, w, h, mark, faded, theme!, themeVersion, gaps[i] * pps)
           }
           s.box.x = PITCH_X[n.pitch] * unit
           s.box.y = height - (n.startS - nowS) * pps - h
@@ -510,6 +306,8 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
         }
 
         const t = performance.now()
+        if (t - lastFrameT > maxGap) maxGap = t - lastFrameT
+        lastFrameT = t
         if (t - lastStat >= 500) {
           lastStat = t
           wrap.setAttribute('data-frames', String(frames))
@@ -517,6 +315,8 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
           const old = ringAt
           const dt = t - ringT[old]
           wrap.setAttribute('data-fps', String(dt > 0 ? Math.round(((frames - ringF[old]) / dt) * 1000) : 0))
+          wrap.setAttribute('data-max-frame-ms', String(Math.round(maxGap)))
+          maxGap = 0
           ringT[ringAt] = t
           ringF[ringAt] = frames
           ringAt = 1 - ringAt
@@ -542,7 +342,7 @@ export default function FallingNotes({ timed, clock, onSounding, endS, onEnd, ma
   }, [clock])
 
   return (
-    <div className={styles.wrap} ref={wrapRef} data-frames="0" data-fps="0" data-faded="0">
+    <div className={styles.wrap} ref={wrapRef} data-frames="0" data-fps="0" data-max-frame-ms="0" data-faded="0">
       {failed ? (
         <p className={styles.failed}>
           The falling notes could not start on this PC. Restart the app. You can still play and hear the piano.

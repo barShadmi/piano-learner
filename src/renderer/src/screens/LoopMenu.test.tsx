@@ -39,7 +39,7 @@ const open = async (): Promise<void> => {
   await act(async () => trigger().click())
 }
 const button = (name: string): HTMLButtonElement =>
-  [...host.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name || b.textContent === name)!
+  [...host.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? '').split(', bar ')[0] === name || b.textContent === name)!
 const click = async (el: HTMLElement): Promise<void> => {
   await act(async () => el.click())
 }
@@ -70,18 +70,30 @@ describe('LoopMenu', () => {
     expect(button('Whole song')).toBeDefined()
   })
 
-  it('shows a hint line that says a bar is one measure', async () => {
+  it('shows a hint line that says what a bar is on the sheet', async () => {
     await open()
-    expect(host.textContent).toContain('Repeats these bars. A bar is one measure.')
+    expect(host.textContent).toContain('Plays these bars again and again. A bar is the music between two upright lines on the sheet.')
   })
 
   it('names the switch with its visible text, with no aria-label override', async () => {
     await open()
     const sw = host.querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(sw.hasAttribute('aria-label')).toBe(false)
-    expect(sw.labels?.[0].textContent?.trim()).toBe('Loop off')
+    expect(sw.labels?.[0].textContent?.trim()).toBe('Loop these bars')
     await render({ on: true, fromBar: 1, toBar: 8 })
-    expect((host.querySelector('input[type="checkbox"]') as HTMLInputElement).labels?.[0].textContent?.trim()).toBe('Loop on')
+    expect((host.querySelector('input[type="checkbox"]') as HTMLInputElement).labels?.[0].textContent?.trim()).toBe('Loop these bars')
+  })
+
+  it('turns the loop on when the first bar is stepped while it is off', async () => {
+    await open()
+    await click(button('From bar: next'))
+    expect(changes).toEqual([{ on: true, fromBar: 2, toBar: 8 }])
+  })
+
+  it('turns the loop on when the last bar is stepped while it is off', async () => {
+    await open()
+    await click(button('To bar: previous'))
+    expect(changes).toEqual([{ on: true, fromBar: 1, toBar: 7 }])
   })
 
   it('turns the loop on with the switch', async () => {
@@ -163,5 +175,57 @@ describe('LoopMenu', () => {
       outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     })
     expect(panel()).toBeNull()
+  })
+
+  it('keys on a stepper: left and down go back, right and up go forward, Home and End jump, and the ends are respected', async () => {
+    await render({ on: true, fromBar: 3, toBar: 6 })
+    await open()
+    const key = async (name: string, k: string): Promise<boolean> => {
+      let allowed = true
+      await act(async () => {
+        allowed = button(name).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
+      })
+      return allowed
+    }
+    expect(await key('To bar: previous', 'ArrowLeft')).toBe(false)
+    expect(changes.pop()).toEqual({ on: true, fromBar: 3, toBar: 5 })
+    await key('To bar: previous', 'ArrowDown')
+    expect(changes.pop()).toEqual({ on: true, fromBar: 3, toBar: 5 })
+    await key('To bar: next', 'ArrowRight')
+    expect(changes.pop()).toEqual({ on: true, fromBar: 3, toBar: 7 })
+    await key('To bar: next', 'ArrowUp')
+    expect(changes.pop()).toEqual({ on: true, fromBar: 3, toBar: 7 })
+    await key('To bar: next', 'End')
+    expect(changes.pop()).toEqual({ on: true, fromBar: 3, toBar: 8 })
+    await key('From bar: next', 'Home')
+    expect(changes.pop()).toEqual({ on: true, fromBar: 1, toBar: 6 })
+    // At the ends the keys do nothing.
+    await render({ on: true, fromBar: 1, toBar: 8 })
+    await key('From bar: previous', 'ArrowLeft')
+    await key('From bar: previous', 'Home')
+    await key('To bar: next', 'ArrowRight')
+    await key('To bar: next', 'End')
+    expect(changes).toEqual([])
+  })
+
+  it('names each stepper row once: the row is named From bar or To bar and its visible label is hidden from the reader', async () => {
+    await open()
+    for (const label of ['From bar', 'To bar']) {
+      const row = host.querySelector(`[role="group"][aria-label="${label}"]`)!
+      expect(row).not.toBeNull()
+      expect(row.querySelector('span')!.textContent).toBe(label)
+      expect(row.querySelector('span')!.getAttribute('aria-hidden')).toBe('true')
+    }
+  })
+
+  it('puts the current bar in the names of the stepper buttons, and the bar value is not a live region', async () => {
+    await render({ on: true, fromBar: 3, toBar: 6 })
+    await open()
+    const names = [...host.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))
+    expect(names).toContain('From bar: previous, bar 3')
+    expect(names).toContain('From bar: next, bar 3')
+    expect(names).toContain('To bar: previous, bar 6')
+    expect(names).toContain('To bar: next, bar 6')
+    expect(host.querySelector('[role="status"]')).toBeNull()
   })
 })

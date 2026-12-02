@@ -1,5 +1,6 @@
 // Pure layout for the 88-key keyboard. No React here.
 // Units: one white key is 1 wide. The 52 white keys span x 0 to 52.
+import { noteName as sharpName } from '../../../shared/noteName'
 
 export type KeyLayout = {
   note: number
@@ -8,8 +9,6 @@ export type KeyLayout = {
   x: number
   width: number
 }
-
-const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
 
 // Black pitch classes: C♯ 1, D♯ 3, F♯ 6, G♯ 8, A♯ 10.
 const BLACK_PITCH_CLASSES = new Set([1, 3, 6, 8, 10])
@@ -30,11 +29,8 @@ export function isBlack(note: number): boolean {
   return BLACK_PITCH_CLASSES.has(((note % 12) + 12) % 12)
 }
 
-export function noteName(note: number): string {
-  const name = NAMES[((note % 12) + 12) % 12]
-  const octave = Math.floor(note / 12) - 1
-  return `${name}${octave}`
-}
+/** "C♯4" for MIDI 61. One argument only, so `.map(noteName)` never passes an index as the flats switch of the shared function. */
+export const noteName = (note: number): string => sharpName(note)
 
 export function keyboardLayout(first = 21, last = 108): KeyLayout[] {
   const keys: KeyLayout[] = []

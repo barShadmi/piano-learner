@@ -1,7 +1,9 @@
 // The rules of the Play controls, as plain functions so they can be tested.
-import { noteName } from '../../../shared/noteName'
+import { noteName, spokenNoteName } from '../../../shared/noteName'
 import type { LoopSetting } from '../../../shared/loop'
 import type { Mode } from '../../../shared/practice'
+import type { Finger, Hand } from '../../../shared/song'
+import type { NoteTiming } from '../../../shared/timedNotes'
 
 /** What the song is doing now. */
 export type Activity = 'idle' | 'starting' | 'listen' | 'watch' | 'learn' | 'paused' | 'finished'
@@ -40,6 +42,9 @@ export function soundIsRunning(state: { phase: 'starting' | 'on' | 'off' | 'fail
   return state.phase === 'on'
 }
 
+/** The finish line of a Listen run that was not heard (the sound was off or the engine refused the song). Says what to do: nothing was heard, so not "again". */
+export const SILENT_END_LINE = 'Song finished with no sound. Press Open Sound, then Listen.'
+
 export interface PlayView {
   status: string
   listenPressed: boolean
@@ -50,14 +55,16 @@ export interface PlayView {
   listenClass: string
   watchClass: string
   learnClass: string
-  /** True when the status is the engine's reason, so the Sound link is shown. */
+  /** True when the status is the engine's reason or the sound-off finish line, so the Sound link is shown. */
   soundLink: boolean
 }
 
 // `mode` is the mode that ran last; it matters while paused and after the song has finished (that button stays lit).
-export function playView(state: { activity: Activity; reason?: string; mode?: Mode }): PlayView {
-  const { activity, reason, mode } = state
+// `silentEnd` is true when the last Listen run had no sound: its finish line then says the sound was off.
+export function playView(state: { activity: Activity; reason?: string; mode?: Mode; silentEnd?: boolean }): PlayView {
+  const { activity, reason, mode, silentEnd } = state
   const playing = activity === 'listen' || activity === 'watch' || activity === 'learn'
+  const silentFinish = reason === undefined && activity === 'finished' && mode === 'listen' && silentEnd === true
   let status = ''
   if (reason !== undefined) status = reason
   else if (activity === 'starting') status = 'Starting the sound…'
@@ -65,7 +72,7 @@ export function playView(state: { activity: Activity; reason?: string; mode?: Mo
   else if (activity === 'watch') status = 'You play along. The song is silent.'
   else if (activity === 'learn') status = 'Playing: it waits for you.'
   else if (activity === 'paused') status = 'Paused.'
-  else if (activity === 'finished') status = 'Song finished. Press Listen to hear it again.'
+  else if (activity === 'finished') status = silentFinish ? SILENT_END_LINE : 'Song finished. Press Listen to hear it again.'
   const listenPressed = activity === 'listen' || activity === 'starting' || ((activity === 'paused' || activity === 'finished') && mode === 'listen')
   const watchPressed = activity === 'watch' || ((activity === 'paused' || activity === 'finished') && mode === 'watch')
   const learnPressed = activity === 'learn' || ((activity === 'paused' || activity === 'finished') && mode === 'learn')
@@ -79,17 +86,61 @@ export function playView(state: { activity: Activity; reason?: string; mode?: Mo
     watchClass: watchPressed ? 'button' : 'button button-secondary',
     learnClass: learnPressed ? 'button' : 'button button-secondary',
     pauseDisabled: !playing,
-    soundLink: reason !== undefined
+    soundLink: reason !== undefined || silentFinish
   }
 }
 
-// "Waiting for you: D3 and F#3." Empty when there is nothing to wait for.
-export function waitingText(pitches: readonly number[]): string {
+// The note of a pitch that starts nearest to the time the song waits at.
+function nearestNote(pitch: number, notes: readonly NoteTiming[], atS: number): NoteTiming | undefined {
+  let best: NoteTiming | undefined
+  for (const n of notes) {
+    if (n.pitch === pitch && (best === undefined || Math.abs(n.startS - atS) < Math.abs(best.startS - atS))) best = n
+  }
+  return best
+}
+
+/**
+ * The keys Learn waits for, as the keyboard wants them: hand colour and finger number per key. The sheet layouts have no
+ * falling notes to light these keys, so Play builds them from here. A key the song has no note for is left out.
+ */
+export function waitedKeys(
+  pitches: readonly number[],
+  notes: readonly NoteTiming[],
+  atS: number
+): { lit: Map<number, Hand>; fingers: Map<number, Finger> } {
+  const lit = new Map<number, Hand>()
+  const fingers = new Map<number, Finger>()
+  for (const p of pitches) {
+    const n = nearestNote(p, notes, atS)
+    if (n === undefined) continue
+    lit.set(p, n.hand)
+    if (n.finger !== undefined) fingers.set(p, n.finger)
+  }
+  return { lit, fingers }
+}
+
+/** A key in the waiting line: "F♯5 (right hand, finger 3)" alone, "D3 (L5)" in a chord, or just the name when the song has no such note. */
+function waitingKey(pitch: number, notes: readonly NoteTiming[], atS: number, short: boolean, spoken: boolean): string {
+  const best = nearestNote(pitch, notes, atS)
+  const name = spoken ? spokenNoteName(pitch) : noteName(pitch)
+  if (best === undefined) return name
+  if (short) return best.finger === undefined ? `${name} (${best.hand === 'left' ? 'L' : 'R'})` : `${name} (${best.hand === 'left' ? 'L' : 'R'}${best.finger})`
+  return best.finger === undefined ? `${name} (${best.hand} hand)` : `${name} (${best.hand} hand, finger ${best.finger})`
+}
+
+// "Waiting for you: F♯5 (right hand, finger 3)." or "Waiting for you: D3 (L5) and F♯3 (L3)." for a chord.
+// `notes` are the song's notes with fingers; the note of each key nearest to `atS` (where the song waits) gives its hand and finger.
+// Empty when there is nothing to wait for.
+// `spoken` is the form for a screen reader: sharps spelled out and the hand in words, also in a chord.
+export function waitingText(pitches: readonly number[], notes: readonly NoteTiming[] = [], atS = 0, spoken = false): string {
   if (pitches.length === 0) return ''
-  const names = pitches.map((p) => noteName(p))
+  const names = pitches.map((p) => waitingKey(p, notes, atS, pitches.length > 1 && !spoken, spoken))
   const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   return `Waiting for you: ${list}.`
 }
+
+/** The status line when a right key came before its note reached the keys. */
+export const EARLY_LINE = 'A bit early: wait until the note reaches the keys.'
 
 /** The one-liner for a song that has no saved setting and has not run yet. It takes the status line, so no room is added. */
 export const FIRST_TIME_LINE = 'New? Choose Hands: Right, then press Learn.'
@@ -103,6 +154,9 @@ export function firstTimeShown(state: { savedSetting: boolean; started: boolean 
 export function noPianoText(mode: 'watch' | 'learn'): string {
   return `Connect your piano and switch it on, then press ${mode === 'learn' ? 'Learn' : 'Play along'}.`
 }
+
+/** The finish line of a Play along or Learn run in which no key was pressed. Such a run has no score. */
+export const NO_KEYS_LINE = 'No keys were played. Try Learn: it waits for you. If you were playing, check Sound.'
 
 /** True when Bar pressed at least one key in a run (a right key or a wrong one). A run with none is never saved. */
 export function keysPressed(summary: { hit: number; wrong: number }): boolean {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leadInEnd, loopAriaLabel, loopLabel, loopLegend, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, FIRST_TIME_LINE } from './playState'
+import { leadInEnd, loopAriaLabel, loopLabel, loopLegend, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, NO_KEYS_LINE, FIRST_TIME_LINE, waitedKeys, SILENT_END_LINE } from './playState'
 
 describe('loopLabel and loopLegend', () => {
   it('reads Loop: off when the loop is off, whatever the range', () => {
@@ -69,6 +69,24 @@ describe('playView', () => {
     const v = playView({ activity: 'finished' })
     expect(v.status).toBe('Song finished. Press Listen to hear it again.')
     expect(v.pauseDisabled).toBe(true)
+  })
+  it('says the sound was off, with the Open Sound link, when a Listen with no sound has finished', () => {
+    const v = playView({ activity: 'finished', mode: 'listen', silentEnd: true })
+    expect(SILENT_END_LINE).toBe('Song finished with no sound. Press Open Sound, then Listen.')
+    expect(v.status).toBe(SILENT_END_LINE)
+    expect(v.soundLink).toBe(true)
+    expect(v.listenPressed).toBe(true)
+    expect(v.pauseDisabled).toBe(true)
+  })
+  it('keeps "Press Listen to hear it again." with no link after a Listen that was heard', () => {
+    const v = playView({ activity: 'finished', mode: 'listen', silentEnd: false })
+    expect(v.status).toBe('Song finished. Press Listen to hear it again.')
+    expect(v.soundLink).toBe(false)
+  })
+  it('does not use the sound-off end line after a Watch that finished', () => {
+    const v = playView({ activity: 'finished', mode: 'watch', silentEnd: true })
+    expect(v.status).toBe('Song finished. Press Listen to hear it again.')
+    expect(v.soundLink).toBe(false)
   })
   it('shows the engine reason with the Sound link while the notes fall without sound', () => {
     const v = playView({ activity: 'watch', reason: SOUND_OFF })
@@ -163,17 +181,37 @@ describe('playView in Learn', () => {
 })
 
 describe('waitingText', () => {
-  it('names one key', () => {
-    expect(waitingText([50])).toBe('Waiting for you: D3.')
+  const note = (pitch: number, hand: 'left' | 'right', finger: 1 | 2 | 3 | 4 | 5 | undefined, startS = 0) => ({ id: `${pitch}@${startS}`, pitch, hand, finger, startS, endS: startS + 1 })
+  it('names one key with its hand and finger', () => {
+    expect(waitingText([78], [note(78, 'right', 3)], 0)).toBe('Waiting for you: F♯5 (right hand, finger 3).')
   })
-  it('names two keys with "and"', () => {
-    expect(waitingText([50, 54])).toBe('Waiting for you: D3 and F#3.')
+  it('names a key with a hand but no finger', () => {
+    expect(waitingText([50], [note(50, 'left', undefined)], 0)).toBe('Waiting for you: D3 (left hand).')
+  })
+  it('names two keys of a chord with the hand letter and finger, joined with "and"', () => {
+    const notes = [note(50, 'left', 5), note(54, 'left', 3)]
+    expect(waitingText([50, 54], notes, 0)).toBe('Waiting for you: D3 (L5) and F♯3 (L3).')
   })
   it('names three keys with commas and "and"', () => {
-    expect(waitingText([48, 52, 55])).toBe('Waiting for you: C3, E3 and G3.')
+    const notes = [note(48, 'left', 5), note(52, 'left', 3), note(55, 'left', 1)]
+    expect(waitingText([48, 52, 55], notes, 0)).toBe('Waiting for you: C3 (L5), E3 (L3) and G3 (L1).')
+  })
+  it('takes the note of that pitch that is nearest to the time the song waits at', () => {
+    const notes = [note(60, 'left', 5, 0), note(60, 'right', 1, 10)]
+    expect(waitingText([60], notes, 9.9)).toBe('Waiting for you: C4 (right hand, finger 1).')
+  })
+  it('names the key alone when the song has no such note', () => {
+    expect(waitingText([50], [], 0)).toBe('Waiting for you: D3.')
+    expect(waitingText([50])).toBe('Waiting for you: D3.')
   })
   it('is empty when nothing is waited for', () => {
     expect(waitingText([])).toBe('')
+  })
+  it('has a spoken form with sharps spelled out and the hand in words, also in a chord', () => {
+    expect(waitingText([78], [note(78, 'right', 3)], 0, true)).toBe('Waiting for you: F sharp 5 (right hand, finger 3).')
+    const notes = [note(50, 'left', 5), note(54, 'left', 3)]
+    expect(waitingText([50, 54], notes, 0, true)).toBe('Waiting for you: D3 (left hand, finger 5) and F sharp 3 (left hand, finger 3).')
+    expect(waitingText([], [], 0, true)).toBe('')
   })
 })
 
@@ -205,6 +243,12 @@ describe('noPianoText', () => {
   })
 })
 
+describe('NO_KEYS_LINE', () => {
+  it('says no keys were played, points to Learn and to Sound', () => {
+    expect(NO_KEYS_LINE).toBe('No keys were played. Try Learn: it waits for you. If you were playing, check Sound.')
+  })
+})
+
 describe('keysPressed', () => {
   it('is false when the run has no right and no wrong key', () => {
     expect(keysPressed({ hit: 0, wrong: 0 })).toBe(false)
@@ -216,5 +260,23 @@ describe('keysPressed', () => {
 
   it('is true for a right key alone', () => {
     expect(keysPressed({ hit: 1, wrong: 0 })).toBe(true)
+  })
+})
+
+describe('waitedKeys', () => {
+  const note = (pitch: number, hand: 'left' | 'right', finger: 1 | 2 | 3 | 4 | 5 | undefined, startS = 0) => ({ id: `${pitch}@${startS}`, pitch, hand, finger, startS, endS: startS + 1 })
+  it('gives each waited key its hand and finger, from the note nearest to where the song waits', () => {
+    const notes = [note(60, 'left', 5, 0), note(60, 'right', 1, 10), note(64, 'right', 3, 10)]
+    const { lit, fingers } = waitedKeys([60, 64], notes, 9.9)
+    expect([...lit]).toEqual([[60, 'right'], [64, 'right']])
+    expect([...fingers]).toEqual([[60, 1], [64, 3]])
+  })
+  it('leaves the finger out when the note has none, and skips a key the song has no note for', () => {
+    const { lit, fingers } = waitedKeys([50, 70], [note(50, 'left', undefined)], 0)
+    expect([...lit]).toEqual([[50, 'left']])
+    expect(fingers.size).toBe(0)
+  })
+  it('is empty when nothing is waited for', () => {
+    expect(waitedKeys([], [], 0).lit.size).toBe(0)
   })
 })

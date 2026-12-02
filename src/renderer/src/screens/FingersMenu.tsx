@@ -1,10 +1,14 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { noteName } from '../../../shared/noteName'
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react'
+import { noteName, spokenNoteName } from '../../../shared/noteName'
 import type { Finger, Measure, Note } from '../../../shared/song'
+import BarStepper from './BarStepper'
+import a11yStyles from '../styles/a11y.module.css'
 import styles from './Play.module.css'
 import { usePanelPlacement } from './usePanelPlacement'
 
 const FINGERS: readonly Finger[] = [1, 2, 3, 4, 5]
+const FINGER_WORDS: Record<Finger, string> = { 1: 'thumb', 2: 'index', 3: 'middle', 4: 'ring', 5: 'little' }
+const HANDS = ['right', 'left'] as const
 const SAME_TIME = 1e-6
 
 // The notes that start inside one bar, in time order. At the same start the right hand comes first.
@@ -47,20 +51,23 @@ function FingersMenu({
   measures,
   onChange,
   onResetBar,
-  belowId
+  belowId,
+  handHints
 }: {
   notes: readonly Note[]
   measures: readonly Measure[]
   onChange: (noteId: string, finger: Finger) => void
   onResetBar: (noteIds: string[]) => void
   belowId?: string
+  /** One line per hand, left first; empty or missing: none. Shown below the note rows. */
+  handHints?: readonly string[]
 }) {
   const [open, setOpen] = useState(false)
   const [bar, setBar] = useState(1)
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
 
-  const placement = usePanelPlacement(open, button, belowId)
+  const placement = usePanelPlacement(open, button, belowId, true)
 
   useEffect(() => {
     if (!open) return
@@ -106,64 +113,67 @@ function FingersMenu({
       </button>
       {open ? (
         <div id="play-fingers-panel" role="group" aria-label="Fingers" tabIndex={-1} className={styles.handsPanel} style={placement}>
-          <p className={styles.panelHint}>Finger numbers: 1 thumb, 2 index, 3 middle, 4 ring, 5 little. Changes follow on the keys.</p>
-          <div className={styles.loopStepper}>
-            <button
-              type="button"
-              className={`button button-secondary ${styles.loopStep}`}
-              aria-label="Previous bar"
-              aria-disabled={shownBar <= 1}
-              onClick={() => shownBar > 1 && setBar(shownBar - 1)}
-            >
-              −
-            </button>
-            <span className={styles.loopValue} role="status">
-              Bar {shownBar}
-            </span>
-            <button
-              type="button"
-              className={`button button-secondary ${styles.loopStep}`}
-              aria-label="Next bar"
-              aria-disabled={shownBar >= last}
-              onClick={() => shownBar < last && setBar(shownBar + 1)}
-            >
-              +
-            </button>
-          </div>
+          <p className={styles.panelHint}>Pick a finger for any note. The falling notes and the keyboard show your choice.</p>
+          {handHints && handHints.length > 0 ? <p className={styles.panelHint}>Tips on how your hand moves are at the bottom.</p> : null}
+          <BarStepper
+            value={shownBar}
+            last={last}
+            onSet={setBar}
+            previousLabel={`Previous bar, bar ${shownBar}`}
+            nextLabel={`Next bar, bar ${shownBar}`}
+          />
           <ul className={styles.fingersList}>
             {inBar.length === 0 ? <li className={styles.fingersNote}>No notes in this bar.</li> : null}
-            {inBar.map((n, index) => {
-              // The visible label is the hand (small) over the place in the bar, so two rows with the same note are told apart.
-              const hand = n.hand === 'right' ? 'Right hand' : 'Left hand'
-              const pitch = noteName(n.pitch)
+            {HANDS.map((handName) => {
+              const group = inBar.filter((n) => n.hand === handName)
+              if (group.length === 0) return null
+              const hand = handName === 'right' ? 'Right hand' : 'Left hand'
               return (
-                <li key={n.id} className={styles.fingersRow}>
-                  <span className={styles.fingersName}>
-                    <span className={styles.fingersHand} data-hand>
-                      {hand}
-                    </span>
-                    <span data-place>{`Bar ${shownBar}, note ${index + 1}: ${pitch}`}</span>
-                  </span>
-                  <select
-                    className={styles.fingersSelect}
-                    aria-label={`${hand}, bar ${shownBar}, note ${index + 1}, ${pitch}, finger`}
-                    value={n.finger ?? ''}
-                    onChange={(e) => onChange(n.id, Number(e.target.value) as Finger)}
-                  >
-                    {n.finger === undefined ? (
-                      <option value="" disabled>
-                        No finger
-                      </option>
-                    ) : null}
-                    {FINGERS.map((f) => (
-                      <option key={f} value={f}>
-                        {f}
-                        {f === n.finger && n.fingerSource === 'printed' ? ' (from the music)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                  {twice.has(n.id) ? <span className={styles.fingersWarn}>Same finger twice</span> : null}
-                </li>
+                <Fragment key={handName}>
+                  <li className={styles.fingersHeading} data-heading>
+                    {hand}
+                  </li>
+                  {group.map((n, index) => {
+                    // The notes of each hand are counted from 1, so a row reads "Note 2: A3" under its hand's heading.
+                    const place = `Note ${index + 1}: ${noteName(n.pitch)}`
+                    const placeSpoken = `Note ${index + 1}: ${spokenNoteName(n.pitch)}`
+                    return (
+                      <li key={n.id} className={styles.fingersRow} data-row>
+                        <span className={styles.fingersName}>
+                          <span data-place>
+                            {place === placeSpoken ? (
+                              place
+                            ) : (
+                              <>
+                                <span aria-hidden="true">{place}</span>
+                                <span className={a11yStyles.visuallyHidden}>{placeSpoken}</span>
+                              </>
+                            )}
+                          </span>
+                        </span>
+                        <select
+                          className={styles.fingersSelect}
+                          aria-label={`${hand}, bar ${shownBar}, note ${index + 1}, ${spokenNoteName(n.pitch)}, finger`}
+                          value={n.finger ?? ''}
+                          onChange={(e) => onChange(n.id, Number(e.target.value) as Finger)}
+                        >
+                          {n.finger === undefined ? (
+                            <option value="" disabled>
+                              No finger
+                            </option>
+                          ) : null}
+                          {FINGERS.map((f) => (
+                            <option key={f} value={f}>
+                              {f} {FINGER_WORDS[f]}
+                              {f === n.finger && n.fingerSource === 'printed' ? ' (from the music)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                        {twice.has(n.id) ? <span className={styles.fingersWarn}>Same finger on two keys at once</span> : null}
+                      </li>
+                    )
+                  })}
+                </Fragment>
               )
             })}
           </ul>
@@ -172,8 +182,13 @@ function FingersMenu({
             className={`button button-secondary ${styles.loopWhole}`}
             onClick={() => onResetBar(inBar.map((n) => n.id))}
           >
-            {"Reset this bar's fingers"}
+            {'Use suggested fingers for this bar'}
           </button>
+          {handHints?.map((line) => (
+            <p key={line} className={styles.panelHint}>
+              {line}
+            </p>
+          ))}
         </div>
       ) : null}
     </div>

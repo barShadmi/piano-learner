@@ -8,7 +8,7 @@ import type { HandZones } from './zones'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-type Lit = ReadonlyMap<number, 'pressed' | 'right' | 'left'>
+type Lit = ReadonlyMap<number, 'pressed' | 'right' | 'left' | 'look'>
 
 let root: Root
 let host: HTMLElement
@@ -141,6 +141,28 @@ describe('Keyboard', () => {
     expect(key(61)?.querySelector('[data-bar]')).not.toBeNull()
   })
 
+  it('shows a look-only key with a neutral outline: no hand letter, no hand bar, no hand colour state', async () => {
+    await show(new Map<number, 'pressed' | 'right' | 'left' | 'look'>([[60, 'look']]))
+    expect(key(60)?.getAttribute('data-state')).toBe('look')
+    expect(key(60)?.textContent).toBe('C')
+    expect(key(60)?.querySelector('[data-bar]')).toBeNull()
+    expect(key(60)?.querySelector('[data-look-dot]')).not.toBeNull()
+  })
+
+  it('shows a dot on every look-only key and the note name on white keys (black keys are too narrow), so the key shows in both themes', async () => {
+    await show(new Map<number, 'pressed' | 'right' | 'left' | 'look'>([[61, 'look'], [62, 'look']]))
+    expect(key(61)?.textContent).toBe('')
+    expect(key(61)?.querySelector('[data-look-dot]')).not.toBeNull()
+    expect(key(62)?.textContent).toBe('D')
+    expect(key(62)?.querySelector('[data-look-dot]')).not.toBeNull()
+  })
+
+  it('shows no name and no dot on a key that is not a look-only key', async () => {
+    await show(new Map<number, 'pressed' | 'right' | 'left' | 'look'>([[64, 'right']]))
+    expect(key(65)?.querySelector('[data-look-dot]')).toBeNull()
+    expect(key(65)?.textContent).toBe('')
+  })
+
   it('draws no hand bar on an unlit key or on a pressed key', async () => {
     await show(new Map([[60, 'pressed']]))
     expect(key(60)?.querySelector('[data-bar]')).toBeNull()
@@ -192,13 +214,29 @@ describe('Keyboard', () => {
     expect(text).toContain('Middle C')
   })
 
+  describe('alignment', () => {
+    it('adds the start class to the keyboard when align is start', async () => {
+      await act(async () => {
+        root.render(<Keyboard lit={new Map()} align="start" />)
+      })
+      const outer = host.firstElementChild as HTMLElement
+      expect(outer.className).toContain('alignStart')
+    })
+
+    it('has no start class by default, so the keyboard stays centred', async () => {
+      await show()
+      const outer = host.firstElementChild as HTMLElement
+      expect(outer.className).not.toContain('alignStart')
+    })
+  })
+
   describe('hidden zone sentence', () => {
     it('is read as the description of the keyboard, from the zones', async () => {
       await show(new Map(), undefined, undefined, undefined, { right: { low: 60, high: 67 }, left: { low: 36, high: 42 } })
       const board = host.querySelector('[role="img"]')!
       const id = board.getAttribute('aria-describedby')
       expect(id).toBeTruthy()
-      expect(document.getElementById(id!)?.textContent).toBe('Right hand plays from C4 to G4. Left hand plays from C2 to F♯2.')
+      expect(document.getElementById(id!)?.textContent).toBe('Right hand plays from C4 to G4. Left hand plays from C2 to F sharp 2.')
     })
 
     it('is visually hidden, not removed, so a screen reader still has it', async () => {

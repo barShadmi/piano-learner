@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { documentTitle, lessonIdFor, scanIdFor, screenFor, songIdFor } from './routes'
+import { documentTitle, lessonIdFor, playStartFor, scanIdFor, screenFor, songIdFor } from './routes'
 
 describe('documentTitle', () => {
   it('names the screen and the app for each screen', () => {
@@ -178,5 +178,21 @@ describe('screenFor one lesson', () => {
     expect(screenFor('#/lessons/../middle-c')).toBe('not-found')
     expect(screenFor('#/lessons/middle-c/x')).toBe('not-found')
     expect(lessonIdFor('#/lessons/nope')).toBeUndefined()
+  })
+})
+
+describe('the Play route with a start flag', () => {
+  it('shows the Play screen for #/play with a query, and names no song for it', () => {
+    expect(screenFor('#/play?hands=right&mode=learn')).toBe('play')
+    expect(songIdFor('#/play?hands=right&mode=learn')).toBeUndefined()
+  })
+
+  it('reads the hands and the mode from the query, and ignores anything else', () => {
+    expect(playStartFor('#/play?hands=right&mode=learn')).toEqual({ hands: 'right', mode: 'learn' })
+    expect(playStartFor('#/play?hands=left')).toEqual({ hands: 'left' })
+    expect(playStartFor('#/play?hands=both&mode=nope&x=1')).toEqual({ hands: 'both' })
+    expect(playStartFor('#/play')).toBeUndefined()
+    expect(playStartFor('#/play?mode=nope')).toBeUndefined()
+    expect(playStartFor('#/sound?hands=right')).toBeUndefined()
   })
 })

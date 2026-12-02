@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LAYOUT, loadLayout, saveLayout, type LayoutStorage } from './layout'
+import type { SettingStorage } from './localSetting'
+import { DEFAULT_LAYOUT, loadLayout, saveLayout } from './layout'
 
 /** A storage that keeps values in a Map, like localStorage would. */
-function memoryStorage(initial: Record<string, string> = {}): LayoutStorage & {
+function memoryStorage(initial: Record<string, string> = {}): SettingStorage & {
   data: Map<string, string>
 } {
   const data = new Map(Object.entries(initial))
@@ -16,7 +17,7 @@ function memoryStorage(initial: Record<string, string> = {}): LayoutStorage & {
 }
 
 /** A storage where every call throws, like a locked-down browser profile. */
-const brokenStorage: LayoutStorage = {
+const brokenStorage: SettingStorage = {
   getItem: () => {
     throw new Error('no storage')
   },

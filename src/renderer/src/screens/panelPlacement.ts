@@ -13,6 +13,7 @@ export type PanelPlacementInput = {
   buttonBottom: number
   anchorBottom: number // the element the panel opens under: the legend, or the button itself
   keyboardTop?: number // undefined when no keyboard is on the screen
+  stageRight?: number // when set, the panel docks to this x (the right edge of the stage) instead of sitting under its button
 }
 
 export type PanelPlacement = { top: number; maxHeight: number; maxWidth: number; left?: number; right?: number }
@@ -24,6 +25,7 @@ export function panelPlacement(i: PanelPlacementInput): PanelPlacement {
   const top = Math.max(lowest, Math.min(wanted, limit - MIN_HEIGHT))
   const maxHeight = Math.max(0, limit - top)
   const maxWidth = Math.min(PANEL_MAX_WIDTH, Math.max(0, i.viewportW - EDGE * 2))
+  if (i.stageRight !== undefined) return { top, maxHeight, maxWidth, right: Math.max(0, i.viewportW - i.stageRight) }
   const fits = i.buttonLeft + maxWidth <= i.viewportW - EDGE
   return fits
     ? { top, maxHeight, maxWidth, left: Math.max(EDGE, i.buttonLeft) }

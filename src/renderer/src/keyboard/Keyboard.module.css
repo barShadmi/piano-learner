@@ -9,6 +9,11 @@
   margin: 0 auto;
 }
 
+/* Left edge at the column's left edge (no centring), so it lines up with a staff above it. Comes after .keyboard so it wins. */
+.alignStart {
+  margin-inline: 0;
+}
+
 .board {
   position: relative;
   width: 100%;
@@ -19,7 +24,6 @@
   position: absolute;
   top: 0;
   box-sizing: border-box;
-  transition: transform var(--dur-fast) var(--ease);
 }
 
 .white {
@@ -52,6 +56,57 @@
 
 .key[data-state='left'] {
   background: var(--hand-left);
+}
+
+/* A black key with a hand gets a thicker edge, so the hand reads at a glance. */
+.black[data-state='right'], .black[data-state='left'] {
+  border-width: 2px;
+}
+
+/* A key a lesson only points at: a ring and a dot, no hand colour or letter, because no hand plays it yet. The ring and the dot
+   take the colour that stands out on that key in either theme (the black key colour on a white key, the white key colour on a black key).
+   White keys also show their note name; black keys are named by the step's "Keys shown" line, because they are too narrow for a name. */
+.key[data-state='look'] {
+  box-shadow: inset 0 0 0 var(--space-1) var(--key-black);
+}
+
+/* A black look key also has a --space-2 bar along its bottom, in the white key colour. */
+.black[data-state='look'] {
+  box-shadow: inset 0 0 0 var(--space-1) var(--key-white);
+  background-image: linear-gradient(var(--key-white), var(--key-white));
+  background-size: 100% var(--space-2);
+  background-position: bottom;
+  background-repeat: no-repeat;
+}
+
+.lookName {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--space-4);
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--key-black);
+}
+
+.lookDot {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-2);
+  width: var(--space-2);
+  height: var(--space-2);
+  transform: translateX(-50%);
+  border-radius: var(--radius-full);
+  background: var(--key-black);
+}
+
+.black .lookDot {
+  bottom: var(--space-4);
+  width: var(--space-3);
+  height: var(--space-3);
+  background: var(--key-white);
 }
 
 /* Hand zones: a thin band along the top of the keys, inside the board so the height does not change.
@@ -226,12 +281,6 @@
   font-size: var(--text-sm);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .key {
-    transition: none;
-  }
-}
-
 @media (forced-colors: active) {
   .white {
     background: Canvas;
@@ -245,6 +294,21 @@
 
   .key[data-state='pressed'] {
     background: Highlight;
+  }
+
+  /* Forced colours drop box shadows, so the look key gets an outline drawn inside the key. */
+  .key[data-state='look'] {
+    outline: var(--space-1) solid Highlight;
+    outline-offset: calc(-1 * var(--space-1));
+  }
+
+  .lookDot {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .black .lookDot {
+    background: Canvas;
   }
 
   .key[data-state='right'],
@@ -290,10 +354,5 @@
 
 /* Read by a screen reader, not drawn, and it takes no room in the layout. */
 .visuallyHidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+  composes: visuallyHidden from '../styles/a11y.module.css';
 }

@@ -84,7 +84,7 @@ describe('parseMidi', () => {
 
   it('gives a plain error for a file that is not MIDI', () => {
     const r = parseMidi(new TextEncoder().encode('hello'), 'a.mid')
-    expect(r).toEqual({ ok: false, error: 'This file could not be read as MIDI.' })
+    expect(r).toEqual({ ok: false, error: 'This file could not be read as MIDI. Try another file ending in .mid, .musicxml or .mxl.' })
   })
 
   it('skips drum tracks', () => {

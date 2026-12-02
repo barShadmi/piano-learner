@@ -21,24 +21,30 @@ const listeners: Array<(events: readonly MidiEvent[]) => void> = []
 const holder: { value?: Matching } = {}
 const cur = (): Matching => holder.value!
 
-const on = (note: number, velocity = 80): MidiEvent => ({ kind: 'on', note, velocity, timeUs: 0 })
-const off = (note: number): MidiEvent => ({ kind: 'off', note, velocity: 0, timeUs: 0 })
+// A key delivered the moment it is pressed: stamped with the clock the screen reads, so it never looks late.
+const on = (note: number, velocity = 80): MidiEvent => ({ kind: 'on', note, velocity, timeUs: performance.now() * 1000 })
+const off = (note: number): MidiEvent => ({ kind: 'off', note, velocity: 0, timeUs: performance.now() * 1000 })
 
 function Harness({
   active,
   notes,
   raw,
-  others
+  others,
+  windowS,
+  speed
 }: {
   active: boolean
   notes: readonly MatchNote[]
   raw?: boolean
   others?: readonly MatchNote[]
+  windowS?: number
+  speed?: number
 }) {
   const matching = useMatching({
     notes,
     others,
-    clock: { nowSeconds: () => nowS },
+    clock: { nowSeconds: () => nowS, speed },
+    windowS,
     subscribe: (cb) => {
       listeners.push(cb)
       return () => {
@@ -84,6 +90,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -345,6 +352,29 @@ describe('matchStatusText', () => {
     expect(matchStatusText({ ...base, waiting: 0 }, true, 3)).toBe('Round 3 · Right 12 · Missed 2 · Wrong keys 3')
   })
 
+  it('Learn says the notes right first time and the wrong keys, and never Missed', () => {
+    expect(matchStatusText({ ...base, firstTry: 9 }, false, undefined, 'learn')).toBe('Right first time 9 · Wrong keys 3')
+  })
+
+  it('Learn with a loop starts with the round number', () => {
+    expect(matchStatusText({ ...base, firstTry: 9 }, false, 3, 'learn')).toBe('Round 3 · Right first time 9 · Wrong keys 3')
+  })
+
+  it('Learn with no first-time figure counts none', () => {
+    expect(matchStatusText(base, false, undefined, 'learn')).toBe('Right first time 0 · Wrong keys 3')
+  })
+
+  it('Play along stays the same when the mode is given', () => {
+    expect(matchStatusText(base, false, 3, 'watch')).toBe('Round 3 · Right 12 · Missed 2 · Wrong keys 3')
+  })
+
+  it('says there are no notes for the hand instead of 0 of 0', () => {
+    const none = { total: 0, hit: 0, onTime: 0, early: 0, late: 0, missed: 0, wrong: 0, waiting: 0 }
+    expect(matchStatusText(none, true)).toBe('No notes for this hand in this song')
+    expect(matchStatusText(none, false)).toBe('No notes for this hand in this song')
+    expect(matchStatusText(none, false, 2)).toBe('No notes for this hand in this song')
+  })
+
   it('uses the singular for one note', () => {
     expect(matchStatusText({ ...base, total: 1, hit: 1, missed: 0, waiting: 0 }, true)).toBe(
       'Finished: 1 of 1 note right.'
@@ -413,5 +443,291 @@ describe('useMatching with one hand practised', () => {
     nowS = 1 - 2 + 0.5
     await advance(500)
     expect(cur().summary.missed).toBe(0)
+  })
+})
+
+// Learn: a note is right first time when the first key pressed for its step was the right one.
+describe('useMatching first-time counts (Learn)', () => {
+  const CHORD: MatchNote[] = [
+    { id: 'p', pitch: 60, startS: 1, durationS: 0.5, hand: 'right' },
+    { id: 'q', pitch: 64, startS: 1, durationS: 0.5, hand: 'right' },
+    { id: 'r', pitch: 67, startS: 2, durationS: 0.5, hand: 'right' }
+  ]
+
+  it('counts every note whose step had no wrong key', async () => {
+    await show(true, NOTES, false)
+    await act(async () => cur().credit([60], 1))
+    await act(async () => cur().credit([64], 2))
+    expect(cur().readSummary().firstTry).toBe(2)
+  })
+
+  it('a wrong key before the right one takes that note out, and the next step starts clean', async () => {
+    await show(true, NOTES, false)
+    await act(async () => cur().wrong(62, 0.9))
+    await act(async () => cur().credit([60], 1))
+    expect(cur().readSummary().firstTry).toBe(0)
+    await act(async () => cur().credit([64], 2))
+    expect(cur().readSummary().firstTry).toBe(1)
+    expect(cur().readSummary().hit).toBe(2)
+  })
+
+  it('two wrong keys on one note still take out only that one note', async () => {
+    await show(true, NOTES, false)
+    await act(async () => cur().wrong(62, 0.9))
+    await act(async () => cur().wrong(63, 0.95))
+    await act(async () => cur().credit([60], 1))
+    await act(async () => cur().credit([64], 2))
+    await act(async () => cur().credit([48], 3))
+    expect(cur().readSummary().firstTry).toBe(2)
+    expect(cur().readSummary().wrong).toBe(2)
+  })
+
+  it('in a chord, a key pressed right before the wrong one still counts', async () => {
+    await show(true, CHORD, false)
+    await act(async () => cur().rightKey(60))
+    await act(async () => cur().wrong(62, 1))
+    await act(async () => cur().credit([60, 64], 1))
+    expect(cur().readSummary().firstTry).toBe(1)
+  })
+
+  it('a key only the other hand has is not a wrong key and spoils nothing', async () => {
+    await show(true, RIGHT_ONLY, false, LEFT_OTHER)
+    await act(async () => cur().wrong(48, 1))
+    await act(async () => cur().credit([60], 1))
+    expect(cur().readSummary().firstTry).toBe(1)
+  })
+
+  it('starts again at zero after a restart', async () => {
+    await show(true, NOTES, false)
+    await act(async () => cur().credit([60], 1))
+    await act(async () => cur().restart(0))
+    expect(cur().readSummary().firstTry).toBe(0)
+  })
+})
+
+describe('useMatching: the events of one batch', () => {
+  const at = (note: number, timeUs: number): MidiEvent => ({ kind: 'on', note, velocity: 80, timeUs })
+  const tight = async (speed?: number): Promise<void> => {
+    const notes: MatchNote[] = [
+      { id: 'a', pitch: 60, startS: 1, durationS: 0.1, hand: 'right' },
+      { id: 'b', pitch: 62, startS: 1.2, durationS: 0.1, hand: 'right' }
+    ]
+    await act(async () => {
+      root.render(<Harness active notes={notes} windowS={0.05} speed={speed} />)
+    })
+  }
+
+  it('two key presses 0.2 s apart in one batch are judged 0.2 song-seconds apart, the last at the batch time', async () => {
+    await tight()
+    nowS = 1.2
+    await send(at(60, 5_000_000), at(62, 5_200_000))
+    expect(cur().marks.get('a')).toBe('hit')
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  it('the gap is in song-seconds: at half speed 0.2 s of real time is 0.1 song-seconds', async () => {
+    await tight(0.5)
+    nowS = 1.1
+    await send(at(60, 5_000_000), at(62, 5_200_000))
+    // The first key is judged at 1.0 (on its note); the last at 1.1, which is outside note b's window.
+    expect(cur().marks.get('a')).toBe('hit')
+    expect(cur().marks.get('b')).toBeUndefined()
+  })
+
+  it('a batch in reversed order: the newest key is judged at the batch time, no key in the future', async () => {
+    await tight()
+    nowS = 1.2
+    await send(at(62, 5_200_000), at(60, 5_000_000))
+    expect(cur().marks.get('a')).toBe('hit')
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  // The engine stamps each key with its own clock. The smallest gap between that clock and performance.now seen so far
+  // is the delivery with no delay, so a later batch that is slower than that is judged at the time the key was pressed.
+  const clockNow = (ms: number): void => {
+    vi.spyOn(performance, 'now').mockReturnValue(ms)
+  }
+
+  it('a batch delivered 90 ms after the press is judged at the press time, not at the arrival time', async () => {
+    await tight()
+    // The first batch arrives at once: it tells the offset between the two clocks.
+    clockNow(5_000)
+    nowS = 1
+    await send(at(60, 5_000_000))
+    expect(cur().marks.get('a')).toBe('hit')
+    // Key 62 was pressed at song time 1.2 (engine time 6.2 s) and arrives 90 ms late: the song clock is at 1.29.
+    clockNow(6_290)
+    nowS = 1.29
+    await send(at(62, 6_200_000))
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  it('without the offset a late batch is judged at its arrival: the same press is a wrong key when it is the first batch', async () => {
+    await tight()
+    clockNow(6_290)
+    nowS = 1.29
+    await send(at(62, 6_200_000))
+    expect(cur().marks.get('b')).toBeUndefined()
+    expect(cur().keyMarks.get(62)).toBe('wrong')
+  })
+
+  it('the offset is the smallest gap seen: a faster batch later lowers it, and the slower one is judged by it', async () => {
+    await tight()
+    clockNow(5_090)
+    nowS = 1
+    // The first batch itself was 90 ms late (nothing to compare with): judged at arrival.
+    await send(at(60, 5_000_000))
+    clockNow(6_200)
+    nowS = 1.2
+    // This one came with no delay: the offset is now the true one.
+    await send(at(62, 6_200_000))
+    expect(cur().marks.get('b')).toBe('hit')
+    expect(cur().marks.get('a')).toBe('hit')
+  })
+
+  // Hostile stamps: a bad timeUs must never move a key far from its arrival time, and never give NaN.
+  const normalFirst = async (): Promise<void> => {
+    await tight()
+    clockNow(5_000)
+    nowS = 1
+    await send(at(60, 5_000_000))
+    expect(cur().marks.get('a')).toBe('hit')
+  }
+  const lateGood = async (): Promise<void> => {
+    clockNow(6_290)
+    nowS = 1.29
+    await send(at(62, 6_200_000))
+  }
+
+  it('a huge timeUs after a normal batch does not poison the offset', async () => {
+    await normalFirst()
+    clockNow(5_500)
+    nowS = 1.5
+    await send(at(60, 1e15))
+    await lateGood()
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  it('a huge timeUs in the first batch is judged at arrival and the offset recovers within 5 batches', async () => {
+    await tight()
+    clockNow(5_000)
+    nowS = 1
+    await send(at(60, 1e15))
+    expect(cur().marks.get('a')).toBe('hit')
+    clockNow(6_000)
+    await send(offAt(6_000_000))
+    clockNow(7_000)
+    await send(offAt(7_000_000))
+    clockNow(7_500)
+    await send(offAt(7_500_000))
+    clockNow(8_090)
+    nowS = 1.29
+    await send(at(62, 8_000_000))
+    expect(cur().marks.get('b')).toBe('hit')
+    expect(Number.isFinite(cur().readSummary().hit)).toBe(true)
+    expect(cur().readSummary()).toMatchObject({ hit: 2, onTime: 2 })
+  })
+
+  it('timeUs 0, a negative one and NaN after a normal batch are judged at arrival and do not move the offset', async () => {
+    await normalFirst()
+    clockNow(6_290)
+    nowS = 1.29
+    await send(at(62, 0), at(62, -5), at(62, Number.NaN), at(62, Infinity))
+    expect(cur().marks.get('b')).toBeUndefined()
+    await send(at(62, 6_200_000))
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  it('a NaN timeUs in the first batch is judged at arrival', async () => {
+    await tight()
+    clockNow(5_000)
+    nowS = 1
+    await send(at(60, Number.NaN))
+    expect(cur().marks.get('a')).toBe('hit')
+  })
+
+  it('a key is never judged more than 0.25 song-seconds before arrival', async () => {
+    await normalFirst()
+    clockNow(6_200)
+    nowS = 1.2
+    // Stamped a full second before the first batch's gap says: clamped to 0.25 s, so 0.95: outside note b's window.
+    await send(at(62, 5_200_000))
+    expect(cur().marks.get('b')).toBeUndefined()
+    expect(cur().keyMarks.get(62)).toBe('wrong')
+  })
+
+  // A key-up carries a stamp too: it moves the offset but is never judged.
+  const offAt = (timeUs: number): MidiEvent => ({ kind: 'off', note: 62, velocity: 0, timeUs })
+
+  it('a stamp 1.5 s in the future after calibration does not make the next on-time key wrong', async () => {
+    await normalFirst()
+    clockNow(6_000)
+    nowS = 1.0
+    await send(offAt(7_500_000))
+    clockNow(6_200)
+    nowS = 1.2
+    await send(at(62, 6_200_000))
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  it('a first stamp of 1 (a 60 s gap) is recovered within 5 batches', async () => {
+    await tight()
+    clockNow(60_000)
+    nowS = 1
+    await send(at(60, 1))
+    expect(cur().marks.get('a')).toBe('hit')
+    clockNow(61_000)
+    await send(offAt(61_000_000))
+    clockNow(62_000)
+    await send(offAt(62_000_000))
+    clockNow(62_500)
+    await send(offAt(62_500_000))
+    // The 5th batch is 90 ms late and is corrected.
+    clockNow(63_090)
+    nowS = 1.29
+    await send(at(62, 63_000_000))
+    expect(cur().marks.get('b')).toBe('hit')
+    expect(cur().readSummary()).toMatchObject({ hit: 2, onTime: 2 })
+  })
+
+  it('a first batch stamped 1 s in the future is corrected by the next normal batches: the late key is on time', async () => {
+    await tight()
+    clockNow(5_000)
+    nowS = 1
+    await send(at(60, 5_000_000 + 1_000_000))
+    expect(cur().marks.get('a')).toBe('hit')
+    // Normal batches (no delay, stamps equal the clock) pass; the offset climbs back to the true gap.
+    for (let i = 1; i <= 12; i++) {
+      clockNow(5_000 + i * 100)
+      await send(offAt(5_000_000 + i * 100_000))
+    }
+    clockNow(6_490)
+    nowS = 1.29
+    await send(at(62, 6_400_000))
+    expect(cur().marks.get('b')).toBe('hit')
+    expect(cur().readSummary()).toMatchObject({ hit: 2, onTime: 2 })
+  })
+
+  it('one batch delivered 6 s late does not turn the correction off', async () => {
+    await normalFirst()
+    clockNow(12_000)
+    nowS = 1.0
+    await send(offAt(6_000_000))
+    clockNow(13_090)
+    nowS = 1.29
+    await send(at(62, 13_000_000))
+    expect(cur().marks.get('b')).toBe('hit')
+  })
+
+  it('a batch that arrives late still judges its last key at the time of arrival', async () => {
+    await tight()
+    nowS = 1.2
+    // The first key is old (0.2 s before the last one): at 1.0, on its note. The last is judged at 1.2.
+    await send(at(60, 1_000_000), at(62, 1_200_000))
+    expect(cur().marks.get('a')).toBe('hit')
+    expect(cur().marks.get('b')).toBe('hit')
+    nowS = 3
+    await send(at(62, 7_000_000))
+    expect(cur().keyMarks.get(62)).toBe('wrong')
   })
 })

@@ -782,7 +782,7 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
 
     // Change the pitch: the note is sure now. Undo gives the question mark back.
     await window.getByRole('button', { name: 'One key up' }).click()
-    const changed = window.getByRole('button', { name: 'F#4, quarter note, right hand' })
+    const changed = window.getByRole('button', { name: 'F♯4, quarter note, right hand' })
     await expect(changed).toBeVisible()
     await expect(window.getByText('Notes to check: 0')).toBeVisible()
     await expect
@@ -801,7 +801,7 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     await window.getByRole('link', { name: 'Back to reading' }).click()
     await window.getByRole('link', { name: 'Next: check the notes' }).click()
     await window.getByRole('button', { name: 'Line 2' }).click()
-    await expect(window.getByRole('button', { name: 'F#4, quarter note, right hand' })).toBeVisible()
+    await expect(window.getByRole('button', { name: 'F♯4, quarter note, right hand' })).toBeVisible()
 
     // Save to my songs puts the song in the library.
     await window.getByLabel('Title').fill('Screen test song')

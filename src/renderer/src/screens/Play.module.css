@@ -64,7 +64,7 @@
 
   /* The title line is 18 px x leading here, shorter than the 44 px Back box: lift the box so its text sits near the first line. */
   .titleLine .back {
-    margin-top: calc(-1 * var(--space-1));
+    margin-top: calc((var(--text-lg) * var(--leading) - 44px) / 2);
   }
 
   .titleLine,
@@ -84,12 +84,24 @@
   }
 }
 
-/* The Practice cluster: one group, side by side. It wraps when the window is narrow. */
+/* The Practice cluster: one group, side by side, in a quiet frame with its own label. It wraps when the window is narrow. */
 .practice {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  align-self: flex-start;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--space-3);
+  padding-inline: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2);
+}
+
+.practiceLabel {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 
 /* Directly under the mode buttons: the hint at the left, the piano and pedal status at the right. They wrap under each other when narrow. */
@@ -124,6 +136,15 @@
   align-items: center;
   gap: var(--space-2) var(--space-3);
   margin-top: var(--space-1);
+}
+
+/* On a short window the song buttons sit right under the Practice frame. This rule comes after the base rule above
+   (the short-window block near the top comes before it, so its margin-top: 0 for this row never applied). It pays for the
+   2 px of the Practice frame, so the falling notes do not get shorter. */
+@media (max-height: 700px) {
+  .songStrip {
+    margin-top: 0;
+  }
 }
 
 /* The notes area and the keyboard share one width-limited column, so every note lines up with its key.
@@ -283,7 +304,7 @@
   min-width: 0;
 }
 
-/* After a finished run: the card (and, under it, the Loop these bars button) over the empty falling lanes (only in the
+/* After a finished run: the card (and, under it, the loop button) over the empty falling lanes (only in the
    Falling notes layout). It is out of the layout flow, so the falling area never changes size, and it ignores the
    pointer; only the button takes it. */
 .resultOverlay {
@@ -298,16 +319,25 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
   pointer-events: none;
+  /* The whole overlay (card and buttons) fades in when the run ends. The global reduced-motion rule (base.css) shortens this to 1 ms. */
+  transition: opacity var(--dur-fast) var(--ease);
 }
 
+@starting-style {
+  .resultOverlay {
+    opacity: 0;
+  }
+}
+
+/* The box: the figures and text are aria-hidden pictures of the result; under them are the real buttons. The one status
+   message of the finish is in Play. */
 .resultCard {
   box-sizing: border-box;
   max-width: 100%;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
   background: var(--surface);
   border: 2px solid var(--border-strong);
@@ -315,7 +345,56 @@
   pointer-events: none;
 }
 
-/* The Loop these bars button: a normal 44 px button; it takes the pointer where the card around it does not. */
+.resultBody {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 100%;
+}
+
+/* One figure (Learn) or two of the same size (Play along), each with its caption under it. */
+.figures {
+  flex: 0 0 auto;
+  display: flex;
+  gap: var(--space-4);
+}
+
+.figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.figureValue {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text);
+}
+
+.figureCaption {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+/* The result card loop button: a normal 44 px button; it takes the pointer where the card around it does not. */
+.resultButtons {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* In the status row the buttons sit beside the text, so they have no room above them, and they stay centred. */
+.resultRow .resultButtons {
+  margin-top: 0;
+  justify-content: center;
+}
+
 .loopBars {
   flex: 0 0 auto;
   pointer-events: auto;
@@ -329,24 +408,27 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
+  /* Room before the layout switch, so the button never touches it. */
+  padding-right: var(--space-4);
+}
+
+/* Tighter buttons in the row, so the two text lines keep their room. */
+.resultRow .loopBars {
+  padding-inline: var(--space-3);
 }
 
 .resultRowBody {
-  flex: 1 1 0;
+  /* The button keeps to the text: the body is only as wide as its text (cut with an ellipsis when long). */
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
-.resultRowPercent {
-  margin: 0;
-  flex: 0 0 auto;
-  font-size: var(--text-lg);
+.resultRowPercentInline {
   font-weight: 700;
-  line-height: 1;
-  color: var(--text);
 }
 
 .resultRowText {
@@ -364,18 +446,16 @@
   text-overflow: ellipsis;
 }
 
-.scorePercent {
-  margin: 0;
-  flex: 0 0 auto;
-  font-size: var(--text-2xl);
-  font-weight: 700;
-  line-height: 1;
-  color: var(--text);
-}
-
-.scoreCol {
+/* The text and, under it, the result buttons: one column, so the buttons start where the text starts. */
+.resultCol {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  max-width: 60ch;
+}
+
+/* The text lines of the card: the width is set by .resultCol, which holds them and the buttons. */
+.scoreCol {
   min-width: 0;
 }
 
@@ -410,7 +490,7 @@
   color: var(--text-muted);
 }
 
-/* "Waiting for you: D3 and F#3.": the main instruction in Learn, so it has the full text colour. */
+/* "Waiting for you: D3 (L5) and F♯3 (L3).": the main instruction in Learn, so it has the full text colour. */
 .waitLine {
   margin: 0;
   min-width: 0;
@@ -424,7 +504,7 @@
 }
 
 /* The two-way switch between the falling notes and the sheet, at the right end of the status row. Each choice is a 44 px hit area.
-   The chosen one has a thick border and a dot, so colour is not the only sign. */
+   The chosen one is filled like the chosen mode button and has a dot, so colour is not the only sign. */
 .viewSwitch {
   display: inline-flex;
   gap: var(--space-2);
@@ -462,14 +542,26 @@
   pointer-events: none;
 }
 
-.viewInput:checked + .viewLabel {
-  border-width: 3px;
-  padding: calc(var(--space-2) - 2px) calc(var(--space-3) - 2px);
-  background: var(--surface-raised);
+/* The chosen layout looks like the chosen mode button: accent fill, on-accent text, and the dot (shape, not colour alone).
+   A disabled radio never gets it. */
+.viewInput:checked:not(:disabled) + .viewLabel {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 
-.viewInput:checked + .viewLabel::before {
+.viewInput:checked:not(:disabled) + .viewLabel::before {
   content: '●';
+}
+
+.viewInput:disabled {
+  cursor: not-allowed;
+}
+
+.viewInput:disabled + .viewLabel {
+  color: var(--text-muted);
+  border-color: var(--border);
+  border-style: dashed;
 }
 
 .viewInput:focus-visible + .viewLabel {
@@ -499,7 +591,7 @@
 
 .stepUp {
   display: inline-flex;
-  max-width: calc(var(--space-8) * 2);
+  max-width: calc(var(--space-8) * 2 + var(--space-5));
   accent-color: var(--accent);
   align-items: center;
   gap: var(--space-2);
@@ -630,16 +722,18 @@
   align-items: center;
 }
 
+.fingersHeading {
+  grid-column: 1 / -1;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
 .fingersName {
   display: flex;
   flex-direction: column;
   font-size: var(--text-md);
   white-space: nowrap;
-}
-
-.fingersHand {
-  font-size: var(--text-sm);
-  color: var(--text-muted);
 }
 
 .fingersSelect {
@@ -671,10 +765,5 @@
 
 /* Read by a screen reader, not drawn, and it takes no room in the layout. */
 .visuallyHidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+  composes: visuallyHidden from '../styles/a11y.module.css';
 }

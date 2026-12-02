@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import type { SettingStorage } from './localSetting'
+import * as tempoModule from './tempo'
 import {
   DEFAULT_TEMPO,
   hasSavedTempo,
@@ -10,13 +12,11 @@ import {
   saveTempo,
   slower,
   speedOf,
-  stepUpAfterRun,
-  wentWell,
-  type TempoStorage
+  stepUpAfterRun
 } from './tempo'
 
 /** A storage that keeps values in a Map, like localStorage would. */
-function memoryStorage(initial: Record<string, string> = {}): TempoStorage & {
+function memoryStorage(initial: Record<string, string> = {}): SettingStorage & {
   data: Map<string, string>
 } {
   const data = new Map(Object.entries(initial))
@@ -30,7 +30,7 @@ function memoryStorage(initial: Record<string, string> = {}): TempoStorage & {
 }
 
 /** A storage where every call throws, like a locked-down browser profile. */
-const brokenStorage: TempoStorage = {
+const brokenStorage: SettingStorage = {
   getItem: () => {
     throw new Error('no storage')
   },
@@ -116,43 +116,41 @@ describe('speedOf', () => {
   })
 })
 
-describe('wentWell', () => {
+describe('roundWasClean: the counts (one rule, no separate wentWell)', () => {
+  const learn = (total: number, hit: number, wrong: number) => roundWasClean({ total, hit, wrong }, 'learn')
+
+  it('is not exported twice: wentWell is gone', () => {
+    expect('wentWell' in tempoModule).toBe(false)
+  })
+
   it('is true for a perfect run', () => {
-    expect(wentWell({ total: 20, hit: 20, wrong: 0 })).toBe(true)
+    expect(learn(20, 20, 0)).toBe(true)
   })
 
   it('is false when fewer than 90 percent of the notes were hit', () => {
-    expect(wentWell({ total: 10, hit: 8, wrong: 0 })).toBe(false)
+    expect(learn(10, 8, 0)).toBe(false)
   })
 
-  it('allows one slip in a short run: 5 of 5 hit with 1 wrong is true', () => {
-    expect(wentWell({ total: 5, hit: 5, wrong: 1 })).toBe(true)
-  })
-
-  it('is false for 5 of 5 hit with 2 wrong', () => {
-    expect(wentWell({ total: 5, hit: 5, wrong: 2 })).toBe(false)
+  it('allows no wrong key at all, even in a short run', () => {
+    expect(learn(5, 5, 1)).toBe(false)
+    expect(learn(100, 100, 10)).toBe(false)
   })
 
   it('is false at 89 of 100 hit and true at 90 of 100', () => {
-    expect(wentWell({ total: 100, hit: 89, wrong: 0 })).toBe(false)
-    expect(wentWell({ total: 100, hit: 90, wrong: 0 })).toBe(true)
-  })
-
-  it('allows 10 wrong in 100 notes but not 11', () => {
-    expect(wentWell({ total: 100, hit: 100, wrong: 10 })).toBe(true)
-    expect(wentWell({ total: 100, hit: 100, wrong: 11 })).toBe(false)
+    expect(learn(100, 89, 0)).toBe(false)
+    expect(learn(100, 90, 0)).toBe(true)
   })
 
   it('is false when the song has no notes', () => {
-    expect(wentWell({ total: 0, hit: 0, wrong: 0 })).toBe(false)
+    expect(learn(0, 0, 0)).toBe(false)
   })
 
   it('is false for negative or non-finite counts', () => {
-    expect(wentWell({ total: -10, hit: -10, wrong: 0 })).toBe(false)
-    expect(wentWell({ total: 10, hit: 10, wrong: -1 })).toBe(false)
-    expect(wentWell({ total: Number.NaN, hit: 0, wrong: 0 })).toBe(false)
-    expect(wentWell({ total: 10, hit: Number.POSITIVE_INFINITY, wrong: 0 })).toBe(false)
-    expect(wentWell({ total: 10, hit: 10, wrong: Number.NaN })).toBe(false)
+    expect(learn(-10, -10, 0)).toBe(false)
+    expect(learn(10, 10, -1)).toBe(false)
+    expect(learn(Number.NaN, 0, 0)).toBe(false)
+    expect(learn(10, Number.POSITIVE_INFINITY, 0)).toBe(false)
+    expect(learn(10, 10, Number.NaN)).toBe(false)
   })
 })
 
@@ -315,7 +313,7 @@ describe('roundWasClean', () => {
     expect(roundWasClean(sum({ total: 20, hit: 20, onTime: 20, wrong: 1 }), 'watch')).toBe(false)
   })
 
-  it('is false when wentWell is false', () => {
+  it('is false when there are no notes', () => {
     expect(roundWasClean(sum({ total: 0, hit: 0, onTime: 0 }), 'learn')).toBe(false)
   })
 })

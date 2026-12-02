@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { applyEvents, type KeysState } from '../keyboard/keysDown'
 
 // What a lesson screen needs to know about the piano. It only listens: the sound is made by the audio engine.
@@ -7,6 +7,8 @@ export interface KeysPlayed {
   down: ReadonlySet<number>
   /** Every key pressed since the last reset, oldest first. */
   played: readonly number[]
+  /** When each key in `played` was pressed, in seconds, by the engine's own clock. */
+  times: readonly number[]
   /** Forget the presses (a new step starts). */
   reset: () => void
   /** Whether the piano is there: 'unknown' until the first answer. */
@@ -18,15 +20,17 @@ const ASK_EVERY_MS = 2000
 
 export function useKeysPlayed(): KeysPlayed {
   const [keys, setKeys] = useState<KeysState>(NOTHING_DOWN)
-  const [played, setPlayed] = useState<readonly number[]>([])
+  const [presses, setPresses] = useState<readonly { note: number; seconds: number }[]>([])
   const [piano, setPiano] = useState<KeysPlayed['piano']>('unknown')
 
   // Subscribes once. The listener only sets state, so nothing here can hold up the engine.
   useEffect(() => {
     return window.pianoLearner.midi.onEvents((events) => {
       setKeys((now) => applyEvents(now, events))
-      const presses = events.filter((e) => e.kind === 'on' && e.velocity > 0).map((e) => e.note)
-      if (presses.length > 0) setPlayed((now) => [...now, ...presses])
+      const fresh = events
+        .filter((e) => e.kind === 'on' && e.velocity > 0)
+        .map((e) => ({ note: e.note, seconds: e.timeUs / 1e6 }))
+      if (fresh.length > 0) setPresses((now) => [...now, ...fresh])
     })
   }, [])
 
@@ -52,7 +56,9 @@ export function useKeysPlayed(): KeysPlayed {
     }
   }, [])
 
-  const reset = useCallback(() => setPlayed([]), [])
+  const reset = useCallback(() => setPresses([]), [])
+  const played = useMemo(() => presses.map((p) => p.note), [presses])
+  const times = useMemo(() => presses.map((p) => p.seconds), [presses])
 
-  return { down: keys.down, played, reset, piano }
+  return { down: keys.down, played, times, reset, piano }
 }

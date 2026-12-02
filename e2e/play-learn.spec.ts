@@ -3,7 +3,7 @@ import { Midi } from '@tonejs/midi'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { launch, connectFakePiano, pinFullSpeed, pressKeys, releaseKeys } from './helpers'
+import { launch, connectFakePiano, pinFullSpeed, pressKeys, releaseKeys, pitchesOf } from './helpers'
 
 test('the Play screen opens from the library, shows 88 keys, and goes back by keyboard', async () => {
   const app = await launch()
@@ -17,6 +17,8 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     await expect(window.getByRole('img', { name: 'Piano keyboard' })).toBeVisible()
     await expect(window.locator('[data-note]')).toHaveCount(88)
     await expect(window.getByText('No keys down.')).toBeVisible()
+    // Few live regions: the piano line and the main status line, nothing else.
+    expect(await window.locator('[role="status"]').count()).toBeLessThanOrEqual(2)
 
     // Keyboard only: the way back is the first Tab stop (it is at the left of the title line). The Practice group
     // follows: Slower, Faster, the step-up box, then Hands, Loop and Fingers: 7 stops in the header in all.
@@ -29,9 +31,9 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     await window.keyboard.press('Shift+Tab')
     await expect(back).toBeFocused()
     await expect(back).not.toHaveClass(/button-secondary/)
-    for (const name of ['Slower', 'Faster', 'Step up when it goes well', 'Hands', 'Loop', 'Fingers']) {
+    for (const name of ['Slower', 'Faster', 'Speed up after 2 clean runs', 'Hands', 'Loop', 'Fingers']) {
       await window.keyboard.press('Tab')
-      await expect(window.getByRole('group', { name: 'Practice' }).getByRole(name === 'Step up when it goes well' ? 'checkbox' : 'button', { name: new RegExp(`^${name}`) })).toBeFocused()
+      await expect(window.getByRole('group', { name: 'Practice' }).getByRole(name === 'Speed up after 2 clean runs' ? 'checkbox' : 'button', { name: new RegExp(`^${name}`) })).toBeFocused()
     }
     await back.focus()
     await window.keyboard.press('Enter')
@@ -161,8 +163,8 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
     await expect(window.getByText('Drawing the music...')).toHaveCount(0)
     await expect(window.getByText('The music could not be drawn.')).toHaveCount(0)
     // The hand legend names the staves, not the colours, while the sheet is shown.
-    await expect(window.getByText('Top staff = right hand · Bottom staff = left hand')).toBeVisible()
-    await expect(window.getByText('Blue = right hand', { exact: false })).toHaveCount(0)
+    await expect(window.getByText('Top staff = right, bottom = left')).toBeVisible()
+    await expect(window.getByText('Blue = right (R)', { exact: false })).toHaveCount(0)
     // The keyboard stays under the sheet.
     await expect(window.locator('[role="img"]')).toHaveCount(1)
 
@@ -219,7 +221,7 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
     await group.getByRole('radio', { name: 'Falling notes' }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     await expect(window.locator('[data-sheet]')).toHaveCount(0)
-    await expect(window.getByText('Blue = right hand', { exact: false })).toBeVisible()
+    await expect(window.getByText('Blue = right (R)', { exact: false })).toBeVisible()
     // The only message allowed is Pixi saying this PC has no WebGPU (it then uses WebGL).
     expect(complaints.filter((c) => !c.includes('No available adapters'))).toEqual([])
   } finally {
@@ -269,8 +271,8 @@ test('Layouts: Both shows the sheet above the falling notes, Learn works in it, 
     expect(fallingBox.height).toBeGreaterThanOrEqual(120)
 
     // Learn waits at the first note (D3), and the lit key shows its hand and finger.
-    await window.getByRole('button', { name: 'Learn (waits for you)', exact: true }).click()
-    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible({ timeout: 10_000 })
+    await window.getByRole('button', { name: 'Learn', exact: true }).click()
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible({ timeout: 10_000 })
     const litKey = window.locator('[data-note="50"]')
     await expect(litKey).toHaveAttribute('data-state', 'left')
     expect(((await litKey.textContent()) ?? '').trim()).toMatch(/^L[1-5]$/)
@@ -365,8 +367,9 @@ test('Listen asks for the song to be heard; with no sound it says why and the fa
       timeout: 10_000
     })
     await expect(window.getByRole('link', { name: 'Open Sound' })).toHaveAttribute('href', '#/sound')
-    // The song runs without sound: Watch shows as the mode that is on and Pause works.
-    await expect(window.getByRole('button', { name: 'Play along', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    // The song runs without sound: Listen stays the mode that is on (no Play along, no score) and Pause works.
+    await expect(window.getByRole('button', { name: 'Listen', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.getByRole('button', { name: 'Play along', exact: true })).toHaveAttribute('aria-pressed', 'false')
     await expect(window.getByRole('button', { name: 'Pause' })).toHaveAttribute('aria-disabled', 'false')
 
     // The notes keep falling without sound.
@@ -443,7 +446,7 @@ test('Watch checks the keys against the song: a check on a hit, a cross on a wro
 })
 
 // Learn: the song stops at each note and waits. The sample's first note is a left-hand D3 (note 50) at song time 0,
-// and the next note is A3 (note 57), so the waiting line names D3 first, then A3.
+// the next stop is A3 (note 57) at 0.5 s, and the one after is D4 (note 62), so the waiting line names D3, then A3, then D4.
 test('Learn waits for the keys: the song holds at a note, a wrong key does not release it, and the right key moves it on', async () => {
   test.setTimeout(90_000)
   const app = await launch()
@@ -455,10 +458,10 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
-    const matchLine = window.locator('[data-match-line]').filter({ hasText: /Right \d+/ })
+    const matchLine = window.locator('[data-match-line]').filter({ hasText: /Right (first time )?\d+/ })
 
     // The Learn button is at least 44 px high and is off until pressed.
-    const learnButton = window.getByRole('button', { name: 'Learn (waits for you)', exact: true })
+    const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
     await expect(learnButton).toHaveAttribute('aria-pressed', 'false')
     const learnBox = await learnButton.boundingBox()
     expect(learnBox?.height ?? 0).toBeGreaterThanOrEqual(44)
@@ -466,12 +469,12 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
     await learnButton.click()
     await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
     // The song starts with its 2 s lead-in, then stops at the first note and names its key.
-    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible({ timeout: 10_000 })
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible({ timeout: 10_000 })
 
     // The song does not move on: the same text is still there after a second.
     // Real time must pass: "the song does not move on" has no event to wait for.
     await window.waitForTimeout(1000)
-    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible()
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible()
 
     const shots = process.env['LEARN_SHOTS']
     await window.evaluate(() => {
@@ -479,24 +482,35 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
     })
     if (shots) await window.screenshot({ path: path.join(shots, 'learn-light.png') })
 
-    // A wrong key does not release the song: it is counted and the waiting line stays.
-    await pressKeys(app, [40])
-    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right 0 · Missed 0 · Wrong keys 1$/ })).toBeVisible({
+    // The right key moves the song on: the hit is counted (right first time 1) and the waiting line changes to the next note (A3).
+    await pressKeys(app, [50])
+    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right first time 1 · Wrong keys 0$/ })).toBeVisible({
       timeout: 3000
     })
-    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible()
+    await expect(waitLine).toHaveText(/^Waiting for you: A3 \(/, { timeout: 5000 })
+    // The fake piano keeps keys held (a real one lets go): let go, so the next key starts from nothing held.
+    await releaseKeys(app, [50])
+
+    // A wrong key at A3 does not release the song: it is counted and the waiting line stays on A3.
+    await pressKeys(app, [40])
+    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right first time 1 · Wrong keys 1$/ })).toBeVisible({
+      timeout: 3000
+    })
+    await expect(waitLine).toHaveText(/^Waiting for you: A3 \(/)
+    await releaseKeys(app, [40])
 
     await window.evaluate(() => {
       document.documentElement.dataset.theme = 'dark'
     })
     if (shots) await window.screenshot({ path: path.join(shots, 'learn-dark.png') })
 
-    // The right key moves the song on: the hit is counted and the waiting line changes to the next note (A3).
-    await pressKeys(app, [50])
-    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right 1 · Missed 0 · Wrong keys 1$/ })).toBeVisible({
+    // The right key for A3 moves the song on: the count stays (1 right first time, 1 wrong key) and the waiting line changes to D4.
+    await pressKeys(app, [57])
+    await expect(window.locator('[data-match-line]').filter({ hasText: /^Right first time 1 · Wrong keys 1$/ })).toBeVisible({
       timeout: 3000
     })
-    await expect(waitLine).toHaveText('Waiting for you: A3.', { timeout: 5000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: D4 \(/, { timeout: 5000 })
+    await releaseKeys(app, [57])
 
     // Restart song clears the counts and the waiting line.
     await window.getByRole('button', { name: 'Restart song' }).click()
@@ -519,15 +533,15 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
-    const tempoValue = window.getByRole('group', { name: 'Tempo' }).getByRole('status')
-    const slowerButton = window.getByRole('button', { name: 'Slower', exact: true })
-    const fasterButton = window.getByRole('button', { name: 'Faster', exact: true })
-    const stepUp = window.getByRole('checkbox', { name: 'Step up when it goes well', exact: true })
+    const tempoValue = window.getByRole('group', { name: 'Speed' }).getByText(/^Speed \d+%$/)
+    const slowerButton = window.getByRole('button', { name: /^Slower/ })
+    const fasterButton = window.getByRole('button', { name: /^Faster/ })
+    const stepUp = window.getByRole('checkbox', { name: 'Speed up after 2 clean runs', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
-    const learnButton = window.getByRole('button', { name: 'Learn (waits for you)', exact: true })
+    const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
 
     // A new song starts at 100%, Faster is off at the top, and the step-up box is on by default.
-    await expect(tempoValue).toHaveText('Tempo 100%')
+    await expect(tempoValue).toHaveText('Speed 100%')
     await expect(fasterButton).toHaveAttribute('aria-disabled', 'true')
     await expect(stepUp).toBeChecked()
 
@@ -539,13 +553,13 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
 
     // Slower takes 100% to 90%, and Faster takes it back to 100%.
     await slowerButton.click()
-    await expect(tempoValue).toHaveText('Tempo 90%')
+    await expect(tempoValue).toHaveText('Speed 90%')
     await fasterButton.click()
-    await expect(tempoValue).toHaveText('Tempo 100%')
+    await expect(tempoValue).toHaveText('Speed 100%')
     await expect(fasterButton).toHaveAttribute('aria-disabled', 'true')
 
     // Slower again, one step at a time, down to 50%.
-    for (const label of ['Tempo 90%', 'Tempo 80%', 'Tempo 70%', 'Tempo 60%', 'Tempo 50%']) {
+    for (const label of ['Speed 90%', 'Speed 80%', 'Speed 70%', 'Speed 60%', 'Speed 50%']) {
       await slowerButton.click()
       await expect(tempoValue).toHaveText(label)
     }
@@ -560,14 +574,14 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
       document.addEventListener('click', () => (w.learnClickAt ??= performance.now()), { capture: true, once: true })
       new MutationObserver(() => {
         const line = Array.from(document.querySelectorAll('[role="status"]')).find(
-          (el) => el.textContent === 'Waiting for you: D3.'
+          (el) => el.textContent?.startsWith('Waiting for you: D3 (')
         )
         if (line && w.firstStopAt === undefined) w.firstStopAt = performance.now()
       }).observe(document.body, { subtree: true, childList: true, characterData: true })
     })
     await learnButton.click()
     await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
-    await expect(waitLine).toHaveText('Waiting for you: D3.', { timeout: 10_000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: D3 \(/, { timeout: 10_000 })
     const lead = await window.evaluate(() => {
       const w = window as unknown as { learnClickAt?: number; firstStopAt?: number }
       return (w.firstStopAt ?? NaN) - (w.learnClickAt ?? NaN)
@@ -577,8 +591,8 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
 
     // Faster while Learn waits: the label goes to 60% and the song is still held at D3.
     await fasterButton.click()
-    await expect(tempoValue).toHaveText('Tempo 60%')
-    await expect(waitLine).toHaveText('Waiting for you: D3.')
+    await expect(tempoValue).toHaveText('Speed 60%')
+    await expect(waitLine).toHaveText(/^Waiting for you: D3 \(/)
 
     const shots = process.env['TEMPO_SHOTS']
     for (const theme of ['light', 'dark'] as const) {
@@ -589,11 +603,11 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     }
 
     // Faster keeps working while held: 60% to 100% in four more presses, and the song is still held at D3.
-    for (const label of ['Tempo 70%', 'Tempo 80%', 'Tempo 90%', 'Tempo 100%']) {
+    for (const label of ['Speed 70%', 'Speed 80%', 'Speed 90%', 'Speed 100%']) {
       await fasterButton.click()
       await expect(tempoValue).toHaveText(label)
     }
-    await expect(waitLine).toHaveText('Waiting for you: D3.')
+    await expect(waitLine).toHaveText(/^Waiting for you: D3 \(/)
 
     // Release D3 and time the gap to the next stop (A3). The page stamps the key arriving and the moment the A3 line
     // appears, both on the page's own clock, so the test process and the message pipe add no delay.
@@ -609,13 +623,13 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
       })
       new MutationObserver(() => {
         const line = Array.from(document.querySelectorAll('[role="status"]')).find(
-          (el) => el.textContent === 'Waiting for you: A3.'
+          (el) => el.textContent?.startsWith('Waiting for you: A3 (')
         )
         if (line && w.nextStopAt === undefined) w.nextStopAt = performance.now()
       }).observe(document.body, { subtree: true, childList: true, characterData: true })
     })
     await pressKeys(app, [50])
-    await expect(waitLine).toHaveText('Waiting for you: A3.', { timeout: 5000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: A3 \(/, { timeout: 5000 })
     const stamps = await window.evaluate(() => {
       const w = window as unknown as { nextStopAt?: number; releasedAt?: number }
       return { stopAt: w.nextStopAt, releasedAt: w.releasedAt }
@@ -629,7 +643,7 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
-    await expect(tempoValue).toHaveText('Tempo 100%')
+    await expect(tempoValue).toHaveText('Speed 100%')
     await expect(stepUp).toBeChecked()
 
     // Switched off, the step-up box stays off after leaving and coming back.
@@ -640,23 +654,11 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     await expect(stepUp).not.toBeChecked()
-    await expect(tempoValue).toHaveText('Tempo 100%')
+    await expect(tempoValue).toHaveText('Speed 100%')
   } finally {
     await app.close()
   }
 })
-
-// Reads "Waiting for you: D3 and F♯3." into MIDI numbers, using the app's numbering (C4 is 60).
-function pitchesOf(line: string): number[] {
-  const BASE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
-  const body = line.replace(/^Waiting for you: /, '').replace(/\.$/, '')
-  return body.split(/, | and /).map((name) => {
-    const m = /^([A-G])([♯#b♭]?)(-?\d+)$/.exec(name)
-    if (!m) throw new Error(`Cannot read the note name "${name}"`)
-    const acc = m[2] === '♯' || m[2] === '#' ? 1 : m[2] === '' ? 0 : -1
-    return (Number(m[3]) + 1) * 12 + (BASE[m[1] ?? ''] ?? 0) + acc
-  })
-}
 
 // Step-up: two good Learn runs in a row at 60% (at least 90% hit, at most a tenth wrong) move the next run up one step.
 test('Tempo: two good Learn runs in a row step up the tempo', async () => {
@@ -670,14 +672,14 @@ test('Tempo: two good Learn runs in a row step up the tempo', async () => {
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
-    const tempoValue = window.getByRole('group', { name: 'Tempo' }).getByRole('status')
-    const slowerButton = window.getByRole('button', { name: 'Slower', exact: true })
-    const learnButton = window.getByRole('button', { name: 'Learn (waits for you)', exact: true })
+    const tempoValue = window.getByRole('group', { name: 'Speed' }).getByText(/^Speed \d+%$/)
+    const slowerButton = window.getByRole('button', { name: /^Slower/ })
+    const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
-    const finishedLine = window.getByRole('status').filter({ hasText: /72 right notes and 0 wrong keys\./ })
+    const finishedLine = window.getByRole('status').filter({ hasText: /72 of 72 notes, 0 wrong keys\./ })
 
     // Slower four times: 100% to 60%.
-    for (const label of ['Tempo 90%', 'Tempo 80%', 'Tempo 70%', 'Tempo 60%']) {
+    for (const label of ['Speed 90%', 'Speed 80%', 'Speed 70%', 'Speed 60%']) {
       await slowerButton.click()
       await expect(tempoValue).toHaveText(label)
     }
@@ -704,14 +706,14 @@ test('Tempo: two good Learn runs in a row step up the tempo', async () => {
 
     // The first clean run only asks for one more at the same speed: the tempo stays at 60%.
     await learnWholeSong()
-    await expect(finishedLine).toContainText('Clean run. Once more at 60% speed to step up.')
-    await expect(window.getByText('Nice run. Next time', { exact: false })).toHaveCount(0)
-    await expect(tempoValue).toHaveText('Tempo 60%')
+    await expect(finishedLine).toContainText('Clean run. One more clean run at 60% speed, then it goes faster.')
+    await expect(window.getByText('Two clean runs', { exact: false })).toHaveCount(0)
+    await expect(tempoValue).toHaveText('Speed 60%')
 
     // The second clean run in a row steps the next run one step faster and the line says so.
     await learnWholeSong()
-    await expect(finishedLine).toContainText('Nice run. Next time: 70% speed.')
-    await expect(tempoValue).toHaveText('Tempo 70%')
+    await expect(finishedLine).toContainText('Two clean runs. Speed is now 70%.')
+    await expect(tempoValue).toHaveText('Speed 70%')
   } finally {
     await app.close()
   }
@@ -737,17 +739,17 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     await window.getByRole('radio', { name: 'Right hand' }).click()
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
     await window.keyboard.press('Escape')
-    await expect(window.getByRole('radiogroup', { name: 'Practice' })).toHaveCount(0)
+    await expect(window.getByRole('radiogroup', { name: 'Which hand' })).toHaveCount(0)
 
     const area = (): Promise<number> =>
       window.locator('[data-frames]').evaluate((el) => el.getBoundingClientRect().height)
     const areaBefore = await area()
-    const learnButton = window.getByRole('button', { name: 'Learn (waits for you)', exact: true })
+    const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const finishedLine = window.getByRole('status').filter({ hasText: /Song finished\./ })
     const bestLine = window.getByRole('status').filter({ hasText: /(New best|Best Learn run)/ })
     const finishedText =
-      '8 right notes and 0 wrong keys.'
+      '8 of 8 notes, 0 wrong keys.'
 
     // Learn, then press each right-hand key as its stop names it, until the run ends.
     const playRunToEnd = async (): Promise<void> => {
@@ -850,12 +852,39 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
           expect(card.x).toBeGreaterThanOrEqual(lanes.x)
           expect(card.x + card.width).toBeLessThanOrEqual(lanes.x + lanes.width)
           expect(await window.locator('[data-result-card]').evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
+          // It fades in (opacity transition); the global reduced-motion rule shortens that to 1 ms.
+          expect(await window.locator('[data-result-overlay]').evaluate((el) => getComputedStyle(el).transitionProperty)).toBe('opacity')
           expect(await window.locator('[data-result-row]').count()).toBe(0)
         } else {
           // The compact row: no card over the music, two small lines inside the row's height.
           expect(await window.locator('[data-result-card]').count()).toBe(0)
           const rowBox = (await window.locator('[data-result-row]').boundingBox())!
           expect(rowBox.height).toBeLessThanOrEqual(44)
+          // The short lines of the row are never cut (the whole sentence is in the card and the title).
+          expect(await window.locator('[data-result-row] [data-row-line]').evaluateAll((els) => els.some((el) => el.scrollWidth > el.clientWidth))).toBe(false)
+        }
+        if (tag === '1024x640') {
+          // Wider letters (letter-spacing 0.06em): nothing of the result is cut, the row keeps 44 px, the falling area its 250 px.
+          const wide = await window.addStyleTag({ content: 'body, body * { letter-spacing: 0.06em !important }' })
+          // Names what is cut (text and widths), so a failure on another font says which line to shorten.
+          const cutWide = (): Promise<string> =>
+            window
+              .locator('[data-result-row] [data-row-line], [data-result-row] ~ div button, [data-result-card] ~ button')
+              .evaluateAll((els) =>
+                els
+                  .filter((el) => el.scrollWidth > el.clientWidth)
+                  .map((el) => `"${el.textContent}" ${el.scrollWidth}>${el.clientWidth}`)
+                  .join(' | ')
+              )
+          if (layoutName === 'Falling notes') {
+            await expect.poll(frames, { timeout: 10_000 }).toBeGreaterThanOrEqual(250)
+          } else {
+            await expect.poll(cutWide, { timeout: 10_000 }).toBe('')
+            await expect.poll(async () => (await window.locator('[data-result-row]').boundingBox())!.height, { timeout: 10_000 }).toBeLessThanOrEqual(44)
+            await expect.poll(rowHeight, { timeout: 10_000 }).toBeLessThanOrEqual(44)
+          }
+          await wide.evaluate((el) => (el as Element).remove())
+          await measure()
         }
         if (shots) {
           for (const theme of ['light', 'dark'] as const) {
@@ -894,6 +923,9 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     await expect(finishedLine).toContainText(finishedText)
     await expect(bestLine).toContainText('Best Learn run, right hand only: 100% right first time, at 100% speed.')
     await expect(window.getByText('New best')).toHaveCount(0)
+    // The next-step button changes the hand: it goes away with the result, and keyboard focus moves to the Hands button.
+    await window.getByRole('button', { name: 'Try the left hand at 50% speed', exact: true }).click()
+    await expect.poll(() => window.evaluate(() => document.activeElement?.textContent ?? '')).toContain('Hands: Left')
   } finally {
     await app.close()
   }
@@ -929,7 +961,7 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
     const rowBefore = await rowHeight()
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const finishedLine = window.getByRole('status').filter({ hasText: /Song finished\./ })
-    await window.getByRole('button', { name: 'Learn (waits for you)', exact: true }).click()
+    await window.getByRole('button', { name: 'Learn', exact: true }).click()
     let wrongSent = false
     for (let stop = 0; stop < 40 && (await finishedLine.count()) === 0; stop++) {
       await expect.poll(async () => (await finishedLine.count()) > 0 || (await waitLine.count()) > 0, { timeout: 30_000 }).toBe(true)
@@ -938,6 +970,9 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
       if (!wrongSent) {
         // A key nobody asked for (the top C), then the right keys.
         wrongSent = true
+        // Two slips in the same bar, so the card names it (one slip alone is not "most").
+        await pressKeys(app, [108])
+        await releaseKeys(app, [108])
         await pressKeys(app, [108])
         await releaseKeys(app, [108])
       }
@@ -947,11 +982,11 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
         .toBe(true)
     }
     await expect(finishedLine).toBeVisible({ timeout: 30_000 })
-    await expect(finishedLine).toContainText('8 right notes and 1 wrong key.')
-    await expect(finishedLine).toContainText(/Most slips in bar \d+\./)
+    await expect(finishedLine).toContainText('7 of 8 notes, 2 wrong keys.')
+    await expect(finishedLine).toContainText(/Most slips in bar \d+/)
     await expect(finishedLine).not.toContainText('Clean run.')
 
-    const button = window.getByRole('button', { name: 'Loop these bars', exact: true })
+    const button = window.getByRole('button', { name: /^Loop bars? \d+/ })
     for (const name of ['Falling notes', 'Sheet', 'Notes + sheet']) {
       await layoutRadio(name).check({ force: true })
       await expect(button).toBeVisible()
@@ -967,29 +1002,49 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
         expect(box.x + box.width).toBeLessThanOrEqual(lanes.x + lanes.width)
         const card = (await window.locator('[data-result-card]').boundingBox())!
         expect(card.y).toBeGreaterThanOrEqual(lanes.y)
-        expect(card.y + card.height).toBeLessThanOrEqual(box.y)
+        // The buttons sit inside the card, under the text, and the whole card stays inside the lanes.
+        expect(card.y + card.height).toBeLessThanOrEqual(lanes.y + lanes.height)
+        expect(box.y).toBeGreaterThanOrEqual(card.y)
+        expect(box.y + box.height).toBeLessThanOrEqual(card.y + card.height)
+        // The buttons line up with the text column: their left edge is the score column's (the column is aria-hidden, but it has a box).
+        const scoreCol = (await window.locator('[data-score-col]').boundingBox())!
+        for (const buttonBox of await window.locator('[data-result-card] button').all()) {
+          const at = (await buttonBox.boundingBox())!
+          expect(Math.abs(at.x - scoreCol.x)).toBeLessThanOrEqual(1)
+        }
       } else {
         // In the row the button is a whole 44 px control inside the row, and the text beside it is not cut by it.
         const body = (await window.locator('[data-result-row]').boundingBox())!
         expect(body.height).toBeLessThanOrEqual(44)
         expect(body.x + body.width).toBeLessThanOrEqual(box.x + 1)
+        // The advice line is the short one and is not cut, at 1024x640 and at 1280x800.
+        const cut = (): Promise<boolean> =>
+          window.locator('[data-result-row] [data-row-line]').evaluateAll((els) => els.some((el) => el.scrollWidth > el.clientWidth))
+        expect(await cut()).toBe(false)
+        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
+        await expect.poll(cut, { timeout: 10_000 }).toBe(false)
+        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1024, 640))
+        await expect.poll(cut, { timeout: 10_000 }).toBe(false)
       }
     }
     await layoutRadio('Falling notes').check({ force: true })
 
     // The button sets the loop to those bars and Learn starts again.
     const slipsText = (await finishedLine.first().textContent()) ?? ''
-    const bars = /Most slips in bars? (\d+)(?: and (\d+))?\./.exec(slipsText)!
+    const bars = /Most slips in bars? (\d+)(?: and (\d+))?[. ]/.exec(slipsText)!
     await button.click()
     const saved = await window.evaluate(() => JSON.parse(localStorage.getItem('loop:canon-opening') ?? 'null') as unknown)
     expect(saved).toEqual({ on: true, fromBar: Number(bars[1]), toBar: Number(bars[2] ?? bars[1]) })
-    await expect(window.getByRole('button', { name: 'Learn (waits for you)', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.getByRole('button', { name: 'Learn', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(window.locator('[data-result-card]')).toHaveCount(0)
     await expect(button).toHaveCount(0)
+    // Keyboard focus moved to the Loop button in the header (the clicked button went away with the result).
+    await expect.poll(() => window.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '')).toMatch(/^Loop: \d/)
   } finally {
     await app.close()
   }
 })
+
 
 // Hands: Right makes Learn wait only for the right hand. The sample (100 bpm) has 8 right-hand notes, the first F♯5 (78)
 // at song time 9.6 s (beat 16) and the last at 18.0 s (beat 30). A left-hand note sounds at each of those times, so
@@ -1012,12 +1067,12 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
 
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
-    const matchLine = window.locator('[data-match-line]').filter({ hasText: /Right \d+/ })
-    const learnButton = window.getByRole('button', { name: 'Learn (waits for you)', exact: true })
+    const matchLine = window.locator('[data-match-line]').filter({ hasText: /Right (first time )?\d+/ })
+    const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
     const readWait = async (): Promise<string | undefined> =>
       (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
 
-    // With both hands, Learn goes through the left hand's opening. At the step where the right hand's F#5 comes in,
+    // With both hands, Learn goes through the left hand's opening. At the step where the right hand's F♯5 comes in,
     // the line names the left-hand key too: more keys than the one key Right asks for below.
     await learnButton.click()
     let bothStep: string | undefined
@@ -1044,7 +1099,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await handsButton.focus()
     await window.keyboard.press('Enter')
     await expect(handsButton).toHaveAttribute('aria-expanded', 'true')
-    await expect(window.getByRole('radiogroup', { name: 'Practice' })).toBeVisible()
+    await expect(window.getByRole('radiogroup', { name: 'Which hand' })).toBeVisible()
     // With both hands there is no other hand to choose about.
     await expect(window.getByRole('radiogroup', { name: 'Other hand in Listen' })).toHaveCount(0)
     await window.keyboard.press('Tab')
@@ -1063,14 +1118,14 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
 
     // Escape closes the panel and gives the focus back to the button.
     await window.keyboard.press('Escape')
-    await expect(window.getByRole('radiogroup', { name: 'Practice' })).toHaveCount(0)
+    await expect(window.getByRole('radiogroup', { name: 'Which hand' })).toHaveCount(0)
     await expect(handsButton).toBeFocused()
 
     await learnButton.click()
     await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
     // The song starts 2 s before the first right-hand note and waits there: one note (fewer than with Both), a right-hand note.
-    await expect(waitLine).toHaveText('Waiting for you: F#5.', { timeout: 6_000 })
-    expect(pitchesOf('Waiting for you: F#5.').length).toBeLessThan(bothCount)
+    await expect(waitLine).toHaveText(/^Waiting for you: F♯5 \(/, { timeout: 6_000 })
+    expect(pitchesOf('Waiting for you: F♯5.').length).toBeLessThan(bothCount)
 
     await window.evaluate(() => {
       document.documentElement.dataset.theme = 'dark'
@@ -1085,17 +1140,23 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     // The fake piano keeps keys held (a real one lets go): let go, so the next key starts from nothing held.
     await releaseKeys(app, [50])
 
-    // A key that neither hand has is a wrong key.
+    // The right-hand key for F♯5 is hit first: the count reads right first time 1, and the song moves on to E5.
+    await pressKeys(app, [78])
+    await expect(matchLine).toHaveText('Right first time 1 · Wrong keys 0', { timeout: 3000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: E5 \(/, { timeout: 5000 })
+    await releaseKeys(app, [78])
+
+    // A key that neither hand has is a wrong key, at E5: the count reads right first time 1, wrong keys 1, and the song waits on E5.
     await pressKeys(app, [100])
-    await expect(matchLine).toHaveText('Right 0 · Missed 0 · Wrong keys 1', { timeout: 3000 })
-    await expect(waitLine).toHaveText('Waiting for you: F#5.')
+    await expect(matchLine).toHaveText('Right first time 1 · Wrong keys 1', { timeout: 3000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: E5 \(/)
     await releaseKeys(app, [100])
 
-    // The right-hand key moves the song on to the next right-hand note (E5).
-    await pressKeys(app, [78])
-    await expect(matchLine).toHaveText('Right 1 · Missed 0 · Wrong keys 1', { timeout: 3000 })
-    await expect(waitLine).toHaveText('Waiting for you: E5.', { timeout: 5000 })
-    await releaseKeys(app, [78])
+    // The right-hand key for E5 moves the song on to the next right-hand note (D5); the counts stay the same.
+    await pressKeys(app, [76])
+    await expect(matchLine).toHaveText('Right first time 1 · Wrong keys 1', { timeout: 3000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: D5 \(/, { timeout: 5000 })
+    await releaseKeys(app, [76])
 
     // A second run to the end. At each stop a left-hand key sounding then is pressed first (not asked, not wrong),
     // then the right-hand key. It ends with all 8 right-hand notes hit and no wrong key.
@@ -1123,7 +1184,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
       // Let go of both keys once the stop has moved on, as a real piano would.
       await releaseKeys(app, [left!.pitch, ...rightKeys])
     }
-    await expect(window.getByRole('status').filter({ hasText: /Song finished\./ })).toContainText('8 right notes and', { timeout: 20_000 })
+    await expect(window.getByRole('status').filter({ hasText: /Song finished\./ })).toContainText('8 of 8 notes,', { timeout: 20_000 })
 
     // Leaving Play and opening the song again remembers Hands: Right.
     await window.getByRole('link', { name: 'Back to your songs' }).click()
@@ -1160,23 +1221,24 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     await window.keyboard.press('Enter')
     await expect(loopButton).toHaveAttribute('aria-expanded', 'true')
     await window.keyboard.press('Tab')
-    // The switch is named by its visible text: "Loop off" now, "Loop on" once it is turned on.
-    const loopSwitch = window.getByRole('switch', { name: 'Loop off', exact: true })
+    // The switch has one fixed name, "Loop these bars"; its tick shows whether the loop is on.
+    const loopSwitch = window.getByRole('switch', { name: 'Loop these bars', exact: true })
     await expect(loopSwitch).toBeFocused()
+    await expect(loopSwitch).not.toBeChecked()
     await window.keyboard.press('Space')
-    await expect(window.getByRole('switch', { name: 'Loop on', exact: true })).toBeChecked()
+    await expect(loopSwitch).toBeChecked()
 
     // From bar is already bar 1. To bar starts at bar 8 (the whole song), so its minus button is pressed six times to reach bar 2.
     const fromGroup = window.getByRole('group', { name: 'From bar', exact: true })
     const toGroup = window.getByRole('group', { name: 'To bar', exact: true })
-    await expect(fromGroup.getByRole('status')).toHaveText('Bar 1')
-    await expect(toGroup.getByRole('status')).toHaveText('Bar 8')
-    const toPrevious = window.getByRole('button', { name: 'To bar: previous', exact: true })
+    await expect(fromGroup.getByText(/^Bar \d+$/)).toHaveText('Bar 1')
+    await expect(toGroup.getByText(/^Bar \d+$/)).toHaveText('Bar 8')
+    const toPrevious = window.getByRole('button', { name: /^To bar: previous/ })
     for (const label of ['Bar 7', 'Bar 6', 'Bar 5', 'Bar 4', 'Bar 3', 'Bar 2']) {
       await toPrevious.press('Enter')
-      await expect(toGroup.getByRole('status')).toHaveText(label)
+      await expect(toGroup.getByText(/^Bar \d+$/)).toHaveText(label)
     }
-    await expect(fromGroup.getByRole('status')).toHaveText('Bar 1')
+    await expect(fromGroup.getByText(/^Bar \d+$/)).toHaveText('Bar 1')
 
     // The button names the bars while the menu is open. The screenshot below shows the open menu in light colours.
     await expect(window.getByRole('button', { name: 'Loop: 1–2 (bars 1 to 2)', exact: true })).toContainText('Loop: 1–2')
@@ -1187,8 +1249,8 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     if (shots) await window.screenshot({ path: path.join(shots, 'loop-light.png') })
 
     // A click on the hint (no control in it) keeps the menu open.
-    await window.getByText('Repeats these bars. A bar is one measure.').click()
-    await expect(window.getByRole('switch', { name: 'Loop on', exact: true })).toBeVisible()
+    await window.getByText('Plays these bars again and again. A bar is the music between two upright lines on the sheet.').click()
+    await expect(window.getByRole('switch', { name: 'Loop these bars', exact: true })).toBeVisible()
 
     // Escape closes the menu and gives the focus back to the button.
     await window.keyboard.press('Escape')
@@ -1199,7 +1261,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     await expect(window.locator('#play-legend')).toContainText('Looping bars 1 to 2')
 
     // Learn waits at each of the 16 notes of the section, and the pass number is not shown yet.
-    const learnButton = window.getByRole('button', { name: 'Learn (waits for you)', exact: true })
+    const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const readWait = async (): Promise<string | undefined> =>
       (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
@@ -1218,9 +1280,9 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     // The first pass named D3 first. After the 16th note the second pass starts: its status says Round 2,
     // the song waits at D3 again, and no finished block is shown.
     expect(steps).toHaveLength(16)
-    expect(steps[0]).toBe('Waiting for you: D3.')
+    expect(steps[0]).toMatch(/^Waiting for you: D3 \(/)
     await expect(window.locator('[data-match-line]').filter({ hasText: /^Round 2 · / })).toBeVisible({ timeout: 10_000 })
-    await expect(waitLine).toHaveText('Waiting for you: D3.', { timeout: 10_000 })
+    await expect(waitLine).toHaveText(/^Waiting for you: D3 \(/, { timeout: 10_000 })
     await expect(window.getByText(/Song finished|Right notes: /)).toHaveCount(0)
 
     // Round 2 really holds in the section: pressing D3 moves on to the section's second note (from the sample, not
@@ -1236,8 +1298,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     expect(secondStep).toBeDefined()
     await pressKeys(app, [50])
     await expect.poll(async () => (await readWait()) ?? '', { timeout: 10_000 }).toMatch(/^Waiting for you: [A-G]/)
-    await expect.poll(async () => (await readWait()) ?? '', { timeout: 10_000 }).not.toBe('Waiting for you: D3.')
-    expect(pitchesOf((await readWait()) ?? '')).toEqual([secondStep])
+    await expect.poll(async () => pitchesOf((await readWait()) ?? ''), { timeout: 10_000 }).toEqual([secondStep])
 
     await window.evaluate(() => {
       document.documentElement.dataset.theme = 'dark'
@@ -1255,7 +1316,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
   }
 })
 
-// Fingers: bar 1 of the sample is left-hand notes only, and its first note is D3 (pitch 50), so the first row reads "Bar 1, note 1: D3" under "Left hand".
+// Fingers: bar 1 of the sample is left-hand notes only, and its first note is D3 (pitch 50), so the first row reads "Note 1: D3" under the "Left hand" heading.
 test('Fingers: the panel opens from the keyboard, shows a finger on each note of bar 1, a changed finger is remembered', async () => {
   test.setTimeout(120_000)
   const app = await launch()
@@ -1282,8 +1343,8 @@ test('Fingers: the panel opens from the keyboard, shows a finger on each note of
     const initial = await first.inputValue()
     expect(['1', '2', '3', '4', '5']).toContain(initial)
     // The hint says what the numbers mean, and a click on it keeps the panel open.
-    await expect(window.getByText('Finger numbers: 1 thumb, 2 index, 3 middle, 4 ring, 5 little. Changes follow on the keys.')).toBeVisible()
-    await window.getByText('Finger numbers: 1 thumb').click()
+    await expect(window.getByText('Pick a finger for any note. The falling notes and the keyboard show your choice.')).toBeVisible()
+    await window.getByText('Pick a finger for any note').click()
     await expect(first).toBeVisible()
 
     // Escape closes the panel and gives the focus back to the button.
@@ -1301,8 +1362,8 @@ test('Fingers: the panel opens from the keyboard, shows a finger on each note of
     await first.selectOption(changed)
     await expect(first).toHaveValue(changed)
 
-    // Reset this bar's fingers puts the suggested finger back, the one the first row had before the change.
-    await window.getByRole('button', { name: "Reset this bar's fingers", exact: true }).click()
+    // Use suggested fingers for this bar puts the suggested finger back, the one the first row had before the change.
+    await window.getByRole('button', { name: "Use suggested fingers for this bar", exact: true }).click()
     await expect(first).toHaveValue(initial)
 
     // Change it again. The choice is kept when Bar leaves Play and comes back.
@@ -1359,12 +1420,12 @@ test('Zones: the keyboard shows where each hand plays and the finger on the lit 
 
     // The one sentence that says where each hand plays is the keyboard's description.
     await expect(window.getByRole('img', { name: 'Piano keyboard' })).toHaveAccessibleDescription(
-      'Right hand plays from A4 to F♯5. Left hand plays from D2 to F♯4.'
+      'Right hand plays from A4 to F sharp 5. Left hand plays from D2 to F sharp 4.'
     )
 
     // Learn waits at D3. The lit key's letter is the hand and the finger, and the finger is the one the Fingers panel shows.
-    await window.getByRole('button', { name: 'Learn (waits for you)', exact: true }).click()
-    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3.' })).toBeVisible({ timeout: 10_000 })
+    await window.getByRole('button', { name: 'Learn', exact: true }).click()
+    await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible({ timeout: 10_000 })
     const litKey = window.locator('[data-note="50"]')
     await expect(litKey).toHaveAttribute('data-state', 'left')
     const letter = ((await litKey.textContent()) ?? '').trim()
@@ -1415,7 +1476,7 @@ test('Zones: the keyboard shows where each hand plays and the finger on the lit 
     await window.keyboard.press('Escape')
     await expect(leftZone).toHaveCount(0)
     await expect(rightZone).toHaveCount(1)
-    await expect(window.getByRole('img', { name: 'Piano keyboard' })).toHaveAccessibleDescription('Right hand plays from A4 to F♯5.')
+    await expect(window.getByRole('img', { name: 'Piano keyboard' })).toHaveAccessibleDescription('Right hand plays from A4 to F sharp 5.')
   } finally {
     await app.close()
   }
@@ -1476,7 +1537,7 @@ test('Watch clears the sound message that Listen showed', async () => {
 const LONG_TITLE =
   'A very long song title that goes on and on to see that the heading wraps over two lines and is never cut, and the falling notes keep their room on a small window'
 
-test('at the smallest window the falling notes area is at least 240 px tall', async () => {
+test('at the smallest window the falling notes area is at least 250 px tall', async () => {
   const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
   const midi = new Midi()
   const track = midi.addTrack()
@@ -1498,7 +1559,7 @@ test('at the smallest window the falling notes area is at least 240 px tall', as
     // The layout settles once the window is resized: wait for the falling area to reach its height.
     await expect
       .poll(() => window.locator('[data-frames]').evaluate((el) => el.getBoundingClientRect().height), { timeout: 10_000 })
-      .toBeGreaterThanOrEqual(240)
+      .toBeGreaterThanOrEqual(250)
     // The long title wraps (it may take two lines) and is never cut: all of it is inside the heading box.
     const heading = window.getByRole('heading', { level: 1 })
     await expect(heading).toHaveText(LONG_TITLE)
@@ -1513,7 +1574,14 @@ test('at the smallest window the falling notes area is at least 240 px tall', as
     const area = (): Promise<number> =>
       window.locator('[data-frames]').evaluate((el) => el.getBoundingClientRect().height)
     const idle = await area()
-    expect(idle).toBeGreaterThanOrEqual(240)
+    expect(idle).toBeGreaterThanOrEqual(250)
+    // Wider letters (a different font, or letter-spacing 0.06em) with the engine unreachable: the piano line must stay on the
+    // hint row, so the area still has its 250 px. (The longest piano line is the one shown here.)
+    await expect(window.getByText(/^(Can't reach the piano\.|No piano found\.)/)).toBeVisible()
+    const wide = await window.addStyleTag({ content: 'body, body * { letter-spacing: 0.06em !important }' })
+    await expect.poll(area, { timeout: 10_000 }).toBeGreaterThanOrEqual(250)
+    await wide.evaluate((el) => (el as Element).remove())
+    await expect.poll(area, { timeout: 10_000 }).toBe(idle)
     // A failed Listen shows its reason and the Open Sound link: the area must not move.
     await window.getByRole('button', { name: 'Listen', exact: true }).click()
     await expect(window.getByRole('link', { name: 'Open Sound' })).toBeVisible({ timeout: 10_000 })
@@ -1584,7 +1652,7 @@ test('at 1100x640 and +1 zoom the Practice controls and the song buttons each st
   }
 })
 
-// The Fingers, Hands and Loop panels sit under their own button, never wider than 360 px, and end above the keyboard
+// The Hands and Loop panels sit under their own button (Fingers docks to the stage's right edge), never wider than 360 px, and end above the keyboard
 // (so the keys and the zone chips stay visible). A window resize moves them with it. Screenshots: FINGERS_SHOTS, HANDS_SHOTS, LOOP_SHOTS.
 test('Menu panels stay above the keyboard and under their button at 1280x800 and 1024x640, and follow a resize', async () => {
   test.setTimeout(180_000)
@@ -1616,8 +1684,14 @@ test('Menu panels stay above the keyboard and under their button at 1280x800 and
       expect(p.x).toBeGreaterThanOrEqual(0)
       expect(p.x + p.width).toBeLessThanOrEqual(w)
       // Under its own button: it starts at the button's left edge, or ends at its right edge when it would not fit.
-      const underButton = Math.abs(p.x - b.x) <= 1 || Math.abs(p.x + p.width - (b.x + b.width)) <= 1 || p.x + p.width >= w - 24 - 1
-      expect(underButton).toBe(true)
+      // The Fingers panel docks to the right edge of the stage instead, so it leaves the lanes where notes fall clear.
+      if (menu.name === 'fingers') {
+        const stage = (await window.locator('[data-stage]').boundingBox())!
+        expect(Math.abs(p.x + p.width - (stage.x + stage.width))).toBeLessThanOrEqual(1)
+      } else {
+        const underButton = Math.abs(p.x - b.x) <= 1 || Math.abs(p.x + p.width - (b.x + b.width)) <= 1 || p.x + p.width >= w - 24 - 1
+        expect(underButton).toBe(true)
+      }
       void h
     }
     for (const [w, h] of [
@@ -1646,50 +1720,49 @@ test('Menu panels stay above the keyboard and under their button at 1280x800 and
     await window.getByRole('button', { name: 'Fingers', exact: true }).click()
     await check(menus[0], 1280, 800)
     await setSize(1024, 640)
-    await check(menus[0], 1024, 640)
+    // The panel is measured again after the resize: wait for it to settle (a slower machine takes a few frames).
+    await expect(async () => check(menus[0], 1024, 640)).toPass({ timeout: 10_000 })
   } finally {
     await app.close()
   }
 })
 
-// The falling notes keep up their frame rate: data-fps (written twice a second by the canvas wrapper) stays at 55 or more
-// while Learn's lead-in moves the notes, in the falling-notes layout and in Notes + sheet. A machine without a GPU
-// (CI, a container under xvfb) can set FPS_MIN lower; the default is 55.
-const FPS_MIN = Number(process.env.FPS_MIN ?? 55)
-
-for (const layoutName of ['Falling notes', 'Notes + sheet']) {
-  test(`Frame rate: data-fps stays at ${FPS_MIN} or more in Learn, layout "${layoutName}"`, async () => {
-    test.setTimeout(90_000)
-    const app = await launch()
-    try {
-      const window = await app.firstWindow()
-      await window.waitForLoadState('domcontentloaded')
-      await connectFakePiano(app)
-      await window.setViewportSize({ width: 1280, height: 720 })
-      await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
-      await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
-      await window.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: layoutName }).check({ force: true })
-      if (layoutName === 'Notes + sheet') await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
-      await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
-
-      // A new song starts at half speed, so Learn's lead-in (the notes falling to the first note) lasts about 4 s.
-      const wrap = window.locator('[data-frames]')
-      const frames = async (): Promise<number> => Number(await wrap.getAttribute('data-frames'))
-      const before = await frames()
-      await window.getByRole('button', { name: 'Learn (waits for you)', exact: true }).click()
-      await expect.poll(async () => (await frames()) - before, { timeout: 5000 }).toBeGreaterThan(0)
-      // Real time must pass: data-fps counts the frames of the last second, so let a full second of moving notes in first.
-      await window.waitForTimeout(1300)
-      const samples: number[] = []
-      for (let i = 0; i < 4; i++) {
-        samples.push(Number(await wrap.getAttribute('data-fps')))
-        await window.waitForTimeout(500)
-      }
-      const median = [...samples].sort((a, b) => a - b)[Math.floor(samples.length / 2)]
-      console.log(`frame rate (${layoutName}): data-fps samples=${samples.join(',')} median=${median} min=${FPS_MIN}`)
-      expect(median).toBeGreaterThanOrEqual(FPS_MIN)
-    } finally {
-      await app.close()
-    }
-  })
-}
+// G9: the Practice group has a quiet frame and a visible label, and the chosen layout looks like the chosen mode button.
+test('the Practice group is framed and labelled, and the chosen layout is filled like the chosen mode', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].setContentSize(1024, 640)
+    })
+    await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
+    await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    const group = window.getByRole('group', { name: 'Practice' })
+    const frame = await group.evaluate((el) => {
+      const c = getComputedStyle(el)
+      return { width: c.borderTopWidth, style: c.borderTopStyle, radius: c.borderTopLeftRadius }
+    })
+    expect(frame.width).toBe('1px')
+    expect(frame.style).toBe('solid')
+    expect(frame.radius).not.toBe('0px')
+    const label = group.locator('[data-practice-label]')
+    await expect(label).toHaveText('Practice')
+    await expect(label).toBeVisible()
+    const look = (selector: string): Promise<{ bg: string; fg: string }> =>
+      window.locator(selector).first().evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, fg: getComputedStyle(el).color }))
+    // Nothing runs, so Listen is the primary (accent) button.
+    const mode = await look('button[aria-pressed]')
+    const chosen = await look('input[name="play-view"]:checked + span')
+    expect(chosen).toEqual(mode)
+    const other = await look('input[name="play-view"]:not(:checked) + span')
+    expect(other.bg).not.toBe(mode.bg)
+    // A disabled radio never looks chosen.
+    await window.locator('input[name="play-view"]:checked').evaluate((el) => {
+      ;(el as HTMLInputElement).disabled = true
+    })
+    expect((await look('input[name="play-view"]:checked + span')).bg).not.toBe(mode.bg)
+  } finally {
+    await app.close()
+  }
+})

@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState, type RefObject } from 'react'
+import type { Hand } from '../../../shared/song'
 import type { HandChoice, HandsSetting, OtherHand } from '../../../shared/hands'
 import styles from './Play.module.css'
 import { usePanelPlacement } from './usePanelPlacement'
@@ -21,23 +22,30 @@ function Segmented<T extends string>({
   name,
   value,
   options,
-  onChange
+  onChange,
+  disabledOptions,
+  describedBy
 }: {
   labelledBy: string
   name: string
   value: T
   options: ReadonlyArray<readonly [T, string]>
   onChange: (value: T) => void
+  /** Choices that cannot be picked, with the reason shown as the title. */
+  disabledOptions?: ReadonlyMap<T, string>
+  /** The id of the text that explains the choices (why one cannot be picked). */
+  describedBy?: string
 }) {
   return (
-    <div role="radiogroup" aria-labelledby={labelledBy} className={styles.viewSwitch}>
+    <div role="radiogroup" aria-labelledby={labelledBy} aria-describedby={describedBy} className={styles.viewSwitch}>
       {options.map(([option, text]) => (
-        <label key={option} className={styles.viewOption}>
+        <label key={option} className={styles.viewOption} title={disabledOptions?.get(option)}>
           <input
             type="radio"
             name={name}
             value={option}
             checked={value === option}
+            disabled={disabledOptions?.has(option)}
             onChange={() => onChange(option)}
             className={styles.viewInput}
           />
@@ -55,15 +63,31 @@ function Segmented<T extends string>({
 function HandsMenu({
   hands,
   onChange,
-  belowId
+  belowId,
+  noNotesFor,
+  handHints,
+  buttonRef
 }: {
   hands: HandsSetting
   onChange: (next: HandsSetting) => void
   belowId?: string
+  /** Hands the song has no notes for. Such a hand cannot be picked (unless it is the one already chosen). */
+  noNotesFor?: readonly Hand[]
+  /** One line per hand, left first; empty or missing: none. Shown in the panel, which is drawn over the notes and takes no room. */
+  handHints?: readonly string[]
+  /** The header button, so the screen can move focus to it (after a next-step button changed the hand). */
+  buttonRef?: RefObject<HTMLButtonElement | null>
 }) {
+  const disabledOptions = new Map<HandChoice, string>()
+  for (const hand of noNotesFor ?? []) {
+    if (hands.choice !== hand) disabledOptions.set(hand, `This song has no ${hand}-hand notes`)
+  }
+  const missing = (noNotesFor ?? []).filter((hand) => hands.choice !== hand)
+  const reason = missing.length === 0 ? undefined : `This song has no ${missing.join(' or ')}-hand notes.`
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
-  const button = useRef<HTMLButtonElement>(null)
+  const ownButton = useRef<HTMLButtonElement>(null)
+  const button = buttonRef ?? ownButton
 
   const placement = usePanelPlacement(open, button, belowId)
 
@@ -108,16 +132,28 @@ function HandsMenu({
         <div id="play-hands-panel" role="group" aria-label="Hands" tabIndex={-1} className={styles.handsPanel} style={placement}>
           <div className={styles.handsRow}>
             <span className={styles.handsLabel} id="play-hands-label">
-              Practice
+              Which hand
             </span>
             <Segmented
               labelledBy="play-hands-label"
               name="play-hands"
               value={hands.choice}
               options={HAND_OPTIONS}
+              disabledOptions={disabledOptions}
+              describedBy={reason === undefined ? undefined : 'play-hands-reason'}
               onChange={(choice) => onChange({ ...hands, choice })}
             />
           </div>
+          {reason !== undefined ? (
+            <p className={styles.panelHint} id="play-hands-reason">
+              {reason}
+            </p>
+          ) : null}
+          {handHints?.map((line) => (
+            <p key={line} className={styles.panelHint}>
+              {line}
+            </p>
+          ))}
           {hands.choice !== 'both' ? (
             <div className={styles.handsRow}>
               <span className={styles.handsLabel} id="play-other-label">

@@ -16,9 +16,6 @@ export interface HandsSetting {
   other: OtherHand
 }
 
-/** The part of localStorage we use. Any object with these two methods works. */
-export type HandsStorage = SettingStorage
-
 const DEFAULT_SETTING: HandsSetting = { choice: 'both', other: 'hear' }
 
 const CHOICES: readonly HandChoice[] = ['both', 'right', 'left']
@@ -49,7 +46,7 @@ export function engineHands(choice: HandChoice, other: OtherHand): HandChoice {
 const keyFor = (songId: string): string => `hands:${songId}`
 
 /** The saved hands setting for a song. Missing or bad data gives both and hear, as a whole. */
-export function loadHands(storage: HandsStorage, songId: string): HandsSetting {
+export function loadHands(storage: SettingStorage, songId: string): HandsSetting {
   const saved = readSetting<HandsSetting>(storage, keyFor(songId), (parsed) => {
     if (typeof parsed !== 'object' || parsed === null) return undefined
     const { choice, other } = parsed as { choice?: unknown; other?: unknown }
@@ -60,12 +57,12 @@ export function loadHands(storage: HandsStorage, songId: string): HandsSetting {
 }
 
 /** True when a hands setting has been saved for the song. Storage that cannot be read counts as not saved. */
-export function hasSavedHands(storage: HandsStorage, songId: string): boolean {
+export function hasSavedHands(storage: SettingStorage, songId: string): boolean {
   return readText(storage, keyFor(songId)) !== null
 }
 
 /** Save the hands setting for a song. Storage errors are ignored. */
-export function saveHands(storage: HandsStorage, songId: string, value: HandsSetting): void {
+export function saveHands(storage: SettingStorage, songId: string, value: HandsSetting): void {
   const setting: HandsSetting = { choice: value.choice, other: value.other }
   writeSetting(storage, keyFor(songId), setting)
 }

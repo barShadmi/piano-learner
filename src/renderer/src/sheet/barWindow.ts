@@ -5,6 +5,8 @@
 export const LONG_SONG_BARS = 24
 // The window moves in steps of this many bars, so the music is drawn again once per step, not on every bar.
 const STEP_BARS = 8
+// The next window is drawn ahead once the cursor is this many bars before the bar where the window changes.
+const DRAW_AHEAD_BARS = 4
 // A window starts this many bars before its step, so the bars just played stay in view.
 const BEHIND_BARS = 4
 // ... and ends this many bars after the end of its step (at least 8 bars ahead of the cursor, at most 20 in all).
@@ -19,6 +21,32 @@ export function barWindow(bar: number, totalBars: number): BarWindow | undefined
   const at = Math.min(Math.max(0, Math.floor(bar)), totalBars - 1)
   const step = Math.floor(at / STEP_BARS) * STEP_BARS
   return { from: Math.max(0, step - BEHIND_BARS), to: Math.min(totalBars - 1, step + STEP_BARS - 1 + AHEAD_BARS) }
+}
+
+/**
+ * The windows the cursor will need next, nearest first (at most `count`), each with the bar to start drawing it from
+ * (a few bars before the window changes). With `lastBar` (the end of a loop) only windows the cursor can reach: those that begin
+ * by that bar. Empty for a short song, or when this is the last window.
+ */
+export function windowsAfter(
+  bar: number,
+  totalBars: number,
+  count: number,
+  lastBar = totalBars - 1
+): Array<{ window: BarWindow; drawFromBar: number }> {
+  const out: Array<{ window: BarWindow; drawFromBar: number }> = []
+  if (!barWindow(bar, totalBars)) return out
+  const at = Math.min(Math.max(0, Math.floor(bar)), totalBars - 1)
+  for (let changesAt = (Math.floor(at / STEP_BARS) + 1) * STEP_BARS; out.length < count && changesAt <= Math.min(totalBars - 1, lastBar); changesAt += STEP_BARS) {
+    const window = barWindow(changesAt, totalBars)
+    if (window) out.push({ window, drawFromBar: changesAt - DRAW_AHEAD_BARS })
+  }
+  return out
+}
+
+/** The window to draw ahead of time: the next one, and the bar to start drawing it from. Undefined when there is none. */
+export function nextBarWindow(bar: number, totalBars: number): { window: BarWindow; drawFromBar: number } | undefined {
+  return windowsAfter(bar, totalBars, 1)[0]
 }
 
 /** Index of the bar that holds `beat` (the last bar that starts at or before it). 0 before the song and for no bars. */

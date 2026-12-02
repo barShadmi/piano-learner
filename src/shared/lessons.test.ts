@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LESSONS, isLessonId, lessonById, matchPlay, nextLessonId, wrongKeyHint } from './lessons'
+import { LESSONS, STEADY_MESSAGE, STEADY_MESSAGES, sharpWords, steadyReason, isLessonId, isSteady, lessonById, matchPlay, nextLessonId, wrongKeyHint } from './lessons'
 
 describe('lesson list', () => {
   it('has the beginner lessons in order, new ones added at the end so saved ids stay right', () => {
@@ -8,7 +8,8 @@ describe('lesson list', () => {
       'finger-numbers',
       'five-finger-position',
       'two-staffs',
-      'beats'
+      'beats',
+      'black-keys'
     ])
   })
 
@@ -17,7 +18,7 @@ describe('lesson list', () => {
       expect(lesson.title.trim()).not.toBe('')
       expect(lesson.summary.trim()).not.toBe('')
       expect(lesson.steps.length).toBeGreaterThanOrEqual(3)
-      expect(lesson.steps.length).toBeLessThanOrEqual(5)
+      expect(lesson.steps.length).toBeLessThanOrEqual(6)
     }
   })
 
@@ -62,7 +63,7 @@ describe('lesson list', () => {
           expect(Number(pitch)).toBeGreaterThanOrEqual(21)
           expect(Number(pitch)).toBeLessThanOrEqual(108)
           expect(finger).toBeGreaterThanOrEqual(1)
-          expect(finger).toBeLessThanOrEqual(5)
+          expect(finger).toBeLessThanOrEqual(6)
         }
       }
     }
@@ -115,10 +116,11 @@ describe('nextLessonId', () => {
     expect(nextLessonId('finger-numbers')).toBe('five-finger-position')
     expect(nextLessonId('five-finger-position')).toBe('two-staffs')
     expect(nextLessonId('two-staffs')).toBe('beats')
+    expect(nextLessonId('beats')).toBe('black-keys')
   })
 
   it('gives undefined after the last lesson and for an unknown id', () => {
-    expect(nextLessonId('beats')).toBeUndefined()
+    expect(nextLessonId('black-keys')).toBeUndefined()
     expect(nextLessonId('nope')).toBeUndefined()
   })
 })
@@ -243,7 +245,6 @@ describe('C7 lesson content', () => {
   it('warns when another C is pressed on the middle C step', () => {
     const step = lessonById('middle-c')!.steps.find((s) => s.id === 'play')!
     expect(wrongKeyHint(step, [72])).toBe('That is a C, but not the middle one. Find the C in the middle.')
-    expect(wrongKeyHint(step, [48, 62])).toBeUndefined()
     expect(wrongKeyHint(step, [72, 60])).toBeUndefined()
     expect(wrongKeyHint(step, [])).toBeUndefined()
   })
@@ -266,11 +267,131 @@ describe('C7 lesson content', () => {
     }
     expect(lesson.steps.some((s) => s.staff)).toBe(true)
     const count = lesson.steps.find((s) => s.id === 'count')!
-    expect(count.play).toEqual({ kind: 'in-order', notes: [60, 60, 60, 60] })
+    expect(count.play).toEqual({ kind: 'in-order', notes: [60, 60, 60, 60], steady: true })
+  })
+
+  it('lights E F G A on the line-or-space step, names them under the staff and asks for them in order', () => {
+    const step = lessonById('two-staffs')!.steps.find((s) => s.id === 'line-or-space')!
+    expect(step.show).toEqual({ notes: [64, 65, 67, 69], hand: 'right', fingers: { 64: 1, 65: 2, 67: 3, 69: 4 } })
+    expect(step.play).toEqual({ kind: 'in-order', notes: [64, 65, 67, 69] })
+    expect(step.staff?.letters).toBe(true)
+  })
+
+  it('has a bass clef step with G2 on the bottom line and A2 in the first space', () => {
+    const steps = lessonById('two-staffs')!.steps
+    const ids = steps.map((s) => s.id)
+    const bass = steps[ids.indexOf('line-or-space') + 1]
+    expect(bass.id).toBe('bass-lines')
+    expect(bass.staff?.notes.map((n) => [n.pitch, n.hand])).toEqual([
+      [43, 'left'],
+      [45, 'left']
+    ])
+    expect(bass.staff?.letters).toBe(true)
+    const text = bass.text.join(' ')
+    expect(text).toContain('G is on the bottom line')
+    expect(text).toContain('A is in the first space')
+  })
+
+  it('explains the bar before it says a whole note fills one', () => {
+    const text = lessonById('beats')!.steps.find((s) => s.id === 'whole')!.text.join(' ')
+    expect(text).toContain(
+      'The 4 over 4 at the start means 4 beats in each bar. A bar is the space between two upright lines.'
+    )
+    expect(text.indexOf('A bar is the space')).toBeLessThan(text.indexOf('It fills a whole bar.'))
+  })
+
+  it('tells Bar how to sit: forearms, elbows and feet', () => {
+    const text = lessonById('middle-c')!.steps[0].text.join(' ')
+    expect(text).toContain(
+      'Sit so your forearms are level with the keys and your elbows are a little in front of your body. Keep your feet flat on the floor.'
+    )
+  })
+
+  it('uses the plain F7 wording for the staffs, the bass clef and the five-finger position', () => {
+    expect(lessonById('two-staffs')!.summary).toBe('Learn which staff each hand reads.')
+    const two = lessonById('two-staffs')!.steps
+    const look = two.find((s) => s.id === 'look')!.text
+    expect(look[0]).toBe('Each set of five lines is called a staff. Piano music has two staffs, joined together.')
+    const clefs = two.find((s) => s.id === 'clefs')!.text.join(' ')
+    expect(clefs).toContain(
+      'The sign like a backwards C with two dots, at the start of the bottom staff, is the bass clef.'
+    )
+    const right = lessonById('five-finger-position')!.steps.find((s) => s.id === 'right')!.text
+    expect(right.join(' ')).toContain('Many songs start from this position.')
+  })
+
+  it('teaches black keys and sharps in lesson 6, with the D major position', () => {
+    const lesson = lessonById('black-keys')!
+    expect(lesson.title).toBe('Black keys and sharps')
+    const plays = lesson.steps.flatMap((s) => (s.play ? [s.play] : []))
+    expect(plays).toContainEqual({ kind: 'in-order', notes: [65, 66] })
+    expect(plays).toContainEqual({ kind: 'any-of', notes: [61] })
+    expect(plays).toContainEqual({ kind: 'in-order', notes: [62, 64, 66, 67, 69] })
+    const position = lesson.steps.find((s) => s.play?.notes.length === 5)!
+    expect(position.show?.fingers).toEqual({ 62: 1, 64: 2, 66: 3, 67: 4, 69: 5 })
+    const text = lesson.steps.flatMap((s) => s.text).join(' ')
+    expect(text).toContain('groups of two and of three')
+    expect(text).toContain('Musicians call this D major.')
+    expect(text).toContain('F♯ and C♯')
+    expect(lesson.steps[lesson.steps.length - 1].id).toBe('done')
+  })
+
+  it('words the black-key steps plainly: C♯ by middle C, E and B have no black key, what "in D" means', () => {
+    const steps = lessonById('black-keys')!.steps
+    const words = (id: string): string => steps.find((s) => s.id === id)!.text.join(' ')
+    expect(words('c-sharp')).toBe('C♯ is the black key just right of middle C. Play it with your right hand.')
+    expect(lessonById('black-keys')!.steps.find((x) => x.id === 'sharp')!.title).toBe('Sharps: the black key to the right')
+    expect(words('sharp')).toContain('The ♯ sign is called a sharp. It means the black key just right of a white key, like F♯ just right of F.')
+    expect(words('sharp')).toContain('E and B have no black key on their right. The next key up is the white F or C.')
+    expect(words('d-major')).toBe(
+      "The 'in D' in the name means the song is built around the note D. Musicians call this D major. Every F and every C is played as F♯ and C♯. The two ♯ signs at the start of each staff say this. They are called the key signature. On the staff, the F and the C have no ♯ beside them, but you still play F♯ and C♯."
+    )
+  })
+
+  it('draws the D major key signature on the d-major step, with C♯4 then F♯4 matching the keyboard, and letters', () => {
+    const step = lessonById('black-keys')!.steps.find((x) => x.id === 'd-major')!
+    expect(step.staff?.keyFifths).toBe(2)
+    expect(step.staff?.letters).toBe(true)
+    expect(step.staff?.notes).toEqual([
+      { pitch: 61, hand: 'right', start: 0, duration: 2 },
+      { pitch: 66, hand: 'right', start: 2, duration: 2 }
+    ])
+    expect(step.show?.notes).toEqual([61, 66])
+  })
+
+  it('does not list sharp names on the first black-keys step: the octave note moves to the second step', () => {
+    const steps = lessonById('black-keys')!.steps
+    expect(steps[0].hideNames).toBe(true)
+    expect(steps[0].show?.notes).toEqual([61, 63, 66, 68, 70])
+    expect(steps.slice(1).some((s) => s.hideNames)).toBe(false)
+  })
+
+  it('adds an eighth-note step to the beats lesson, before the counted play, with four eighths and a rest line', () => {
+    const steps = lessonById('beats')!.steps
+    const eighths = steps.find((s) => s.id === 'eighths')!
+    expect(steps.indexOf(eighths)).toBeLessThan(steps.findIndex((s) => s.id === 'count'))
+    expect(eighths.text).toEqual([
+      'An eighth note is half a beat. Two eighth notes fill one beat. Count 1 and 2 and 3 4.',
+      'On its own, an eighth note has a flag. Side by side, eighth notes are joined by a thick line, called a beam. The beam can be above or below the notes.',
+      'The small block on the top staff, after the notes, is a rest: 2 beats with no note. Keep counting 3, 4 in your head.',
+      'The block hanging under a line on the bottom staff is a whole rest: the left hand rests the whole bar.'
+    ])
+    expect(eighths.staff?.notes.map((n) => [n.start, n.duration])).toEqual([
+      [0, 0.5],
+      [0.5, 0.5],
+      [1, 0.5],
+      [1.5, 0.5]
+    ])
+    expect(lessonById('beats')!.steps.length).toBeLessThanOrEqual(6)
+  })
+
+  it('says a higher note on the staff sounds higher, in plain words', () => {
+    const step = lessonById('two-staffs')!.steps.find((s) => s.id === 'line-or-space')!
+    expect(step.text).toContain('Each note sits on a line or in a space. A note higher on the staff sounds higher.')
   })
 
   it('ends the last lesson with a Practice Canon in D link to the sample song', () => {
-    expect(LESSONS[LESSONS.length - 1].practice).toEqual({ label: 'Practice Canon in D', href: '#/play' })
+    expect(LESSONS[LESSONS.length - 1].practice).toEqual({ label: 'Practice Canon in D', href: '#/play?hands=right&mode=learn' })
     expect(LESSONS.slice(0, -1).every((l) => l.practice === undefined)).toBe(true)
   })
 
@@ -281,15 +402,15 @@ describe('C7 lesson content', () => {
 
 describe('wrongKeyHint in-order', () => {
   const step = { id: 's', title: 't', text: ['x'], play: { kind: 'in-order' as const, notes: [60, 62, 64] } }
-  const MESSAGE = 'That was not the key. Start again from the first key.'
 
-  it('says so after a wrong key', () => {
-    expect(wrongKeyHint(step, [60, 67])).toBe(MESSAGE)
-    expect(wrongKeyHint(step, [61])).toBe(MESSAGE)
+  it('names the key Bar pressed and the key he should have pressed, after a wrong key', () => {
+    expect(wrongKeyHint(step, [60, 67])).toBe('That was G4, not D4. Start again from the first key.')
+    expect(wrongKeyHint(step, [64])).toBe('That was E4, not C4. Start again from the first key.')
+    expect(wrongKeyHint(step, [61])).toBe('That was C♯4, not C4. Start again from the first key.')
   })
 
-  it('says so when the first key is pressed twice', () => {
-    expect(wrongKeyHint(step, [60, 60])).toBe(MESSAGE)
+  it('names the key when the first key is pressed twice', () => {
+    expect(wrongKeyHint(step, [60, 60])).toBe('That was C4, not D4. Start again from the first key.')
   })
 
   it('is quiet while Bar plays the right keys, and once the step is done', () => {
@@ -299,9 +420,112 @@ describe('wrongKeyHint in-order', () => {
     expect(wrongKeyHint(step, [60, 62, 64])).toBeUndefined()
   })
 
-  it('says nothing for steps that ignore other keys', () => {
-    const anyOf = { id: 's', title: 't', text: ['x'], play: { kind: 'any-of' as const, notes: [60] } }
-    expect(wrongKeyHint(anyOf, [62])).toBeUndefined()
+  it('says nothing for a step without a play rule', () => {
     expect(wrongKeyHint({ id: 's', title: 't', text: ['x'] }, [62])).toBeUndefined()
+  })
+})
+
+describe('wrongKeyHint any-of', () => {
+  const find = 'Middle C is the white key just left of the two black keys.'
+  const step = { id: 's', title: 't', text: ['x'], play: { kind: 'any-of' as const, notes: [60] }, findHint: find }
+
+  it('names the key and says where the right one is', () => {
+    expect(wrongKeyHint(step, [62])).toBe(`That was D4. ${find}`)
+    expect(wrongKeyHint(step, [48, 62])).toBe(`That was D4. ${find}`)
+  })
+
+  it('names only the key when the step has no where-to-find line', () => {
+    expect(wrongKeyHint({ ...step, findHint: undefined }, [62])).toBe('That was D4.')
+  })
+
+  it('is quiet when the step is done', () => {
+    expect(wrongKeyHint(step, [62, 60])).toBeUndefined()
+  })
+
+  it('gives middle C and C♯ steps their where-to-find line', () => {
+    const middle = lessonById('middle-c')!.steps.find((s) => s.id === 'play')!
+    expect(wrongKeyHint(middle, [62])).toBe(`That was D4. ${find}`)
+    const sharp = lessonById('black-keys')!.steps.find((s) => s.id === 'c-sharp')!
+    expect(wrongKeyHint(sharp, [60])).toBe('That was C4. C♯ is the black key just right of middle C.')
+    expect(wrongKeyHint(sharp, [73])).toBe('That is a C♯, but not the one next to middle C.')
+  })
+})
+
+describe('steadyReason (why a beat is not steady)', () => {
+  it('says steady for even gaps at a slow pace', () => {
+    expect(steadyReason([0, 0.8, 1.62, 2.4])).toBe('steady')
+  })
+  it('says uneven when the gaps differ by more than 25%', () => {
+    expect(steadyReason([0, 0.5, 1.5, 2.0])).toBe('uneven')
+    expect(steadyReason([0])).toBe('uneven')
+  })
+  it('says fast for even gaps under 0.4 s and slow for even gaps over 1.5 s', () => {
+    expect(steadyReason([0, 0.2, 0.4, 0.6])).toBe('fast')
+    expect(steadyReason([0, 2, 4, 6])).toBe('slow')
+  })
+  it('still says uneven when the gaps are both quick and uneven', () => {
+    expect(steadyReason([0, 0.1, 0.4, 0.5])).toBe('uneven')
+  })
+  it('has a message for each reason', () => {
+    expect(STEADY_MESSAGES.fast).toBe('Even, but quick. Count slower and try again.')
+    expect(STEADY_MESSAGES.slow).toBe('Even, but very slow. Count a little faster and try again.')
+    expect(STEADY_MESSAGES.uneven).toBe(STEADY_MESSAGE)
+  })
+})
+
+describe('isSteady (four steady beats)', () => {
+  it('passes presses with even gaps at a slow pace', () => {
+    expect(isSteady([0, 0.8, 1.62, 2.4])).toBe(true)
+  })
+
+  it('fails presses that are rushed: the median gap is under 0.4 s', () => {
+    expect(isSteady([0, 0.2, 0.4, 0.6])).toBe(false)
+  })
+
+  it('fails presses that are dragged: the median gap is over 1.5 s', () => {
+    expect(isSteady([0, 2, 4, 6])).toBe(false)
+  })
+
+  it('fails when one gap is more than 25% away from the median', () => {
+    expect(isSteady([0, 0.8, 1.6, 2.0])).toBe(false)
+    expect(isSteady([0, 0.5, 1.5, 2.0])).toBe(false)
+  })
+
+  it('says what to do in plain words, and marks only the count step as steady', () => {
+    expect(STEADY_MESSAGE).toBe('Keep the gaps even. Count out loud and try again.')
+    const steady = LESSONS.flatMap((l) => l.steps).filter((s) => s.play?.steady)
+    expect(steady.map((s) => s.id)).toEqual(['count'])
+  })
+})
+
+describe('sharpWords (what a screen reader says for a sharp)', () => {
+  it('says each sharp after its letter, and keeps a digit after it apart', () => {
+    expect(sharpWords('Play C♯')).toBe('Play C sharp')
+    expect(sharpWords('That was C♯4, not C4.')).toBe('That was C sharp 4, not C4.')
+    expect(sharpWords('Every F and C is played as F♯ and C♯.')).toBe('Every F and C is played as F sharp and C sharp.')
+  })
+
+  it('leaves text without sharps as it is', () => {
+    expect(sharpWords('A sharp (written sharp) is the black key')).toBe('A sharp (written sharp) is the black key')
+    expect(sharpWords('Play it with your right hand.')).toBe('Play it with your right hand.')
+  })
+
+  it('says a sharp sign with no letter before it as "sharp"', () => {
+    expect(sharpWords('The two ♯ signs at the start of each staff')).toBe('The two sharp signs at the start of each staff')
+    expect(sharpWords('the F and the C have no ♯ beside them')).toBe('the F and the C have no sharp beside them')
+  })
+
+  it('never leaves a ♯ in any spoken lesson copy', () => {
+    const spoken: string[] = []
+    for (const lesson of LESSONS) {
+      spoken.push(lesson.title, lesson.summary)
+      for (const step of lesson.steps) {
+        spoken.push(step.title, ...step.text)
+        if (step.otherOctaveHint) spoken.push(step.otherOctaveHint)
+        if (step.findHint) spoken.push(step.findHint)
+      }
+    }
+    const withSign = spoken.map((text) => sharpWords(text)).filter((text) => text.includes('♯'))
+    expect(withSign).toEqual([])
   })
 })

@@ -9,7 +9,7 @@ import { SongClock } from './clock'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 // A fake Pixi: it only counts what the view makes and destroys.
-const pixi = vi.hoisted(() => ({ apps: 0, destroyed: 0, containers: 0, containersDestroyed: 0 }))
+const pixi = vi.hoisted(() => ({ apps: 0, destroyed: 0, containers: 0, containersDestroyed: 0, roundRects: 0 }))
 vi.mock('pixi.js/unsafe-eval', () => ({}))
 vi.mock('pixi.js', () => {
   class Node {
@@ -40,6 +40,8 @@ vi.mock('pixi.js', () => {
       return this
     }
     roundRect() {
+      // One rounded rectangle per note drawn: counts how often a note is drawn again.
+      pixi.roundRects++
       return this
     }
     fill() {
@@ -101,6 +103,7 @@ beforeEach(() => {
   pixi.destroyed = 0
   pixi.containers = 0
   pixi.containersDestroyed = 0
+  pixi.roundRects = 0
   onSounding.mockClear()
   const s = document.documentElement.style
   for (const [k, v] of Object.entries({
@@ -170,5 +173,61 @@ describe('FallingNotes', () => {
     act(() => root.unmount())
     expect(pixi.destroyed).toBe(2)
     root = createRoot(host)
+  })
+
+  it('writes the longest gap between two frames of each 500 ms window as data-max-frame-ms, next to data-fps', async () => {
+    const waiting: Array<() => void> = []
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => waiting.push(f))
+    let t = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => t)
+    await show(timedOf([0, 1, 2]))
+    const wrap = host.querySelector('[data-frames]')!
+    // Frames every 16 ms, except one stall of 120 ms, then enough frames to close the 500 ms window.
+    const gaps = [16, 16, 120, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16]
+    for (const gap of gaps) {
+      t += gap
+      const f = waiting.splice(0)
+      f.forEach((cb) => cb())
+    }
+    expect(wrap.getAttribute('data-max-frame-ms')).toBe('120')
+    // The next window starts again: with only steady frames it reads 16.
+    for (let i = 0; i < 40; i++) {
+      t += 16
+      waiting.splice(0).forEach((cb) => cb())
+    }
+    expect(wrap.getAttribute('data-max-frame-ms')).toBe('16')
+    vi.mocked(performance.now).mockRestore()
+  })
+  it('a resize makes every visible note draw again once, also while the clock is paused', async () => {
+    const due: Array<() => void> = []
+    let resized: (() => void) | undefined
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: () => void) {
+        resized = cb
+      }
+      observe() {}
+      disconnect() {}
+    })
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => {
+      due.push(f)
+      return due.length
+    })
+    const runFrame = (): void => {
+      due.splice(0).forEach((f) => f())
+    }
+    // The clock is paused at song time 0, so nothing moves between frames.
+    await show(timedOf([0, 1, 2]))
+    runFrame()
+    const drawn = pixi.roundRects
+    expect(drawn).toBe(3)
+    runFrame()
+    expect(pixi.roundRects).toBe(drawn)
+    await act(async () => {
+      resized!()
+    })
+    runFrame()
+    expect(pixi.roundRects).toBe(drawn + 3)
+    runFrame()
+    expect(pixi.roundRects).toBe(drawn + 3)
   })
 })

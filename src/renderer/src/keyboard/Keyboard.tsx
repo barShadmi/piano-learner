@@ -2,11 +2,13 @@ import { memo, useId, type CSSProperties } from 'react'
 import styles from './Keyboard.module.css'
 import type { Finger } from '../../../shared/song'
 import { keyboardLayout, noteName, type KeyLayout } from './layout'
+import { PITCH_CLASS_NAMES } from '../../../shared/noteName'
 import { snapToWhite } from './range'
 import { zoneText, type HandZones } from './zones'
 
 // How a key is lit. 'pressed' is what Bar plays; 'right' and 'left' are for the song's hands (task 9).
-export type KeyLit = 'pressed' | 'right' | 'left'
+// 'look' is a key a lesson only points at (nothing to play, no finger): a neutral double outline, no hand letter or colour.
+export type KeyLit = 'pressed' | 'right' | 'left' | 'look'
 
 // A short mark on a key after Bar plays it against the song: a check (right note) or a cross (wrong key).
 export type KeyFeedback = 'hit' | 'wrong'
@@ -49,6 +51,8 @@ const KeyView = memo(function KeyView({ k, lit, feedback, finger, at }: { k: Key
       {hand ? <span className={styles.bar} data-bar /> : null}
       {hand ? <span className={styles.letter}>{hand === 'right' ? 'R' : 'L'}{finger ?? ''}</span> : null}
       {lit === 'pressed' ? <span className={styles.dot} data-dot /> : null}
+      {lit === 'look' && !k.black ? <span className={styles.lookName}>{PITCH_CLASS_NAMES[k.note % 12]}</span> : null}
+      {lit === 'look' ? <span className={styles.lookDot} data-look-dot /> : null}
     </div>
   )
 })
@@ -80,7 +84,8 @@ export default function Keyboard({
   feedbackSeq,
   fingers,
   zones,
-  range
+  range,
+  align = 'center'
 }: {
   lit: ReadonlyMap<number, KeyLit>
   feedback?: ReadonlyMap<number, KeyFeedback>
@@ -93,6 +98,9 @@ export default function Keyboard({
   /** Draw only the keys from the first to the last note (MIDI numbers, widened to white keys), at the full
    *  keyboard's key size. Without it all 88 keys are drawn. */
   range?: readonly [number, number]
+  /** 'center' (default) centres the keyboard in its column. 'start' puts its left edge at the column's left edge,
+   *  so it lines up with a staff above it. */
+  align?: 'center' | 'start'
 }) {
   const { keys, x0, whites } = viewOf(range)
   const at: Place = {
@@ -104,7 +112,7 @@ export default function Keyboard({
   const sentence = zones ? zoneText(zones) : ''
   const sentenceId = useId()
   return (
-    <div className={styles.keyboard} style={range ? ({ '--white-keys': whites } as CSSProperties) : undefined}>
+    <div className={align === 'start' ? `${styles.keyboard} ${styles.alignStart}` : styles.keyboard} style={range ? ({ '--white-keys': whites } as CSSProperties) : undefined}>
       <div className={styles.board} role="img" aria-label="Piano keyboard" aria-describedby={sentence ? sentenceId : undefined}>
         {keys.map((k) => (
           <KeyView key={k.note} k={k} at={at} lit={lit.get(k.note)} feedback={feedback?.get(k.note)} finger={fingers?.get(k.note)} />

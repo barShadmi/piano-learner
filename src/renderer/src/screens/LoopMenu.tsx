@@ -1,52 +1,29 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import { defaultLoop, type LoopSetting } from '../../../shared/loop'
+import BarStepper from './BarStepper'
 import { loopAriaLabel, loopLabel } from './playState'
 import styles from './Play.module.css'
 import { usePanelPlacement } from './usePanelPlacement'
 
-// One row of the panel: the name, then minus, "Bar 5" and plus. The buttons are 44 px and keyboard operable.
-// At the end of the song a button does nothing and says so with aria-disabled (it stays focusable).
+// One row of the panel: the name, then the shared bar stepper.
 function Stepper({
   label,
   value,
-  canBack,
-  canForward,
-  onBack,
-  onForward
+  last,
+  onSet
 }: {
   label: string
   value: number
-  canBack: boolean
-  canForward: boolean
-  onBack: () => void
-  onForward: () => void
+  last: number
+  onSet: (bar: number) => void
 }) {
   return (
     <div className={styles.handsRow} role="group" aria-label={label}>
-      <span className={styles.handsLabel}>{label}</span>
-      <div className={styles.loopStepper}>
-        <button
-          type="button"
-          className={`button button-secondary ${styles.loopStep}`}
-          aria-label={`${label}: previous`}
-          aria-disabled={!canBack}
-          onClick={() => canBack && onBack()}
-        >
-          −
-        </button>
-        <span className={styles.loopValue} role="status">
-          Bar {value}
-        </span>
-        <button
-          type="button"
-          className={`button button-secondary ${styles.loopStep}`}
-          aria-label={`${label}: next`}
-          aria-disabled={!canForward}
-          onClick={() => canForward && onForward()}
-        >
-          +
-        </button>
-      </div>
+      {/* The row is named by its group (aria-label), so the visible label is hidden from the reader: it is not said twice. */}
+      <span className={styles.handsLabel} aria-hidden="true">
+        {label}
+      </span>
+      <BarStepper value={value} last={last} onSet={onSet} previousLabel={`${label}: previous, bar ${value}`} nextLabel={`${label}: next, bar ${value}`} />
     </div>
   )
 }
@@ -59,16 +36,20 @@ function LoopMenu({
   loop,
   barCount,
   onChange,
-  belowId
+  belowId,
+  buttonRef
 }: {
   loop: LoopSetting
   barCount: number
   onChange: (next: LoopSetting) => void
   belowId?: string
+  /** The header button, so the screen can move focus to it (after the result card's button that loops the slip bars). */
+  buttonRef?: RefObject<HTMLButtonElement | null>
 }) {
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
-  const button = useRef<HTMLButtonElement>(null)
+  const ownButton = useRef<HTMLButtonElement>(null)
+  const button = buttonRef ?? ownButton
 
   const placement = usePanelPlacement(open, button, belowId)
 
@@ -113,7 +94,8 @@ function LoopMenu({
       </button>
       {open ? (
         <div id="play-loop-panel" role="group" aria-label="Loop" tabIndex={-1} className={styles.handsPanel} style={placement}>
-          <p className={styles.panelHint}>Repeats these bars. A bar is one measure.</p>
+          <p className={styles.panelHint}>Plays these bars again and again. A bar is the music between two upright lines on the sheet.</p>
+          {/* A fixed label: the tick alone shows the state. Changing a bar also turns the loop on, so a range set here plays. */}
           <label className={styles.loopSwitch}>
             <input
               type="checkbox"
@@ -121,29 +103,19 @@ function LoopMenu({
               checked={loop.on}
               onChange={(e) => onChange({ ...loop, on: e.target.checked })}
             />
-            Loop {loop.on ? 'on' : 'off'}
+            Loop these bars
           </label>
           <Stepper
             label="From bar"
             value={loop.fromBar}
-            canBack={loop.fromBar > 1}
-            canForward={loop.fromBar < last}
-            onBack={() => onChange({ ...loop, fromBar: loop.fromBar - 1 })}
-            onForward={() => {
-              const fromBar = loop.fromBar + 1
-              onChange({ ...loop, fromBar, toBar: Math.max(loop.toBar, fromBar) })
-            }}
+            last={last}
+            onSet={(fromBar) => onChange({ ...loop, on: true, fromBar, toBar: Math.max(loop.toBar, fromBar) })}
           />
           <Stepper
             label="To bar"
             value={loop.toBar}
-            canBack={loop.toBar > 1}
-            canForward={loop.toBar < last}
-            onBack={() => {
-              const toBar = loop.toBar - 1
-              onChange({ ...loop, toBar, fromBar: Math.min(loop.fromBar, toBar) })
-            }}
-            onForward={() => onChange({ ...loop, toBar: loop.toBar + 1 })}
+            last={last}
+            onSet={(toBar) => onChange({ ...loop, on: true, toBar, fromBar: Math.min(loop.fromBar, toBar) })}
           />
           <button
             type="button"

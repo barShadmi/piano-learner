@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_WINDOW_S, type MatchNote } from './matching'
 import type { LoopSetting } from './loop'
-import { beginPointS, engineStart, isOtherHandKey, LEARN_RESTART_OFFSET_S, learnRestartOffsetS, loopLeadStartS, nextTempoAfterRun, onceMoreText, practiceStartS, songWindowS, stepUpText } from './practice'
+import { beginPointS, engineStart, isLeadInKey, isOtherHandKey, learnRestartOffsetS, loopLeadStartS, nextTempoAfterRun, onceMoreText, practiceStartS, songWindowS, stepUpText } from './practice'
 
 describe('engineStart', () => {
   it('waits for the rest of the lead-in when the clock is before 0', () => {
@@ -53,10 +53,10 @@ describe('nextTempoAfterRun', () => {
 
 describe('stepUpText', () => {
   it('names the next tempo', () => {
-    expect(stepUpText(70)).toBe('Nice run. Next time: 70% speed.')
+    expect(stepUpText(70)).toBe('Two clean runs. Speed is now 70%.')
   })
   it('says round for a round of a loop', () => {
-    expect(stepUpText(70, 'round')).toBe('Nice round. Now 70% speed.')
+    expect(stepUpText(70, 'round')).toBe('Two clean rounds. Speed is now 70%.')
   })
 })
 
@@ -118,16 +118,32 @@ describe('isOtherHandKey', () => {
 })
 
 
-describe('LEARN_RESTART_OFFSET_S', () => {
-  it('is how much longer the matcher keeps notes than the waiter: 0.25 s', () => {
-    expect(LEARN_RESTART_OFFSET_S).toBeCloseTo(0.25, 12)
+describe('isLeadInKey', () => {
+  const steps = [{ startS: 2, pitches: [60] }, { startS: 3, pitches: [62] }]
+  it('is true before the first waited note is within the window', () => {
+    expect(isLeadInKey(steps, 0.5, 0.3)).toBe(true)
+    expect(isLeadInKey(steps, 1.69, 0.3)).toBe(true)
+  })
+  it('is false from the window before the first note on, so a slip next to the note still counts', () => {
+    expect(isLeadInKey(steps, 1.7, 0.3)).toBe(false)
+    expect(isLeadInKey(steps, 2, 0.3)).toBe(false)
+    expect(isLeadInKey(steps, 2.5, 0.3)).toBe(false)
+  })
+  it('is false when there are no steps', () => {
+    expect(isLeadInKey([], 0, 0.3)).toBe(false)
   })
 })
 
-describe('LEARN_RESTART_OFFSET_S at the boundary', () => {
+describe('learnRestartOffsetS at the default window', () => {
+  it('is how much longer the matcher keeps notes than the waiter: 0.25 s', () => {
+    expect(learnRestartOffsetS(DEFAULT_WINDOW_S)).toBeCloseTo(0.25, 12)
+  })
+})
+
+describe('learnRestartOffsetS at the boundary', () => {
   it('keeps a note exactly 0.05 s before the restart point, as the old 0.25 did', () => {
     for (const now of [0, 1, 2.5, 7.6, 12.35, 31.7]) {
-      const keepFrom = now + LEARN_RESTART_OFFSET_S - DEFAULT_WINDOW_S
+      const keepFrom = now + learnRestartOffsetS(DEFAULT_WINDOW_S) - DEFAULT_WINDOW_S
       const oldKeepFrom = now + 0.25 - DEFAULT_WINDOW_S
       expect(now - 0.05 >= keepFrom).toBe(now - 0.05 >= oldKeepFrom)
       expect(Math.abs(keepFrom - oldKeepFrom)).toBeLessThan(1e-12)
@@ -177,16 +193,16 @@ describe('nextTempoAfterRun with a streak of clean rounds', () => {
 
 describe('onceMoreText', () => {
   it('names the tempo to repeat', () => {
-    expect(onceMoreText(60)).toBe('Clean run. Once more at 60% speed to step up.')
+    expect(onceMoreText(60)).toBe('Clean run. One more clean run at 60% speed, then it goes faster.')
   })
   it('says round for a round of a loop', () => {
-    expect(onceMoreText(50, 'round')).toBe('Clean round. Once more at 50% speed to step up.')
+    expect(onceMoreText(50, 'round')).toBe('Clean round. One more clean round at 50% speed, then it goes faster.')
   })
 })
 
 describe('window-aware helpers', () => {
   it('learnRestartOffsetS follows the window and equals the old constant at 0.3', () => {
-    expect(learnRestartOffsetS(0.3)).toBeCloseTo(LEARN_RESTART_OFFSET_S, 12)
+    expect(learnRestartOffsetS(0.3)).toBeCloseTo(learnRestartOffsetS(DEFAULT_WINDOW_S), 12)
     expect(learnRestartOffsetS(0.15)).toBeCloseTo(0.1, 12)
   })
   it('isOtherHandKey uses the given window', () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { SettingStorage } from './localSetting'
 import {
   clampLoop,
   defaultLoop,
@@ -6,12 +7,11 @@ import {
   loadLoop,
   loopSpan,
   saveLoop,
-  type LoopSetting,
-  type LoopStorage
+  type LoopSetting
 } from './loop'
 
 /** A storage that keeps values in a Map, like localStorage would. */
-function memoryStorage(initial: Record<string, string> = {}): LoopStorage & {
+function memoryStorage(initial: Record<string, string> = {}): SettingStorage & {
   data: Map<string, string>
 } {
   const data = new Map(Object.entries(initial))
@@ -25,7 +25,7 @@ function memoryStorage(initial: Record<string, string> = {}): LoopStorage & {
 }
 
 /** A storage where every call throws, like a locked-down browser profile. */
-const brokenStorage: LoopStorage = {
+const brokenStorage: SettingStorage = {
   getItem: () => {
     throw new Error('no storage')
   },

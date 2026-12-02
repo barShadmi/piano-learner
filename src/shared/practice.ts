@@ -7,12 +7,6 @@ import { stepUpAfterRun, type RunSummary } from './tempo'
 import { WAIT_KEEP_S } from './waitForKey'
 
 /**
- * The matcher keeps notes up to DEFAULT_WINDOW_S before the time it is given, the waiter WAIT_KEEP_S. Moving the matcher's
- * time on by the difference makes both start from the same note, so none shows Missed.
- */
-export const LEARN_RESTART_OFFSET_S = DEFAULT_WINDOW_S - WAIT_KEEP_S
-
-/**
  * The hit window for a song at this written tempo (bpm). The matcher measures song seconds, so the beat is 60 / bpm
  * whatever speed Bar plays at (the clock already slows the song down). No tempo gives DEFAULT_WINDOW_S.
  */
@@ -20,7 +14,11 @@ export function songWindowS(bpm: number | undefined): number {
   return hitWindowS(bpm !== undefined && bpm > 0 ? 60 / bpm : undefined)
 }
 
-/** The same offset for a matcher with another window (see hitWindowS). */
+/**
+ * How far Learn moves the matcher's time on when both restart. The matcher keeps notes up to `windowS` before the time it
+ * is given, the waiter WAIT_KEEP_S; moving the matcher on by the difference makes both start from the same note, so none
+ * shows Missed.
+ */
 export function learnRestartOffsetS(windowS: number): number {
   return windowS - WAIT_KEEP_S
 }
@@ -34,6 +32,14 @@ export type Mode = 'listen' | 'watch' | 'learn'
 export function practiceStartS(notes: readonly { startS: number }[], leadInS: number, fallback: number): number {
   if (notes.length === 0) return fallback
   return Math.min(...notes.map((n) => n.startS)) - leadInS
+}
+
+/**
+ * Learn: a key pressed before the first waited note of the chosen hand, more than the hit window ahead of it, is in the
+ * lead-in. Nothing is asked of Bar yet, so such a key is not a wrong key and is filed under no bar.
+ */
+export function isLeadInKey(steps: readonly { startS: number }[], atS: number, windowS: number = DEFAULT_WINDOW_S): boolean {
+  return steps.length > 0 && atS < steps[0].startS - windowS - 1e-9
 }
 
 /** A loop round starts this long before its first bar, so the notes of the bar fall in. */
@@ -77,12 +83,25 @@ export function nextTempoAfterRun(run: {
 
 /** The note after the first of two clean rounds. */
 export function onceMoreText(percent: number, unit: 'run' | 'round' = 'run'): string {
-  return `Clean ${unit}. Once more at ${percent}% speed to step up.`
+  return `Clean ${unit}. One more clean ${unit} at ${percent}% speed, then it goes faster.`
 }
 
 export function stepUpText(percent: number, unit: 'run' | 'round' = 'run'): string {
   // A loop round starts the next one at once, so it is "Now"; a finished run is "Next time".
-  return unit === 'round' ? `Nice round. Now ${percent}% speed.` : `Nice run. Next time: ${percent}% speed.`
+  return unit === 'round' ? `Two clean rounds. Speed is now ${percent}%.` : `Two clean runs. Speed is now ${percent}%.`
+}
+
+/**
+ * What the end of a run or round decided about the tempo, as one typed value (undefined: nothing to say). It is made in
+ * one place (settleTempo in useLoopRounds), kept in the run's result (RunResult.stepNote) and read by the status note, the
+ * next step and the finish message, so they never disagree.
+ * `once-more`: the first of two clean rounds. `stepped-up`: the tempo was stepped up to `percent`.
+ */
+export type StepNote = { kind: 'once-more' | 'stepped-up'; percent: number; unit: 'run' | 'round' }
+
+/** The words of a step note. */
+export function stepNoteText(note: StepNote): string {
+  return note.kind === 'once-more' ? onceMoreText(note.percent, note.unit) : stepUpText(note.percent, note.unit)
 }
 
 /**

@@ -30,3 +30,13 @@ Round 3 had four Blocking items, all brought in by the polish work (Canon left-h
 
 ## Left for later
 Everything not fixed is in `docs/reviews/phase-3/later.md` under "From the review board". The biggest: split `usePlayRun.ts`, the Fingers panel over the lanes, lighting the waited key in the Sheet layouts, a black-keys lesson before Canon, arrow keys for the steppers.
+
+## Rounds 5 to 16 (PR 42)
+Twelve more rounds of the board. Scores at round 14: code 9, design 10, student 9, teacher 10, words 10, accessibility 10, performance 10. Round 15: code 9, performance 9, the rest 10. Round 16 (after the last Polish fixes): all seven at 10. No Blocking item was open from round 12 on.
+- Lessons: a D major lesson step with a staff and the key signature, sharps spoken as "sharp" for screen readers, one octave note per lesson.
+- Teaching: step-up after two clean rounds, 80% right for a best run, "Right first time" in Learn, the next-step ladder (one hand, other hand, both hands in Learn, then Play along at 50%).
+- Honesty: Listen with sound off stays Listen and says "Song finished with no sound"; no score for a run with no keys played.
+- Loop: the switch is always "Loop these bars" and changing a bar turns the loop on.
+- Fingers panel: tips on how the hand moves (thumb under, finger over) under the rows.
+- Tests: speed tests use the fastest of several runs with tight limits; the 20 s timeout applies only to the Play screen tests.
+Still not done: Python helper (fingering stays TypeScript), SQLite history, the other hand as a backing track in Learn, the Listen loop-join gap.

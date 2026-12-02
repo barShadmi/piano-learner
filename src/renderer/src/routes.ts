@@ -19,7 +19,8 @@ export type Screen =
 
 // An empty hash, a lone '#' or '#/' is the start page (the library).
 // '#/play' is the Play screen with the sample song; '#/play/<song id>' plays a song from the library.
-export function screenFor(hash: string): Screen {
+export function screenFor(fullHash: string): Screen {
+  const hash = withoutQuery(fullHash)
   if (hash === '' || hash === '#' || hash === '#/') return 'library'
   if (hash === '#/sound') return 'sound'
   if (hash === '#/latency') return 'latency'
@@ -58,8 +59,32 @@ export function documentTitle(screen: Screen): string {
   return `${SCREEN_NAMES[screen]} · PianoLearner`
 }
 
+// The hash without a '?query' part. Only the Play route uses a query (see playStartFor); every other hash is unchanged.
+function withoutQuery(hash: string): string {
+  const at = hash.indexOf('?')
+  return at !== -1 && (hash.startsWith('#/play?') || hash.startsWith('#/play/')) ? hash.slice(0, at) : hash
+}
+
+/** What a link to the Play screen asks for in its query: the hands to practise and the mode to start. Read once by Play. */
+export interface PlayStart {
+  hands?: 'right' | 'left' | 'both'
+  mode?: 'learn'
+}
+
+// '#/play?hands=right&mode=learn' gives { hands: 'right', mode: 'learn' }. Unknown values are ignored; nothing valid gives undefined.
+export function playStartFor(hash: string): PlayStart | undefined {
+  if (withoutQuery(hash) === hash) return undefined
+  const params = new URLSearchParams(hash.slice(hash.indexOf('?') + 1))
+  const hands = params.get('hands')
+  const start: PlayStart = {}
+  if (hands === 'right' || hands === 'left' || hands === 'both') start.hands = hands
+  if (params.get('mode') === 'learn') start.mode = 'learn'
+  return start.hands === undefined && start.mode === undefined ? undefined : start
+}
+
 // The song id in '#/play/<song id>', or undefined for '#/play' and anything else.
-export function songIdFor(hash: string): string | undefined {
+export function songIdFor(fullHash: string): string | undefined {
+  const hash = withoutQuery(fullHash)
   const prefix = '#/play/'
   if (!hash.startsWith(prefix)) return undefined
   const id = hash.slice(prefix.length)

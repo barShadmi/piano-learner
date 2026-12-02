@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import type { SettingStorage } from './localSetting'
 import {
   engineHands,
   filterNotes,
   hasSavedHands,
   loadHands,
   practised,
-  saveHands,
-  type HandsStorage
+  saveHands
 } from './hands'
 
 /** A storage that keeps values in a Map, like localStorage would. */
-function memoryStorage(initial: Record<string, string> = {}): HandsStorage & {
+function memoryStorage(initial: Record<string, string> = {}): SettingStorage & {
   data: Map<string, string>
 } {
   const data = new Map(Object.entries(initial))
@@ -24,7 +24,7 @@ function memoryStorage(initial: Record<string, string> = {}): HandsStorage & {
 }
 
 /** A storage where every call throws, like a locked-down browser profile. */
-const brokenStorage: HandsStorage = {
+const brokenStorage: SettingStorage = {
   getItem: () => {
     throw new Error('no storage')
   },
@@ -178,7 +178,7 @@ describe('hasSavedHands', () => {
   })
 
   it('is false when the storage cannot be read', () => {
-    const broken: HandsStorage = {
+    const broken: SettingStorage = {
       getItem: () => {
         throw new Error('no storage')
       },

@@ -27,9 +27,6 @@ export interface TempoSetting {
   auto: boolean
 }
 
-/** The part of localStorage we use. Any object with these two methods works. */
-export type TempoStorage = SettingStorage
-
 const DEFAULT_SETTING: TempoSetting = { percent: DEFAULT_TEMPO, auto: true }
 
 /** The step closest to a number. Anything that is not finite gives the default. A tie goes to the lower step. */
@@ -62,35 +59,24 @@ export function speedOf(percent: number): number {
   return percent / 100
 }
 
-/**
- * A run went well when at least 90 percent of the notes were hit and Bar had at most one slip
- * per ten notes, with at least one allowed (so a 5-note run may have 1 wrong key).
- * Any negative or non-finite count, or no notes at all, is not a good run.
- * Integer arithmetic only: wrong * 10 <= max(10, total) is wrong <= max(1, total / 10).
- */
-export function wentWell(summary: RunSummary): boolean {
-  const { total, hit, wrong } = summary
-  const counts = [total, hit, wrong]
-  if (!counts.every((n) => Number.isFinite(n) && n >= 0)) return false
-  if (total <= 0) return false
-  return hit * 10 >= total * 9 && wrong * 10 <= Math.max(10, total)
-}
-
 /** Clean rounds in a row before the tempo steps up. */
 export const CLEAN_ROUNDS_TO_STEP_UP = 2
 
 /**
- * A clean round: wentWell, and in Play along also at least 70 percent of the hit notes on time (counts compared).
- * No wrong key at all.
+ * The one rule for a clean round, used by the tempo step-up, the next-step line and the "Clean run." line:
+ * - at least 90 percent of the notes hit (counts compared, never rounded percents);
+ * - no wrong key at all (so a section of 4 notes or fewer allows no slip either);
+ * - in Play along also at least 70 percent of the hit notes on time.
+ * Any negative or non-finite count, or no notes at all, is not clean. Integer arithmetic only.
  */
 export function roundWasClean(summary: RunSummary, mode: 'watch' | 'learn'): boolean {
-  if (!wentWell(summary)) return false
-  // A clean round has no wrong key (so a section of 4 notes or fewer allows no slip either).
-  if (summary.wrong !== 0) return false
+  const { total, hit, wrong } = summary
+  if (![total, hit, wrong].every((n) => Number.isFinite(n) && n >= 0)) return false
+  if (total <= 0 || hit * 10 < total * 9 || wrong !== 0) return false
   if (mode === 'watch') {
     const onTime = summary.onTime
     if (onTime === undefined || !Number.isFinite(onTime) || onTime < 0) return false
-    return onTime * 10 >= summary.hit * 7
+    return onTime * 10 >= hit * 7
   }
   return true
 }
@@ -120,7 +106,7 @@ export function stepUpAfterRun(
 const keyFor = (songId: string): string => `tempo:${songId}`
 
 /** The saved tempo for a song. Missing or bad data gives the default (50 percent) and auto on. */
-export function loadTempo(storage: TempoStorage, songId: string): TempoSetting {
+export function loadTempo(storage: SettingStorage, songId: string): TempoSetting {
   const saved = readSetting<TempoSetting>(storage, keyFor(songId), (parsed) => {
     if (typeof parsed !== 'object' || parsed === null) return undefined
     const { percent, auto } = parsed as { percent?: unknown; auto?: unknown }
@@ -131,12 +117,12 @@ export function loadTempo(storage: TempoStorage, songId: string): TempoSetting {
 }
 
 /** Save the tempo for a song. Storage errors are ignored. */
-export function saveTempo(storage: TempoStorage, songId: string, value: TempoSetting): void {
+export function saveTempo(storage: SettingStorage, songId: string, value: TempoSetting): void {
   const setting: TempoSetting = { percent: nearestTempo(value.percent), auto: value.auto }
   writeSetting(storage, keyFor(songId), setting)
 }
 
 /** True when a tempo setting has been saved for the song. Storage that cannot be read counts as not saved. */
-export function hasSavedTempo(storage: TempoStorage, songId: string): boolean {
+export function hasSavedTempo(storage: SettingStorage, songId: string): boolean {
   return readText(storage, keyFor(songId)) !== null
 }
