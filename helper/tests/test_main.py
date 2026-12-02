@@ -24,6 +24,20 @@ def req(i, cmd, args=None):
 
 
 class LoopTests(unittest.TestCase):
+    def test_a_user_error_sentence_reaches_the_reply(self):
+        class UserError(Exception):
+            pass
+
+        def boom(args, progress):
+            raise UserError("That link is not a YouTube video.")
+
+        main.COMMANDS["boom"] = boom
+        try:
+            replies, _ = run_lines(req(1, "boom"))
+        finally:
+            del main.COMMANDS["boom"]
+        self.assertEqual(replies[0]["error"], "That link is not a YouTube video.")
+
     def test_ping_reports_versions(self):
         replies, _ = run_lines(req(1, "ping"))
         self.assertEqual(len(replies), 1)

@@ -134,9 +134,13 @@ def run(stdin, out, guard_stdout=False):
             try:
                 result = handler(args, progress)
                 _send(out, {"id": req_id, "ok": True, "result": result})
-            except Exception:
-                traceback.print_exc(file=sys.stderr)
-                _fail(out, req_id, "That command failed.")
+            except Exception as error:
+                # A UserError carries a plain sentence for Bar; anything else stays generic (the details go to stderr).
+                if type(error).__name__ == "UserError" and isinstance(str(error), str) and 0 < len(str(error)) < 300:
+                    _fail(out, req_id, str(error))
+                else:
+                    traceback.print_exc(file=sys.stderr)
+                    _fail(out, req_id, "That command failed.")
     finally:
         sys.stdout = real_stdout
 
