@@ -1,11 +1,27 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { SongClock } from '../falling/clock'
 import { correction } from '../falling/follow'
+import type { SongLoop } from '../../../shared/audio'
 import { engineStart, type Mode } from '../../../shared/practice'
 import { leadInEnd, soundIsRunning, SOUND_OFF, type Activity } from './playState'
 import type { PlaySettings } from './usePlaySettings'
 
 type SongEvents = PlaySettings['plan']['events']
+
+/**
+ * The range the engine repeats while Listen loops a section, in engine milliseconds (song time divided by the speed).
+ * It starts where a round starts on the clock (the lead-in before the section), not at the section's first bar, so that
+ * when the engine wraps by itself and the clock jumps back to the same place, both show the same moment. The engine
+ * cannot start before time 0, so a round that would begin in the lead-in before the song starts at 0 (`loopStartS`).
+ */
+export function listenLoop(roundStartS: number, sectionEndS: number, spd: number): SongLoop {
+  return { startMs: Math.round((loopStartS(roundStartS) * 1000) / spd), endMs: Math.round((sectionEndS * 1000) / spd) }
+}
+
+/** Where the clock goes back to at the end of a Listen round: the round start, but never before time 0 (the engine's loop cannot start there). */
+export function loopStartS(roundStartS: number): number {
+  return Math.max(0, roundStartS)
+}
 
 // The engine song of the Listen mode: asking the native engine to play the song, stopping it, restarting it after a
 // change, and keeping the clock in step with the engine's position. Sound runs in the engine, never here; this only
@@ -36,12 +52,15 @@ export function useListenEngine({
   // `leadInTimer` starts the engine song when the lead-in (before time 0) ends.
   const session = useRef(0)
   const leadInTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // The loop the engine was asked to repeat (undefined: none), kept so the position check reads a wrapping position right.
+  const activeLoop = useRef<SongLoop | undefined>(undefined)
 
   // Stops the engine song and any start that is still waiting. Silent when nothing plays.
   const stopListening = useCallback(() => {
     session.current++
     clearTimeout(leadInTimer.current)
     leadInTimer.current = undefined
+    activeLoop.current = undefined
     setHeard(undefined)
     window.pianoLearner.song.stop().then(
       () => undefined,
@@ -55,10 +74,12 @@ export function useListenEngine({
   }, [stopListening])
 
   // Starts the engine song at the clock position, at tempo `spd` (a fraction). Also used to restart it after a tempo change.
-  const startListening = useCallback((spd: number, events: SongEvents) => {
+  // With `loop` the engine repeats that range by itself: nothing restarts it at the end of a round.
+  const startListening = useCallback((spd: number, events: SongEvents, loop?: SongLoop) => {
     const mine = ++session.current
     clearTimeout(leadInTimer.current)
     leadInTimer.current = undefined
+    activeLoop.current = loop
     setHeard(undefined)
     setSilentLast(false)
     setMode('listen')
@@ -84,7 +105,7 @@ export function useListenEngine({
       clock.play(spd)
     }
     const send = (fromMs: number): void => {
-      window.pianoLearner.song.play(events, fromMs).then(answer, () =>
+      window.pianoLearner.song.play(events, fromMs, loop).then(answer, () =>
         answer({ ok: false, error: 'The song could not start.' })
       )
     }
@@ -130,11 +151,11 @@ export function useListenEngine({
   // Listen again from the clock (or from `seekToS`): the clock waits until the engine answers, then both go on.
   // One place for what a tempo change, a hands change, a loop change and the end of a Listen round all do.
   const restartListen = useCallback(
-    (spd: number, events: SongEvents, seekToS?: number) => {
+    (spd: number, events: SongEvents, seekToS?: number, loop?: SongLoop) => {
       clock.pause()
       stopListening()
       if (seekToS !== undefined) clock.seek(seekToS)
-      startListening(spd, events)
+      startListening(spd, events, loop)
     },
     [clock, stopListening, startListening]
   )
@@ -148,7 +169,10 @@ export function useListenEngine({
       window.pianoLearner.song.position().then(
         (reply) => {
           if (!reply.ok || mine !== session.current || !clock.isPlaying) return
-          const next = correction(clockAtAsk, reply.positionMs, undefined, speedRef.current)
+          // With a loop the engine position wraps by itself, and the distance is measured round the section.
+          const loop = activeLoop.current
+          const spd = speedRef.current
+          const next = correction(clockAtAsk, reply.positionMs, undefined, spd, loop === undefined ? undefined : { startS: (loop.startMs / 1000) * spd, endS: (loop.endMs / 1000) * spd })
           if (next !== undefined) clock.seek(next)
         },
         () => undefined

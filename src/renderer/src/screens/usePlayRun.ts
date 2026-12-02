@@ -13,7 +13,7 @@ import { keysPressed, playView, type Activity } from './playState'
 import { isLeadInKey, learnRestartOffsetS, type Mode } from '../../../shared/practice'
 import { belowSixty, isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunResult, type ScoreMode, type StepAction } from '../../../shared/score'
 import { slipBars, type SlipBars } from '../../../shared/slips'
-import { useListenEngine } from './useListenEngine'
+import { listenLoop, useListenEngine } from './useListenEngine'
 import { useLoopRounds } from './useLoopRounds'
 import { useMatching } from './useMatching'
 import { useWaitForKey } from './useWaitForKey'
@@ -59,7 +59,7 @@ export function usePlayRun({
 }) {
   const {
     tempo, speed, speedRef, windowS, hands, loop, playedHands, barCount, measureStarts, looping, endLimit,
-    engineTimed, plan, matchNotes, otherNotes, waitSteps, beginFor, practiceStart, listenStart,
+    engineTimed, plan, span, matchNotes, otherNotes, waitSteps, beginFor, practiceStart, listenStart,
     keepTempo, keepHands, allMatchNotes
   } = settings
   const songEvents = plan.events
@@ -160,8 +160,9 @@ export function usePlayRun({
     // Listen plays the other hand too, so it starts from the beginning of the song (or the section), not the practice start.
     // After the end it begins again.
     if (activity === 'idle' || clock.nowSeconds() >= endLimit) clock.seek(listenStart)
-    startListening(speed, songEvents)
-  }, [activity, mode, clock, listenStart, endLimit, speed, songEvents, startListening, startFresh])
+    // With the loop on the engine repeats the section by itself (the events are the section's notes).
+    startListening(speed, songEvents, looping ? listenLoop(listenStart, span.endS, speed) : undefined)
+  }, [activity, mode, clock, listenStart, endLimit, speed, songEvents, looping, span, startListening, startFresh])
 
   const watch = useCallback(() => {
     if (activity === 'watch' && heard === undefined) return
@@ -306,13 +307,13 @@ export function usePlayRun({
       keepTempo({ percent, auto: tempo.auto })
       if (activity === 'listen' || activity === 'starting') {
         // Hold the clock where it is until the engine answers, then both go on at the new speed.
-        restartListen(spd, songEventsPlan(engineTimed, DEFAULT_VELOCITY, spd, playedHands).events)
+        restartListen(spd, songEventsPlan(engineTimed, DEFAULT_VELOCITY, spd, playedHands).events, undefined, looping ? listenLoop(listenStart, span.endS, spd) : undefined)
       } else {
         // Also when paused (a Learn step that waits for a key): the next play() uses the new speed.
         clock.setSpeed(spd)
       }
     },
-    [tempo, activity, clock, engineTimed, playedHands, keepTempo, restartListen, backToStart, tempoChangedByHand]
+    [tempo, activity, clock, engineTimed, playedHands, looping, listenStart, span, keepTempo, restartListen, backToStart, tempoChangedByHand]
   )
 
   // Bar picks the hand to practise, or whether the other hand is heard in Listen. Remembered for this song.
@@ -322,7 +323,7 @@ export function usePlayRun({
       if (next.choice === hands.choice && next.other === hands.other) return
       keepHands(next)
       const listenAgain = (): void =>
-        restartListen(speedRef.current, songEventsPlan(engineTimed, DEFAULT_VELOCITY, speedRef.current, engineHands(next.choice, next.other)).events)
+        restartListen(speedRef.current, songEventsPlan(engineTimed, DEFAULT_VELOCITY, speedRef.current, engineHands(next.choice, next.other)).events, undefined, looping ? listenLoop(listenStart, span.endS, speedRef.current) : undefined)
       const listenRuns = activity === 'listen' || activity === 'starting'
       if (next.choice === hands.choice) {
         // Only the other hand's sound changed: it matters in Listen alone.
@@ -340,7 +341,7 @@ export function usePlayRun({
         setActivity('idle')
       }
     },
-    [hands, activity, clock, keepHands, engineTimed, beginFor, loop, stopListening, restartListen, speedRef, startFresh]
+    [hands, activity, clock, keepHands, engineTimed, beginFor, loop, looping, listenStart, span, stopListening, restartListen, speedRef, startFresh]
   )
 
   // The result card's loop button on a finished run: the loop is set to the bars with the most slips, then the mode that ran starts

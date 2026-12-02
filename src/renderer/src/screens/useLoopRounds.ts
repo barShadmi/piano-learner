@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import type { SongLoop } from '../../../shared/audio'
 import { clampLoop, inSection, loopSpan, type LoopSetting } from '../../../shared/loop'
 import { CLEAN_ROUNDS_TO_STEP_UP, nearestTempo, roundWasClean, speedOf, type RunSummary, type TempoSetting } from '../../../shared/tempo'
 import { learnRestartOffsetS, nextTempoAfterRun, type Mode, type StepNote } from '../../../shared/practice'
 import { SongClock } from '../falling/clock'
 import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
 import type { Activity } from './playState'
+import { listenLoop, loopStartS } from './useListenEngine'
 import type { PlaySettings } from './usePlaySettings'
 
 /** The newest values of the run, read by timers and by the waiter, which can run before the next render. */
@@ -48,7 +50,7 @@ export function useLoopRounds({
   }
   /** True when no Learn step is left to wait for. */
   waiterDone: MutableRefObject<() => boolean>
-  restartListen: (spd: number, events: PlaySettings['plan']['events'], seekToS?: number) => void
+  restartListen: (spd: number, events: PlaySettings['plan']['events'], seekToS?: number, loop?: SongLoop) => void
   stopListening: () => void
   setActivity: Dispatch<SetStateAction<Activity>>
   setRound: Dispatch<SetStateAction<number>>
@@ -126,15 +128,21 @@ export function useLoopRounds({
   )
 
   // The end of one round of the loop: the next round starts at once, from the start of the section. A good Watch or
-  // Learn round steps the tempo up first (not when Bar changed it during the round). Listen starts the engine song again.
+  // Learn round steps the tempo up first (not when Bar changed it during the round). Listen leaves the engine alone: it
+  // repeats the section by itself, and only the clock jumps back.
   const endRound = useCallback(() => {
     const now = latestRef.current
     if (!now.looping) return
     if (now.activity !== 'watch' && now.activity !== 'learn' && now.activity !== 'listen') return
     setRound((n) => n + 1)
     if (now.activity === 'listen') {
-      // The same restart as a tempo change: the clock waits at the start until the engine answers.
-      restartListen(speedRef.current, now.songEvents, now.listenStart)
+      // The engine has already wrapped on its own, to the round start (see listenLoop). The clock goes back to the same place,
+      // plus the time it ran past the end before this was noticed (the timer looks every 25 ms): the engine wrapped at the
+      // true end, so it is that far into the new round. Without it the clock would sit up to 25 ms behind the engine.
+      const length = now.endLimit - loopStartS(now.listenStart)
+      const late = Math.min(Math.max(clock.nowSeconds() - now.endLimit, 0), length > 0 ? length : 0)
+      clock.seek(loopStartS(now.listenStart) + late)
+      // The clock keeps playing through the seek. The matcher and the waiter do nothing in Listen.
       return
     }
     // Every note nobody played is now missed, and the counts are read at once (not after the next render).
@@ -148,7 +156,7 @@ export function useLoopRounds({
     restartMatching(now.activity === 'learn' ? now.practiceStart + learnRestartOffsetS(windowS) : now.practiceStart)
     restartWaiter(now.practiceStart)
     clock.play(spd)
-  }, [clock, restartListen, finishMatching, readSummary, settleTempo, restartMatching, restartWaiter, latestRef, speedRef, windowS, setRound, changedByHand])
+  }, [clock, finishMatching, readSummary, settleTempo, restartMatching, restartWaiter, latestRef, speedRef, windowS, setRound, changedByHand])
 
   // The clock is playing and has reached the end of the section. Safe to call from every place that sees the end
   // (the 25 ms timer, the frame loop, the sheet's timer): the first call jumps back, and then the clock is no longer
@@ -193,7 +201,8 @@ export function useLoopRounds({
       setRound(1)
       if (activity === 'listen' || activity === 'starting') {
         const sectionTimed = { ...timed, notes: inSection(timed.notes, section) }
-        restartListen(speedRef.current, songEventsPlan(sectionTimed, DEFAULT_VELOCITY, speedRef.current, playedHands).events, listenStartFor(section))
+        const roundStart = listenStartFor(section)
+        restartListen(speedRef.current, songEventsPlan(sectionTimed, DEFAULT_VELOCITY, speedRef.current, playedHands).events, roundStart, listenLoop(roundStart, section.endS, speedRef.current))
       } else if (running) {
         // Watch or Learn: the matcher and the waiter start again with the new notes in the effect below, after the render.
         // Learn's clock may be stopped at a step: play() starts it again.

@@ -45,7 +45,7 @@ const SONG = 'canon-opening'
 let root: Root
 let host: HTMLElement
 let midiListeners: Array<(events: MidiEvent[]) => void>
-let playCalls: Array<[unknown, number]>
+let playCalls: Array<[unknown, number, { startMs: number; endMs: number } | undefined]>
 let stopCalls: number
 
 beforeEach(async () => {
@@ -66,8 +66,8 @@ beforeEach(async () => {
     },
     audio: { state: () => Promise.resolve({ phase: 'on' }) },
     song: {
-      play: (events: unknown, fromMs: number) => {
-        playCalls.push([events, fromMs])
+      play: (events: unknown, fromMs: number, loop?: { startMs: number; endMs: number }) => {
+        playCalls.push([events, fromMs, loop])
         return Promise.resolve({ ok: true })
       },
       stop: () => {
@@ -334,23 +334,148 @@ describe('Play with a loop: Learn', () => {
 })
 
 describe('Play with a loop: Listen', () => {
-  it('starts the engine song at the section and starts it again from there at every end', async () => {
+  it('sends one engine song with a loop that matches the section, its lead-in and the speed (100%)', async () => {
     seed('loop', { on: true, fromBar: 2, toBar: 2 })
     seed('tempo', { percent: 100, auto: true })
     await showPlay()
     await click(buttonNamed('Listen'))
     await run(100)
     expect(playCalls).toHaveLength(1)
+    // The clock starts one second before bar 2 (2.4 s), and the engine repeats from there to the end of the bar (4.8 s),
+    // so the clock and the engine wrap to the same place.
     expect(playCalls[0][1]).toBe(1400)
-    await until(() => playCalls.length === 2)
-    expect(playCalls[1][1]).toBe(1400)
-    expect(stopCalls).toBeGreaterThanOrEqual(1)
-    expect(text()).toContain('Round 2')
+    expect(playCalls[0][2]).toEqual({ startMs: 1400, endMs: 4800 })
     // Only the section is sent to the engine, so the next bar is never heard.
-    const events = playCalls[1][0] as Array<{ timeMs: number }>
+    const events = playCalls[0][0] as Array<{ timeMs: number }>
     expect(events.length).toBeGreaterThan(0)
     expect(Math.min(...events.map((e) => e.timeMs))).toBeGreaterThanOrEqual(2400)
     expect(Math.max(...events.map((e) => e.timeMs))).toBeLessThanOrEqual(4800)
+  })
+
+  it('stretches the loop bounds with the speed (50%)', async () => {
+    seed('loop', { on: true, fromBar: 2, toBar: 2 })
+    seed('tempo', { percent: 50, auto: false })
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    await run(100)
+    expect(playCalls).toHaveLength(1)
+    expect(playCalls[0][1]).toBe(2800)
+    expect(playCalls[0][2]).toEqual({ startMs: 2800, endMs: 9600 })
+  })
+
+  it('a section that starts with the song loops from the engine start (time 0), never from a negative time', async () => {
+    seed('loop', { on: true, fromBar: 1, toBar: 1 })
+    seed('tempo', { percent: 100, auto: true })
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    // The lead-in: the engine starts when the clock reaches 0.
+    await until(() => playCalls.length === 1, 5000)
+    expect(playCalls[0][1]).toBe(0)
+    expect(playCalls[0][2]?.startMs).toBe(0)
+    expect(playCalls[0][2]?.endMs).toBe(2400)
+  })
+
+  it('at the end of a round Listen counts the round and sends no second engine song and no stop', async () => {
+    seed('loop', { on: true, fromBar: 2, toBar: 2 })
+    seed('tempo', { percent: 100, auto: true })
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    await run(100)
+    expect(playCalls).toHaveLength(1)
+    const stopsBefore = stopCalls
+    await until(() => text().includes('Round 2'))
+    await run(200)
+    expect(playCalls).toHaveLength(1)
+    expect(stopCalls).toBe(stopsBefore)
+    expect(buttonNamed(/Listen$/).getAttribute('aria-pressed')).toBe('true')
+    expect(text()).toContain('Playing with sound.')
+  })
+
+  it('keeps counting rounds in step with an engine that wraps on its own', async () => {
+    seed('loop', { on: true, fromBar: 2, toBar: 2 })
+    seed('tempo', { percent: 100, auto: true })
+    // An engine that follows the real rule: it plays on from `fromMs` and wraps from the loop end to the loop start.
+    // It runs 10 ms behind the clock (inside the 20 ms the clock tolerates).
+    const LAG_MS = 10
+    let begun = 0
+    const song = (window as unknown as { pianoLearner: { song: { play: (...a: unknown[]) => Promise<unknown>; position: () => Promise<unknown> } } }).pianoLearner.song
+    const basePlay = song.play
+    song.play = (...args: unknown[]) => {
+      begun = performance.now() + LAG_MS
+      return basePlay(...args)
+    }
+    song.position = () => {
+      const [, fromMs, loop] = playCalls[playCalls.length - 1]
+      const raw = fromMs + (performance.now() - begun)
+      const at = raw >= loop!.endMs ? loop!.startMs + ((raw - loop!.endMs) % (loop!.endMs - loop!.startMs)) : raw
+      return Promise.resolve({ ok: true, positionMs: at })
+    }
+    const listenRound = (): number | undefined => {
+      const m = /Round (\d+)/.exec(text())
+      return m ? Number(m[1]) : undefined
+    }
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    // Rounds last 3.4 s: round 2 starts at 3.4 s and round 3 at 6.8 s. A wrong jump at a wrap would count another round.
+    await run(5000)
+    expect(listenRound()).toBe(2)
+    await run(2500)
+    expect(listenRound()).toBe(3)
+    await run(3000)
+    expect(listenRound()).toBe(4)
+    expect(playCalls).toHaveLength(1)
+  })
+
+  it('a tempo change in a Listen loop sends a new engine song with new bounds', async () => {
+    seed('loop', { on: true, fromBar: 2, toBar: 2 })
+    seed('tempo', { percent: 100, auto: false })
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    await run(300)
+    expect(playCalls).toHaveLength(1)
+    await click(buttonNamed(/^Slower/))
+    await run(300)
+    expect(text()).toContain('Speed 90%')
+    expect(playCalls).toHaveLength(2)
+    const loop = playCalls[1][2]!
+    expect(loop.startMs).toBe(Math.round(1400 / 0.9))
+    expect(loop.endMs).toBe(Math.round(4800 / 0.9))
+  })
+
+  it('changing the hands in a Listen loop sends a new engine song that still loops the section', async () => {
+    seed('loop', { on: true, fromBar: 2, toBar: 2 })
+    seed('tempo', { percent: 100, auto: false })
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    await run(300)
+    await click(buttonNamed(/^Hands: /))
+    await click([...host.querySelectorAll<HTMLInputElement>('input[name="play-other-hand"]')].find((r) => r.parentElement?.textContent === 'Mute it')!)
+    await run(300)
+    expect(playCalls).toHaveLength(2)
+    expect(playCalls[1][2]).toEqual({ startMs: 1400, endMs: 4800 })
+  })
+
+  it('turning the loop on while Listen runs sends the new section as a loop', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    await until(() => playCalls.length === 1, 5000)
+    expect(playCalls[0][2]).toBeUndefined()
+    await click(buttonNamed(/^Loop: /))
+    await click(host.querySelector('input[role="switch"]') as HTMLElement)
+    // The section starts with the song: the new round begins in the lead-in, and the engine starts at time 0.
+    await until(() => playCalls.length === 2, 5000)
+    expect(playCalls[1][2]).toBeDefined()
+    expect(playCalls[1][2]!.endMs).toBeGreaterThan(playCalls[1][2]!.startMs)
+  })
+
+  it('with the loop off Listen sends no loop', async () => {
+    seed('tempo', { percent: 100, auto: true })
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    await until(() => playCalls.length === 1, 5000)
+    expect(playCalls[0][2]).toBeUndefined()
   })
 })
 
@@ -491,6 +616,8 @@ describe('Play with a loop: edge cases', () => {
     expect(playCalls).toHaveLength(2)
     expect((playCalls[1][0] as unknown[]).length).toBeGreaterThan(sectionOnly)
     expect(playCalls[1][1]).toBeGreaterThan(1000)
+    expect(playCalls[0][2]).toBeDefined()
+    expect(playCalls[1][2]).toBeUndefined()
   })
 
   it('the falling notes get only the notes of the section while the loop is on, and all of them when it is off', async () => {
