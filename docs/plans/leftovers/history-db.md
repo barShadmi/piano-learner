@@ -16,3 +16,8 @@ H1 (builder-plus, hard): `src/main/historyDb.ts` + `historyDb.test.ts` (tests fi
 H2 (builder-plus): `ipc.ts`, `preload/index.ts`, `index.d.ts`, `index.test.ts`, `src/main/index.ts` (open the db at start, close at quit) — channels `storage:all` (sync, ipcMain.on with event.returnValue), `storage:set`, `storage:remove`, `history:add` (invoke), `history:list` (invoke).
 H3 (builder): `src/renderer/src/appStorage.ts` (+test; cache, fallback, migration), `src/shared/localSetting.ts` (optional removeItem), `lessons/progress.ts` (+tests), `usePlayRun.ts` (addRun after a finished run, only when the run counted).
 Acceptance: vitest for each file, `npx tsc --noEmit -p tsconfig.web.json` and node project, `npx eslint . --max-warnings 0`, `npx electron-vite build`, existing e2e `lessons-library` and `play-learn` still pass.
+
+## Fixed interfaces (so H1, H2 and H3 can run at the same time)
+- `src/shared/history.ts` (already written by the lead): `RunInput`, `HistoryRun`, `StorageSnapshot`.
+- `src/main/historyDb.ts` exports `openHistoryDb(file: string): HistoryDb` where `HistoryDb` has `kvAll(): StorageSnapshot`, `kvSet(key: string, value: string): boolean`, `kvRemove(key: string): boolean`, `addRun(run: unknown): boolean` (validates, false when refused), `listRuns(songId: string | undefined, limit: number): HistoryRun[]`, `close(): void`. Every method catches its own errors.
+- Preload: `window.piano.storage = { all(): StorageSnapshot; set(key: string, value: string): void; remove(key: string): void }` and `window.piano.history = { addRun(run: RunInput): Promise<boolean>; listRuns(songId?: string, limit?: number): Promise<HistoryRun[]> }`.
