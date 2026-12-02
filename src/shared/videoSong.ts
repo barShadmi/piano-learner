@@ -1,0 +1,225 @@
+// Turns the notes read from a falling-note video (in seconds) into a Song (in beats):
+// finds the tempo, lines the notes up on a grid, and builds 4/4 bars.
+// Pure TypeScript: no screen code and no Node APIs.
+import type { Hand, Measure, Note, Song, SongSource } from './song'
+
+/** One note as the video scan reports it. */
+export interface VideoNote {
+  /** MIDI note number */
+  pitch: number
+  startS: number
+  endS: number
+  hand: Hand
+}
+
+export interface VideoSongOptions {
+  title: string
+  source: Extract<SongSource, { kind: 'video' }>
+  /** Song id. Missing means a new random one. */
+  id?: string
+}
+
+export interface VideoSongResult {
+  song: Song
+  /** The tempo found, whole quarter notes per minute, 50..140. */
+  bpm: number
+  /** 0..1: how well the notes sat on the beat grid. Low means the tempo is a guess. */
+  quality: number
+}
+
+const MIN_BPM = 50
+const MAX_BPM = 140
+const DEFAULT_BPM = 100
+/** Notes of one hand that start this close together (seconds) are one chord. */
+const CHORD_WINDOW_S = 0.055
+/** Starts snap to a sixteenth note, which is a quarter of a beat. */
+const STEP = 0.25
+/** The tempo search looks at an eighth-note grid, which is half a beat. */
+const SEARCH_STEP = 0.5
+/** A tiny push towards slower tempos when two fit equally well. */
+const SLOW_PREFERENCE = 0.0004
+/** Note lengths in beats: sixteenth up to two bars. */
+/** Note ends in videos come a little early: a note shows about this share of its true length. */
+const SHOWN_LENGTH = 0.9
+const DURATIONS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8]
+
+interface Cluster {
+  hand: Hand
+  time: number
+  members: VideoNote[]
+}
+
+function usable(n: VideoNote): boolean {
+  return (
+    Number.isFinite(n.startS) &&
+    Number.isFinite(n.endS) &&
+    n.endS > n.startS &&
+    Number.isInteger(n.pitch) &&
+    n.pitch >= 21 &&
+    n.pitch <= 108 &&
+    (n.hand === 'left' || n.hand === 'right')
+  )
+}
+
+/** Groups notes of one hand whose starts are almost the same, so a chord is quantised as one. */
+function clusterChords(notes: VideoNote[]): Cluster[] {
+  const clusters: Cluster[] = []
+  for (const hand of ['left', 'right'] as const) {
+    const own = notes.filter((n) => n.hand === hand).sort((a, b) => a.startS - b.startS)
+    let current: VideoNote[] = []
+    const flush = (): void => {
+      if (current.length === 0) return
+      const time = current.reduce((sum, n) => sum + n.startS, 0) / current.length
+      clusters.push({ hand, time, members: current })
+      current = []
+    }
+    for (const n of own) {
+      if (current.length > 0 && n.startS - current[0].startS > CHORD_WINDOW_S) flush()
+      current.push(n)
+    }
+    flush()
+  }
+  return clusters.sort((a, b) => a.time - b.time)
+}
+
+interface Fit {
+  /** Time of a grid line, seconds */
+  phase: number
+  /** Mean distance to the nearest grid line, as a share of the grid step (0..0.5) */
+  error: number
+}
+
+/** Best grid of the given step for these times: the typical phase, and how far notes are off it. */
+function fitGrid(times: number[], step: number): Fit {
+  let sin = 0
+  let cos = 0
+  for (const t of times) {
+    const a = (2 * Math.PI * t) / step
+    sin += Math.sin(a)
+    cos += Math.cos(a)
+  }
+  const phase = ((Math.atan2(sin, cos) / (2 * Math.PI)) * step + step) % step
+  let total = 0
+  for (const t of times) {
+    const k = Math.round((t - phase) / step)
+    total += Math.abs(t - phase - k * step) / step
+  }
+  return { phase, error: total / times.length }
+}
+
+function newId(): string {
+  return globalThis.crypto.randomUUID()
+}
+
+export function songFromVideoNotes(input: VideoNote[], options: VideoSongOptions): VideoSongResult {
+  const notes = input.filter(usable)
+  const clusters = clusterChords(notes)
+  const times = clusters.map((c) => c.time)
+  const distinct = new Set(times.map((t) => Math.round(t * 1000))).size
+
+  let bpm = DEFAULT_BPM
+  let quality = 0
+  if (distinct >= 2) {
+    let bestScore = Infinity
+    let bestError = 0.5
+    for (let b = MIN_BPM; b <= MAX_BPM; b++) {
+      const step = (60 / b) * SEARCH_STEP
+      const { error } = fitGrid(times, step)
+      const score = error + SLOW_PREFERENCE * (b - MIN_BPM)
+      if (score < bestScore) {
+        bestScore = score
+        bestError = error
+        bpm = b
+      }
+    }
+    // Random starts give an error of 0.25. Very few notes can fit by luck, so they count for less.
+    const fit = Math.max(0, Math.min(1, 1 - 4 * bestError))
+    quality = fit * Math.min(1, distinct / 8)
+  }
+
+  const beatS = 60 / bpm
+  const gridS = beatS * SEARCH_STEP
+  let t0 = 0
+  if (times.length > 0) {
+    const { phase } = fitGrid(times, gridS)
+    t0 = phase + Math.round((times[0] - phase) / gridS) * gridS
+  }
+  const stepS = beatS * STEP
+
+  // Snap every chord to the grid, then list its notes.
+  interface Placed {
+    pitch: number
+    start: number
+    length: number
+    hand: Hand
+    confidence: number
+  }
+  const placed: Placed[] = []
+  for (const c of clusters) {
+    const start = Math.max(0, Math.round((c.time - t0) / stepS)) * STEP
+    for (const n of c.members) {
+      const off = Math.abs(n.startS - (t0 + start * beatS))
+      placed.push({
+        pitch: n.pitch,
+        start,
+        length: (n.endS - c.time) / beatS / SHOWN_LENGTH,
+        hand: n.hand,
+        confidence: Math.max(0, Math.min(1, 1 - off / (stepS / 2)))
+      })
+    }
+  }
+
+  // One note per key at a time: of two notes that start together keep the longer, and
+  // cut each note off where the next one on the same key begins.
+  const byPitch = new Map<number, Placed[]>()
+  for (const p of placed) {
+    const list = byPitch.get(p.pitch) ?? []
+    list.push(p)
+    byPitch.set(p.pitch, list)
+  }
+  const finished: Note[] = []
+  for (const list of byPitch.values()) {
+    list.sort((a, b) => a.start - b.start || b.length - a.length)
+    const kept = list.filter((p, i) => i === 0 || p.start > list[i - 1].start)
+    kept.forEach((p, i) => {
+      const next = kept[i + 1]
+      const wanted = p.length
+      let duration = DURATIONS.reduce((best, d) =>
+        Math.abs(d - wanted) < Math.abs(best - wanted) ? d : best
+      )
+      if (next !== undefined) duration = Math.min(duration, next.start - p.start)
+      finished.push({
+        id: '',
+        pitch: p.pitch,
+        start: p.start,
+        duration,
+        hand: p.hand,
+        confidence: p.confidence
+      })
+    })
+  }
+  finished.sort((a, b) => a.start - b.start || a.pitch - b.pitch)
+  finished.forEach((n, i) => {
+    n.id = `n${i + 1}`
+  })
+
+  const lastBeat = finished.reduce((end, n) => Math.max(end, n.start + n.duration), 0)
+  const measureCount = Math.max(1, Math.ceil(lastBeat / 4))
+  const measures: Measure[] = Array.from({ length: measureCount }, (_, index) => ({
+    index,
+    start: index * 4,
+    timeSignature: { beats: 4, beatUnit: 4 }
+  }))
+
+  const song: Song = {
+    formatVersion: 1,
+    id: options.id ?? newId(),
+    title: options.title,
+    keyFifths: 0,
+    measures,
+    tempos: [{ start: 0, bpm }],
+    notes: finished,
+    source: options.source
+  }
+  return { song, bpm, quality }
+}

@@ -64,6 +64,16 @@ interface SimplifyBridge {
   onProgress(callback: (event: unknown) => void): () => void
 }
 
+interface VideoBridge {
+  pick(): Promise<unknown>
+  download(url: string): Promise<unknown>
+  probe(videoId: string): Promise<unknown>
+  frame(videoId: string, timeS: number): Promise<unknown>
+  scan(videoId: string, calibration: unknown): Promise<unknown>
+  cancel(): Promise<unknown>
+  onProgress(callback: (event: unknown) => void): () => void
+}
+
 interface StorageBridge {
   all(): Record<string, string>
   set(key: string, value: string): void
@@ -81,6 +91,7 @@ let scans: ScansBridge
 let scanner: ScannerBridge
 let simplify: SimplifyBridge
 let songs: SongsBridge
+let video: VideoBridge
 
 beforeAll(async () => {
   await import('./index')
@@ -90,6 +101,7 @@ beforeAll(async () => {
   scanner = (bridge.api as { scanner: ScannerBridge }).scanner
   songs = (bridge.api as { songs: SongsBridge }).songs
   simplify = (bridge.api as { simplify: SimplifyBridge }).simplify
+  video = (bridge.api as { video: VideoBridge }).video
 })
 
 beforeEach(() => {
@@ -219,6 +231,37 @@ describe('simplify bridge', () => {
 
     stop()
     expect(bridge.removeListener).toHaveBeenCalledWith('simplify:progress', listener)
+  })
+})
+
+describe('video bridge', () => {
+  const VIDEO_ID = '6f1c2a3e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
+
+  it('sends only ids, a link, a time and the marks, and asks pick and cancel with no input', async () => {
+    await video.pick()
+    expect(bridge.invoke).toHaveBeenLastCalledWith('video:pick', undefined)
+    await video.cancel()
+    expect(bridge.invoke).toHaveBeenLastCalledWith('video:cancel', undefined)
+    await video.download('https://youtu.be/abc')
+    expect(bridge.invoke).toHaveBeenLastCalledWith('video:download', { url: 'https://youtu.be/abc' })
+    await video.probe(VIDEO_ID)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('video:probe', { videoId: VIDEO_ID })
+    await video.frame(VIDEO_ID, 2.5)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('video:frame', { videoId: VIDEO_ID, timeS: 2.5 })
+    const calibration = { firstPitch: 21 }
+    await video.scan(VIDEO_ID, calibration)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('video:scan', { videoId: VIDEO_ID, calibration })
+  })
+
+  it('gives each progress event to the callback without the electron event, and returns an unsubscribe', () => {
+    const seen: unknown[] = []
+    const stop = video.onProgress((event) => seen.push(event))
+    const [channel, listener] = bridge.on.mock.calls[0]
+    expect(channel).toBe('video:progress')
+    listener({ sender: 'electron internals' }, { videoId: VIDEO_ID, progress: 0.5 })
+    expect(seen).toEqual([{ videoId: VIDEO_ID, progress: 0.5 }])
+    stop()
+    expect(bridge.removeListener).toHaveBeenCalledWith('video:progress', listener)
   })
 })
 

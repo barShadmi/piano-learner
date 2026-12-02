@@ -2,6 +2,16 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { MidiEvent, SongEvent, SongLoop, StartConfig, ToneArgs } from '../shared/audio'
 import type { SoundSettings } from '../shared/settings'
 import type { Draft } from '../shared/review'
+import type {
+  Calibration,
+  VideoCancelReply,
+  VideoDownloadReply,
+  VideoFrameReply,
+  VideoPickReply,
+  VideoProbeReply,
+  VideoProgress,
+  VideoScanReply
+} from '../shared/video'
 import type { HistoryRun, RunInput, StorageSnapshot } from '../shared/history'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
 import type {
@@ -177,7 +187,27 @@ const simplify = {
   }
 }
 
-// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, storage, history, song, songs, scans, scanner and simplify.
+// Video import. The screens hold a video id and never a path: the main process opens the dialog, keeps the
+// path, and checks every link, time and mark. Progress arrives as events; onProgress returns a function that stops listening.
+const video = {
+  pick: (): Promise<VideoPickReply> => ipcRenderer.invoke('video:pick'),
+  download: (url: string): Promise<VideoDownloadReply> => ipcRenderer.invoke('video:download', { url }),
+  probe: (videoId: string): Promise<VideoProbeReply> => ipcRenderer.invoke('video:probe', { videoId }),
+  frame: (videoId: string, timeS: number): Promise<VideoFrameReply> =>
+    ipcRenderer.invoke('video:frame', { videoId, timeS }),
+  scan: (videoId: string, calibration: Calibration): Promise<VideoScanReply> =>
+    ipcRenderer.invoke('video:scan', { videoId, calibration }),
+  cancel: (): Promise<VideoCancelReply> => ipcRenderer.invoke('video:cancel'),
+  onProgress: (callback: (event: VideoProgress) => void): (() => void) => {
+    const listener = (_event: unknown, progress: VideoProgress): void => callback(progress)
+    ipcRenderer.on('video:progress', listener)
+    return () => {
+      ipcRenderer.removeListener('video:progress', listener)
+    }
+  }
+}
+
+// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, storage, history, song, songs, scans, scanner, simplify and video.
 const api = {
   version: '0.0.1',
   audio,
@@ -191,6 +221,7 @@ const api = {
   scans,
   scanner,
   simplify,
+  video,
   ...(forcedTheme ? { forcedTheme } : {})
 }
 

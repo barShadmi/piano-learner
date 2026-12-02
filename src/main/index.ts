@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, Menu, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron'
 import { delimiter, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isAppUrl } from './appUrl'
@@ -23,6 +23,9 @@ import {
 import { openHistoryDb, type HistoryDb } from './historyDb'
 import { runImportInWorker } from './import/runInWorker'
 import { loadSettings } from './settingsStore'
+import { createHelper, type Helper } from './helper/helperProcess'
+import { helperPaths } from './helper/helperPaths'
+import { registerVideoIpc } from './video/videoIpc'
 
 // These three are for development and the screenshot script only.
 // A packaged app ignores them, so nobody can steer an installed app with them.
@@ -79,6 +82,22 @@ function stopReading(): void {
   simplifyRunner?.stop()
   simplifyRunner?.cleanupNow()
 }
+// The Python helper that reads videos (made on the first video request, stopped when the app quits).
+let videoHelper: Helper | undefined
+
+function getVideoHelper(): Helper {
+  videoHelper ??= createHelper(
+    helperPaths({
+      packaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath(),
+      platform: process.platform,
+      env: process.env
+    })
+  )
+  return videoHelper
+}
+
 // Bar's settings and run history (built when the app is ready, closed when it quits).
 let historyDb: HistoryDb | undefined
 // Stops the look at the sound output's health (set when the app is ready).
@@ -138,6 +157,7 @@ function createWindow(): void {
   // Windows shutdown or log off skips before-quit, so give the piano its speakers back here too.
   win.on('session-end', () => {
     stopReading()
+    void videoHelper?.stop()
     audio.stopSong()
     audio.stopMidi()
     audio.stop()
@@ -274,6 +294,13 @@ if (!app.requestSingleInstanceLock()) {
       })
       simplifyRunner = simplifier
       registerSimplifyIpc({ runner: simplifier })
+      // Video import: the file dialog, the download, still pictures and the note reading. The helper starts on first use.
+      registerVideoIpc(ipcMain, {
+        dialog,
+        getWindow: () => mainWindow,
+        helper: getVideoHelper,
+        userData: settingsFolder
+      })
       createWindow()
       // Load the piano sound, then open the sound output (after the window exists, so it never
       // delays the window). The output opens with the piano already there, so the first sound is
@@ -292,6 +319,7 @@ if (!app.requestSingleInstanceLock()) {
 
 app.on('before-quit', () => {
   stopReading()
+  void videoHelper?.stop()
   stopWatchingHealth?.()
   audio.stopSong()
   audio.stopMidi()

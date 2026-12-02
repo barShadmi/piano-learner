@@ -13,6 +13,16 @@ import type {
   ToneArgs,
   VolumeReply
 } from '../shared/audio'
+import type {
+  Calibration,
+  VideoCancelReply,
+  VideoDownloadReply,
+  VideoFrameReply,
+  VideoPickReply,
+  VideoProbeReply,
+  VideoProgress,
+  VideoScanReply
+} from '../shared/video'
 import type { LatencyClearReply, LatencyOpenReply, LatencyReply, LatencySaveReply } from '../shared/latency'
 import type { HistoryRun, RunInput, StorageSnapshot } from '../shared/history'
 import type { SettingsSetReply, SoundSettings } from '../shared/settings'
@@ -150,6 +160,22 @@ declare global {
         status(): Promise<SimplifyStatusReply>
         /** Progress events while Claude works. Returns a function that stops the listening. */
         onProgress(callback: (event: SimplifyProgress) => void): () => void
+      }
+      video: {
+        /** Opens the file dialog (mp4, mkv, webm, mov). Answers with an id, never a path. */
+        pick(): Promise<VideoPickReply>
+        /** Downloads a YouTube link into the app's own video folder. */
+        download(url: string): Promise<VideoDownloadReply>
+        /** Size, speed and length of a picked or downloaded video. */
+        probe(videoId: string): Promise<VideoProbeReply>
+        /** One still picture (JPEG bytes) at a time in seconds, with its size and the scale from the video. */
+        frame(videoId: string, timeS: number): Promise<VideoFrameReply>
+        /** Reads the falling notes using the marks. Progress arrives through onProgress. */
+        scan(videoId: string, calibration: Calibration): Promise<VideoScanReply>
+        /** Stops the video job that is running. The next request starts the helper again. */
+        cancel(): Promise<VideoCancelReply>
+        /** Progress events for downloads and scans. Returns a function that stops the listening. */
+        onProgress(callback: (event: VideoProgress) => void): () => void
       }
       midi: {
         status(): Promise<MidiStatusReply>
