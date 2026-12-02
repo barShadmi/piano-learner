@@ -93,3 +93,10 @@ Scores: code 9, design 8, student 9, teacher 8, words 9, accessibility 10, perfo
 - O2 (Blocking, teacher): right-hand hint gives "bring it over the thumb" for the thumb-under case. Two exact sentences (over, under), one paragraph per hand with the hand name, memoised in Play.tsx.
 - O3: Listen with sound off ends with "Song finished. The sound was off: press Open Sound, then Listen."
 - O4: staffInWords for any key signature; SheetView short-song catch resets cursor, comment fixed, test with a throw on step 2 of 3; listen-no-sound e2e waits on real progress, not a sleep.
+
+## Round 12 scores and fixes
+Scores: code 9, design 9, student 9, teacher 10, words 9, accessibility 9, performance 9. No Blocking item.
+- P1 (perf, code): short-song sheet cursor retries once per new step (failedTarget), comment fixed, test with an always-throwing next().
+- P2 (student, code): any silent Listen (sound off or engine refused the song) ends with "Song finished with no sound. Press Open Sound, then Listen." and the link; refusal test checks the end line.
+- P3 (code, words, design): hints travel as a string array (handHints) through PlayControls, HandsMenu, FingersMenu; right-hand hint uses "Going down, bring finger N over your thumb to the next key, and keep the thumb loose." / "Going up, pass your thumb under your hand to the next key." / both; Fingers panel shows the hints under the rows so the finger rows stay in view.
+- P4 (a11y, design): sharpWords turns any left-over ♯ into "sharp" for the spoken copy; lesson keyboard and staff share a left edge at 1920.
