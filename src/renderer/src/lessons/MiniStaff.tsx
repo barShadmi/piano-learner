@@ -63,15 +63,31 @@ function handPhrase(notes: StaffNotes): string {
   return pieces.join(', ')
 }
 
+// The order in which keys add sharps and flats.
+const SHARP_ORDER = ['F', 'C', 'G', 'D', 'A', 'E', 'B']
+const FLAT_ORDER = ['B', 'E', 'A', 'D', 'G', 'C', 'F']
+const COUNT_NUMBER_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven']
+
+// "Staff with two sharps at the start, F sharp and C sharp, and the notes." A key with no sharps or flats is just "Staff with the notes."
+function keyPhrase(keyFifths: number): string {
+  const count = Math.abs(keyFifths)
+  if (keyFifths === 0 || count >= COUNT_NUMBER_WORDS.length) return 'Staff with the notes.'
+  const sharps = keyFifths > 0
+  const letters = (sharps ? SHARP_ORDER : FLAT_ORDER).slice(0, count).map((letter) => `${letter} ${sharps ? 'sharp' : 'flat'}`)
+  const names =
+    letters.length === 1 ? letters[0] : `${letters.slice(0, -1).join(', ')} and ${letters[letters.length - 1]}`
+  const noun = sharps ? 'sharp' : 'flat'
+  const how = count === 1 ? `one ${noun}` : `${COUNT_NUMBER_WORDS[count]} ${noun}s`
+  return `Staff with ${how} at the start, ${names}, and the notes.`
+}
+
 // "Right hand: four eighth notes on C4, then a rest. Left hand: ..." Notes in the order they are played.
 export function staffInWords(notes: StaffNotes, keyFifths = 0): string {
   const part = (hand: 'right' | 'left'): string | undefined => {
     const mine = notes.filter((n) => n.hand === hand)
     return mine.length > 0 ? `${hand === 'right' ? 'Right hand' : 'Left hand'}: ${handPhrase(mine)}.` : undefined
   }
-  const opening =
-    keyFifths === 2 ? 'Staff with two sharps at the start, F sharp and C sharp, and the notes.' : 'Staff with the notes.'
-  return [opening, part('right'), part('left')].filter(Boolean).join(' ')
+  return [keyPhrase(keyFifths), part('right'), part('left')].filter(Boolean).join(' ')
 }
 
 // Puts the letter of each pitched note under it, as a lyric. A lyric goes last inside its note.

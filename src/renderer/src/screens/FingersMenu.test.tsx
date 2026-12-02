@@ -271,9 +271,11 @@ describe('FingersMenu', () => {
     await open()
     expect(host.textContent).not.toContain('let go of each note')
     await act(async () => {
-      root.render(<FingersMenu notes={notes} measures={measures} onChange={() => undefined} onResetBar={() => undefined} handHint="Left hand: let go of each note." />)
+      root.render(<FingersMenu notes={notes} measures={measures} onChange={() => undefined} onResetBar={() => undefined} handHint={'Left hand: let go of each note.\nRight hand: cross over.'} />)
     })
     expect(host.textContent).toContain('Left hand: let go of each note.')
+    const lines = [...host.querySelectorAll('p')].map((p) => p.textContent)
+    expect(lines).toEqual(expect.arrayContaining(['Left hand: let go of each note.', 'Right hand: cross over.']))
   })
 
   it('keys on the bar stepper: left and down go back, right and up go forward, Home and End jump, and the ends are respected', async () => {

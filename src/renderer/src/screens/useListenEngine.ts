@@ -30,6 +30,8 @@ export function useListenEngine({
 }) {
   // Plain reason when the engine could not play the song. The notes keep falling.
   const [heard, setHeard] = useState<string | undefined>(undefined)
+  // True when the last Listen ran with the sound off. Unlike `heard` it stays after the song ends, so the end line can say so.
+  const [silentLast, setSilentLast] = useState(false)
   // `session` changes whenever Listen starts or stops, so a late answer from an older press is ignored.
   // `leadInTimer` starts the engine song when the lead-in (before time 0) ends.
   const session = useRef(0)
@@ -58,6 +60,7 @@ export function useListenEngine({
     clearTimeout(leadInTimer.current)
     leadInTimer.current = undefined
     setHeard(undefined)
+    setSilentLast(false)
     setMode('listen')
     // Until the engine answers, Listen is pressed and the status says the sound is starting.
     setActivity('starting')
@@ -109,6 +112,7 @@ export function useListenEngine({
           // Still Listen (not Play along): no matching, no Missed count, no score at the end.
           setActivity('listen')
           setHeard(SOUND_OFF)
+          setSilentLast(true)
           clock.play(spd)
           return
         }
@@ -152,5 +156,5 @@ export function useListenEngine({
     return () => clearInterval(timer)
   }, [listening, clock, speedRef])
 
-  return { heard, stopListening, startListening, restartListen }
+  return { heard, silentLast, stopListening, startListening, restartListen }
 }

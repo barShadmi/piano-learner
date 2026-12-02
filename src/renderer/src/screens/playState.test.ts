@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leadInEnd, loopAriaLabel, loopLabel, loopLegend, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, NO_KEYS_LINE, FIRST_TIME_LINE, waitedKeys } from './playState'
+import { leadInEnd, loopAriaLabel, loopLabel, loopLegend, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, NO_KEYS_LINE, FIRST_TIME_LINE, waitedKeys, SILENT_END_LINE } from './playState'
 
 describe('loopLabel and loopLegend', () => {
   it('reads Loop: off when the loop is off, whatever the range', () => {
@@ -69,6 +69,23 @@ describe('playView', () => {
     const v = playView({ activity: 'finished' })
     expect(v.status).toBe('Song finished. Press Listen to hear it again.')
     expect(v.pauseDisabled).toBe(true)
+  })
+  it('says the sound was off, with the Open Sound link, when a Listen with no sound has finished', () => {
+    const v = playView({ activity: 'finished', mode: 'listen', silentEnd: true })
+    expect(v.status).toBe(SILENT_END_LINE)
+    expect(v.soundLink).toBe(true)
+    expect(v.listenPressed).toBe(true)
+    expect(v.pauseDisabled).toBe(true)
+  })
+  it('keeps "Press Listen to hear it again." with no link after a Listen that was heard', () => {
+    const v = playView({ activity: 'finished', mode: 'listen', silentEnd: false })
+    expect(v.status).toBe('Song finished. Press Listen to hear it again.')
+    expect(v.soundLink).toBe(false)
+  })
+  it('does not use the sound-off end line after a Watch that finished', () => {
+    const v = playView({ activity: 'finished', mode: 'watch', silentEnd: true })
+    expect(v.status).toBe('Song finished. Press Listen to hear it again.')
+    expect(v.soundLink).toBe(false)
   })
   it('shows the engine reason with the Sound link while the notes fall without sound', () => {
     const v = playView({ activity: 'watch', reason: SOUND_OFF })

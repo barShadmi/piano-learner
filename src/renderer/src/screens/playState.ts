@@ -42,6 +42,9 @@ export function soundIsRunning(state: { phase: 'starting' | 'on' | 'off' | 'fail
   return state.phase === 'on'
 }
 
+/** The finish line of a Listen run that had no sound (the sound was off). Says what to do: nothing was heard, so not "again". */
+export const SILENT_END_LINE = 'Song finished. The sound was off: press Open Sound, then Listen.'
+
 export interface PlayView {
   status: string
   listenPressed: boolean
@@ -52,14 +55,16 @@ export interface PlayView {
   listenClass: string
   watchClass: string
   learnClass: string
-  /** True when the status is the engine's reason, so the Sound link is shown. */
+  /** True when the status is the engine's reason or the sound-off finish line, so the Sound link is shown. */
   soundLink: boolean
 }
 
 // `mode` is the mode that ran last; it matters while paused and after the song has finished (that button stays lit).
-export function playView(state: { activity: Activity; reason?: string; mode?: Mode }): PlayView {
-  const { activity, reason, mode } = state
+// `silentEnd` is true when the last Listen run had no sound: its finish line then says the sound was off.
+export function playView(state: { activity: Activity; reason?: string; mode?: Mode; silentEnd?: boolean }): PlayView {
+  const { activity, reason, mode, silentEnd } = state
   const playing = activity === 'listen' || activity === 'watch' || activity === 'learn'
+  const silentFinish = reason === undefined && activity === 'finished' && mode === 'listen' && silentEnd === true
   let status = ''
   if (reason !== undefined) status = reason
   else if (activity === 'starting') status = 'Starting the sound…'
@@ -67,7 +72,7 @@ export function playView(state: { activity: Activity; reason?: string; mode?: Mo
   else if (activity === 'watch') status = 'You play along. The song is silent.'
   else if (activity === 'learn') status = 'Playing: it waits for you.'
   else if (activity === 'paused') status = 'Paused.'
-  else if (activity === 'finished') status = 'Song finished. Press Listen to hear it again.'
+  else if (activity === 'finished') status = silentFinish ? SILENT_END_LINE : 'Song finished. Press Listen to hear it again.'
   const listenPressed = activity === 'listen' || activity === 'starting' || ((activity === 'paused' || activity === 'finished') && mode === 'listen')
   const watchPressed = activity === 'watch' || ((activity === 'paused' || activity === 'finished') && mode === 'watch')
   const learnPressed = activity === 'learn' || ((activity === 'paused' || activity === 'finished') && mode === 'learn')
@@ -81,7 +86,7 @@ export function playView(state: { activity: Activity; reason?: string; mode?: Mo
     watchClass: watchPressed ? 'button' : 'button button-secondary',
     learnClass: learnPressed ? 'button' : 'button button-secondary',
     pauseDisabled: !playing,
-    soundLink: reason !== undefined
+    soundLink: reason !== undefined || silentFinish
   }
 }
 

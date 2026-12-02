@@ -69,9 +69,18 @@ export function leftHandHint(zones: HandZones, leftBeats?: readonly number[]): s
 
 type FingeredNote = { pitch: number; finger?: number; start?: number }
 
-function rightHandCrossText(finger: number | undefined): string {
-  const which = finger === 3 ? 'finger 3' : 'a finger'
-  return `Right hand: this song moves past five keys. Where ${which} follows your thumb, bring it over the thumb and keep the thumb loose. Follow the finger numbers.`
+const RIGHT_START = 'Right hand: this song uses more than five keys, so your fingers cross.'
+const RIGHT_END = 'Follow the R zone and the finger numbers.'
+
+function rightHandCrossText(over: number | undefined, under: boolean): string {
+  const which = over === 3 ? 'finger 3' : 'a finger'
+  if (over !== undefined && under) {
+    return `${RIGHT_START} Going down, bring ${which} over the thumb. Going up, pass the thumb under your hand. ${RIGHT_END}`
+  }
+  if (over !== undefined) {
+    return `${RIGHT_START} Where ${which} follows your thumb, bring it over the thumb and keep the thumb loose. ${RIGHT_END}`
+  }
+  return `${RIGHT_START} Where your thumb follows a higher finger, pass the thumb under your hand to the next key. ${RIGHT_END}`
 }
 
 /**
@@ -81,12 +90,14 @@ function rightHandCrossText(finger: number | undefined): string {
  */
 export function rightHandHint(notes: readonly FingeredNote[]): string {
   const ordered = notes.some((n) => n.start !== undefined) ? [...notes].sort((a, b) => (a.start ?? 0) - (b.start ?? 0)) : notes
+  let over: number | undefined
+  let under = false
   for (let i = 1; i < ordered.length; i++) {
     const before = ordered[i - 1]!
     const now = ordered[i]!
     if (before.finger === undefined || now.finger === undefined) continue
-    if (before.finger === 1 && now.finger > 1 && now.pitch < before.pitch) return rightHandCrossText(now.finger)
-    if (before.finger > 1 && now.finger === 1 && now.pitch > before.pitch) return rightHandCrossText(undefined)
+    if (before.finger === 1 && now.finger > 1 && now.pitch < before.pitch) over ??= now.finger
+    if (before.finger > 1 && now.finger === 1 && now.pitch > before.pitch) under = true
   }
-  return ''
+  return over === undefined && !under ? '' : rightHandCrossText(over, under)
 }

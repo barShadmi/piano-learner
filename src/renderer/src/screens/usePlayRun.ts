@@ -120,7 +120,7 @@ export function usePlayRun({
   const { restart: restartWaiter, isDone: waiterDone } = waitForKey
   const waiterDoneRef = useLatest(waiterDone)
   // The engine song of Listen (useListenEngine): start, stop, restart, and the position check.
-  const { heard, stopListening, startListening, restartListen } = useListenEngine({
+  const { heard, silentLast, stopListening, startListening, restartListen } = useListenEngine({
     clock, listening, speedRef, restartMatching, restartWaiter, setActivity, setMode
   })
 
@@ -201,7 +201,7 @@ export function usePlayRun({
     if (resuming && waitForKey.holding) clock.setSpeed(speed)
     else clock.play(speed)
   }, [activity, mode, clock, speed, practiceStart, endLimit, windowS, stopListening, restartMatching, restartWaiter, waitForKey.holding, pianoConnected, startFresh])
-  const view = playView({ activity, reason: heard, mode })
+  const view = playView({ activity, reason: heard, mode, silentEnd: silentLast })
   const pause = useCallback(() => {
     if (view.pauseDisabled) return
     clock.pause()

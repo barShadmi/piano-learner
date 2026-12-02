@@ -149,7 +149,13 @@ function HandsMenu({
               {reason}
             </p>
           ) : null}
-          {handHint ? <p className={styles.panelHint}>{handHint}</p> : null}
+          {handHint
+            ? handHint.split('\n').map((line) => (
+                <p key={line} className={styles.panelHint}>
+                  {line}
+                </p>
+              ))
+            : null}
           {hands.choice !== 'both' ? (
             <div className={styles.handsRow}>
               <span className={styles.handsLabel} id="play-other-label">

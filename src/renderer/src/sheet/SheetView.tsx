@@ -274,7 +274,7 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
               current = target
               keepInView()
             }
-            // Any tick that got through on another window than the failed one clears the alert.
+            // Any tick that is not skipped clears the alert.
             if (failedFor !== undefined && !skipping) {
               failedFor = undefined
               setStatus('ready')
@@ -284,6 +284,16 @@ function SheetView({ song, clock, fadedHand, onSystemHeight, loopFromBar, loopTo
             if (wantedKey !== failedFor) console.error('Sheet window could not be drawn', wantedKey, error)
             failedFor = wantedKey
             setStatus('failed')
+            // A short song has no window: the cursor may be part way along a run of steps. Put it back on the first step,
+            // so the next frame steps the full distance from a known place instead of from the partial step.
+            if (wanted === undefined) {
+              try {
+                cursor().reset()
+                current = front.base
+              } catch {
+                // The cursor cannot even reset: leave `current` as it is, the failed-window rule below stops the retries.
+              }
+            }
           }
           // Look for something to draw ahead only when the bar or the running state changed.
           const now = `${bar}|${running()}|${front.drawn ? windowKey(front.drawn) : ''}|${latest.current.loopFromBar}-${latest.current.loopToBar}`

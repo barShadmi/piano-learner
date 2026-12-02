@@ -118,6 +118,13 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
     return fingered.notes.filter((n) => shownRight.has(n.id))
   }, [fingered, shownTimed, hands.choice])
 
+  // The hand hints, one line per hand, joined with a line break (PlayControls passes a string; the menus split it again).
+  // Worked out when the song, the zones or the hands change, not on every key event.
+  const handHint = useMemo(
+    () => [leftHandHint(zones, leftBeats), rightHandHint(rightNotes)].filter((line) => line !== '').join('\n'),
+    [zones, leftBeats, rightNotes]
+  )
+
   // undefined until the first answer from the main process.
   const [piano, setPiano] = useState<MidiStatusReply | undefined>(undefined)
   const pianoConnected = piano?.ok === true && piano.status.connected
@@ -258,7 +265,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           measures={song.measures}
           onFinger={changeFinger}
           onResetBar={resetBarFingers}
-          handHint={[leftHandHint(zones, leftBeats), rightHandHint(rightNotes)].filter((line) => line !== '').join(' ')}
+          handHint={handHint}
           loopButtonRef={loopButton}
           handsButtonRef={handsButton}
           speedButtonRef={speedButton}

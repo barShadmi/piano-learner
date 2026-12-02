@@ -51,11 +51,36 @@ describe('staffInWords', () => {
   it('says the key signature when there is one, for the d-major step', () => {
     const step = lessonById('black-keys')!.steps.find((s) => s.id === 'd-major')!
     expect(staffInWords(step.staff!.notes, step.staff!.keyFifths)).toBe(
-      'Staff with two sharps at the start, F sharp and C sharp, and the notes. Right hand: a half note on F sharp 4, a half note on C sharp 5.'
+      'Staff with two sharps at the start, F sharp and C sharp, and the notes. Right hand: a half note on C sharp 4, a half note on F sharp 4.'
     )
   })
 
   it('does not mention a key signature when keyFifths is 0 or missing', () => {
     expect(staffInWords([right(60, 0, 4)], 0)).toBe('Staff with the notes. Right hand: a whole note on C4.')
+    expect(staffInWords([right(60, 0, 4)])).toBe('Staff with the notes. Right hand: a whole note on C4.')
+  })
+
+  it('says one sharp, and names F sharp', () => {
+    expect(staffInWords([right(60, 0, 4)], 1)).toBe(
+      'Staff with one sharp at the start, F sharp, and the notes. Right hand: a whole note on C4.'
+    )
+  })
+
+  it('says three sharps, and names F sharp, C sharp and G sharp in that order', () => {
+    expect(staffInWords([right(60, 0, 4)], 3)).toBe(
+      'Staff with three sharps at the start, F sharp, C sharp and G sharp, and the notes. Right hand: a whole note on C4.'
+    )
+  })
+
+  it('says one flat, and names B flat', () => {
+    expect(staffInWords([right(60, 0, 4)], -1)).toBe(
+      'Staff with one flat at the start, B flat, and the notes. Right hand: a whole note on C4.'
+    )
+  })
+
+  it('says two flats, and names B flat and E flat in that order', () => {
+    expect(staffInWords([right(60, 0, 4)], -2)).toBe(
+      'Staff with two flats at the start, B flat and E flat, and the notes. Right hand: a whole note on C4.'
+    )
   })
 })

@@ -558,6 +558,24 @@ describe('a lesson', () => {
     expect([...xml.matchAll(/<lyric><text>(\w)<\/text><\/lyric>/g)].map((m) => m[1])).toEqual(['E', 'F', 'G', 'A'])
   })
 
+  it('on the d-major step, the staff and the keyboard agree: C♯ then F♯, letters under the notes, and the no-♯ sentence', async () => {
+    await show(<Lesson lessonId="black-keys" />)
+    await click('Next')
+    await click('Skip this step')
+    await click('Skip this step')
+    expect(host.querySelector('h2')?.textContent).toBe('Canon is in D major')
+    await flush()
+    const xml = osmd.xmls[osmd.xmls.length - 1]
+    expect([...xml.matchAll(/<lyric><text>([^<]+)<\/text><\/lyric>/g)].map((m) => m[1])).toEqual(['C♯', 'F♯'])
+    expect(host.textContent).toContain('Keys shown: C♯4')
+    expect(hiddenCopy('F♯4')).toBe(true)
+    expect(keyState(61)).toBe('look')
+    expect(keyState(66)).toBe('look')
+    expect(host.textContent).toContain('On the staff, the F and the C have no ♯ beside them, but you still play F♯ and C♯.')
+    const label = host.querySelector('[data-mini-staff] [role="img"]')?.getAttribute('aria-label') ?? ''
+    expect(label).toContain('Right hand: a half note on C sharp 4, a half note on F sharp 4')
+  })
+
   it('lights E F G A with finger letters on the keys and asks for them in order', async () => {
     await show(<Lesson lessonId="two-staffs" />)
     await click('Next')

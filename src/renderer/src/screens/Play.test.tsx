@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MidiEvent } from '../../../shared/audio'
 import { noteName } from '../../../shared/noteName'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
+import { leftHandHint, rightHandHint } from '../keyboard/zones'
 import Play from './Play'
 import { stepChange } from './usePlayRun'
 
@@ -19,6 +20,11 @@ vi.mock('../falling/FallingNotes', () => ({
     return <div data-mock="falling" />
   }
 }))
+// The two hint functions keep working as they are; the spies only count how often Play asks for a hint.
+vi.mock('../keyboard/zones', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../keyboard/zones')>()
+  return { ...real, leftHandHint: vi.fn(real.leftHandHint), rightHandHint: vi.fn(real.rightHandHint) }
+})
 // The sheet needs a real browser to draw; a marker stands in for it.
 const sheet = vi.hoisted(() => ({
   props: undefined as undefined | { fadedHand?: 'right' | 'left'; onSystemHeight?: (px: number) => void }
@@ -1840,6 +1846,10 @@ describe('Listen with the sound off', () => {
     expect(text()).not.toContain('No keys were played')
     expect(text()).not.toContain('Missed')
     expect(listenButton().getAttribute('aria-pressed')).toBe('true')
+    // Nothing was heard, so the end line does not say "again".
+    expect(text()).toContain('Song finished. The sound was off: press Open Sound, then Listen.')
+    expect(text()).not.toContain('to hear it again')
+    expect(host.querySelector('a[href="#/sound"]')?.textContent).toBe('Open Sound')
   })
 
   it('does the same when the engine refuses the song', async () => {
@@ -1870,14 +1880,36 @@ describe('the right-hand hint', () => {
     await click(buttonNamed(/^Hands/))
     return host.querySelector('#play-hands-panel')?.textContent ?? ''
   }
+  const hintParagraphs = (panelId: string): string[] =>
+    [...host.querySelectorAll(`#${panelId} p`)].map((p) => p.textContent ?? '').filter((t) => /^(Left|Right) hand:/.test(t))
   it('shows for Canon when the right hand is asked', async () => {
     seed('hands', { choice: 'right', other: 'hear' })
     await showPlay()
-    expect(await handsPanel()).toContain('Right hand: this song moves past five keys.')
+    expect(await handsPanel()).toContain('Right hand: this song uses more than five keys, so your fingers cross. Where finger 3 follows your thumb, bring it over the thumb')
   })
   it('is not shown when only the left hand is practised', async () => {
     seed('hands', { choice: 'left', other: 'hear' })
     await showPlay()
     expect(await handsPanel()).not.toContain('Right hand:')
+  })
+  it('gives each hand its own paragraph, left first, in the Hands and the Fingers panels', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Hands/))
+    const inHands = hintParagraphs('play-hands-panel')
+    expect(inHands).toHaveLength(2)
+    expect(inHands[0]).toMatch(/^Left hand: /)
+    expect(inHands[1]).toMatch(/^Right hand: /)
+    await click(buttonNamed(/^Fingers/))
+    expect(hintParagraphs('play-fingers-panel')).toEqual(inHands)
+  })
+  it('works the hints out once, not again when a key event re-renders the screen', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Hands/))
+    const left = vi.mocked(leftHandHint)
+    const right = vi.mocked(rightHandHint)
+    const before = [left.mock.calls.length, right.mock.calls.length]
+    await press(60)
+    await press(62)
+    expect([left.mock.calls.length, right.mock.calls.length]).toEqual(before)
   })
 })

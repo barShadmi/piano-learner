@@ -141,13 +141,19 @@ describe('leftHandHint', () => {
 describe('rightHandHint', () => {
   const run = (pitches: number[], fingers: Array<1 | 2 | 3 | 4 | 5 | undefined>) =>
     pitches.map((pitch, i) => ({ pitch, finger: fingers[i], start: i }))
+  const START = 'Right hand: this song uses more than five keys, so your fingers cross.'
+  const END = 'Follow the R zone and the finger numbers.'
+  const OVER_3 = `${START} Where finger 3 follows your thumb, bring it over the thumb and keep the thumb loose. ${END}`
+  const OVER_ANY = `${START} Where a finger follows your thumb, bring it over the thumb and keep the thumb loose. ${END}`
+  const UNDER = `${START} Where your thumb follows a higher finger, pass the thumb under your hand to the next key. ${END}`
+  const BOTH = `${START} Going down, bring finger 3 over the thumb. Going up, pass the thumb under your hand. ${END}`
 
-  it('says to bring a finger over the thumb for the opening of Canon (fingers 3 2 1 3 2 1 2 3)', () => {
-    const notes = run([78, 76, 74, 73, 71, 69, 71, 73], [3, 2, 1, 3, 2, 1, 2, 3])
-    expect(rightHandHint(notes)).toBe(
-      'Right hand: this song moves past five keys. Where finger 3 follows your thumb, bring it over the thumb and keep the thumb loose. Follow the finger numbers.'
-    )
-    expect(rightHandHint(notes)).toContain('Where finger 3 follows your thumb')
+  it('says to bring finger 3 over the thumb for the opening of Canon (fingers 3 2 1 3 2 1 2 3)', () => {
+    expect(rightHandHint(run([78, 76, 74, 73, 71, 69, 71, 73], [3, 2, 1, 3, 2, 1, 2, 3]))).toBe(OVER_3)
+  })
+
+  it('says to pass the thumb under for a rising run fingered 1 2 3 1 2 3 4 5', () => {
+    expect(rightHandHint(run([60, 62, 64, 65, 67, 69, 71, 72], [1, 2, 3, 1, 2, 3, 4, 5]))).toBe(UNDER)
   })
 
   it('says nothing for a five-finger tune', () => {
@@ -155,13 +161,14 @@ describe('rightHandHint', () => {
     expect(rightHandHint(up)).toBe('')
   })
 
-  it('says "a finger" when it is not finger 3 that crosses', () => {
-    const notes = run([64, 60, 62], [1, 2, 3])
-    expect(rightHandHint(notes)).toContain('Where a finger follows your thumb')
+  it('says "a finger" when it is not finger 3 that crosses over', () => {
+    expect(rightHandHint(run([64, 60, 62], [1, 2, 3]))).toBe(OVER_ANY)
   })
 
-  it('also catches the thumb passing under a higher finger', () => {
-    expect(rightHandHint(run([60, 62, 64, 65], [1, 2, 3, 1]))).not.toBe('')
+  it('gives one line with both movements when the song has both crossings', () => {
+    // 1 then 3 on a lower key goes over; 2 then 1 on a higher key goes under.
+    const both = run([74, 73, 71, 72], [1, 3, 2, 1])
+    expect(rightHandHint(both)).toBe(BOTH)
   })
 
   it('says nothing when there are no fingers or no notes', () => {

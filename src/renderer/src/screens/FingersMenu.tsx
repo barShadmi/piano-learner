@@ -114,7 +114,13 @@ function FingersMenu({
       {open ? (
         <div id="play-fingers-panel" role="group" aria-label="Fingers" tabIndex={-1} className={styles.handsPanel} style={placement}>
           <p className={styles.panelHint}>Pick a finger for any note. The falling notes and the keyboard show your choice.</p>
-          {handHint ? <p className={styles.panelHint}>{handHint}</p> : null}
+          {handHint
+            ? handHint.split('\n').map((line) => (
+                <p key={line} className={styles.panelHint}>
+                  {line}
+                </p>
+              ))
+            : null}
           <BarStepper
             value={shownBar}
             last={last}

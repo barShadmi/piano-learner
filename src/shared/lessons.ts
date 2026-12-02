@@ -355,14 +355,16 @@ export const LESSONS: readonly Lesson[] = [
         title: 'Canon is in D major',
         text: [
           "The 'in D' in the name means the song is built around the note D. Musicians call this D major.",
-          'Every F and every C is played as F♯ and C♯. The two ♯ signs at the start of each staff say this. They are called the key signature.'
+          'Every F and every C is played as F♯ and C♯. The two ♯ signs at the start of each staff say this. They are called the key signature.',
+          'On the staff, the F and the C have no ♯ beside them, but you still play F♯ and C♯.'
         ],
         show: { notes: [61, 66], hand: 'right' },
         staff: {
           keyFifths: 2,
+          letters: true,
           notes: [
-            { pitch: 66, hand: 'right', start: 0, duration: 2 },
-            { pitch: 73, hand: 'right', start: 2, duration: 2 }
+            { pitch: 61, hand: 'right', start: 0, duration: 2 },
+            { pitch: 66, hand: 'right', start: 2, duration: 2 }
           ]
         }
       },

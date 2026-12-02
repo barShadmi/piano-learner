@@ -28,7 +28,9 @@ const fake = vi.hoisted(() => ({
   // When true, render() throws (a drawing that fails half way).
   renderThrows: false,
   // When true, the next cursor step throws once, then the flag clears itself.
-  nextThrowsOnce: false
+  nextThrowsOnce: false,
+  // When a number, this many cursor steps go through, then the one after throws once, then the field clears itself.
+  nextThrowsAfter: undefined as number | undefined
 }))
 
 vi.mock('opensheetmusicdisplay', () => {
@@ -43,6 +45,13 @@ vi.mock('opensheetmusicdisplay', () => {
       if (fake.nextThrowsOnce) {
         fake.nextThrowsOnce = false
         throw new Error('next failed')
+      }
+      if (fake.nextThrowsAfter !== undefined) {
+        if (fake.nextThrowsAfter === 0) {
+          fake.nextThrowsAfter = undefined
+          throw new Error('next failed')
+        }
+        fake.nextThrowsAfter--
       }
       fake.cursorAt = ++this.owner.cursorAt
     }
@@ -175,6 +184,7 @@ beforeEach(() => {
   fake.instances = []
   fake.renderThrows = false
   fake.nextThrowsOnce = false
+  fake.nextThrowsAfter = undefined
   idle = []
   vi.stubGlobal('requestIdleCallback', (f: () => void) => idle.push(f))
   vi.stubGlobal('cancelIdleCallback', () => {
@@ -401,6 +411,19 @@ describe('SheetView', () => {
     await frame()
     expect(host.querySelector('[role="alert"]')).toBeNull()
     expect(fake.cursorAt).toBe(1)
+  })
+
+  it('puts a short song cursor back on the first step after a failed step, so the next frame ends on the right step', async () => {
+    await show()
+    // Three steps are wanted (0 to 3). The first goes through, the second throws.
+    fake.nextThrowsAfter = 1
+    clock.seek(3)
+    await frame()
+    expect(host.querySelector('[role="alert"]')).not.toBeNull()
+    // The next frame steps from the start again: the cursor ends on step 3, not past it.
+    await frame()
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(fake.cursorAt).toBe(3)
   })
 
   describe('a long song', () => {
