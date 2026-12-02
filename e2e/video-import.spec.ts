@@ -1,0 +1,250 @@
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import { launch } from './helpers'
+
+// The whole video import with the real Python helper: the demo video is drawn by helper/tests/make_demo_video.py,
+// then the test uses the screens the way Bar does (keys on the edge handles, a key range choice, clicks on the picture),
+// reads the notes, checks the review and saves. Skipped when PIANOLEARNER_PYTHON (a Python with OpenCV) is not set.
+// VIDEO_SHOTS=<folder> also saves screenshots of every screen in both themes and two window sizes.
+const python = process.env['PIANOLEARNER_PYTHON']
+const shots = process.env['VIDEO_SHOTS']
+const SIZES: Array<[number, number]> = [
+  [1280, 800],
+  [1920, 1080]
+]
+
+interface Demo {
+  calibration: {
+    keyboard: { left: number; right: number; top: number; bottom: number }
+    firstPitch: number
+    lastPitch: number
+    hands: { right: number[]; left: number[] }
+  }
+  song: Array<[number, number, number, string]>
+  beat: number
+}
+
+const WHITE = new Set([0, 2, 4, 5, 7, 9, 11])
+
+// The middle x (in video pixels) of a white key of the demo keyboard.
+function whiteKeyX(demo: Demo, pitch: number): number {
+  const { keyboard, firstPitch, lastPitch } = demo.calibration
+  let whites = 0
+  let before = 0
+  for (let p = firstPitch; p <= lastPitch; p++) {
+    if (!WHITE.has(p % 12)) continue
+    if (p < pitch) before++
+    whites++
+  }
+  const width = (keyboard.right - keyboard.left) / whites
+  return keyboard.left + (before + 0.5) * width
+}
+
+// Saves the screen in light and dark at each size when VIDEO_SHOTS is set. Window and theme are put back after.
+async function shoot(app: Awaited<ReturnType<typeof launch>>, window: Page, name: string): Promise<void> {
+  if (!shots) return
+  for (const [w, h] of SIZES) {
+    await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(size[0], size[1]), [w, h])
+    for (const theme of ['light', 'dark'] as const) {
+      await window.evaluate((t) => {
+        document.documentElement.dataset.theme = t
+      }, theme)
+      await window.waitForTimeout(150)
+      await window.screenshot({ path: path.join(shots, `${name}-${w}x${h}-${theme}.png`) })
+    }
+  }
+  await window.evaluate(() => {
+    document.documentElement.dataset.theme = 'light'
+  })
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
+}
+
+test('a demo video is marked, read, reviewed and saved with the real helper', async () => {
+  test.skip(!python, 'set PIANOLEARNER_PYTHON to a Python with OpenCV')
+  test.setTimeout(180_000)
+  if (shots) fs.mkdirSync(shots, { recursive: true })
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-video-'))
+  const videoFile = path.join(work, 'demo.mp4')
+  const demo = JSON.parse(
+    execFileSync(python as string, [path.join(process.cwd(), 'helper', 'tests', 'make_demo_video.py'), videoFile], { encoding: 'utf8' })
+  ) as Demo
+  const cal = demo.calibration
+  expect(cal.keyboard).toEqual({ left: 20, right: 1260, top: 300, bottom: 360 })
+
+  const app = await launch(undefined, {
+    PIANO_LEARNER_E2E: '1',
+    PIANO_LEARNER_E2E_VIDEO: videoFile,
+    PIANOLEARNER_PYTHON: python as string
+  })
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
+
+    // 1. The start screen, then the file button (the test hook answers instead of the dialog).
+    await window.evaluate(() => {
+      location.hash = '#/video'
+    })
+    await expect(window.getByRole('heading', { name: 'Import video', level: 1 })).toBeVisible()
+    await shoot(app, window, '1-start')
+    await window.getByRole('button', { name: 'Choose a video file' }).click()
+
+    // 2. The marking screen: the picture comes from the real helper.
+    await expect(window.getByRole('heading', { name: 'Mark the keyboard', level: 1 })).toBeVisible({ timeout: 30_000 })
+    await expect(window.getByRole('slider', { name: 'Keyboard left edge' })).toBeVisible()
+    await expect(window.getByRole('slider', { name: 'Keyboard left edge' })).toHaveAttribute('aria-valuemax', '1280', { timeout: 30_000 })
+    // The box starts as the bottom fifth of the picture.
+    const slider = (name: string) => window.getByRole('slider', { name })
+    await expect(slider('Keyboard top edge')).toHaveAttribute('aria-valuenow', '288')
+    await shoot(app, window, '2-calibrate-before')
+
+    // 3. Mark the box with the arrow keys (Shift moves 10 pixels): left 0 -> 20, right 1280 -> 1260, top 288 -> 300.
+    const press = async (name: string, key: string, times: number): Promise<void> => {
+      const handle = slider(name)
+      await handle.focus()
+      for (let i = 0; i < times; i++) await handle.press(key)
+    }
+    await press('Keyboard left edge', 'Shift+ArrowRight', 2)
+    await press('Keyboard right edge', 'Shift+ArrowLeft', 2)
+    await press('Keyboard top edge', 'Shift+ArrowDown', 1)
+    await press('Keyboard top edge', 'ArrowDown', 2)
+    await expect(slider('Keyboard left edge')).toHaveAttribute('aria-valuenow', String(cal.keyboard.left))
+    await expect(slider('Keyboard right edge')).toHaveAttribute('aria-valuenow', String(cal.keyboard.right))
+    await expect(slider('Keyboard top edge')).toHaveAttribute('aria-valuenow', String(cal.keyboard.top))
+    await expect(slider('Keyboard bottom edge')).toHaveAttribute('aria-valuenow', String(cal.keyboard.bottom))
+
+    // The key range: the 61 key choice is 36 to 96, the range of the demo.
+    await window.getByLabel('61 keys').check()
+    await expect(window.getByLabel('First note')).toHaveValue('C2')
+    await expect(window.getByLabel('Last note')).toHaveValue('C7')
+
+    // The colours: press the hand button, then click a falling note of that hand on the picture. At 20% of the video
+    // (2.2 s) the right hand E5 (pitch 76) is falling and a long left hand C3 (pitch 48) is on its way.
+    const overlay = window.locator('canvas[aria-hidden="true"]')
+    const clickPicture = async (vx: number, vy: number): Promise<void> => {
+      const rect = (await overlay.boundingBox())!
+      // The picture is 1280 x 360 and the canvas keeps that ratio, so a video pixel is rect.width / 1280 on the page.
+      await window.mouse.click(rect.x + (vx / 1280) * rect.width, rect.y + (vy / 360) * rect.height)
+    }
+    await window.getByRole('button', { name: 'This is a right hand note' }).click()
+    await clickPicture(whiteKeyX(demo, 76), 240)
+    await expect(window.getByRole('status').filter({ hasText: 'Right hand colour picked.' })).toBeVisible()
+    // The left hand is picked with the keys: the cross starts in the middle of the width, over the keyboard line / 2.
+    await window.getByRole('button', { name: 'This is a left hand note' }).click()
+    const cross = window.locator('[data-cross]')
+    await expect(cross).toBeFocused()
+    const wantX = Math.round(whiteKeyX(demo, 48))
+    const wantY = 150
+    const at = async (name: string): Promise<number> => Number(await cross.getAttribute(name))
+    while ((await at('data-x')) - wantX >= 10) await window.keyboard.press('Shift+ArrowLeft')
+    while (wantX - (await at('data-x')) >= 10) await window.keyboard.press('Shift+ArrowRight')
+    while ((await at('data-x')) > wantX) await window.keyboard.press('ArrowLeft')
+    while ((await at('data-x')) < wantX) await window.keyboard.press('ArrowRight')
+    while ((await at('data-y')) > wantY) await window.keyboard.press('ArrowUp')
+    while ((await at('data-y')) < wantY) await window.keyboard.press('ArrowDown')
+    await window.keyboard.press('Enter')
+    await expect(window.getByRole('status').filter({ hasText: 'Left hand colour picked.' })).toBeVisible()
+    // Both swatches show their word and a colour close to the hand colour the demo used (the video is compressed).
+    const near = (css: string, want: number[]): boolean => {
+      const got = (/\d+/g.exec(css) ? css.match(/\d+/g)! : []).map(Number)
+      return got.length === 3 && got.every((v, i) => Math.abs(v - want[i]) <= 40)
+    }
+    for (const hand of ['right', 'left'] as const) {
+      const swatch = window.locator(`[data-hand="${hand}"]`).filter({ hasText: hand === 'right' ? 'Right' : 'Left' }).first()
+      await expect(swatch).not.toContainText('not picked yet')
+      const css = await swatch.locator('span').first().evaluate((el) => (el as HTMLElement).style.background)
+      expect(near(css, cal.hands[hand]), `${hand} swatch ${css} should be near ${cal.hands[hand]}`).toBe(true)
+    }
+    // Everything is reachable without scrolling at the small window sizes, also at 110% zoom.
+    for (const [w, h, zoom] of [
+      [1280, 800, 1],
+      [1280, 800, 1.1],
+      [1024, 640, 1],
+      [1024, 640, 1.1]
+    ] as const) {
+      await app.evaluate(
+        ({ BrowserWindow }, size) => {
+          const win = BrowserWindow.getAllWindows()[0]
+          win.setContentSize(size[0], size[1])
+          win.webContents.setZoomFactor(size[2])
+        },
+        [w, h, zoom]
+      )
+      await window.waitForTimeout(300)
+      const viewport = await window.evaluate(() => ({ w: self.innerWidth, h: self.innerHeight }))
+      const names = [
+        'Keyboard left edge',
+        'Keyboard right edge',
+        'Keyboard top edge',
+        'Keyboard bottom edge'
+      ]
+      const boxes = [
+        ...(await Promise.all(names.map(async (name) => [name, await slider(name).boundingBox()] as const))),
+        ['First note', await window.getByLabel('First note').boundingBox()] as const,
+        ['This is a right hand note', await window.getByRole('button', { name: 'This is a right hand note' }).boundingBox()] as const,
+        ['This is a left hand note', await window.getByRole('button', { name: 'This is a left hand note' }).boundingBox()] as const,
+        ['Left swatch', await window.locator('[data-hand="left"]').boundingBox()] as const,
+        ['Read the notes', await window.getByRole('button', { name: 'Read the notes' }).boundingBox()] as const
+      ]
+      const report = `${w}x${h} zoom ${zoom}: viewport ${viewport.w}x${viewport.h}; ` +
+        boxes.map(([name, b]) => `${name} y ${b ? Math.round(b.y) : '?'}..${b ? Math.round(b.y + b.height) : '?'}`).join('; ')
+      console.log(report)
+      for (const [name, b] of boxes) {
+        expect(b, `${name} at ${report}`).not.toBeNull()
+        expect(b!.y + b!.height, `${name} is above the bottom edge: ${report}`).toBeLessThanOrEqual(viewport.h)
+        expect(b!.x + b!.width, `${name} is inside the width: ${report}`).toBeLessThanOrEqual(viewport.w)
+      }
+      const picture = await window.locator('canvas[role="img"]').boundingBox()
+      console.log(`${w}x${h} zoom ${zoom}: picture ${Math.round(picture!.width)}x${Math.round(picture!.height)}`)
+    }
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      win.webContents.setZoomFactor(1)
+      win.setContentSize(1280, 800)
+    })
+    await shoot(app, window, '3-calibrate-after')
+
+    // 4. Read the notes. The progress is best effort: the demo is short.
+    await window.getByRole('button', { name: 'Read the notes' }).click()
+    if (shots) {
+      const bar = window.getByRole('progressbar', { name: 'Reading the notes' })
+      const caught = await bar.waitFor({ state: 'visible', timeout: 3000 }).then(
+        () => true,
+        () => false
+      )
+      if (caught) await window.screenshot({ path: path.join(shots, '4-scan-progress-1280x800-light.png') }).catch(() => undefined)
+    }
+    await expect(window.getByRole('heading', { name: 'Check the notes', level: 1 })).toBeVisible({ timeout: 90_000 })
+
+    // 5. The review shows the song read from the video: 15 notes, and no sheet picture.
+    await expect(window.getByRole('heading', { name: 'Your song' })).toBeVisible()
+    await expect(window.getByRole('link', { name: 'Back to the library' })).toBeVisible()
+    await expect(window.getByRole('link', { name: 'Back to reading' })).toHaveCount(0)
+    await expect(window.locator('[data-chip]')).toHaveCount(demo.song.length)
+    await expect(window.getByLabel('Title')).toHaveValue('demo')
+    await shoot(app, window, '5-review')
+
+    // 6. The library shows the unfinished video scan (the review is already saved as a draft).
+    await window.getByRole('link', { name: 'Back to the library' }).click()
+    await expect(window.getByRole('heading', { name: 'Unfinished scans' })).toBeVisible()
+    await expect(window.getByRole('link', { name: /^Carry on with demo/ })).toBeVisible()
+    await shoot(app, window, '6-library-unfinished')
+
+    // 7. Carry on, give it a name and save: the song is in the library and the unfinished scan is gone.
+    await window.getByRole('link', { name: /^Carry on with demo/ }).click()
+    await expect(window.getByRole('heading', { name: 'Check the notes', level: 1 })).toBeVisible()
+    await expect(window.locator('[data-chip]')).toHaveCount(demo.song.length)
+    await window.getByLabel('Title').fill('Video demo tune')
+    await window.getByRole('button', { name: 'Save to my songs' }).click()
+    await expect(window.getByRole('heading', { name: 'Your songs', level: 1 })).toBeVisible({ timeout: 20_000 })
+    await expect(window.getByRole('link', { name: 'Play Video demo tune', exact: true })).toBeVisible()
+    await expect(window.getByRole('heading', { name: 'Unfinished scans' })).toHaveCount(0)
+    await shoot(app, window, '7-library-saved')
+  } finally {
+    await app.close()
+    fs.rmSync(work, { recursive: true, force: true })
+  }
+})

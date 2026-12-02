@@ -21,6 +21,7 @@ const NEED_COLOURS = 'Pick the colour of a right hand note and a left hand note 
 const MOMENT_STEPS = 1000
 const FRAME_DELAY_MS = 200
 const BIG_STEP = 10
+const CROSS_WORDS = 'Use the arrow keys to move the cross, then Enter.'
 
 interface Frame {
   width: number
@@ -51,6 +52,10 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
   const [firstText, setFirstText] = useState(noteName(KEY_PRESETS[0].first))
   const [lastText, setLastText] = useState(noteName(KEY_PRESETS[0].last))
   const [picking, setPicking] = useState<'right' | 'left' | null>(null)
+  // The cross-hair for picking with the keys, in picture pixels.
+  const [cross, setCross] = useState<{ x: number; y: number } | undefined>(undefined)
+  // Counts theme changes, so the marks are drawn again in the new colours.
+  const [themeTick, setThemeTick] = useState(0)
   const [hands, setHands] = useState<{ right?: Rgb; left?: Rgb }>({})
   const [message, setMessage] = useState('')
   const [lost, setLost] = useState(false)
@@ -59,8 +64,31 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
   const overlayCanvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const firstLoad = useRef(true)
+  const crossRef = useRef<HTMLDivElement>(null)
+  const rightButton = useRef<HTMLButtonElement>(null)
+  const leftButton = useRef<HTMLButtonElement>(null)
 
   const timeS = info === undefined ? 0 : (moment / MOMENT_STEPS) * info.durationS
+
+  // The marks take their colours from the theme when they are drawn: draw again when the theme changes.
+  useEffect(() => {
+    const bump = (): void => setThemeTick((tick) => tick + 1)
+    const watcher = new MutationObserver(bump)
+    watcher.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    const scheme = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : undefined
+    scheme?.addEventListener?.('change', bump)
+    return () => {
+      watcher.disconnect()
+      scheme?.removeEventListener?.('change', bump)
+    }
+  }, [])
+
+  // The cross takes the keyboard when it appears.
+  useEffect(() => {
+    if (cross !== undefined) crossRef.current?.focus()
+    // Only when it appears, not on every move.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cross === undefined])
 
   // A page opened without the start screen (or after a reload) looks at the video itself.
   useEffect(() => {
@@ -186,7 +214,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
       ctx.fillStyle = token('--text')
       ctx.fillText(label.text, label.x, y)
     }
-  }, [frame, box, first, last, rangeOk])
+  }, [frame, box, first, last, rangeOk, themeTick])
 
   const nudge = (edge: Edge, delta: number): void => {
     if (!frame) return
@@ -215,20 +243,73 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
     nudge(edge, (edge === 'left' || edge === 'right' ? x : y) - box[edge])
   }
 
+  const pickAt = (hand: 'right' | 'left', x: number, y: number): void => {
+    if (!frame) return
+    const ctx = baseCanvas.current?.getContext('2d', { willReadFrequently: true })
+    if (!ctx) return
+    const x0 = Math.max(0, Math.min(frame.width - 5, Math.round(x) - 2))
+    const y0 = Math.max(0, Math.min(frame.height - 5, Math.round(y) - 2))
+    const colour = meanColour(ctx.getImageData(x0, y0, 5, 5).data, 5, 2, 2)
+    setHands((current) => ({ ...current, [hand]: colour }))
+    setMessage(`${hand === 'right' ? 'Right' : 'Left'} hand colour picked.`)
+    setPicking(null)
+    setCross(undefined)
+    ;(hand === 'right' ? rightButton : leftButton).current?.focus()
+  }
+
   const pickColour = (event: React.MouseEvent<HTMLCanvasElement>): void => {
     if (picking === null || !frame) return
     const rect = event.currentTarget.getBoundingClientRect()
     if (rect.width === 0 || rect.height === 0) return
-    const x = Math.round(((event.clientX - rect.left) / rect.width) * frame.width)
-    const y = Math.round(((event.clientY - rect.top) / rect.height) * frame.height)
-    const ctx = baseCanvas.current?.getContext('2d', { willReadFrequently: true })
-    if (!ctx) return
-    const x0 = Math.max(0, Math.min(frame.width - 5, x - 2))
-    const y0 = Math.max(0, Math.min(frame.height - 5, y - 2))
-    const colour = meanColour(ctx.getImageData(x0, y0, 5, 5).data, 5, 2, 2)
-    setHands((current) => ({ ...current, [picking]: colour }))
-    setMessage(`${picking === 'right' ? 'Right' : 'Left'} hand colour picked.`)
-    setPicking(null)
+    pickAt(
+      picking,
+      Math.round(((event.clientX - rect.left) / rect.width) * frame.width),
+      Math.round(((event.clientY - rect.top) / rect.height) * frame.height)
+    )
+  }
+
+  // A hand button starts (or stops) picking. The cross starts over the picture above the keyboard.
+  const startPicking = (hand: 'right' | 'left'): void => {
+    if (picking === hand) {
+      setPicking(null)
+      setCross(undefined)
+      setMessage('')
+      return
+    }
+    setPicking(hand)
+    if (frame && box) {
+      setCross({ x: Math.round(frame.width / 2), y: Math.round(box.top / 2) })
+      setMessage(CROSS_WORDS)
+    }
+  }
+
+  const onCrossKey = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    if (!frame || !cross || picking === null) return
+    const step = event.shiftKey ? BIG_STEP : 1
+    let dx = 0
+    let dy = 0
+    if (event.key === 'ArrowLeft') dx = -step
+    else if (event.key === 'ArrowRight') dx = step
+    else if (event.key === 'ArrowUp') dy = -step
+    else if (event.key === 'ArrowDown') dy = step
+    else if (event.key === 'Enter') {
+      event.preventDefault()
+      pickAt(picking, cross.x, cross.y)
+      return
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      const hand = picking
+      setPicking(null)
+      setCross(undefined)
+      setMessage('')
+      ;(hand === 'right' ? rightButton : leftButton).current?.focus()
+      return
+    } else return
+    event.preventDefault()
+    setCross({
+      x: Math.max(0, Math.min(frame.width, cross.x + dx)),
+      y: Math.max(0, Math.min(frame.height, cross.y + dy))
+    })
   }
 
   const readNotes = (): void => {
@@ -260,6 +341,9 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
     window.location.hash = `#/video/${videoId}/scan`
   }
 
+  const labels = first !== undefined && last !== undefined && rangeOk ? cLabels({ left: 0, right: 1, top: 0, bottom: 1 }, first, last) : []
+  const cRange =
+    labels.length === 0 ? 'none' : labels.length === 1 ? labels[0].text : `${labels[0].text} to ${labels[labels.length - 1].text}`
   const ready = frame !== undefined && rangeOk && hands.right !== undefined && hands.left !== undefined
   const status = message || (frame && !rangeOk ? BAD_RANGE : '')
   const edges: Edge[] = ['left', 'right', 'top', 'bottom']
@@ -303,7 +387,11 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
               Drag the four handles, or focus one and use the arrow keys (Shift for bigger steps), until the box covers the
               keys. The top line is where the falling notes touch the keys.
             </p>
-            <div className={styles.stage} ref={stage}>
+            <div
+              className={styles.stage}
+              ref={stage}
+              style={frame ? ({ '--aspect': frame.width / frame.height } as React.CSSProperties) : undefined}
+            >
               <canvas
                 ref={baseCanvas}
                 className={styles.canvas}
@@ -335,6 +423,20 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
                     />
                   ))
                 : null}
+              {frame && cross && picking !== null ? (
+                <div
+                  ref={crossRef}
+                  role="application"
+                  tabIndex={0}
+                  className={styles.cross}
+                  data-cross=""
+                  data-x={cross.x}
+                  data-y={cross.y}
+                  style={{ left: `${(cross.x / frame.width) * 100}%`, top: `${(cross.y / frame.height) * 100}%` }}
+                  aria-label={`Colour picker for a ${picking} hand note. ${CROSS_WORDS} Escape stops.`}
+                  onKeyDown={onCrossKey}
+                />
+              ) : null}
             </div>
             <label className={styles.moment} htmlFor="video-moment">
               Moment in the video
@@ -359,21 +461,23 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
             </h2>
             <fieldset className={styles.group}>
               <legend className={styles.legend}>How many keys does the keyboard show?</legend>
-              {KEY_PRESETS.map((preset) => (
-                <label key={preset.keys} className={styles.choice} htmlFor={`keys-${preset.keys}`}>
-                  <input
-                    id={`keys-${preset.keys}`}
-                    type="radio"
-                    name="keys"
-                    checked={first === preset.first && last === preset.last}
-                    onChange={() => {
-                      setFirstText(noteName(preset.first))
-                      setLastText(noteName(preset.last))
-                    }}
-                  />
-                  {preset.keys} keys
-                </label>
-              ))}
+              <div className={styles.presets}>
+                {KEY_PRESETS.map((preset) => (
+                  <label key={preset.keys} className={styles.choice} htmlFor={`keys-${preset.keys}`}>
+                    <input
+                      id={`keys-${preset.keys}`}
+                      type="radio"
+                      name="keys"
+                      checked={first === preset.first && last === preset.last}
+                      onChange={() => {
+                        setFirstText(noteName(preset.first))
+                        setLastText(noteName(preset.last))
+                      }}
+                    />
+                    {preset.keys} keys
+                  </label>
+                ))}
+              </div>
               <div className={styles.names}>
                 <div className={styles.nameField}>
                   <label htmlFor="first-note">First note</label>
@@ -403,33 +507,23 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
               {rangeOk ? null : <p className={styles.problem}>{BAD_RANGE}</p>}
             </fieldset>
             <p className={styles.hint}>
-              Check that the green lines sit on the keys and the C names (C1 to C7) are on the C keys.
+              Green lines on the keys, C names ({cRange}) on the C keys.
             </p>
-            <div className={styles.buttons}>
-              <button
-                type="button"
-                className="button button-secondary"
-                aria-pressed={picking === 'right'}
-                onClick={() => setPicking(picking === 'right' ? null : 'right')}
-              >
-                This is a right hand note
-              </button>
-              <button
-                type="button"
-                className="button button-secondary"
-                aria-pressed={picking === 'left'}
-                onClick={() => setPicking(picking === 'left' ? null : 'left')}
-              >
-                This is a left hand note
-              </button>
-            </div>
-            <p className={styles.hint}>Press one of these, then click a falling note of that hand on the picture.</p>
-            <div className={styles.swatches}>
-              {(['right', 'left'] as const).map((hand) => {
-                const word = hand === 'right' ? 'Right' : 'Left'
-                const colour = hands[hand]
-                return (
-                  <div key={hand} className={styles.swatch} data-hand={hand}>
+            {(['right', 'left'] as const).map((hand) => {
+              const word = hand === 'right' ? 'Right' : 'Left'
+              const colour = hands[hand]
+              return (
+                <div key={hand} className={styles.handRow}>
+                  <button
+                    type="button"
+                    ref={hand === 'right' ? rightButton : leftButton}
+                    className={`button button-secondary ${styles.handButton}`}
+                    aria-pressed={picking === hand}
+                    onClick={() => startPicking(hand)}
+                  >
+                    This is a {hand} hand note
+                  </button>
+                  <div className={styles.swatch} data-hand={hand}>
                     {colour ? (
                       <>
                         <span className={styles.chip} style={{ background: rgbText(colour) }} />
@@ -437,14 +531,16 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
                       </>
                     ) : (
                       <>
-                        <span className={`${styles.chip} ${styles.chipEmpty}`} />
                         <span>{word}: not picked yet</span>
                       </>
                     )}
                   </div>
-                )
-              })}
-            </div>
+                </div>
+              )
+            })}
+            <p className={styles.hint}>
+              Press a hand button, then click a falling note, or use the arrow keys and Enter.
+            </p>
             <button type="button" className="button" aria-disabled={!ready} onClick={readNotes}>
               Read the notes
             </button>

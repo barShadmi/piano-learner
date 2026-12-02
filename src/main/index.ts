@@ -66,6 +66,10 @@ const e2eScanFiles =
 // app ignores it, so an installed app can only ever start the real one.
 const e2eClaude =
   !app.isPackaged && process.env['PIANO_LEARNER_E2E'] === '1' ? process.env['PIANO_LEARNER_E2E_CLAUDE'] : undefined
+// Used by the video tests only: a video file for "Choose a video file" instead of showing the dialog. A packaged
+// app ignores it, so the dialog is always shown there.
+const e2eVideo =
+  !app.isPackaged && process.env['PIANO_LEARNER_E2E'] === '1' ? process.env['PIANO_LEARNER_E2E_VIDEO'] : undefined
 const claudeTools = e2eClaude ? fakeClaudeTools(e2eClaude) : undefined
 
 let mainWindow: BrowserWindow | null = null
@@ -299,7 +303,8 @@ if (!app.requestSingleInstanceLock()) {
         dialog,
         getWindow: () => mainWindow,
         helper: getVideoHelper,
-        userData: settingsFolder
+        userData: settingsFolder,
+        ...(e2eVideo ? { e2eFile: e2eVideo } : {})
       })
       createWindow()
       // Load the piano sound, then open the sound output (after the window exists, so it never

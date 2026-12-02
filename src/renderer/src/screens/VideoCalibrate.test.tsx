@@ -20,6 +20,8 @@ let frameReply: VideoFrameReply
 let probes: string[]
 let probeReply: VideoProbeReply
 let clickColour: [number, number, number]
+let clears: number
+let lastRead: { x: number; y: number } | undefined
 const originalGetContext = HTMLCanvasElement.prototype.getContext
 const originalRect = HTMLElement.prototype.getBoundingClientRect
 
@@ -29,6 +31,8 @@ beforeEach(() => {
   frameReply = { ok: true, data: new Uint8Array([1, 2, 3]), width: 1000, height: 500, scale: 0.5 }
   probeReply = { ok: true, ...INFO }
   clickColour = [10, 20, 30]
+  clears = 0
+  lastRead = undefined
   forgetVideos()
   rememberVideo(ID, { title: 'Canon', source: { fileName: 'canon.mp4' }, info: INFO })
   window.location.hash = `#/video/${ID}`
@@ -41,12 +45,14 @@ beforeEach(() => {
       {
         get: (_target, name) => {
           if (name === 'getImageData') {
-            return (_x: number, _y: number, w: number, h: number) => {
+            return (x: number, y: number, w: number, h: number) => {
+              lastRead = { x, y }
               const data = new Uint8ClampedArray(w * h * 4)
               for (let i = 0; i < data.length; i += 4) data.set([...clickColour, 255], i)
               return { data, width: w, height: h }
             }
           }
+          if (name === 'clearRect') return () => clears++
           if (name === 'measureText') return () => ({ width: 10 })
           return () => {}
         },
@@ -276,5 +282,78 @@ describe('Video calibration: Read the notes', () => {
       lastPitch: 108,
       hands: { right: [200, 30, 30], left: [30, 30, 200] }
     })
+  })
+})
+
+describe('Video calibration: the words and the theme', () => {
+  it('names the C keys that are really shown, first to last', async () => {
+    await show()
+    expect(text()).toContain('C names (C1 to C8)')
+    await act(async () => input('49 keys').click())
+    expect(text()).toContain('C names (C2 to C6)')
+    expect(text()).not.toContain('C1 to C7')
+  })
+
+  it('draws the marks again when the theme changes', async () => {
+    await show()
+    const before = clears
+    await act(async () => {
+      document.documentElement.dataset.theme = 'dark'
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    expect(clears).toBeGreaterThan(before)
+    delete document.documentElement.dataset.theme
+  })
+})
+
+describe('Video calibration: picking a colour with the keyboard', () => {
+  const cross = (): HTMLElement | null => host.querySelector('[data-cross]')
+
+  it('shows a cross and the words when a hand button is pressed, and puts the keys on it', async () => {
+    await show()
+    expect(cross()).toBeNull()
+    await act(async () => button('This is a right hand note')!.click())
+    expect(cross()).not.toBeNull()
+    expect(document.activeElement).toBe(cross())
+    expect(text()).toContain('Use the arrow keys to move the cross, then Enter.')
+    expect(cross()?.getAttribute('aria-label')).toContain('Use the arrow keys to move the cross, then Enter')
+  })
+
+  it('moves with the arrow keys, ten pixels with Shift, and Enter picks the colour under it', async () => {
+    await show()
+    await act(async () => button('This is a left hand note')!.click())
+    const start = Number(cross()!.getAttribute('data-x'))
+    await key(cross()!, 'ArrowRight')
+    expect(Number(cross()!.getAttribute('data-x'))).toBe(start + 1)
+    await key(cross()!, 'ArrowRight', true)
+    expect(Number(cross()!.getAttribute('data-x'))).toBe(start + 11)
+    const y = Number(cross()!.getAttribute('data-y'))
+    await key(cross()!, 'ArrowUp', true)
+    expect(Number(cross()!.getAttribute('data-y'))).toBe(y - 10)
+    clickColour = [5, 6, 7]
+    await key(cross()!, 'Enter')
+    // The 5 by 5 square is read around the cross.
+    expect(lastRead).toEqual({ x: start + 11 - 2, y: y - 10 - 2 })
+    const swatch = host.querySelector('[data-hand="left"]') as HTMLElement
+    expect(swatch.textContent).toContain('Left')
+    expect(swatch.querySelector('span[style]')?.getAttribute('style')).toContain('rgb(5, 6, 7)')
+    expect(cross()).toBeNull()
+    expect(document.activeElement).toBe(button('This is a left hand note'))
+  })
+
+  it('stays inside the picture', async () => {
+    await show()
+    await act(async () => button('This is a right hand note')!.click())
+    for (let i = 0; i < 120; i++) await key(cross()!, 'ArrowLeft', true)
+    expect(Number(cross()!.getAttribute('data-x'))).toBe(0)
+  })
+
+  it('stops with Escape and picks nothing', async () => {
+    await show()
+    await act(async () => button('This is a right hand note')!.click())
+    await key(cross()!, 'Escape')
+    expect(cross()).toBeNull()
+    expect(text()).toContain('Right: not picked yet')
+    expect(document.activeElement).toBe(button('This is a right hand note'))
   })
 })

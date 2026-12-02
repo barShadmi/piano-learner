@@ -874,6 +874,13 @@ describe('Review screen', () => {
       expect(reviewedCalls).toEqual([{ scanId: SCAN, title: 'My video tune', composer: '' }])
     })
 
+    it('says the notes came from the video, not from Claude Code', async () => {
+      await show()
+      expect(text()).toContain('What the video showed')
+      expect(text()).toContain('? = the app was not sure about this note.')
+      expect(text()).not.toContain('Claude Code')
+    })
+
     it('never links to reading the music again, and goes back to the library instead', async () => {
       await show()
       expect(links()).not.toContain(readHref)
@@ -896,6 +903,8 @@ describe('Review screen', () => {
       expect(lineImages).toHaveLength(1)
       expect(links()).toContain(readHref)
       expect(text()).not.toContain('read from a video')
+      expect(text()).toContain('What Claude Code read')
+      expect(text()).toContain('? = Claude Code was not sure about this note.')
     })
   })
 

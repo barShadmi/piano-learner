@@ -54,6 +54,12 @@ beforeEach(() => {
   showOpenDialog = vi.fn()
   sent = []
   windowAvailable = true
+  register()
+})
+
+// Registers the channels again, as the app does at start. `e2eFile` is the end-to-end test file, if any.
+function register(e2eFile?: string): void {
+  handlers = new Map()
   const helper: Helper = {
     request: (cmd, args, options) => request(cmd, args, options),
     stop: () => stop(),
@@ -70,9 +76,10 @@ beforeEach(() => {
       helperMade++
       return helper
     },
-    userData
+    userData,
+    ...(e2eFile === undefined ? {} : { e2eFile })
   })
-})
+}
 
 afterEach(() => {
   rmSync(userData, { recursive: true, force: true })
@@ -130,6 +137,44 @@ describe('video:pick', () => {
     showOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] })
     expect(await call('video:pick')).toEqual({ ok: false, cancelled: true })
     expect(showOpenDialog.mock.calls[0]).toHaveLength(1)
+  })
+})
+
+describe('video:pick with the test file (end-to-end tests only)', () => {
+  it('returns that file without opening the dialog, as an id and a name', async () => {
+    const path = join(userData, 'demo.mp4')
+    writeFileSync(path, 'x')
+    register(path)
+    const reply = await call('video:pick')
+    expect(reply).toEqual({ ok: true, videoId: expect.stringMatching(/^[0-9a-f-]{36}$/), name: 'demo.mp4' })
+    expect(showOpenDialog).not.toHaveBeenCalled()
+    // The id is known to the store, so the other channels accept it.
+    request.mockResolvedValue({ width: 1, height: 1, fps: 30, frameCount: 30, durationS: 1 })
+    expect((await call('video:probe', { videoId: reply.videoId })).ok).toBe(true)
+    expect(request.mock.calls[0][1]).toEqual({ path })
+  })
+
+  it('refuses a file that is not there', async () => {
+    register(join(userData, 'missing.mp4'))
+    const reply = await call('video:pick')
+    expect(reply.ok).toBe(false)
+    expect(showOpenDialog).not.toHaveBeenCalled()
+  })
+
+  it('refuses a file of another type, and a path that is not absolute', async () => {
+    const exe = join(userData, 'run.exe')
+    writeFileSync(exe, 'x')
+    register(exe)
+    expect((await call('video:pick')).error).toBe('Pick a video file (mp4, mkv, webm or mov).')
+    register('demo.mp4')
+    expect((await call('video:pick')).ok).toBe(false)
+    expect(showOpenDialog).not.toHaveBeenCalled()
+  })
+
+  it('shows the dialog as usual when no test file is given', async () => {
+    showOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] })
+    expect(await call('video:pick')).toEqual({ ok: false, cancelled: true })
+    expect(showOpenDialog).toHaveBeenCalledTimes(1)
   })
 })
 

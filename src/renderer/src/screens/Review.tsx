@@ -909,7 +909,7 @@ export default function Review({ scanId }: { scanId: string }) {
             ) : (
               <p className={styles.note}>{picture === null ? NO_PICTURE : 'Opening the picture…'}</p>
             )}
-            <h2 className={styles.heading}>What Claude Code read</h2>
+            <h2 className={styles.heading}>{isVideo ? 'What the video showed' : 'What Claude Code read'}</h2>
             <LineStaff draft={draft} lineIndex={lineIndex} selectedId={selectedId} soundingStart={shown?.newestStart} />
           </div>
 
@@ -1021,7 +1021,7 @@ export default function Review({ scanId }: { scanId: string }) {
             </div>
             <h2 className={styles.heading}>Notes in this line</h2>
             <p className={styles.note}>
-              ? = Claude Code was not sure about this note. C4 is middle C. A quarter note is 1 beat.
+              ? = {isVideo ? 'the app' : 'Claude Code'} was not sure about this note. C4 is middle C. A quarter note is 1 beat.
             </p>
             {/* The arrow keys move the selection inside this list. */}
             <div className={styles.bars} role="group" aria-label="Notes" onKeyDown={onListKey}>

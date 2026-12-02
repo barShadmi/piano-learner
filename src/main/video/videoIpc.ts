@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { basename, extname, isAbsolute, join } from 'node:path'
 import { MAX_SONG_TEXT } from '../../shared/scans'
 import type { BrowserWindow, Dialog, IpcMain } from 'electron'
@@ -37,6 +37,8 @@ export interface VideoIpcOptions {
   /** Called on the first request only, so the helper is not started until a video is used. */
   helper: () => Helper
   userData: string
+  /** End-to-end tests only: a video file to use instead of showing the dialog. main/index.ts never sets it in a packaged app. */
+  e2eFile?: string
 }
 
 const MSG_WRONG_TYPE = 'Pick a video file (mp4, mkv, webm or mov).'
@@ -44,6 +46,7 @@ const MSG_CANCELLED = 'The video job was cancelled.'
 const MSG_BAD_ANSWER = 'The video helper gave an answer the app could not read.'
 const MSG_NO_PICTURE = 'The picture could not be read.'
 const MSG_NOT_SAVED = 'The notes could not be saved. Try reading the video again.'
+const MSG_BAD_PATH_PICKED = 'That video file could not be found.'
 const MSG_BAD_PATH = 'The downloaded video could not be found.'
 const MAX_TIME_S = 24 * 60 * 60
 const MAX_NOTES = 200_000
@@ -121,15 +124,22 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
       properties: ['openFile' as const],
       filters: [{ name: 'Videos', extensions: VIDEO_EXTENSIONS }]
     }
-    const win = options.getWindow()
-    const result = win
-      ? await options.dialog.showOpenDialog(win, dialogOptions)
-      : await options.dialog.showOpenDialog(dialogOptions)
-    const picked = result.canceled ? undefined : result.filePaths[0]
+    let picked: string | undefined
+    if (options.e2eFile !== undefined) {
+      picked = options.e2eFile
+    } else {
+      const win = options.getWindow()
+      const result = win
+        ? await options.dialog.showOpenDialog(win, dialogOptions)
+        : await options.dialog.showOpenDialog(dialogOptions)
+      picked = result.canceled ? undefined : result.filePaths[0]
+    }
     if (picked === undefined) return { ok: false, cancelled: true }
     if (!isAbsolute(picked) || !VIDEO_EXTENSIONS.includes(extname(picked).slice(1).toLowerCase())) {
       return { ok: false, error: MSG_WRONG_TYPE }
     }
+    // A file from the test hook must exist (a file from the dialog always does).
+    if (options.e2eFile !== undefined && !existsSync(picked)) return { ok: false, error: MSG_BAD_PATH_PICKED }
     return { ok: true, videoId: store.add(picked), name: basename(picked) }
   })
 
