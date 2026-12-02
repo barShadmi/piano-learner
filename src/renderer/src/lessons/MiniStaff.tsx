@@ -178,10 +178,10 @@ export default function MiniStaff({
 
   return (
     <div className={styles.staff} data-mini-staff={status}>
-      <div
-        ref={hostRef}
-        {...(status === 'ready' ? { role: 'img', 'aria-label': staffInWords(notes, keyFifths) } : {})}
-      />
+      {/* The labelled image is this wrapper. OSMD draws into the hidden host inside it, so a screen reader says only the label. */}
+      <div {...(status === 'ready' ? { role: 'img', 'aria-label': staffInWords(notes, keyFifths) } : {})}>
+        <div ref={hostRef} aria-hidden="true" />
+      </div>
       {status === 'drawing' ? <p className={styles.note}>Drawing the notes…</p> : null}
       {status === 'failed' ? (
         <p className={styles.note}>{COULD_NOT_DRAW}</p>

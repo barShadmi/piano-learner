@@ -214,6 +214,22 @@ describe('Keyboard', () => {
     expect(text).toContain('Middle C')
   })
 
+  describe('alignment', () => {
+    it('adds the start class to the keyboard when align is start', async () => {
+      await act(async () => {
+        root.render(<Keyboard lit={new Map()} align="start" />)
+      })
+      const outer = host.firstElementChild as HTMLElement
+      expect(outer.className).toContain('alignStart')
+    })
+
+    it('has no start class by default, so the keyboard stays centred', async () => {
+      await show()
+      const outer = host.firstElementChild as HTMLElement
+      expect(outer.className).not.toContain('alignStart')
+    })
+  })
+
   describe('hidden zone sentence', () => {
     it('is read as the description of the keyboard, from the zones', async () => {
       await show(new Map(), undefined, undefined, undefined, { right: { low: 60, high: 67 }, left: { low: 36, high: 42 } })

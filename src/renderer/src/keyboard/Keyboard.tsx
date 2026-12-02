@@ -84,7 +84,8 @@ export default function Keyboard({
   feedbackSeq,
   fingers,
   zones,
-  range
+  range,
+  align = 'center'
 }: {
   lit: ReadonlyMap<number, KeyLit>
   feedback?: ReadonlyMap<number, KeyFeedback>
@@ -97,6 +98,9 @@ export default function Keyboard({
   /** Draw only the keys from the first to the last note (MIDI numbers, widened to white keys), at the full
    *  keyboard's key size. Without it all 88 keys are drawn. */
   range?: readonly [number, number]
+  /** 'center' (default) centres the keyboard in its column. 'start' puts its left edge at the column's left edge,
+   *  so it lines up with a staff above it. */
+  align?: 'center' | 'start'
 }) {
   const { keys, x0, whites } = viewOf(range)
   const at: Place = {
@@ -108,7 +112,7 @@ export default function Keyboard({
   const sentence = zones ? zoneText(zones) : ''
   const sentenceId = useId()
   return (
-    <div className={styles.keyboard} style={range ? ({ '--white-keys': whites } as CSSProperties) : undefined}>
+    <div className={align === 'start' ? `${styles.keyboard} ${styles.alignStart}` : styles.keyboard} style={range ? ({ '--white-keys': whites } as CSSProperties) : undefined}>
       <div className={styles.board} role="img" aria-label="Piano keyboard" aria-describedby={sentence ? sentenceId : undefined}>
         {keys.map((k) => (
           <KeyView key={k.note} k={k} at={at} lit={lit.get(k.note)} feedback={feedback?.get(k.note)} finger={fingers?.get(k.note)} />

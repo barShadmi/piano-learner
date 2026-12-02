@@ -278,6 +278,21 @@ describe('FingersMenu', () => {
     expect(lines).toEqual(expect.arrayContaining(['Left hand: let go of each note.', 'Right hand: cross over.']))
   })
 
+  it('adds a line under the intro that points to the tips at the bottom, only when there are hand hints', async () => {
+    const pointer = 'Tips on how your hand moves are at the bottom.'
+    await open()
+    expect(host.textContent).not.toContain(pointer)
+    await act(async () => {
+      root.render(<FingersMenu notes={notes} measures={measures} onChange={() => undefined} onResetBar={() => undefined} handHints={['Left hand: let go of each note.']} />)
+    })
+    const intro = host.querySelector('p')!
+    expect(intro.textContent).toMatch(/^Pick a finger/)
+    const line = intro.nextElementSibling
+    expect(line?.tagName).toBe('P')
+    expect(line?.textContent).toBe(pointer)
+    expect(line?.className).toBe(intro.className)
+  })
+
   it('puts the hand hints below the note rows, so the stepper and the rows come first', async () => {
     await act(async () => {
       root.render(<FingersMenu notes={notes} measures={measures} onChange={() => undefined} onResetBar={() => undefined} handHints={['Left hand: let go of each note.']} />)

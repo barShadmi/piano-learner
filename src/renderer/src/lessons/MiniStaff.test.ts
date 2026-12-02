@@ -1,6 +1,22 @@
-import { describe, expect, it } from 'vitest'
+// @vitest-environment jsdom
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { lessonById } from '../../../shared/lessons'
-import { staffInWords } from './MiniStaff'
+import MiniStaff, { staffInWords } from './MiniStaff'
+
+// A fake OpenSheetMusicDisplay: it draws a tiny svg with a sharp sign in it, the way OSMD puts ♯ into its drawing.
+vi.mock('opensheetmusicdisplay', () => {
+  class OpenSheetMusicDisplay {
+    constructor(public host: HTMLElement) {}
+    async load(): Promise<void> {}
+    render() {
+      this.host.insertAdjacentHTML('beforeend', '<svg><text>C♯</text></svg>')
+    }
+    clear() {}
+  }
+  return { OpenSheetMusicDisplay }
+})
 
 type Note = { pitch: number; hand: 'right' | 'left'; start: number; duration: number }
 
@@ -82,5 +98,41 @@ describe('staffInWords', () => {
     expect(staffInWords([right(60, 0, 4)], -2)).toBe(
       'Staff with two flats at the start, B flat and E flat, and the notes. Right hand: a whole note on C4.'
     )
+  })
+})
+
+// What a screen reader says for an element: its text, without the parts hidden from it (aria-hidden).
+const spokenText = (el: Element): string =>
+  [...el.childNodes]
+    .map((node) => (node instanceof Element ? (node.getAttribute('aria-hidden') === 'true' ? '' : spokenText(node)) : node.textContent ?? ''))
+    .join('')
+
+describe('MiniStaff, read aloud', () => {
+  let root: Root
+  let host: HTMLElement
+  beforeEach(() => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+  })
+  afterEach(() => {
+    act(() => root.unmount())
+    host.remove()
+  })
+
+  it('leaves the labelled image with only its label to say, once the staff is drawn', async () => {
+    const notes = [{ pitch: 66, hand: 'right' as const, start: 0, duration: 1 }]
+    await act(async () => {
+      root.render(createElement(MiniStaff, { notes }))
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    const img = host.querySelector('[role="img"]') as HTMLElement
+    expect(img).not.toBeNull()
+    expect(img.querySelector('svg')).not.toBeNull()
+    expect(img.getAttribute('aria-label')).toBe(staffInWords(notes))
+    expect(spokenText(img)).toBe('')
   })
 })

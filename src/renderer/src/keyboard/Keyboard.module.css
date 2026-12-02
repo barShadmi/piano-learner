@@ -9,6 +9,11 @@
   margin: 0 auto;
 }
 
+/* Left edge at the column's left edge (no centring), so it lines up with a staff above it. Comes after .keyboard so it wins. */
+.alignStart {
+  margin-inline: 0;
+}
+
 .board {
   position: relative;
   width: 100%;

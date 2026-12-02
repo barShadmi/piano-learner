@@ -262,6 +262,7 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
                   lit={lit}
                   fingers={keyFingers}
                   range={step.wholeKeyboard ? undefined : rangeAround(step.show?.notes ?? [60])}
+                  align="start"
                 />
               ) : null}
             </div>
