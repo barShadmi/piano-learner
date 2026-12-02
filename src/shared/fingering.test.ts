@@ -934,7 +934,7 @@ describe('C6 random tunes never need an impossible hand move', () => {
     })
   }
 
-  it('fingerSong of 1000 notes takes under 150 ms', () => {
+  it('fingerSong of 1000 notes takes under 50 ms', () => {
     const rand = makeRand(7)
     let p = 60
     const notes: Note[] = []
@@ -952,7 +952,7 @@ describe('C6 random tunes never need an impossible hand move', () => {
       best = Math.min(best, performance.now() - t0)
       expect(out.notes.every((n) => n.finger !== undefined)).toBe(true)
     }
-    expect(best).toBeLessThan(150)
+    expect(best).toBeLessThan(50)
   })
 })
 
