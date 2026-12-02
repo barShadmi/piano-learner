@@ -79,7 +79,10 @@ beforeEach(async () => {
   root = createRoot(host)
 })
 
+// Counts finished tests, so a test that timed out cannot keep driving the next test's screen.
+let finishedTests = 0
 afterEach(() => {
+  finishedTests++
   act(() => root.unmount())
   host.remove()
   vi.useRealTimers()
@@ -105,7 +108,12 @@ const run = async (ms: number, step = 25): Promise<void> => {
 }
 const text = (): string => host.textContent ?? ''
 const until = async (done: () => boolean, maxMs = 20_000): Promise<void> => {
-  for (let t = 0; t < maxMs && !done(); t += 25) await run(25)
+  const started = finishedTests
+  for (let t = 0; t < maxMs && !done(); t += 25) {
+    // Stop at once if the test that called us has already ended (it timed out).
+    if (finishedTests !== started) throw new Error('the test ended while waiting')
+    await run(25)
+  }
   expect(done(), text()).toBe(true)
 }
 const buttonNamed = (name: RegExp | string): HTMLButtonElement =>

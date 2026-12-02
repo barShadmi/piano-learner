@@ -79,9 +79,21 @@ describe('LoopMenu', () => {
     await open()
     const sw = host.querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(sw.hasAttribute('aria-label')).toBe(false)
-    expect(sw.labels?.[0].textContent?.trim()).toBe('Loop off')
+    expect(sw.labels?.[0].textContent?.trim()).toBe('Loop these bars')
     await render({ on: true, fromBar: 1, toBar: 8 })
-    expect((host.querySelector('input[type="checkbox"]') as HTMLInputElement).labels?.[0].textContent?.trim()).toBe('Loop on')
+    expect((host.querySelector('input[type="checkbox"]') as HTMLInputElement).labels?.[0].textContent?.trim()).toBe('Loop these bars')
+  })
+
+  it('turns the loop on when the first bar is stepped while it is off', async () => {
+    await open()
+    await click(button('From bar: next'))
+    expect(changes).toEqual([{ on: true, fromBar: 2, toBar: 8 }])
+  })
+
+  it('turns the loop on when the last bar is stepped while it is off', async () => {
+    await open()
+    await click(button('To bar: previous'))
+    expect(changes).toEqual([{ on: true, fromBar: 1, toBar: 7 }])
   })
 
   it('turns the loop on with the switch', async () => {

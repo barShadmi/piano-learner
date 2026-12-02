@@ -95,6 +95,7 @@ function LoopMenu({
       {open ? (
         <div id="play-loop-panel" role="group" aria-label="Loop" tabIndex={-1} className={styles.handsPanel} style={placement}>
           <p className={styles.panelHint}>Plays these bars again and again. A bar is the music between two upright lines on the sheet.</p>
+          {/* A fixed label: the tick alone shows the state. Changing a bar also turns the loop on, so a range set here plays. */}
           <label className={styles.loopSwitch}>
             <input
               type="checkbox"
@@ -102,19 +103,19 @@ function LoopMenu({
               checked={loop.on}
               onChange={(e) => onChange({ ...loop, on: e.target.checked })}
             />
-            Loop {loop.on ? 'on' : 'off'}
+            Loop these bars
           </label>
           <Stepper
             label="From bar"
             value={loop.fromBar}
             last={last}
-            onSet={(fromBar) => onChange({ ...loop, fromBar, toBar: Math.max(loop.toBar, fromBar) })}
+            onSet={(fromBar) => onChange({ ...loop, on: true, fromBar, toBar: Math.max(loop.toBar, fromBar) })}
           />
           <Stepper
             label="To bar"
             value={loop.toBar}
             last={last}
-            onSet={(toBar) => onChange({ ...loop, toBar, fromBar: Math.min(loop.fromBar, toBar) })}
+            onSet={(toBar) => onChange({ ...loop, on: true, toBar, fromBar: Math.min(loop.fromBar, toBar) })}
           />
           <button
             type="button"

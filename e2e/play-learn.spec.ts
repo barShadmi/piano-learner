@@ -1221,11 +1221,12 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     await window.keyboard.press('Enter')
     await expect(loopButton).toHaveAttribute('aria-expanded', 'true')
     await window.keyboard.press('Tab')
-    // The switch is named by its visible text: "Loop off" now, "Loop on" once it is turned on.
-    const loopSwitch = window.getByRole('switch', { name: 'Loop off', exact: true })
+    // The switch has one fixed name, "Loop these bars"; its tick shows whether the loop is on.
+    const loopSwitch = window.getByRole('switch', { name: 'Loop these bars', exact: true })
     await expect(loopSwitch).toBeFocused()
+    await expect(loopSwitch).not.toBeChecked()
     await window.keyboard.press('Space')
-    await expect(window.getByRole('switch', { name: 'Loop on', exact: true })).toBeChecked()
+    await expect(loopSwitch).toBeChecked()
 
     // From bar is already bar 1. To bar starts at bar 8 (the whole song), so its minus button is pressed six times to reach bar 2.
     const fromGroup = window.getByRole('group', { name: 'From bar', exact: true })
@@ -1249,7 +1250,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
 
     // A click on the hint (no control in it) keeps the menu open.
     await window.getByText('Plays these bars again and again. A bar is the music between two upright lines on the sheet.').click()
-    await expect(window.getByRole('switch', { name: 'Loop on', exact: true })).toBeVisible()
+    await expect(window.getByRole('switch', { name: 'Loop these bars', exact: true })).toBeVisible()
 
     // Escape closes the menu and gives the focus back to the button.
     await window.keyboard.press('Escape')
