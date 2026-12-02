@@ -1,6 +1,8 @@
 """The ping command: proves Python, OpenCV and numpy all load."""
 import platform
 
+NAME = "ping"
+
 
 def run(args, progress):
     import cv2

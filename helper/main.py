@@ -12,7 +12,10 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from commands import ping  # noqa: E402
+import importlib  # noqa: E402
+import pkgutil  # noqa: E402
+
+import commands  # noqa: E402
 
 MAX_LINE = 1024 * 1024
 
@@ -22,9 +25,23 @@ def _version(args, progress):
 
 
 COMMANDS = {
-    "ping": ping.run,
     "version": _version,
 }
+
+
+def _load_commands():
+    """Every module in commands/ that has NAME and run(args, progress) is a command."""
+    for info in pkgutil.iter_modules(commands.__path__):
+        if info.name.startswith("_"):
+            continue
+        module = importlib.import_module("commands." + info.name)
+        name = getattr(module, "NAME", None)
+        run = getattr(module, "run", None)
+        if isinstance(name, str) and callable(run):
+            COMMANDS[name] = run
+
+
+_load_commands()
 
 
 def _send(out, obj):
