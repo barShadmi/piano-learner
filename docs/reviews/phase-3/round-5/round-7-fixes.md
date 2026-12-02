@@ -86,3 +86,10 @@ Scores: code 9, design 9, student 9, teacher 9, words 9, accessibility 10, perfo
 - N3 (text/CSS): Learn row short line matches the Loop button; run step-up says "Two clean runs. Speed is now N%."; stale comments; `.scoreCol` duplicates removed.
 - N4 (sheet/e2e): `failedFor` undefined for none (short songs) + test; e2e Learn count assertions check the right key; buttons' left edge equals the text column.
 - Left out: staff width at 1920 (design 3, cosmetic, risks the 250 px floor), app-shell/lessons-library flakes under load (pass alone).
+
+## Round 11 scores and fixes
+Scores: code 9, design 8, student 9, teacher 8, words 9, accessibility 10, performance 9. Two Blocking items, both from the round 10 fixes.
+- O1 (Blocking, design and teacher): d-major step staff (F♯4, C♯5) and keyboard (C♯4, F♯4) disagree. Make the staff C♯4 then F♯4, with letters, and say the F and C have no ♯ beside them but are played sharp.
+- O2 (Blocking, teacher): right-hand hint gives "bring it over the thumb" for the thumb-under case. Two exact sentences (over, under), one paragraph per hand with the hand name, memoised in Play.tsx.
+- O3: Listen with sound off ends with "Song finished. The sound was off: press Open Sound, then Listen."
+- O4: staffInWords for any key signature; SheetView short-song catch resets cursor, comment fixed, test with a throw on step 2 of 3; listen-no-sound e2e waits on real progress, not a sleep.
