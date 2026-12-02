@@ -48,7 +48,7 @@ describe('HandsMenu', () => {
     const groups = [...host.querySelectorAll('[role="radiogroup"]')]
     expect(groups.map((g) => document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent)).toEqual([
       'Which hand',
-      'Other hand in Listen'
+      'Other hand'
     ])
   })
 
@@ -102,7 +102,24 @@ describe('HandsMenu', () => {
     await open()
     expect(labels()).toEqual(['Which hand'])
     await render('left')
-    expect(labels()).toEqual(['Which hand', 'Other hand in Listen'])
+    expect(labels()).toEqual(['Which hand', 'Other hand'])
+  })
+
+  it('says under the Other hand choice what Hear it does', async () => {
+    await open()
+    const lines = [...panel()!.querySelectorAll('p')].map((p) => p.textContent)
+    expect(lines).toContain("Hear it plays the other hand's notes while you practise.")
+    const group = host.querySelectorAll('[role="radiogroup"]')[1]
+    const hint = [...panel()!.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Hear it plays'))!
+    expect(group.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('has no Hear it line when both hands are practised', async () => {
+    await act(async () => {
+      root.render(<HandsMenu hands={{ choice: 'both', other: 'hear' }} onChange={() => undefined} />)
+    })
+    await open()
+    expect(panel()!.textContent).not.toContain('Hear it plays')
   })
 
   it('disables a hand the song has no notes for, with a title that says why, and keeps the others on', async () => {

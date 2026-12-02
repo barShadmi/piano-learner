@@ -1108,14 +1108,14 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await expect(handsButton).toHaveAttribute('aria-expanded', 'true')
     await expect(window.getByRole('radiogroup', { name: 'Which hand' })).toBeVisible()
     // With both hands there is no other hand to choose about.
-    await expect(window.getByRole('radiogroup', { name: 'Other hand in Listen' })).toHaveCount(0)
+    await expect(window.getByRole('radiogroup', { name: 'Other hand' })).toHaveCount(0)
     await window.keyboard.press('Tab')
     await expect(window.getByRole('radio', { name: 'Both hands' })).toBeFocused()
     await window.keyboard.press('ArrowRight')
     await expect(window.getByRole('radio', { name: 'Right hand' })).toBeChecked()
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
     // Only one hand is chosen, so the other-hand choice is shown.
-    await expect(window.getByRole('radiogroup', { name: 'Other hand in Listen' })).toBeVisible()
+    await expect(window.getByRole('radiogroup', { name: 'Other hand' })).toBeVisible()
 
     const shots = process.env['HANDS_SHOTS']
     await window.evaluate(() => {

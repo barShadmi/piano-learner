@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MidiEvent } from '../../../shared/audio'
 import { noteName } from '../../../shared/noteName'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
+import type { Song } from '../../../shared/song'
+import { songNotesInSeconds } from '../../../shared/songTime'
+import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
 import { leftHandHint, rightHandHint } from '../keyboard/zones'
 import Play from './Play'
 import { stepChange } from './usePlayRun'
@@ -2054,5 +2057,125 @@ describe('the right-hand hint', () => {
     await press(60)
     await press(62)
     expect([left.mock.calls.length, right.mock.calls.length]).toEqual(before)
+  })
+})
+
+describe('the other hand as a backing track', () => {
+  const lastTime = (events: unknown): number => Math.max(...(events as Array<{ timeMs: number }>).map((e) => e.timeMs))
+  const expectedBackingEvents = (hand: 'left' | 'right'): unknown => songEventsPlan(songNotesInSeconds(sampleJson as unknown as Song), DEFAULT_VELOCITY, 1, hand).events
+  const leftOnlyAtFull = expectedBackingEvents('left')
+
+  it('Learn with the right hand and the other hand heard starts a backing song of left-hand notes only', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await run(3000)
+    expect(playCalls.length).toBeGreaterThan(0)
+    expect(playCalls[0][0]).toEqual(leftOnlyAtFull)
+  })
+
+  it('plays no backing when the other hand is muted or both hands are practised', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    seed('hands', { choice: 'right', other: 'mute' })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await run(3000)
+    expect(playCalls).toHaveLength(0)
+    act(() => root.unmount())
+    root = createRoot(host)
+    seed('hands', { choice: 'both', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await run(3000)
+    expect(playCalls).toHaveLength(0)
+  })
+
+  it('stops at a Learn hold and starts again from the clock when the step is done', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await until(() => text().includes('Waiting for you:'))
+    await run(100)
+    const playsAtHold = playCalls.length
+    const stopsAtHold = stopCalls
+    expect(playsAtHold).toBeGreaterThan(0)
+    expect(stopsAtHold).toBeGreaterThan(0)
+    // While the song waits nothing is sent.
+    await run(1000)
+    expect(playCalls).toHaveLength(playsAtHold)
+    const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())!
+    const byName = new Map((falling.props!.timed.notes as unknown as Array<{ pitch: number }>).map((n) => [noteName(n.pitch), n.pitch]))
+    await press(...m[1].replace(/ \([^)]*\)/g, '').split(/, | and /).map((nm) => byName.get(nm)!))
+    await run(100)
+    expect(playCalls.length).toBe(playsAtHold + 1)
+    expect(playCalls[playsAtHold][1]).toBeGreaterThanOrEqual(0)
+  })
+
+  it('stops when Learn is paused', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await run(3000)
+    const stopsBefore = stopCalls
+    await click(buttonNamed('Pause'))
+    expect(stopCalls).toBeGreaterThan(stopsBefore)
+  })
+
+  it('starts the backing again at the new speed after a tempo change', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await run(300)
+    const before = playCalls.length
+    expect(before).toBeGreaterThan(0)
+    await click(buttonNamed(/^Slower/))
+    await run(300)
+    expect(playCalls.length).toBe(before + 1)
+    expect(lastTime(playCalls[before][0])).toBeGreaterThan(lastTime(playCalls[0][0]))
+  })
+
+  it('Play along with a loop passes the loop to the engine', async () => {
+    seed('loop', { on: true, fromBar: 2, toBar: 2 })
+    seed('tempo', { percent: 100, auto: false })
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await run(100)
+    expect(playCalls).toHaveLength(1)
+    expect(playCalls[0][1]).toBe(1400)
+    expect(playCalls[0][2]).toEqual({ startMs: 1400, endMs: 4800 })
+  })
+
+  it('starting Listen stops the backing first, and Listen then plays both hands', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await run(3000)
+    const stopsBefore = stopCalls
+    const playsBefore = playCalls.length
+    await click(buttonNamed('Listen'))
+    await run(100)
+    expect(stopCalls).toBeGreaterThan(stopsBefore)
+    expect(playCalls).toHaveLength(playsBefore + 1)
+    expect((playCalls[playsBefore][0] as unknown[]).length).toBeGreaterThan((leftOnlyAtFull as unknown[]).length)
+    // The backing does not start again under Listen.
+    await run(3000)
+    expect(playCalls).toHaveLength(playsBefore + 1)
+  })
+
+  it('with the sound off sends nothing and shows no error text', async () => {
+    ;(window as unknown as { pianoLearner: { audio: { state: () => Promise<unknown> } } }).pianoLearner.audio.state = () => Promise.resolve({ phase: 'off' })
+    seed('hands', { choice: 'right', other: 'hear' })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await run(3000)
+    expect(playCalls).toHaveLength(0)
+    expect(text()).not.toContain('Sound is off')
+    expect(text()).not.toContain('could not start')
   })
 })

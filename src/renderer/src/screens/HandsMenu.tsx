@@ -155,18 +155,21 @@ function HandsMenu({
             </p>
           ))}
           {hands.choice !== 'both' ? (
-            <div className={styles.handsRow}>
-              <span className={styles.handsLabel} id="play-other-label">
-                Other hand in Listen
-              </span>
-              <Segmented
-                labelledBy="play-other-label"
-                name="play-other-hand"
-                value={hands.other}
-                options={OTHER_OPTIONS}
-                onChange={(other) => onChange({ ...hands, other })}
-              />
-            </div>
+            <>
+              <div className={styles.handsRow}>
+                <span className={styles.handsLabel} id="play-other-label">
+                  Other hand
+                </span>
+                <Segmented
+                  labelledBy="play-other-label"
+                  name="play-other-hand"
+                  value={hands.other}
+                  options={OTHER_OPTIONS}
+                  onChange={(other) => onChange({ ...hands, other })}
+                />
+              </div>
+              <p className={styles.panelHint}>Hear it plays the other hand&apos;s notes while you practise.</p>
+            </>
           ) : null}
         </div>
       ) : null}

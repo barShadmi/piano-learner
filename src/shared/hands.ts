@@ -7,7 +7,7 @@ import type { Hand } from './song/types'
 /** Which hand Bar practises. Both is the default. */
 export type HandChoice = 'both' | 'right' | 'left'
 
-/** In Listen, whether the other hand is heard or muted. */
+/** Whether the other hand is heard or muted: in Listen, and as a backing track while Bar practises one hand in Learn and Play along. */
 export type OtherHand = 'hear' | 'mute'
 
 /** What is remembered per song. */
