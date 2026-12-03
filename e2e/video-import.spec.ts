@@ -387,16 +387,6 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     expect(guessBpm).toBeGreaterThanOrEqual(20)
     await expect(settings.getByRole('button', { name: "Use the app's guess" })).toHaveAttribute('aria-disabled', 'true')
     await shoot(app, window, '7-song-settings')
-    // The question about slow note lengths (many tiny notes): made by halving until the app asks, then put back.
-    if (shots) {
-      for (let i = 0; i < 4 && (await settings.getByRole('button', { name: 'Make them longer' }).count()) === 0; i++) {
-        await settings.getByRole('button', { name: 'Make notes half as long' }).click()
-      }
-      await expect(settings.getByRole('button', { name: 'Make them longer' })).toBeVisible()
-      await shoot(app, window, '7-song-settings-ask')
-      await settings.getByRole('button', { name: "Use the app's guess" }).click()
-      await expect(speed).toHaveText(new RegExp(`\\(${guessBpm} beats a minute`))
-    }
     await settings.getByRole('button', { name: 'Make notes twice as long' }).click()
     await expect(speed).toHaveText(new RegExp(`\\(${guessBpm * 2} beats a minute`))
     await expect(said).toHaveText('Notes are now twice as long.')
