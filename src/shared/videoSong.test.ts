@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { validateSong } from './song/validate'
 import type { VideoNote } from './video'
@@ -525,5 +526,23 @@ describe('songFromVideoNotes: where beat 0 is in the video', () => {
 
   it('is 0 when there are no notes', () => {
     expect(songFromVideoNotes([], OPTIONS).startS).toBe(0)
+  })
+})
+
+describe('songFromVideoNotes: a long video', () => {
+  it('builds 15,000 notes in under 200 ms, with the same song as the slow way gave', () => {
+    const notes: VideoNote[] = []
+    let seed = 7
+    const rnd = (): number => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+    for (let i = 0; i < 15000; i++) {
+      const t = i * 0.3 + rnd() * 0.01
+      notes.push({ pitch: 40 + Math.floor(rnd() * 40), startS: t, endS: t + 0.15 + rnd() * 0.4, hand: i % 3 === 0 ? 'left' : 'right' })
+    }
+    const before = performance.now()
+    const result = songFromVideoNotes(notes, { ...OPTIONS, id: 'fixed-id-for-the-fingerprint' })
+    const took = performance.now() - before
+    expect(took).toBeLessThan(200)
+    // Fingerprint of the result made by the first, slower version of the code.
+    expect(createHash('sha1').update(JSON.stringify(result)).digest('hex')).toBe('5aabf7b231585e71a4e2513bd28620226d138ac0')
   })
 })

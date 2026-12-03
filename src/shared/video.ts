@@ -9,7 +9,7 @@ export const HIGHEST_PITCH = 108
 
 export const VIDEO_BUSY = 'A video is already being read. Wait for it to finish, or press Stop.'
 export const VIDEO_BAD_ID = 'That video is not available any more. Choose it again.'
-export const VIDEO_BAD_URL = 'That link is not a YouTube video.'
+export const VIDEO_BAD_URL = 'That link is not a YouTube video. Copy the link from a video page and try again.'
 export const VIDEO_BAD_TIME = 'That time is not inside the video. Move the slider and try again.'
 export const VIDEO_NOT_AVAILABLE = 'The video picture is not available for this song.'
 export const VIDEO_BAD_CALIBRATION = 'The keyboard marks do not fit the picture. Move the box over the keyboard and try again.'

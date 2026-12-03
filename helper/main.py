@@ -19,8 +19,8 @@ import commands  # noqa: E402
 
 MAX_LINE = 1024 * 1024
 
-LINE_TOO_LONG = "That was too long to read. Try again."
-UNREADABLE = "That could not be read. Try again."
+LINE_TOO_LONG = "Something inside the app failed. Close PianoLearner, open it again and try once more."
+UNREADABLE = "Something inside the app failed. Close PianoLearner, open it again and try once more."
 UNKNOWN = "That action is not known. Close PianoLearner, open it again and try again."
 FAILED = "Something inside the app failed. Close PianoLearner, open it again and try once more."
 TOO_MUCH = "That video has too many notes to read. Try a shorter video."

@@ -93,6 +93,8 @@ const MAX_START_S = 60 * 60
 export interface VideoControl {
   /** The scan is saved as a song or removed: forget its video and delete a downloaded copy. */
   scanGone(scanId: unknown): Promise<void>
+  /** Ends when the start-up clean of the video folders is done. */
+  ready: Promise<void>
 }
 
 export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: VideoIpcOptions): VideoControl {
@@ -324,6 +326,7 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
   })
 
   return {
+    ready,
     async scanGone(scanId) {
       if (!isScanId(scanId)) return
       const entry = kept.get(scanId)

@@ -16,9 +16,9 @@ def run(args, progress):
     out = args.get("out")
     if isinstance(time_s, bool) or not isinstance(time_s, (int, float)) \
             or not math.isfinite(time_s) or time_s < 0:
-        raise UserError("That time is not valid.")
+        raise UserError("That time is not inside the video. Move the slider and try again.")
     if not isinstance(out, str) or not out.lower().endswith(".jpg"):
-        raise UserError("The picture could not be saved there.")
+        raise UserError("The picture could not be read. Try another time in the video.")
 
     cap = open_video(path)
     try:
@@ -45,5 +45,5 @@ def run(args, progress):
     if folder:
         os.makedirs(folder, exist_ok=True)
     if not cv2.imwrite(out, image, [cv2.IMWRITE_JPEG_QUALITY, 90]):
-        raise UserError("The picture could not be saved.")
+        raise UserError("The picture could not be read. Try another time in the video.")
     return {"width": width, "height": height, "scale": scale}

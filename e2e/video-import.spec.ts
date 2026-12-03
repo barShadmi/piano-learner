@@ -109,7 +109,11 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     await expect(slider('Keyboard top edge')).toHaveAttribute('aria-valuenow', '288')
     await shoot(app, window, '2-calibrate-before')
     // A handle with the keyboard focus shows its ring.
+    // Focus it with the keyboard (an arrow key and back), so the picture shows the focus ring and not just a script focus.
     await slider('Keyboard left edge').focus()
+    await window.keyboard.press('ArrowRight')
+    await window.keyboard.press('ArrowLeft')
+    await expect(slider('Keyboard left edge')).toHaveAttribute('aria-valuenow', '0')
     await shoot(app, window, '2-handle-focus')
 
     // 3. Mark the box with the arrow keys (Shift moves 10 pixels): left 0 -> 20, right 1280 -> 1260, top 288 -> 300.
@@ -174,6 +178,20 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     // A custom range (B1 to C7) goes in the always visible fields; the layout is then measured with it.
     await window.getByLabel('Lowest key').fill('B1')
     await expect(window.getByLabel('Lowest key')).toHaveValue('B1')
+    // The open help never covers the sentence about a wrong key range: it takes its own row and pushes the sentence down.
+    await window.getByLabel('Lowest key').fill('zz')
+    const problem = window.getByText('Type the lowest and highest key like A0 and C8')
+    await expect(problem).toBeVisible()
+    await window.getByText('How to choose the keys').click()
+    const help = window.getByText('Most videos show all 88 keys.')
+    await expect(help).toBeVisible()
+    const helpBox = (await help.boundingBox())!
+    const problemBox = (await problem.boundingBox())!
+    expect(helpBox.y + helpBox.height, 'the help ends above the problem sentence').toBeLessThanOrEqual(problemBox.y)
+    await window.getByText('How to choose the keys').click()
+    await window.getByLabel('Lowest key').fill('B1')
+    await expect(problem).toHaveCount(0)
+
     // Everything is reachable without scrolling at the small window sizes, also at 110% zoom.
     for (const [w, h, zoom] of [
       [1280, 800, 1],
@@ -191,7 +209,16 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
       )
       await window.waitForTimeout(300)
       const viewport = await window.evaluate(() => ({ w: self.innerWidth, h: self.innerHeight }))
-      if (shots) await window.screenshot({ path: path.join(shots, `3-layout-${w}x${h}-zoom${zoom}.png`) })
+      // Nothing sticks out to the side at this zoom.
+      expect(
+        await window.evaluate(() => document.documentElement.scrollWidth <= self.innerWidth),
+        `${w}x${h} zoom ${zoom}: the page is not wider than the window`
+      ).toBe(true)
+      if (shots) {
+        // A page screenshot would reset the zoom; the window's own picture keeps it.
+        const png = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'))
+        fs.writeFileSync(path.join(shots, `3-layout-${w}x${h}-zoom${zoom}.png`), Buffer.from(png, 'base64'))
+      }
       const names = [
         'Keyboard left edge',
         'Keyboard right edge',

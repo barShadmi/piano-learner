@@ -29,7 +29,7 @@ const NOT_READ = 'The picture could not be read. Try again.'
 const NEED_COLOURS = 'Pick the colour of a right hand note and a left hand note first.'
 const MOMENT_STEPS = 1000
 const BIG_STEP = 10
-const CROSS_WORDS = 'Click a falling note in the picture, or use the arrow keys to move the cross onto one and press Enter.'
+const CROSS_WORDS = 'click a falling note in the picture, or move the cross onto one with the arrow keys and press Enter.'
 const EVERYWHERE = 1_000_000
 
 const EDGE_LABEL: Record<Edge, string> = {
@@ -64,12 +64,15 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
   // Where the last pick landed, in picture pixels, so it can be ringed on the picture.
   const [landing, setLanding] = useState<{ x: number; y: number } | undefined>(undefined)
   const [message, setMessage] = useState('')
+  // The box before the last click-move of an edge (undefined: the first guess), so Undo can put it back.
+  const [undo, setUndo] = useState<{ box: Box | undefined; edge: Edge } | undefined>(undefined)
   const [lost, setLost] = useState(false)
 
   const baseCanvas = useRef<HTMLCanvasElement>(null)
   const overlayCanvas = useRef<HTMLCanvasElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const crossRef = useRef<HTMLDivElement>(null)
+  const handleRefs = useRef<Partial<Record<Edge, HTMLDivElement | null>>>({})
   const buttons = { right: useRef<HTMLButtonElement>(null), left: useRef<HTMLButtonElement>(null) }
   const redraw = useRedrawTick(stage)
 
@@ -142,6 +145,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
 
   const nudge = (edge: Edge, delta: number): void => {
     if (!frame) return
+    setUndo(undefined)
     if (box) setMovedBox(moveEdge(box, edge, delta, frame))
   }
 
@@ -209,9 +213,20 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
     // Without a hand button pressed, a click moves the nearest edge there: a way to place the box without dragging.
     if (box) {
       const edge = nearestEdge(box, at.x, at.y)
+      const before = movedBox
       nudge(edge, (edge === 'left' || edge === 'right' ? at.x : at.y) - box[edge])
+      setUndo({ box: before, edge })
       setMessage(`${EDGE_WORD[edge]} edge moved to where you clicked.`)
     }
+  }
+
+  const undoMove = (): void => {
+    if (!undo) return
+    setMovedBox(undo.box)
+    setUndo(undefined)
+    setMessage('')
+    // The handle stays on the screen (it only moves), so it can take the focus at once.
+    handleRefs.current[undo.edge]?.focus()
   }
 
   // A hand button starts (or stops) picking. The cross starts over the picture above the keyboard.
@@ -223,6 +238,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
       return
     }
     setPicking(hand)
+    setUndo(undefined)
     if (frame && box) {
       setCross({ x: Math.round(frame.width / 2), y: Math.round(box.top / 2) })
       setMessage(`${hand === 'right' ? 'Right' : 'Left'} hand: ${CROSS_WORDS}`)
@@ -360,6 +376,9 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
                 ? edges.map((edge) => (
                     <div
                       key={edge}
+                      ref={(el) => {
+                        handleRefs.current[edge] = el
+                      }}
                       role="slider"
                       tabIndex={0}
                       className={styles.handle}
@@ -431,7 +450,14 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
             />
             <h2 className={styles.panelTitle}>3. Pick the hand colours</h2>
             <HandColourPicker hands={hands} picking={picking} onStart={startPicking} buttons={buttons} />
-            {statusLine}
+            <div className={styles.statusRow}>
+              {statusLine}
+              {undo ? (
+                <button type="button" className={`button button-secondary ${styles.undo}`} onClick={undoMove}>
+                  Undo
+                </button>
+              ) : null}
+            </div>
             <div className={styles.readRow}>
               <h2 className={styles.panelTitle}>4. Read the notes</h2>
               <button type="button" className="button" aria-disabled={!ready} onClick={readNotes}>

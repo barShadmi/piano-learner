@@ -106,6 +106,13 @@ class FrameTests(TempDirCase):
             frame.run({"path": p, "timeS": 99, "out": self.path("f.jpg")}, noop)
         self.assertEqual(str(cm.exception), "That time is past the end of the video.")
 
+    def test_a_bad_time_says_to_move_the_slider(self):
+        p = self.path("a.mp4")
+        write_video(p)
+        with self.assertRaises(UserError) as cm:
+            frame.run({"path": p, "timeS": -1, "out": self.path("f.jpg")}, noop)
+        self.assertEqual(str(cm.exception), "That time is not inside the video. Move the slider and try again.")
+
     def test_bad_arguments_are_refused(self):
         p = self.path("a.mp4")
         write_video(p)
@@ -124,7 +131,7 @@ class FrameTests(TempDirCase):
         write_video(p)
         with self.assertRaises(UserError) as cm:
             frame.run({"path": p, "timeS": 1, "out": self.path("f.png")}, noop)
-        self.assertEqual(str(cm.exception), "The picture could not be saved there.")
+        self.assertEqual(str(cm.exception), "The picture could not be read. Try another time in the video.")
         self.assertNotIn(".jpg", str(cm.exception))
 
     def test_missing_video_is_a_plain_sentence(self):

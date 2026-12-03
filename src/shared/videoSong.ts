@@ -356,13 +356,19 @@ export function songFromVideoNotes(input: VideoNote[], options: VideoSongOptions
     }
   }
 
-  // Time to the next start of the same hand.
+  // Time to the next start of the same hand: sorted unique starts, then a binary search for the next larger one.
   for (const hand of ['left', 'right'] as const) {
     const starts = [...new Set(placed.filter((p) => p.hand === hand).map((p) => p.start))].sort((a, b) => a - b)
     for (const p of placed) {
       if (p.hand !== hand) continue
-      const next = starts.find((t) => t > p.start)
-      if (next !== undefined) p.gap = next - p.start
+      let low = 0
+      let high = starts.length
+      while (low < high) {
+        const mid = (low + high) >> 1
+        if (starts[mid] > p.start) high = mid
+        else low = mid + 1
+      }
+      if (low < starts.length) p.gap = starts[low] - p.start
     }
   }
 

@@ -15,9 +15,9 @@ const IDLE_STOP_MS = 2 * 60_000
 const RESTART_WINDOW_MS = 60_000
 const MAX_STARTS_IN_WINDOW = 4 // the first start and 3 restarts
 
-export const MSG_KEEPS_STOPPING = 'The video reader keeps stopping. Close the app and open it again.'
+export const MSG_KEEPS_STOPPING = 'The video reader keeps stopping. Close PianoLearner and open it again.'
 const MSG_STOPPED = 'The video reader stopped before it finished. Try again.'
-const MSG_NOT_STARTED = 'The video reader could not be started. Close the app and open it again.'
+const MSG_NOT_STARTED = 'The video reader could not be started. Close PianoLearner and open it again.'
 const MSG_TIMEOUT = 'Reading the video took too long. Try a shorter video.'
 const MSG_CANCELLED = 'Reading stopped. Press Try again to start over.'
 const MSG_ERROR = 'Reading the video stopped. Close PianoLearner, open it again and try once more.'

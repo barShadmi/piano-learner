@@ -256,6 +256,52 @@ describe('Video calibration: the keyboard box', () => {
   })
 })
 
+describe('Video calibration: undo a click-move of an edge', () => {
+  const top = (): string | null => slider('Keyboard top edge').getAttribute('aria-valuenow')
+
+  it('shows no Undo until an edge was moved by a click', async () => {
+    await show()
+    expect(button('Undo')).toBeUndefined()
+    await key(slider('Keyboard top edge'), 'ArrowUp')
+    expect(button('Undo')).toBeUndefined()
+  })
+
+  it('puts the box back and focuses the handle that moved, then hides itself', async () => {
+    await show()
+    await clickPicture(250, 100)
+    expect(top()).toBe('200')
+    const undo = button('Undo')!
+    expect(undo).toBeDefined()
+    expect(undo.className).toContain('button-secondary')
+    expect(host.querySelector('[role="status"]')?.parentElement?.contains(undo)).toBe(true)
+    await act(async () => undo.click())
+    expect(top()).toBe('400')
+    expect(document.activeElement).toBe(slider('Keyboard top edge'))
+    expect(button('Undo')).toBeUndefined()
+  })
+
+  it('goes back one move at a time, to the box before the last click', async () => {
+    await show()
+    await clickPicture(250, 100)
+    await clickPicture(250, 120)
+    expect(top()).toBe('240')
+    await act(async () => button('Undo')!.click())
+    expect(top()).toBe('200')
+  })
+
+  it('goes away when the edge is moved with the keys afterwards', async () => {
+    await show()
+    await clickPicture(250, 100)
+    await key(slider('Keyboard top edge'), 'ArrowDown')
+    expect(button('Undo')).toBeUndefined()
+  })
+
+  it('makes the Undo button at least 44 pixels to hit', async () => {
+    const css = readFileSync(join(process.cwd(), 'src/renderer/src/screens/VideoCalibrate.module.css'), 'utf8')
+    expect(css).toMatch(/\.undo \{[^}]*min-height:\s*44px/)
+  })
+})
+
 describe('Video calibration: the key range', () => {
   it('starts at 88 keys and fills the note names', async () => {
     await show()
@@ -339,12 +385,13 @@ describe('Video calibration: Read the notes', () => {
 })
 
 describe('Video calibration: the words and the theme', () => {
-  it('names the C keys that are really shown, first to last', async () => {
+  it('says how many keys the choice is, and no longer talks about C names', async () => {
     await show()
-    expect(text()).toContain('C names (C1 to C8)')
+    expect(text()).toContain('That is 88 keys.')
+    expect(text()).not.toContain('C names')
     await act(async () => input('49 keys').click())
-    expect(text()).toContain('C names (C2 to C6)')
-    expect(text()).not.toContain('C1 to C7')
+    expect(text()).toContain('That is 49 keys.')
+    expect(text()).not.toContain('That is 88 keys.')
   })
 
   it('draws the marks again when the theme changes', async () => {
@@ -368,7 +415,7 @@ describe('Video calibration: picking a colour with the keyboard', () => {
     await act(async () => button('Pick the right hand colour')!.click())
     expect(cross()).not.toBeNull()
     expect(document.activeElement).toBe(cross())
-    expect(text()).toContain('Click a falling note in the picture, or use the arrow keys')
+    expect(text()).toContain('Right hand: click a falling note in the picture, or move the cross onto one with the arrow keys and press Enter.')
     expect(cross()?.getAttribute('aria-label')).toContain('press Enter')
   })
 

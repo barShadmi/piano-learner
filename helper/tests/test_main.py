@@ -78,7 +78,7 @@ class LoopTests(unittest.TestCase):
         replies, _ = run_lines(big + req(7, "version"))
         self.assertEqual(len(replies), 2)
         self.assertFalse(replies[0]["ok"])
-        self.assertIn("too long", replies[0]["error"])
+        self.assertEqual(replies[0]["error"], "Something inside the app failed. Close PianoLearner, open it again and try once more.")
         self.assertEqual(replies[1]["id"], 7)
         self.assertTrue(replies[1]["ok"])
 
@@ -158,7 +158,7 @@ class LoopTests(unittest.TestCase):
         main.run(io.BytesIO(big + req(22, "version").encode()), out)
         replies = [json.loads(line) for line in out.getvalue().splitlines()]
         self.assertEqual(len(replies), 2)
-        self.assertIn("too long", replies[0]["error"])
+        self.assertEqual(replies[0]["error"], "Something inside the app failed. Close PianoLearner, open it again and try once more.")
         self.assertEqual(replies[1]["id"], 22)
 
     def test_normal_lines_work_on_a_binary_stdin(self):
@@ -259,7 +259,7 @@ class PlainWordsTests(unittest.TestCase):
             for word in ("helper", "job", "json", "request", "4k", "command", "answer", "result", "message",
                          ".jpg", "please"):
                 self.assertNotIn(word, text)
-            self.assertIn("try again", text)
+            self.assertTrue("try again" in text or "try once more" in text, text)
 
     def test_a_crash_inside_a_command_says_try_again(self):
         def boom(args, progress):

@@ -9,7 +9,6 @@ From round 1 (not built, on purpose):
 - The video picture in the review is kept only in the session that scanned the video; after a restart the review shows no pictures.
 - A constant stream of quarter notes with jittered starts can still be read at 50 bpm instead of 100.
 - Screenshots of: scan progress in dark and 1920 wide, picking mode, a focused handle, a 16:9 calibration, the download progress.
-- `Activity.touch()` in `helper/main.py` is unused.
 
 Real videos: none of this has run on Bar's two real videos (no YouTube access in the build container). Colour tolerance, strip height and glow handling were tuned on synthetic videos only.
 
@@ -19,5 +18,5 @@ Added after round 3:
 - Advice for starting a new video song (one hand, Learn, 60%).
 - A "This looks slow. Double speed?" prompt when the tempo guess is doubtful.
 - Notes drawn at about 70% of their length can still be written one value long (held halves) when the video cuts notes more than usual.
-- Screenshots at 110% zoom are taken with the window capture and look clipped; the layout test itself passes (use capturePage).
 - 60 bpm quarter notes can be read as 90 bpm.
+- Split Review.tsx (picture column and edit panel), VideoCalibrate.tsx (useBoxHandles, useColourPick), videoSong.ts (note-length rules to videoLengths.ts), scan.py (notes part to scan_notes.py).

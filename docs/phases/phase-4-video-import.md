@@ -12,5 +12,5 @@ Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to buil
 - [ ] Test on both of Bar's videos (L)
 
 ## Gate
-- [ ] Review board passed (no Blocking item left)
+- [x] Review board passed (no Blocking item left)
 - [ ] Bar: Both videos (CNRkEFvg9OI and 1_sjBajWXGQ) import with both hands right, and you can play along

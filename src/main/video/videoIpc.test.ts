@@ -47,7 +47,7 @@ async function pickVideo(path = join(userData, 'clip.mp4')): Promise<string> {
   return reply.videoId as string
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   userData = mkdtempSync(join(tmpdir(), 'video-ipc-'))
   handlers = new Map()
   request = vi.fn<RequestFn>()
@@ -57,6 +57,8 @@ beforeEach(() => {
   sent = []
   windowAvailable = true
   register()
+  // The start-up clean-up must be over before a test writes into videos/ or video-tmp/.
+  await control.ready
 })
 
 // Registers the channels again, as the app does at start. `e2eFile` is the end-to-end test file, if any.
@@ -88,6 +90,15 @@ afterEach(() => {
 })
 
 describe('registration', () => {
+  it('gives back a ready promise that ends when the start-up clean-up is done', async () => {
+    mkdirSync(join(userData, 'videos'), { recursive: true })
+    writeFileSync(join(userData, 'videos', 'old.mp4'), 'x')
+    register()
+    expect(control.ready).toBeInstanceOf(Promise)
+    await control.ready
+    expect(readdirSync(join(userData, 'videos'))).toEqual([])
+  })
+
   it('registers the eight channels and does not make the helper yet', () => {
     expect([...handlers.keys()].sort()).toEqual([
       'video:cancel',

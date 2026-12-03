@@ -421,7 +421,7 @@ def run(args, progress):
             while done_pct + PROGRESS_STEP <= pct:
                 done_pct += PROGRESS_STEP
                 progress(done_pct / 100.0, "Reading the notes")
-        on, share, edge, low, gap_top, anywhere, low_row, top_row = (
+        on, share, edge, gap_low, gap_top, anywhere, low_row, top_row = (
             keep[n][:analysed] for n in ("timing", "share", "edge", "gap_low", "gap_top", "anywhere",
                                           "low_row", "top_row"))
         flanks = (keep["left"][:analysed], keep["right"][:analysed])
@@ -437,9 +437,9 @@ def run(args, progress):
             shift = (0.0, 0.0)
         breaks = {}
         if speed:
-            frames, keys_, hands_ = np.nonzero(low >= 0)
+            frames, keys_, hands_ = np.nonzero(gap_low >= 0)
             for f, k, hd in zip(frames, keys_, hands_):
-                end1 = row_to_seconds(f, step_seconds, (strip_rows - 1 - int(low[f, k, hd])) + skip, speed)
+                end1 = row_to_seconds(f, step_seconds, (strip_rows - 1 - int(gap_low[f, k, hd])) + skip, speed)
                 start2 = row_to_seconds(f, step_seconds, (strip_rows - 1 - int(gap_top[f, k, hd])) + skip, speed)
                 breaks.setdefault((int(k), int(hd)), []).append((end1, start2))
         main = Strip(anywhere, low_row, top_row, strip_rows, skip, speed)

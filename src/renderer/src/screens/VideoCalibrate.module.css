@@ -222,12 +222,12 @@
   font-size: var(--text-sm);
 }
 
-/* The help text opens over the lines below it, so the screen does not grow when it opens. */
+/* Open, the help takes a row of its own and pushes the lines below it down, so it never covers the problem sentence. */
+.details[open] {
+  flex: 1 0 100%;
+}
+
 .help {
-  position: absolute;
-  left: 0;
-  right: 0;
-  z-index: 1;
   margin: 0;
   padding: var(--space-2) var(--space-3);
   background: var(--surface-raised);
@@ -264,6 +264,21 @@
   display: none;
 }
 
+.statusRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.statusRow .status {
+  flex: 1;
+}
+
+.undo {
+  flex: none;
+  min-height: 44px;
+}
+
 .readRow {
   display: flex;
   flex-wrap: wrap;
@@ -278,6 +293,11 @@
   flex-wrap: nowrap;
   align-items: flex-end;
   gap: var(--space-3);
+}
+
+/* Closed, the help toggle stays beside the fields; open, the help drops to a row of its own. */
+.names:has(> .details[open]) {
+  flex-wrap: wrap;
 }
 
 .handButton {

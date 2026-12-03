@@ -243,7 +243,7 @@ describe('createHelper', () => {
       await r
     }
     expect(children).toHaveLength(4)
-    await expect(helper.request('x', {})).rejects.toThrow('The video reader keeps stopping')
+    await expect(helper.request('x', {})).rejects.toThrow('The video reader keeps stopping. Close PianoLearner and open it again.')
     expect(children).toHaveLength(4)
     await vi.advanceTimersByTimeAsync(61_000)
     void helper.request('x', {}).catch(() => {})

@@ -1,6 +1,6 @@
 // The size of the keyboard (the usual sizes, or the lowest and highest key typed in) and its check text.
 import styles from './VideoCalibrate.module.css'
-import { KEY_PRESETS, cLabels } from './videoCalibration'
+import { KEY_PRESETS } from './videoCalibration'
 
 export const BAD_RANGE = 'Type the lowest and highest key like A0 and C8. Both must be between A0 and C8, and the lowest must be lower.'
 const PROBLEM_ID = 'key-range-problem'
@@ -22,9 +22,6 @@ const CHECK =
   'Check: each C label should sit on the white key just left of a pair of black keys, and the thin lines should match the key edges. If they drift apart, choose another number of keys or move the box.'
 
 export default function KeyRangeFields({ firstText, lastText, first, last, rangeOk, onFirst, onLast, onPreset }: Props) {
-  const labels = first !== undefined && last !== undefined && rangeOk ? cLabels({ left: 0, right: 1, top: 0, bottom: 1 }, first, last) : []
-  const cRange =
-    labels.length === 0 ? 'none' : labels.length === 1 ? labels[0].text : `${labels[0].text} to ${labels[labels.length - 1].text}`
   const describedBy = rangeOk ? undefined : PROBLEM_ID
   return (
     <>
@@ -78,10 +75,7 @@ export default function KeyRangeFields({ firstText, lastText, first, last, range
         )}
       </fieldset>
       <p className={styles.hint}>{CHECK}</p>
-      <p className={styles.hint}>
-        C names ({cRange}) are on the C keys.
-        {first !== undefined && last !== undefined && rangeOk ? ` That is ${last - first + 1} keys.` : ''}
-      </p>
+      {first !== undefined && last !== undefined && rangeOk ? <p className={styles.hint}>That is {last - first + 1} keys.</p> : null}
     </>
   )
 }
