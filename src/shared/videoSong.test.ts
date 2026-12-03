@@ -530,19 +530,36 @@ describe('songFromVideoNotes: where beat 0 is in the video', () => {
 })
 
 describe('songFromVideoNotes: a long video', () => {
-  it('builds 15,000 notes in under 200 ms, with the same song as the slow way gave', () => {
+  const make = (count: number): VideoNote[] => {
     const notes: VideoNote[] = []
     let seed = 7
     const rnd = (): number => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
-    for (let i = 0; i < 15000; i++) {
+    for (let i = 0; i < count; i++) {
       const t = i * 0.3 + rnd() * 0.01
       notes.push({ pitch: 40 + Math.floor(rnd() * 40), startS: t, endS: t + 0.15 + rnd() * 0.4, hand: i % 3 === 0 ? 'left' : 'right' })
     }
-    const before = performance.now()
-    const result = songFromVideoNotes(notes, { ...OPTIONS, id: 'fixed-id-for-the-fingerprint' })
-    const took = performance.now() - before
-    expect(took).toBeLessThan(200)
+    return notes
+  }
+  const best = (notes: VideoNote[]): number => {
+    let fastest = Infinity
+    for (let run = 0; run < 3; run++) {
+      const before = performance.now()
+      songFromVideoNotes(notes, OPTIONS)
+      fastest = Math.min(fastest, performance.now() - before)
+    }
+    return fastest
+  }
+
+  it('gives the same song as the first, slower version of the code for 15,000 notes', () => {
+    const result = songFromVideoNotes(make(15000), { ...OPTIONS, id: 'fixed-id-for-the-fingerprint' })
     // Fingerprint of the result made by the first, slower version of the code.
     expect(createHash('sha1').update(JSON.stringify(result)).digest('hex')).toBe('5aabf7b231585e71a4e2513bd28620226d138ac0')
+  })
+
+  it('takes about four times as long for four times the notes, not sixteen times', () => {
+    const small = best(make(3750))
+    const large = best(make(15000))
+    // Machines differ in speed, so the test compares two sizes on the same machine.
+    expect(large / Math.max(small, 1)).toBeLessThan(9)
   })
 })
