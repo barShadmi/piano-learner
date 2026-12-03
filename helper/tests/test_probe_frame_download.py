@@ -154,6 +154,39 @@ class UrlCheckTests(unittest.TestCase):
                 download.check_url(url)
             self.assertEqual(str(cm.exception), download.NOT_YOUTUBE)
 
+    def test_playlist_parts_are_dropped_and_the_real_extractor_takes_the_link(self):
+        from yt_dlp.extractor import gen_extractor_classes
+        vid = "dQw4w9WgXcQ"
+        clean = "https://www.youtube.com/watch?v=" + vid
+        for url in (
+            clean + "&list=PLabc123&index=3&start_radio=1&t=42s",
+            "https://www.youtube.com/watch?list=PLabc123&v=" + vid + "&pp=xyz",
+            "https://m.youtube.com/watch?v=" + vid + "&list=RD" + vid,
+            "https://youtu.be/" + vid + "?list=PLabc123&t=5",
+            "https://www.youtube.com/shorts/" + vid + "?feature=share",
+            clean,
+        ):
+            cleaned = download.check_url(url)
+            self.assertEqual(cleaned, clean, url)
+            names = [e.IE_NAME for e in gen_extractor_classes() if e.suitable(cleaned) and e.IE_NAME != "generic"]
+            self.assertEqual(names, ["youtube"], url)
+
+    def test_a_pure_playlist_link_gets_the_playlist_sentence(self):
+        for url in ("https://www.youtube.com/playlist?list=PLabc123",
+                    "https://youtube.com/playlist?list=PLabc123&index=2"):
+            with self.assertRaises(UserError, msg=url) as cm:
+                download.check_url(url)
+            self.assertEqual(str(cm.exception), download.PLAYLIST)
+        self.assertEqual(download.PLAYLIST, "That link is a playlist. Open one video and copy its link.")
+
+    def test_run_gives_yt_dlp_the_cleaned_link(self):
+        mod, calls = fake_ytdlp(INFO)
+        url = "https://www.youtube.com/watch?v=abcDEF12345&list=PLx&index=2"
+        with mock.patch.object(download, "_load_ytdlp", return_value=mod):
+            download.run({"url": url, "outDir": tempfile.mkdtemp()}, noop)
+        urls = {c[1] for c in calls if c[0] == "extract"}
+        self.assertEqual(urls, {"https://www.youtube.com/watch?v=abcDEF12345"})
+
 
 def fake_ytdlp(info, fail=None, size_ok=True):
     """A stand-in for the yt_dlp module. Records options and calls."""
@@ -244,6 +277,14 @@ class DownloadTests(TempDirCase):
         with self.assertRaises(UserError) as cm:
             self.run_download(mod)
         self.assertEqual(str(cm.exception), download.PRIVATE)
+
+    def test_sign_in_to_confirm_not_a_bot_is_the_try_later_sentence(self):
+        for text in ("ERROR: [youtube] abc: Sign in to confirm you\u2019re not a bot. Use --cookies",
+                     "Sign in to confirm you're not a bot"):
+            mod, _ = fake_ytdlp(INFO, fail=text)
+            with self.assertRaises(UserError) as cm:
+                self.run_download(mod)
+            self.assertEqual(str(cm.exception), download.CHANGED)
 
     def test_an_unavailable_video_says_so(self):
         mod, _ = fake_ytdlp(INFO, fail="ERROR: Video unavailable")

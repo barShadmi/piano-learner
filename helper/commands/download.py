@@ -2,7 +2,7 @@
 import os
 import re
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from commands.probe import UserError
 from commands.scan import CANCELLED, stdin_closed
@@ -16,7 +16,7 @@ MAX_BYTES = 800 * 1024 * 1024
 CANCEL_CHECK_SECONDS = 0.25
 
 NOT_YOUTUBE = "That link is not a YouTube video. Copy the link from a video page and try again."
-PLAYLIST = "That link is a list of videos, not one video. Open a single video, copy its link and try again."
+PLAYLIST = "That link is a playlist. Open one video and copy its link."
 LIVE = "That video is a live stream, so it cannot be read yet. Use the link to a finished video and try again."
 TOO_BIG = "That video is too big (the limit is 800 MB). Please pick a shorter video and try again."
 NO_FOLDER = "The app has no place to save the video. Close the app, open it again and try again."
@@ -31,7 +31,7 @@ ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 LIVE_STATUSES = {"is_live", "is_upcoming", "post_live"}
 
 _PRIVATE_WORDS = ("private video", "sign in", "log in", "login", "members-only", "members only",
-                  "age-restricted", "confirm your age", "not a bot")
+                  "age-restricted", "confirm your age")
 _GONE_WORDS = ("unavailable", "has been removed", "been terminated", "does not exist", "not available",
                "deleted", "copyright")
 _NETWORK_WORDS = ("getaddrinfo", "timed out", "timeout", "connection", "network", "urlopen", "resolution",
@@ -47,6 +47,8 @@ def _explain(error):
     text = str(error).lower()
     if "no suitable extractor" in text:
         return NOT_YOUTUBE
+    if "not a bot" in text:
+        return CHANGED
     if any(w in text for w in _PRIVATE_WORDS):
         return PRIVATE
     if any(w in text for w in _GONE_WORDS):
@@ -75,7 +77,20 @@ def check_url(url):
         raise UserError(NOT_YOUTUBE)
     if parts.scheme != "https" or has_login or port not in (None, 443) or host not in HOSTS:
         raise UserError(NOT_YOUTUBE)
-    return url.strip()
+    path = parts.path
+    vid = None
+    if host == "youtu.be":
+        vid = path.strip("/").split("/")[0]
+    elif path.startswith("/shorts/"):
+        vid = path[len("/shorts/"):].split("/")[0]
+    elif path == "/watch":
+        values = parse_qs(parts.query).get("v")
+        vid = values[0] if values else None
+    elif path.rstrip("/") == "/playlist":
+        raise UserError(PLAYLIST)
+    if not vid or not ID_RE.match(vid):
+        raise UserError(NOT_YOUTUBE)
+    return "https://www.youtube.com/watch?v=" + vid
 
 
 def run(args, progress):

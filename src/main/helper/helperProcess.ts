@@ -20,6 +20,7 @@ const MSG_STOPPED = 'The video reader stopped before it finished. Try again.'
 const MSG_NOT_STARTED = 'The video reader could not be started. Close the app and open it again.'
 const MSG_TIMEOUT = 'Reading the video took too long. Try a shorter video.'
 const MSG_CANCELLED = 'Stopped.'
+const MSG_ERROR = 'Reading the video stopped. Close PianoLearner, open it again and try once more.'
 const MSG_TOO_BIG = 'The answer was too big to read. Try a shorter video.'
 
 interface Readable {
@@ -110,7 +111,9 @@ export function createHelper(options: HelperOptions): Helper {
   const lowerPriority = options.setPriority ?? defaultSetPriority
   const pending = new Map<number, Pending>()
   let child: HelperChild | null = null
+  // When each start happened, for the "keeps stopping" check. A start the app ended on purpose is taken out again.
   let starts: number[] = []
+  let currentStart: number | undefined
   let nextId = 1
   let stopWaiters: Array<() => void> = []
   let killTimer: NodeJS.Timeout | undefined
@@ -128,6 +131,7 @@ export function createHelper(options: HelperOptions): Helper {
   function onChildGone(gone: HelperChild, message: string): void {
     if (child !== gone) return
     child = null
+    currentStart = undefined
     if (killTimer) clearTimeout(killTimer)
     killTimer = undefined
     if (idleTimer) clearTimeout(idleTimer)
@@ -172,7 +176,7 @@ export function createHelper(options: HelperOptions): Helper {
     } else if (m.ok === false) {
       pending.delete(m.id)
       p.cleanup()
-      p.reject(new Error(typeof m.error === 'string' ? m.error : 'The video helper reported an error.'))
+      p.reject(new Error(typeof m.error === 'string' ? m.error : MSG_ERROR))
     }
   }
 
@@ -223,6 +227,7 @@ export function createHelper(options: HelperOptions): Helper {
     starts = starts.filter((s) => t - s < RESTART_WINDOW_MS)
     if (starts.length >= MAX_STARTS_IN_WINDOW) throw new Error(MSG_KEEPS_STOPPING)
     starts.push(t)
+    currentStart = t
     let c: HelperChild
     try {
       c = spawn(options.pythonPath, ['-I', '-B', options.scriptPath], {
@@ -314,6 +319,12 @@ export function createHelper(options: HelperOptions): Helper {
   function end(quit: boolean, immediately: boolean): Promise<void> {
     const c = child
     if (!c) return Promise.resolve()
+    // Stop, a timeout and the idle stop are not crashes, so the start they end does not count towards "keeps stopping".
+    if (currentStart !== undefined) {
+      const at = starts.indexOf(currentStart)
+      if (at >= 0) starts.splice(at, 1)
+      currentStart = undefined
+    }
     return new Promise<void>((resolve) => {
       stopWaiters.push(resolve)
       if (immediately) {

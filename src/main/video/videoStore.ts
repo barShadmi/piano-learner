@@ -16,19 +16,34 @@ export interface VideoStore {
   discard(id: unknown): Promise<void>
 }
 
+// One downloaded file can be held by several ids (the same link downloaded twice). The file goes when the last lets go.
+interface Holder {
+  holders: number
+}
+
 interface Entry {
   path: string
   source?: VideoSource
   downloaded: boolean
+  file?: Holder
 }
 
 export function createVideoStore(videosFolder: string): VideoStore {
   const entries = new Map<string, Entry>()
   const root = resolve(videosFolder)
+  const files = new Map<string, Holder>()
 
   function add(path: string, source: VideoSource | undefined, downloaded: boolean): string {
     const id = randomUUID()
-    entries.set(id, { path, source, downloaded })
+    const entry: Entry = { path, source, downloaded }
+    if (downloaded) {
+      const key = resolve(path)
+      const file = files.get(key) ?? { holders: 0 }
+      file.holders++
+      files.set(key, file)
+      entry.file = file
+    }
+    entries.set(id, entry)
     return id
   }
 
@@ -51,7 +66,11 @@ export function createVideoStore(videosFolder: string): VideoStore {
       const entry = entryOf(id)
       if (!entry || typeof id !== 'string') return
       entries.delete(id)
-      if (entry.downloaded) await rm(entry.path, { force: true }).catch(() => {})
+      if (!entry.downloaded || !entry.file) return
+      entry.file.holders--
+      if (entry.file.holders > 0) return
+      files.delete(resolve(entry.path))
+      await rm(entry.path, { force: true }).catch(() => {})
     }
   }
 }

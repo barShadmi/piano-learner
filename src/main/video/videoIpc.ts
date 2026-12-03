@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm } from 'node:fs/promises'
-import { basename, extname, isAbsolute, join } from 'node:path'
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { MAX_SONG_TEXT, isScanId } from '../../shared/scans'
 import type { BrowserWindow, Dialog, IpcMain } from 'electron'
 import type { Helper, RequestOptions } from '../helper/helperProcess'
@@ -43,7 +43,8 @@ export interface VideoIpcOptions {
   e2eFile?: string
 }
 
-const MSG_WRONG_TYPE = 'Pick a video file (mp4, mkv, webm or mov).'
+const MSG_WRONG_TYPE = 'Choose a video file (mp4, mkv, webm or mov).'
+const MSG_INSIDE_APP_FOLDER = 'That file is inside the PianoLearner video folders. Choose a video from another folder.'
 const MSG_CANCELLED = 'Stopped.'
 const MSG_BAD_ANSWER = 'The video reader gave an answer the app could not read. Try again.'
 const MSG_NO_PICTURE = 'The picture could not be read. Try another time in the video.'
@@ -54,6 +55,12 @@ const MAX_TIME_S = 24 * 60 * 60
 // The helper refuses more than this too (helper/commands/scan.py), so the two agree.
 const MAX_NOTES = 15_000
 const LONG_JOB_MS = 60 * 60 * 1000
+
+// Is the path inside this folder (or the folder itself)? Written so "videos-mine" is not inside "videos".
+function isInside(folder: string, path: string): boolean {
+  const rel = relative(resolve(folder), resolve(path))
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel))
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -168,6 +175,8 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
     if (!isAbsolute(picked) || !VIDEO_EXTENSIONS.includes(extname(picked).slice(1).toLowerCase())) {
       return { ok: false, error: MSG_WRONG_TYPE }
     }
+    // The app empties these two folders at start, so a file Bar picked must never live in them.
+    if (isInside(videosFolder, picked) || isInside(tempFolder, picked)) return { ok: false, error: MSG_INSIDE_APP_FOLDER }
     // A file from the test hook must exist (a file from the dialog always does).
     if (options.e2eFile !== undefined && !existsSync(picked)) return { ok: false, error: MSG_BAD_PATH_PICKED }
     return { ok: true, videoId: store.add(picked, { fileName: basename(picked) }), name: basename(picked) }

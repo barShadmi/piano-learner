@@ -915,7 +915,9 @@ export default function Review({ scanId }: { scanId: string }) {
                 <p className={styles.note}>This is the video at the start of this line. Compare it with the notes marked ?.</p>
               </>
             ) : isVideo ? (
-              <p className={styles.note}>This song was read from a video, so there is no picture of the sheet.</p>
+              <p className={styles.note}>
+                {videoPicture === null ? 'The picture of the video is not kept after the app is closed.' : 'Opening the picture…'}
+              </p>
             ) : picture ? (
               <img
                 className={styles.picture}

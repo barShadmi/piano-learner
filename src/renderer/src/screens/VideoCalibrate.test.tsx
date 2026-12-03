@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { VideoFrameReply, VideoProbeReply } from '../../../shared/video'
+import { DEFAULT_VIDEO_TITLE, type VideoFrameReply, type VideoProbeReply } from '../../../shared/video'
 import VideoCalibrate from './VideoCalibrate'
 import { forgetVideos, rememberCalibration, rememberVideo, videoSession } from './videoSession'
 
@@ -163,11 +163,26 @@ describe('Video calibration: the picture', () => {
     expect(frames).toEqual([20])
   })
 
+  it('gives the video the same default title as everywhere else when it is looked at again', async () => {
+    forgetVideos()
+    await show()
+    expect(videoSession(ID)?.title).toBe(DEFAULT_VIDEO_TITLE)
+  })
+
+  it('has a back link saying Back to Import video, and a Choose a video again link', async () => {
+    forgetVideos()
+    probeReply = { ok: false, error: 'gone' }
+    await show()
+    const links = [...host.querySelectorAll('a[href="#/video"]')].map((a) => a.textContent)
+    expect(links).toEqual(['Back to Import video', 'Choose a video again'])
+    expect(text()).not.toContain('Back to video choice')
+  })
+
   it('says in plain words when the video is gone, with a way back', async () => {
     forgetVideos()
-    probeReply = { ok: false, error: 'That video is not available any more. Pick it again.' }
+    probeReply = { ok: false, error: 'That video is not available any more. Choose it again.' }
     await show()
-    expect(status()).toBe('That video is not available any more. Pick it again.')
+    expect(status()).toBe('That video is not available any more. Choose it again.')
     expect(host.querySelector('a[href="#/video"]')).not.toBeNull()
   })
 

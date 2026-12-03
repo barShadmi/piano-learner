@@ -132,7 +132,23 @@ describe('video:pick', () => {
     showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [join(userData, 'run.exe')] })
     const reply = await call('video:pick')
     expect(reply.ok).toBe(false)
-    expect(reply.error).toBe('Pick a video file (mp4, mkv, webm or mov).')
+    expect(reply.error).toBe('Choose a video file (mp4, mkv, webm or mov).')
+  })
+
+  it('refuses a file inside the app video folders, so the start-up clean can never delete a file Bar picked', async () => {
+    const sentence = 'That file is inside the PianoLearner video folders. Choose a video from another folder.'
+    for (const inside of [
+      join(userData, 'videos', 'a.mp4'),
+      join(userData, 'video-tmp', 'a.mp4'),
+      join(userData, 'videos', 'deep', 'a.mp4'),
+      join(userData, 'other', '..', 'videos', 'a.mp4')
+    ]) {
+      showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [inside] })
+      expect(await call('video:pick')).toEqual({ ok: false, error: sentence })
+    }
+    // A neighbour with a similar name is fine.
+    showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [join(userData, 'videos-mine', 'a.mp4')] })
+    expect((await call('video:pick')).ok).toBe(true)
   })
 
   it('works with no window', async () => {
@@ -168,10 +184,18 @@ describe('video:pick with the test file (end-to-end tests only)', () => {
     const exe = join(userData, 'run.exe')
     writeFileSync(exe, 'x')
     register(exe)
-    expect((await call('video:pick')).error).toBe('Pick a video file (mp4, mkv, webm or mov).')
+    expect((await call('video:pick')).error).toBe('Choose a video file (mp4, mkv, webm or mov).')
     register('demo.mp4')
     expect((await call('video:pick')).ok).toBe(false)
     expect(showOpenDialog).not.toHaveBeenCalled()
+  })
+
+  it('refuses a test file inside the app video folders too', async () => {
+    const path = join(userData, 'videos', 'demo.mp4')
+    mkdirSync(join(userData, 'videos'), { recursive: true })
+    writeFileSync(path, 'x')
+    register(path)
+    expect((await call('video:pick')).ok).toBe(false)
   })
 
   it('shows the dialog as usual when no test file is given', async () => {

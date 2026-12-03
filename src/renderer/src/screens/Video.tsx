@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { VIDEO_BAD_URL, isYoutubeUrl, type VideoProgress } from '../../../shared/video'
+import { DEFAULT_VIDEO_TITLE, VIDEO_BAD_URL, isYoutubeUrl, type VideoProgress } from '../../../shared/video'
 import BackLink from './BackLink'
 import styles from './Video.module.css'
 import { rememberVideo, type VideoSource } from './videoSession'
@@ -11,7 +11,7 @@ const NOT_STARTED = 'The video could not be started. Try again.'
 // "Moonlight Sonata.mp4" becomes "Moonlight Sonata".
 function titleOf(fileName: string): string {
   const dot = fileName.lastIndexOf('.')
-  return dot > 0 ? fileName.slice(0, dot) : fileName
+  return (dot > 0 ? fileName.slice(0, dot) : fileName).trim() || DEFAULT_VIDEO_TITLE
 }
 
 // A link pasted without "https://" still works: "www.youtube.com/watch?v=abc" and "http://..." both become https.
@@ -93,7 +93,7 @@ export default function Video() {
         setLinkError(reply.error)
         return
       }
-      await open(reply.videoId, reply.title, { url }, setLinkError)
+      await open(reply.videoId, reply.title.trim() || DEFAULT_VIDEO_TITLE, { url }, setLinkError)
     } catch (error) {
       console.error('The video could not be downloaded:', error)
       if (mounted.current) setLinkError(NOT_STARTED)
@@ -208,7 +208,7 @@ export default function Video() {
           <h2 className={styles.panelTitle} id="video-file-title">
             Choose a video file
           </h2>
-          <p className={styles.hint}>Pick a video from this PC (mp4, mkv, webm or mov).</p>
+          <p className={styles.hint}>Choose a video from this PC (mp4, mkv, webm or mov).</p>
           <button type="button" className="button" aria-disabled={busy} onClick={() => void chooseFile()}>
             Choose a video file
           </button>

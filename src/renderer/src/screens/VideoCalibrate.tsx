@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { noteName } from '../../../shared/noteName'
-import { VIDEO_BAD_CALIBRATION, checkCalibration, type Rgb, type VideoInfo } from '../../../shared/video'
+import { DEFAULT_VIDEO_TITLE, VIDEO_BAD_CALIBRATION, checkCalibration, type Rgb, type VideoInfo } from '../../../shared/video'
+import BackLink from './BackLink'
 import HandColourPicker, { type Hand } from './HandColourPicker'
 import KeyRangeFields from './KeyRangeFields'
 import { drawMarks, readMarkStyle } from './drawMarks'
@@ -108,7 +109,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
           frameCount: reply.frameCount,
           durationS: reply.durationS
         }
-        rememberVideo(videoId, { title: 'Video', source: {}, ...videoSession(videoId), info: found })
+        rememberVideo(videoId, { title: DEFAULT_VIDEO_TITLE, source: {}, ...videoSession(videoId), info: found })
         setInfo(found)
       } catch (error) {
         console.error('The video could not be looked at:', error)
@@ -314,9 +315,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
           Mark the keyboard
         </h1>
         <div className={styles.actions}>
-          <a href="#/video" className="button button-secondary">
-            Back to video choice
-          </a>
+          <BackLink to="#/video">Back to Import video</BackLink>
         </div>
       </div>
       {lost ? (
@@ -324,7 +323,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
           {statusLine}
           <p className={styles.hint}>
             <a href="#/video" className="button">
-              Pick a video again
+              Choose a video again
             </a>
           </p>
         </>

@@ -116,9 +116,10 @@ class DetectionTests(ScanCase):
         found, _ = self.scan(truth, first=21, last=108)
         self.assertMatches(truth, found)
 
-    def test_empty_video_gives_no_notes(self):
-        found, _ = self.scan([(60, 0.0, 0.0, "right")])
-        self.assertEqual(found, [])
+    def test_empty_video_says_the_top_line_may_need_to_be_higher(self):
+        with self.assertRaises(UserError) as cm:
+            self.scan([(60, 0.0, 0.0, "right")])
+        self.assertIn("a little higher", str(cm.exception))
 
 
 def melody(seed, count=40):
@@ -235,6 +236,42 @@ class Reencoded640Tests(ScanCase):
             t += 1.4
         found, _ = self.scan(truth, outline=1, black_scale=0.65, glow=2, reencode=(640, 360), **SMALL)
         self.assertMatches(truth, found, tolerance=3.0, label="h264 song with repeats")
+
+
+class WideGlowTests(ScanCase):
+    """A key glow taller than the skipped rows must not lose the notes."""
+
+    def hd_truth(self):
+        return (with_gap(60, "right", 1.0, 0.6, 4, speed=300) + with_gap(64, "left", 1.0, 0.6, 3, speed=300)
+                + [(72, 2.4, 3.0, "right"), (45, 2.4, 3.0, "left")])
+
+    def check_hd(self, glow):
+        truth = self.hd_truth()
+        found, _ = self.scan(truth, width=1920, height=1080, kb=(20, 1900, 900, 1080), speed=300,
+                             first=21, last=108, outline=2, glow=glow, name="hd%d.mp4" % glow)
+        self.assertMatches(truth, found, tolerance=3.0, label="1920x1080 glow %d" % glow)
+        self.assertEqual(len([n for n in found if n["pitch"] in (60, 64)]), 4, "repeated notes stay separate")
+
+    def test_glow_12_px_at_1080p_with_88_keys(self):
+        self.check_hd(12)
+
+    def test_glow_20_px_at_1080p_with_88_keys(self):
+        self.check_hd(20)
+
+    @unittest.skipUnless(synth.have_ffmpeg(), "ffmpeg is needed to re-encode the test video")
+    def test_glow_6_px_after_an_h264_re_encode_to_640x360(self):
+        truth = with_gap(65, "right", 1.0, 0.6, 4) + with_gap(61, "left", 1.0, 0.6, 3) + [(72, 3.0, 3.5, "right")]
+        found, _ = self.scan(truth, width=1280, height=720, kb=(20, 1260, 600, 720), speed=300,
+                             outline=2, black_scale=0.65, glow=6, reencode=(640, 360))
+        self.assertMatches(truth, found, tolerance=3.0, label="h264 640x360 glow 6")
+        self.assertEqual(len([n for n in found if n["pitch"] in (65, 61)]), 4)
+
+    def test_no_notes_at_all_says_to_raise_the_top_line(self):
+        path = os.path.join(self.dir, "empty.mp4")
+        calibration = synth.write_video(path, [], **SMALL)
+        with self.assertRaises(UserError) as cm:
+            scan.run({"path": path, "calibration": calibration}, noop)
+        self.assertIn("a little higher", str(cm.exception))
 
 
 class FillRuleTests(unittest.TestCase):

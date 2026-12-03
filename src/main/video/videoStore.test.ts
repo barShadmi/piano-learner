@@ -78,6 +78,33 @@ describe('videoStore', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('keeps a downloaded file until the last id that uses it is discarded', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'video-store-'))
+    try {
+      const videos = join(dir, 'videos')
+      mkdirSync(videos)
+      const downloaded = join(videos, 'abc.mp4')
+      writeFileSync(downloaded, 'x')
+      const store = createVideoStore(videos)
+      const first = store.addDownload(downloaded, { url: 'https://youtu.be/abc' }) as string
+      const second = store.addDownload(downloaded, { url: 'https://youtu.be/abc' }) as string
+      expect(second).not.toBe(first)
+      await store.discard(first)
+      await store.discard(first) // a repeat must not count twice
+      expect(existsSync(downloaded)).toBe(true)
+      expect(store.get(second)).toBe(downloaded)
+      await store.discard(second)
+      expect(existsSync(downloaded)).toBe(false)
+      // A later download of the same name starts fresh and is deleted by its own discard.
+      writeFileSync(downloaded, 'y')
+      const third = store.addDownload(downloaded) as string
+      await store.discard(third)
+      expect(existsSync(downloaded)).toBe(false)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('cleanFolder', () => {

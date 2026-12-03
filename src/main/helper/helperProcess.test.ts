@@ -120,6 +120,13 @@ describe('createHelper', () => {
     await expect(p).rejects.toThrow('Unknown command.')
   })
 
+  it('uses a plain sentence without the word helper when the error has no text', async () => {
+    const { helper, children } = setup()
+    const p = helper.request('nope', {})
+    children[0].reply({ id: children[0].sent()[0].id, ok: false })
+    await expect(p).rejects.toThrow('Reading the video stopped. Close PianoLearner, open it again and try once more.')
+  })
+
   it('passes progress lines to onProgress and keeps waiting', async () => {
     const { helper, children } = setup()
     const seen: Array<[number, string | undefined]> = []
@@ -241,6 +248,42 @@ describe('createHelper', () => {
     await vi.advanceTimersByTimeAsync(61_000)
     void helper.request('x', {}).catch(() => {})
     expect(children).toHaveLength(5)
+  })
+
+  it('does not count starts that follow Stop, a timeout or the idle stop as crashes', async () => {
+    const { helper, children } = setup()
+    // Stop (while working) then try again, six times over.
+    for (let i = 0; i < 6; i++) {
+      const p = helper.request('x', {})
+      const r = expect(p).rejects.toThrow()
+      const stopped = helper.stop()
+      children[i].die(0)
+      await stopped
+      await r
+    }
+    expect(children).toHaveLength(6)
+    // A timeout ends the helper too; asking again right after is not a crash.
+    const slow = helper.request('slow', {}, { timeoutMs: 1000 })
+    const slowResult = expect(slow).rejects.toThrow('took too long')
+    await vi.advanceTimersByTimeAsync(1001)
+    await slowResult
+    children[6].die(0)
+    await vi.advanceTimersByTimeAsync(0)
+    const again = helper.request('y', {})
+    expect(children).toHaveLength(8)
+    children[7].reply({ id: children[7].sent()[0].id, ok: true, result: 'fine' })
+    await expect(again).resolves.toBe('fine')
+  })
+
+  it('still counts a crash that nobody asked for', async () => {
+    const { helper, children } = setup()
+    for (let i = 0; i < 4; i++) {
+      const p = helper.request('x', {})
+      const r = expect(p).rejects.toThrow()
+      children[i].die(1)
+      await r
+    }
+    await expect(helper.request('x', {})).rejects.toThrow('keeps stopping')
   })
 
   it('handles a reply split over several chunks and several replies in one chunk', async () => {

@@ -50,7 +50,7 @@ test('an unknown video address shows the not-found screen, a good one the markin
     await expect(window.getByRole('heading', { name: 'Mark the keyboard', level: 1 })).toBeVisible()
     // The video is not there, so the screen says so in plain words and offers the way back.
     await expect(window.getByRole('status')).toContainText('not available')
-    await expect(window.getByRole('link', { name: 'Pick a video again' })).toBeVisible()
+    await expect(window.getByRole('link', { name: 'Choose a video again' })).toBeVisible()
   } finally {
     await app.close()
   }

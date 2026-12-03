@@ -207,6 +207,21 @@ describe('Video start screen', () => {
     expect(videoSession(ID)).toMatchObject({ title: 'Canon in D', source: { url: 'https://www.youtube.com/watch?v=abc' }, info: INFO })
   })
 
+  it('gives a download with no title the default video title', async () => {
+    downloadReply = { ok: true, videoId: ID, title: '' }
+    await show()
+    await typeLink('https://youtu.be/abc')
+    await act(async () => button('Get video')!.click())
+    await act(async () => pending?.())
+    expect(videoSession(ID)?.title).toBe('Video song')
+  })
+
+  it('says Choose, not Pick, for the video file', async () => {
+    await show()
+    expect(text()).toContain('Choose a video from this PC (mp4, mkv, webm or mov).')
+    expect(text()).not.toContain('Pick')
+  })
+
   it('says why a download failed and lets him try again', async () => {
     downloadReply = { ok: false, error: 'The video could not be downloaded. Check your internet connection.' }
     await show()

@@ -869,11 +869,26 @@ describe('Review screen', () => {
       resultReply = { ok: true, result: null, running: false }
     })
 
-    it('says in plain words that there is no sheet picture, and does not ask for one', async () => {
+    it('says in plain words that the video picture is not kept, and does not ask for a sheet picture', async () => {
       await show()
-      expect(text()).toContain('This song was read from a video, so there is no picture of the sheet.')
+      expect(text()).toContain('The picture of the video is not kept after the app is closed.')
+      expect(text()).not.toContain('picture of the sheet')
       expect(host.querySelector('img')).toBeNull()
       expect(lineImages).toEqual([])
+    })
+
+    it('says "Opening the picture…" while the video picture loads', async () => {
+      let answer: (reply: VideoScanFrameReply) => void = () => {}
+      ;(window as unknown as { pianoLearner: { video: { frameForScan: () => Promise<VideoScanFrameReply> } } }).pianoLearner.video.frameForScan =
+        () => new Promise((resolve) => (answer = resolve))
+      await show()
+      expect(text()).toContain('Opening the picture…')
+      expect(text()).not.toContain('is not kept')
+      await act(async () => {
+        answer({ ok: false, error: 'gone' })
+      })
+      expect(text()).not.toContain('Opening the picture…')
+      expect(text()).toContain('The picture of the video is not kept after the app is closed.')
     })
 
     it('still lets Bar edit the notes and save the song', async () => {
@@ -925,7 +940,7 @@ describe('Review screen', () => {
         await show()
         expect(frameCalls).toHaveLength(1)
         expect(host.querySelector('img')).toBeNull()
-        expect(text()).toContain('This song was read from a video, so there is no picture of the sheet.')
+        expect(text()).toContain('The picture of the video is not kept after the app is closed.')
         expect(text()).not.toContain('not available')
         expect(status()).toBe('')
       })
