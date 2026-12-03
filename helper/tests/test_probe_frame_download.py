@@ -34,6 +34,10 @@ def write_video(path, width=64, height=48, fps=10, frames=20):
 class TempDirCase(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
+        # A test runner may give the tests a closed pipe as stdin (CI does): that must not look like a Stop.
+        patcher = mock.patch.object(cancel, "stdin_closed", lambda fd=0: False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.addCleanup(shutil.rmtree, self.dir, True)
 
     def path(self, name):
@@ -141,6 +145,11 @@ class FrameTests(TempDirCase):
 
 
 class UrlCheckTests(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(cancel, "stdin_closed", lambda fd=0: False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_accepts_youtube_hosts(self):
         for url in (
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
