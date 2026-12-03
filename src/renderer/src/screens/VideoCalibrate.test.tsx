@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VideoFrameReply, VideoProbeReply } from '../../../shared/video'
 import VideoCalibrate from './VideoCalibrate'
-import { forgetVideos, rememberVideo, videoSession } from './videoSession'
+import { forgetVideos, rememberCalibration, rememberVideo, videoSession } from './videoSession'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -20,6 +20,9 @@ let frameReply: VideoFrameReply
 let probes: string[]
 let probeReply: VideoProbeReply
 let clickColour: [number, number, number]
+const BACKGROUND: [number, number, number] = [120, 90, 60]
+let frameGate: Promise<void> | undefined
+let frameCalls: number
 let clears: number
 let lastRead: { x: number; y: number } | undefined
 const originalGetContext = HTMLCanvasElement.prototype.getContext
@@ -30,7 +33,9 @@ beforeEach(() => {
   probes = []
   frameReply = { ok: true, data: new Uint8Array([1, 2, 3]), width: 1000, height: 500, scale: 0.5 }
   probeReply = { ok: true, ...INFO }
-  clickColour = [10, 20, 30]
+  clickColour = [200, 30, 30]
+  frameGate = undefined
+  frameCalls = 0
   clears = 0
   lastRead = undefined
   forgetVideos()
@@ -46,9 +51,10 @@ beforeEach(() => {
         get: (_target, name) => {
           if (name === 'getImageData') {
             return (x: number, y: number, w: number, h: number) => {
-              lastRead = { x, y }
+              if (w <= 5) lastRead = { x, y }
               const data = new Uint8ClampedArray(w * h * 4)
-              for (let i = 0; i < data.length; i += 4) data.set([...clickColour, 255], i)
+              // A small read is the square under a click; a big read is the whole picture.
+              for (let i = 0; i < data.length; i += 4) data.set([...(w > 5 ? BACKGROUND : clickColour), 255], i)
               return { data, width: w, height: h }
             }
           }
@@ -67,7 +73,8 @@ beforeEach(() => {
     video: {
       frame: (_id: string, timeS: number) => {
         frames.push(timeS)
-        return Promise.resolve(frameReply)
+        frameCalls++
+        return frameGate ? frameGate.then(() => frameReply) : Promise.resolve(frameReply)
       },
       probe: (id: string) => {
         probes.push(id)
@@ -131,7 +138,7 @@ describe('Video calibration: the picture', () => {
   it('shows the frame at 20 percent of the video, with the moment in words', async () => {
     await show()
     expect(frames).toEqual([20])
-    expect(text()).toContain('20 s of 100 s')
+    expect(text()).toContain('0:20 of 1:40')
     expect(host.querySelector('canvas[role="img"]')?.getAttribute('aria-label')).toContain('picture from the video')
   })
 
@@ -146,7 +153,7 @@ describe('Video calibration: the picture', () => {
       await vi.advanceTimersByTimeAsync(400)
     })
     expect(frames).toEqual([20, 50])
-    expect(text()).toContain('50 s of 100 s')
+    expect(text()).toContain('0:50 of 1:40')
   })
 
   it('reads the video again when it was not looked at yet', async () => {
@@ -201,35 +208,64 @@ describe('Video calibration: the keyboard box', () => {
     expect(css).toMatch(/\.handle \{[^}]*width:\s*44px/)
     expect(css).toMatch(/\.handle \{[^}]*height:\s*44px/)
   })
+
+  it('spreads the top and bottom handles at a third and two thirds so a short box keeps them apart', async () => {
+    await show()
+    expect(parseFloat(slider('Keyboard top edge').style.left)).toBeCloseTo(33.33, 1)
+    expect(parseFloat(slider('Keyboard bottom edge').style.left)).toBeCloseTo(66.67, 1)
+  })
+
+  it('says each edge in words for a screen reader', async () => {
+    await show()
+    expect(slider('Keyboard left edge').getAttribute('aria-valuetext')).toBe('0 pixels from the left of the picture')
+    expect(slider('Keyboard top edge').getAttribute('aria-valuetext')).toBe('400 pixels from the top of the picture')
+  })
+
+  it('jumps an edge to its smallest and largest place with Home and End', async () => {
+    await show()
+    const top = slider('Keyboard top edge')
+    await key(top, 'Home')
+    expect(top.getAttribute('aria-valuenow')).toBe('0')
+    await key(top, 'End')
+    // The bottom edge is at 500; the box keeps at least 8 pixels.
+    expect(top.getAttribute('aria-valuenow')).toBe('492')
+  })
+
+  it('moves the nearest edge to a click on the picture, so no dragging is needed', async () => {
+    await show()
+    await clickPicture(250, 100)
+    // The click is at 500, 200 in picture pixels: the top edge (400) is the nearest.
+    expect(slider('Keyboard top edge').getAttribute('aria-valuenow')).toBe('200')
+  })
 })
 
 describe('Video calibration: the key range', () => {
   it('starts at 88 keys and fills the note names', async () => {
     await show()
     expect((input('88 keys') as HTMLInputElement).checked).toBe(true)
-    expect(input('First note').value).toBe('A0')
-    expect(input('Last note').value).toBe('C8')
+    expect(input('Lowest key').value).toBe('A0')
+    expect(input('Highest key').value).toBe('C8')
   })
 
   it('changes both names when another size is chosen', async () => {
     await show()
     await act(async () => input('49 keys').click())
-    expect(input('First note').value).toBe('C2')
-    expect(input('Last note').value).toBe('C6')
+    expect(input('Lowest key').value).toBe('C2')
+    expect(input('Highest key').value).toBe('C6')
     expect(input('49 keys').checked).toBe(true)
   })
 
   it('accepts typed notes and un-ticks the sizes', async () => {
     await show()
-    await setValue(input('First note'), 'F1')
+    await setValue(input('Lowest key'), 'F1')
     expect(input('88 keys').checked).toBe(false)
-    expect(text()).not.toContain('first note must')
+    expect(text()).not.toContain('lowest key must')
   })
 
   it('says what is wrong with a name that is not a note, and keeps Read the notes off', async () => {
     await show()
-    await setValue(input('Last note'), 'Z9')
-    expect(text()).toContain('Type the first and last key like A0 and C8')
+    await setValue(input('Highest key'), 'Z9')
+    expect(text()).toContain('Type the lowest and highest key like A0 and C8')
     expect(button('Read the notes')?.getAttribute('aria-disabled')).toBe('true')
   })
 })
@@ -237,21 +273,21 @@ describe('Video calibration: the key range', () => {
 describe('Video calibration: the hand colours', () => {
   it('shows each colour with its word after a click on a note', async () => {
     await show()
-    expect(text()).toContain('Right: not picked yet')
-    await act(async () => button('This is a right hand note')!.click())
-    expect(button('This is a right hand note')?.getAttribute('aria-pressed')).toBe('true')
+    expect(text()).toContain('Right hand: not picked yet')
+    await act(async () => button('Pick the right hand colour')!.click())
+    expect(button('Pick the right hand colour')?.getAttribute('aria-pressed')).toBe('true')
     await clickPicture(100, 100)
     const swatch = host.querySelector('[data-hand="right"]') as HTMLElement
-    expect(swatch.textContent).toContain('Right')
-    expect(swatch.querySelector('span[style]')?.getAttribute('style')).toContain('rgb(10, 20, 30)')
-    expect(button('This is a right hand note')?.getAttribute('aria-pressed')).toBe('false')
+    expect(swatch.textContent).toContain('Right hand')
+    expect(swatch.querySelector('span[style]')?.getAttribute('style')).toContain('rgb(200, 30, 30)')
+    expect(button('Pick the right hand colour')?.getAttribute('aria-pressed')).toBe('false')
   })
 
   it('ignores a click on the picture when no hand button was pressed', async () => {
     await show()
     await clickPicture(100, 100)
-    expect(text()).toContain('Right: not picked yet')
-    expect(text()).toContain('Left: not picked yet')
+    expect(text()).toContain('Right hand: not picked yet')
+    expect(text()).toContain('Left hand: not picked yet')
   })
 })
 
@@ -265,10 +301,10 @@ describe('Video calibration: Read the notes', () => {
 
   it('keeps the marks in video pixels and goes to the reading screen', async () => {
     await show()
-    await act(async () => button('This is a right hand note')!.click())
+    await act(async () => button('Pick the right hand colour')!.click())
     clickColour = [200, 30, 30]
     await clickPicture(100, 100)
-    await act(async () => button('This is a left hand note')!.click())
+    await act(async () => button('Pick the left hand colour')!.click())
     clickColour = [30, 30, 200]
     await clickPicture(200, 100)
     await key(slider('Keyboard left edge'), 'ArrowRight', true)
@@ -312,16 +348,16 @@ describe('Video calibration: picking a colour with the keyboard', () => {
   it('shows a cross and the words when a hand button is pressed, and puts the keys on it', async () => {
     await show()
     expect(cross()).toBeNull()
-    await act(async () => button('This is a right hand note')!.click())
+    await act(async () => button('Pick the right hand colour')!.click())
     expect(cross()).not.toBeNull()
     expect(document.activeElement).toBe(cross())
-    expect(text()).toContain('Use the arrow keys to move the cross, then Enter.')
-    expect(cross()?.getAttribute('aria-label')).toContain('Use the arrow keys to move the cross, then Enter')
+    expect(text()).toContain('Click a falling note in the picture, or use the arrow keys')
+    expect(cross()?.getAttribute('aria-label')).toContain('press Enter')
   })
 
   it('moves with the arrow keys, ten pixels with Shift, and Enter picks the colour under it', async () => {
     await show()
-    await act(async () => button('This is a left hand note')!.click())
+    await act(async () => button('Pick the left hand colour')!.click())
     const start = Number(cross()!.getAttribute('data-x'))
     await key(cross()!, 'ArrowRight')
     expect(Number(cross()!.getAttribute('data-x'))).toBe(start + 1)
@@ -330,30 +366,185 @@ describe('Video calibration: picking a colour with the keyboard', () => {
     const y = Number(cross()!.getAttribute('data-y'))
     await key(cross()!, 'ArrowUp', true)
     expect(Number(cross()!.getAttribute('data-y'))).toBe(y - 10)
-    clickColour = [5, 6, 7]
+    clickColour = [30, 60, 190]
     await key(cross()!, 'Enter')
     // The 5 by 5 square is read around the cross.
     expect(lastRead).toEqual({ x: start + 11 - 2, y: y - 10 - 2 })
     const swatch = host.querySelector('[data-hand="left"]') as HTMLElement
-    expect(swatch.textContent).toContain('Left')
-    expect(swatch.querySelector('span[style]')?.getAttribute('style')).toContain('rgb(5, 6, 7)')
+    expect(swatch.textContent).toContain('Left hand')
+    expect(swatch.querySelector('span[style]')?.getAttribute('style')).toContain('rgb(30, 60, 190)')
     expect(cross()).toBeNull()
-    expect(document.activeElement).toBe(button('This is a left hand note'))
+    expect(document.activeElement).toBe(button('Pick the left hand colour'))
   })
 
   it('stays inside the picture', async () => {
     await show()
-    await act(async () => button('This is a right hand note')!.click())
+    await act(async () => button('Pick the right hand colour')!.click())
     for (let i = 0; i < 120; i++) await key(cross()!, 'ArrowLeft', true)
     expect(Number(cross()!.getAttribute('data-x'))).toBe(0)
   })
 
   it('stops with Escape and picks nothing', async () => {
     await show()
-    await act(async () => button('This is a right hand note')!.click())
+    await act(async () => button('Pick the right hand colour')!.click())
     await key(cross()!, 'Escape')
     expect(cross()).toBeNull()
-    expect(text()).toContain('Right: not picked yet')
-    expect(document.activeElement).toBe(button('This is a right hand note'))
+    expect(text()).toContain('Right hand: not picked yet')
+    expect(document.activeElement).toBe(button('Pick the right hand colour'))
   })
 })
+
+describe('Video calibration: asking for pictures', () => {
+  it('keeps one request in flight and asks only for the latest moment afterwards', async () => {
+    vi.useFakeTimers()
+    let open!: () => void
+    frameGate = new Promise<void>((resolve) => (open = resolve))
+    await show(false)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10)
+    })
+    expect(frames).toEqual([20])
+    // Three moves of the slider while the first picture is still coming.
+    for (const value of ['300', '400', '700']) {
+      await setValue(input('Moment in the video'), value)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400)
+      })
+    }
+    expect(frameCalls).toBe(1)
+    frameGate = undefined
+    await act(async () => {
+      open()
+      await vi.advanceTimersByTimeAsync(10)
+    })
+    expect(frames).toEqual([20, 70])
+  })
+})
+
+describe('Video calibration: coming back from the scan', () => {
+  it('starts from the saved marks, the key range and the hand colours', async () => {
+    rememberCalibration(ID, {
+      keyboard: { left: 20, right: 1800, top: 700, bottom: 1000 },
+      firstPitch: 36,
+      lastPitch: 96,
+      hands: { right: [200, 30, 30], left: [30, 30, 200] }
+    })
+    await show()
+    // The picture is half the video size.
+    expect(slider('Keyboard left edge').getAttribute('aria-valuenow')).toBe('10')
+    expect(slider('Keyboard right edge').getAttribute('aria-valuenow')).toBe('900')
+    expect(slider('Keyboard top edge').getAttribute('aria-valuenow')).toBe('350')
+    expect(slider('Keyboard bottom edge').getAttribute('aria-valuenow')).toBe('500')
+    expect(input('61 keys').checked).toBe(true)
+    expect(input('Lowest key').value).toBe('C2')
+    expect(input('Highest key').value).toBe('C7')
+    expect(host.querySelector('[data-hand="right"] span[style]')?.getAttribute('style')).toContain('rgb(200, 30, 30)')
+    expect(host.querySelector('[data-hand="left"] span[style]')?.getAttribute('style')).toContain('rgb(30, 30, 200)')
+    expect(button('Read the notes')?.getAttribute('aria-disabled')).toBe('false')
+  })
+})
+
+describe('Video calibration: a hand colour that cannot work', () => {
+  const pick = async (hand: 'right' | 'left', colour: [number, number, number], x = 100, y = 100): Promise<void> => {
+    await act(async () => button(`Pick the ${hand} hand colour`)!.click())
+    clickColour = colour
+    await clickPicture(x, y)
+  }
+
+  it('refuses the colour of the picture background and says so', async () => {
+    await show()
+    await pick('right', [122, 92, 62])
+    expect(text()).toContain('Right hand: not picked yet')
+    expect(status()).toContain('That spot is the colour of the picture background')
+    expect(status()).toContain('ring')
+  })
+
+  it('refuses white and black', async () => {
+    await show()
+    await pick('right', [250, 250, 250])
+    expect(status()).toContain('white')
+    expect(text()).toContain('Right hand: not picked yet')
+    await pick('right', [4, 4, 4])
+    expect(status()).toContain('black')
+    expect(text()).toContain('Right hand: not picked yet')
+  })
+
+  it('refuses a colour too close to the other hand and asks for two different colours', async () => {
+    await show()
+    await pick('right', [200, 30, 30])
+    await pick('left', [195, 35, 35])
+    expect(status()).toContain('same colour as the right hand')
+    expect(text()).toContain('Left hand: not picked yet')
+    expect(text()).toContain('two different colours')
+  })
+
+  it('keeps the old colour when a new pick is refused, and accepts a good pick after', async () => {
+    await show()
+    await pick('right', [200, 30, 30])
+    await pick('right', [250, 250, 250])
+    expect(host.querySelector('[data-hand="right"] span[style]')?.getAttribute('style')).toContain('rgb(200, 30, 30)')
+    await pick('right', [30, 160, 60])
+    expect(host.querySelector('[data-hand="right"] span[style]')?.getAttribute('style')).toContain('rgb(30, 160, 60)')
+  })
+
+  it('tells the hand the colour will have in the app', async () => {
+    await show()
+    expect(text()).toContain('In the app: blue')
+    expect(text()).toContain('In the app: orange')
+  })
+})
+
+describe('Video calibration: the help and the words', () => {
+  it('numbers the steps and tells how to check the key range', async () => {
+    await show()
+    expect(text()).toContain('1. Mark the keyboard')
+    expect(text()).toContain('2. Say which keys it shows')
+    expect(text()).toContain('3. Pick the hand colours')
+    expect(text()).toContain('4. Read the notes')
+    expect(text()).toContain('Count the keys in the picture')
+    expect(text()).toContain('lowest and highest key')
+  })
+
+  it('says click, not focus, and where to move the moment slider', async () => {
+    await show()
+    expect(text()).not.toContain('focus one')
+    expect(text()).toContain('click one')
+    expect(text()).toContain('Move the slider until')
+  })
+
+  it('shows a bad range once, tied to both fields', async () => {
+    await show()
+    await setValue(input('Highest key'), 'Z9')
+    const hits = host.textContent!.split('Type the lowest and highest key like A0 and C8').length - 1
+    expect(hits).toBe(1)
+    const problem = [...host.querySelectorAll('p')].find((p) => p.textContent?.startsWith('Type the lowest and highest'))!
+    expect(problem.id).not.toBe('')
+    for (const label of ['Lowest key', 'Highest key']) {
+      expect(input(label).getAttribute('aria-invalid')).toBe('true')
+      expect(input(label).getAttribute('aria-describedby')).toBe(problem.id)
+    }
+    await act(async () => button('Read the notes')!.click())
+    expect(host.textContent!.split('Type the lowest and highest key like A0 and C8').length - 1).toBe(1)
+  })
+
+  it('says under the button what is still missing', async () => {
+    await show()
+    expect(text()).toContain('Still to do: the right hand colour and the left hand colour')
+    await pick2()
+    expect(text()).not.toContain('Still to do')
+  })
+
+  it('gives the moment as a spoken value', async () => {
+    await show()
+    expect(input('Moment in the video').getAttribute('aria-valuetext')).toBe('0:20 of 1:40')
+  })
+})
+
+async function pick2(): Promise<void> {
+  await act(async () => button('Pick the right hand colour')!.click())
+  clickColour = [200, 30, 30]
+  await clickPicture(100, 100)
+  await act(async () => button('Pick the left hand colour')!.click())
+  clickColour = [30, 30, 200]
+  await clickPicture(200, 100)
+}

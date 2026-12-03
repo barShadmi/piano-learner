@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { VideoProgress } from '../../../shared/video'
 import { draftFromVideoSong } from '../../../shared/videoDraft'
 import { songFromVideoNotes } from '../../../shared/videoSong'
+import BackLink from './BackLink'
 import styles from './Video.module.css'
 import { videoSession } from './videoSession'
 
@@ -10,6 +11,9 @@ const NO_NOTES =
   'No notes were found. Go back, check that the box covers the keyboard and that the two hand colours are right, then try again.'
 const MARKS_LOST = 'The keyboard marks were lost. Go back and mark the keyboard again.'
 const SURE_ENOUGH = 0.5
+const TEMPO_DOUBT =
+  "The note lengths may be twice or half what they should be. The song still plays at the video's speed. Check a few notes on the next screen."
+const TIME_HINT = 'This can take a few minutes for a long video. You can leave this screen open and wait.'
 
 export default function VideoScan({ videoId }: { videoId: string }) {
   const session = videoSession(videoId)
@@ -18,20 +22,47 @@ export default function VideoScan({ videoId }: { videoId: string }) {
   const [progress, setProgress] = useState<VideoProgress | undefined>(undefined)
   const [message, setMessage] = useState(calibration ? '' : MARKS_LOST)
   const [stopping, setStopping] = useState(false)
-  // After a saved song with a doubtful tempo: the scan to check, and the tempo guessed.
-  const [saved, setSaved] = useState<{ scanId: string; bpm: number } | undefined>(undefined)
+  // After a saved song with a doubtful tempo: the scan to check.
+  const [saved, setSaved] = useState<{ scanId: string } | undefined>(undefined)
   const [saveFailed, setSaveFailed] = useState(false)
   // A run number: starting again makes a new one, so an old answer is never mixed with a new run.
   const run = useRef(0)
   const started = useRef(false)
+  const mounted = useRef(true)
+  const reading = useRef(false)
+  const actions = useRef<HTMLDivElement>(null)
+  // Set when Stop was pressed, so focus can go to the first new action once Stop is gone.
+  const focusActions = useRef(false)
 
   useEffect(() => {
     return window.pianoLearner.video.onProgress((event) => setProgress(event))
   }, [])
 
+  // Leaving the screen stops the reading. The check waits one turn so React's test double mount does not stop it.
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      setTimeout(() => {
+        if (mounted.current || !reading.current) return
+        window.pianoLearner.video.cancel().then(
+          () => undefined,
+          () => undefined
+        )
+      }, 0)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (running || !focusActions.current) return
+    focusActions.current = false
+    actions.current?.querySelector<HTMLElement>('a, button')?.focus()
+  }, [running])
+
   const start = async (): Promise<void> => {
     if (!calibration || !session) return
     const mine = ++run.current
+    reading.current = true
     setRunning(true)
     setStopping(false)
     setMessage('')
@@ -40,7 +71,7 @@ export default function VideoScan({ videoId }: { videoId: string }) {
     setProgress({ progress: 0 })
     try {
       const reply = await window.pianoLearner.video.scan(videoId, calibration)
-      if (mine !== run.current) return
+      if (mine !== run.current || !mounted.current) return
       setProgress(undefined)
       if (!reply.ok) {
         setMessage(reply.error)
@@ -55,11 +86,12 @@ export default function VideoScan({ videoId }: { videoId: string }) {
         source: { kind: 'video', ...session.source }
       })
       const saveReply = await window.pianoLearner.video.saveDraft({
+        videoId,
         title: session.title,
         draft: draftFromVideoSong(result.song),
-        source: session.source
+        startS: result.startS
       })
-      if (mine !== run.current) return
+      if (mine !== run.current || !mounted.current) return
       if (!saveReply.ok) {
         setMessage(saveReply.error)
         setSaveFailed(true)
@@ -69,18 +101,19 @@ export default function VideoScan({ videoId }: { videoId: string }) {
         window.location.hash = `#/scan/${saveReply.scanId}/review`
         return
       }
-      setSaved({ scanId: saveReply.scanId, bpm: result.bpm })
-      setMessage(
-        `I am not sure about the tempo. My guess is ${result.bpm} beats a minute. You can fix the notes on the next screen.`
-      )
+      setSaved({ scanId: saveReply.scanId })
+      setMessage(TEMPO_DOUBT)
     } catch (error) {
       console.error('The video could not be read:', error)
-      if (mine === run.current) {
+      if (mine === run.current && mounted.current) {
         setProgress(undefined)
         setMessage(NOT_READ)
       }
     } finally {
-      if (mine === run.current) setRunning(false)
+      if (mine === run.current) {
+        reading.current = false
+        if (mounted.current) setRunning(false)
+      }
     }
   }
 
@@ -95,6 +128,7 @@ export default function VideoScan({ videoId }: { videoId: string }) {
   const stop = async (): Promise<void> => {
     if (stopping) return
     setStopping(true)
+    focusActions.current = true
     try {
       await window.pianoLearner.video.cancel()
     } catch (error) {
@@ -103,18 +137,19 @@ export default function VideoScan({ videoId }: { videoId: string }) {
   }
 
   const percent = progress === undefined ? 0 : Math.round(Math.max(0, Math.min(1, progress.progress)) * 100)
-  const status = running && progress !== undefined ? (stopping ? 'Stopping…' : `Reading the notes: ${percent}%`) : message
+  // Read out when reading starts and when it ends. The percentage changes all the time, so it is not spoken.
+  const status = running ? 'Reading the notes…' : message
 
   return (
     <main className={styles.screen}>
       <div className={styles.header}>
         <h1 className={styles.title} id="video-scan-title">
-          Read the video
+          Reading the notes
         </h1>
-        <div className={styles.actions}>
+        <div className={styles.actions} ref={actions}>
           {running ? (
             <button type="button" className="button button-secondary" aria-disabled={stopping} onClick={() => void stop()}>
-              Stop
+              Stop reading
             </button>
           ) : null}
           {saved ? (
@@ -128,27 +163,28 @@ export default function VideoScan({ videoId }: { videoId: string }) {
             </button>
           ) : null}
           {!running && calibration ? (
-            <a href={`#/video/${videoId}`} className="button button-secondary">
-              Back to the keyboard marks
-            </a>
+            <BackLink to={`#/video/${videoId}`}>Back to the keyboard marks</BackLink>
           ) : null}
           {!running && !calibration ? (
             <a href={`#/video/${videoId}`} className="button">
               Back to the keyboard marks
             </a>
           ) : null}
-          {saveFailed ? (
-            <a href="#/" className="button button-secondary">
-              Back to the library
-            </a>
-          ) : null}
+          {saveFailed ? <BackLink to="#/">Back to your songs</BackLink> : null}
         </div>
       </div>
+      {session ? <p className={styles.hint}>{session.title}</p> : null}
       <p className={styles.status} role="status">
         {status}
       </p>
-      {running && progress !== undefined ? (
-        <progress className={styles.meter} max={100} value={percent} aria-label="Reading the notes" />
+      {running ? (
+        <>
+          <p className={styles.hint}>{TIME_HINT}</p>
+          <p className={styles.hint} data-progress-text="">
+            {stopping ? 'Stopping…' : `${percent}%`}
+          </p>
+          <progress className={styles.meter} max={100} value={percent} aria-label="Reading the notes" />
+        </>
       ) : null}
     </main>
   )

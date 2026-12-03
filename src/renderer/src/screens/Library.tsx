@@ -71,7 +71,7 @@ const KIND_LABEL: Record<SongSummary['kind'], string> = {
   sheet: 'Scanned',
   midi: 'Imported',
   musicxml: 'Imported',
-  video: 'From video'
+  video: 'From a video'
 }
 
 // The top level of a row (rows list their levels simplest first). A row with no full version shows it.
@@ -111,7 +111,7 @@ function scanName(scan: UnfinishedScan): string {
 }
 
 const pagesText = (count: number, video?: boolean): string =>
-  video ? 'from a video' : `${count} ${count === 1 ? 'page' : 'pages'}`
+  video ? 'From a video' : `${count} ${count === 1 ? 'page' : 'pages'}`
 
 function notesText(count: number): string {
   return `${count} ${count === 1 ? 'note' : 'notes'}`
@@ -351,7 +351,7 @@ export default function Library() {
       {scans.length > 0 ? (
         <section className={styles.panel} aria-labelledby="unfinished-title">
           <h2 className={styles.sectionTitle} id="unfinished-title">
-            Unfinished scans
+            Not finished yet
           </h2>
           <ul className={styles.list}>
             {scans.map((scan) => {

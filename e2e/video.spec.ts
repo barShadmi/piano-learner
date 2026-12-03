@@ -25,7 +25,7 @@ test('the Video screen opens from the library with its two choices, and goes bac
     // A link that is not YouTube is refused on the screen, with nothing sent anywhere.
     await window.getByRole('textbox', { name: 'YouTube link' }).fill('https://example.com/watch')
     await window.getByRole('button', { name: 'Get video' }).click()
-    await expect(window.getByRole('status')).toHaveText('That link is not a YouTube video.')
+    await expect(window.getByRole('alert').filter({ hasText: 'That link is not a YouTube video.' })).toBeVisible()
 
     await window.getByRole('link', { name: 'Back to your songs' }).click()
     await expect(window.getByRole('heading', { name: 'Your songs', level: 1 })).toBeVisible()

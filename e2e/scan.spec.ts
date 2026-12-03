@@ -811,7 +811,7 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     await expect(window.getByText('Screen test song')).toBeVisible()
     await expect(window.getByRole('link', { name: 'Play Screen test song' })).toBeVisible()
     // The song is saved, so its scan is no longer unfinished.
-    await expect(window.getByRole('heading', { name: 'Unfinished scans' })).toHaveCount(0)
+    await expect(window.getByRole('heading', { name: 'Not finished yet' })).toHaveCount(0)
   } finally {
     await app.close()
     fs.rmSync(fixtures, { recursive: true, force: true })

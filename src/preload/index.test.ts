@@ -70,6 +70,7 @@ interface VideoBridge {
   probe(videoId: string): Promise<unknown>
   frame(videoId: string, timeS: number): Promise<unknown>
   scan(videoId: string, calibration: unknown): Promise<unknown>
+  frameForScan(input: unknown): Promise<unknown>
   saveDraft(input: unknown): Promise<unknown>
   cancel(): Promise<unknown>
   onProgress(callback: (event: unknown) => void): () => void
@@ -252,7 +253,9 @@ describe('video bridge', () => {
     const calibration = { firstPitch: 21 }
     await video.scan(VIDEO_ID, calibration)
     expect(bridge.invoke).toHaveBeenLastCalledWith('video:scan', { videoId: VIDEO_ID, calibration })
-    const input = { title: 'Tune', draft: { song: {} }, source: { fileName: 'a.mp4' } }
+    await video.frameForScan({ scanId: VIDEO_ID, beat: 8, path: '/etc/passwd' } as never)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('video:frameForScan', { scanId: VIDEO_ID, beat: 8 })
+    const input = { videoId: VIDEO_ID, title: 'Tune', draft: { song: {} }, startS: 2.5 }
     await video.saveDraft(input)
     expect(bridge.invoke).toHaveBeenLastCalledWith('video:saveDraft', input)
   })

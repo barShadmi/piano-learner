@@ -1,18 +1,59 @@
 """The download command: fetch a YouTube video with yt-dlp (no shell, no ffmpeg)."""
 import os
 import re
+import time
 from urllib.parse import urlsplit
 
 from commands.probe import UserError
+from commands.scan import CANCELLED, stdin_closed
 
 NAME = "download"
 
 HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
-FORMAT = "best[height<=720][ext=mp4]/best[height<=720]/best"
+# Video only (the app reads pixels, not sound), up to full HD, in a format OpenCV can open.
+FORMAT = "bestvideo[height<=1080][vcodec^=avc1][ext=mp4]/best[height<=720][ext=mp4]/best"
 MAX_BYTES = 800 * 1024 * 1024
-NOT_YOUTUBE = "That link is not a YouTube video."
-FAILED = "The video could not be downloaded. Check your internet connection."
+CANCEL_CHECK_SECONDS = 0.25
+
+NOT_YOUTUBE = "That link is not a YouTube video. Copy the link from a video page and try again."
+PLAYLIST = "That link is a list of videos, not one video. Open a single video, copy its link and try again."
+LIVE = "That video is a live stream, so it cannot be read yet. Use the link to a finished video and try again."
+TOO_BIG = "That video is too big (the limit is 800 MB). Please pick a shorter video and try again."
+NO_FOLDER = "The app has no place to save the video. Close the app, open it again and try again."
+FOLDER_FAILED = "The app could not make a folder for the video. Check that your disk has room, then try again."
+NETWORK = "The video could not be downloaded. Check your internet connection and try again."
+PRIVATE = "That video is private or needs a sign-in, so the app cannot get it. Pick a video that anyone can watch and try again."
+UNAVAILABLE = "That video is not available any more. Check the link or pick another video, then try again."
+CHANGED = "YouTube would not give the app this video. Try again later or pick another video."
+NOT_SAVED = "The video could not be saved. Try again, or pick a shorter video."
+FAILED = NETWORK
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+LIVE_STATUSES = {"is_live", "is_upcoming", "post_live"}
+
+_PRIVATE_WORDS = ("private video", "sign in", "log in", "login", "members-only", "members only",
+                  "age-restricted", "confirm your age", "not a bot")
+_GONE_WORDS = ("unavailable", "has been removed", "been terminated", "does not exist", "not available",
+               "deleted", "copyright")
+_NETWORK_WORDS = ("getaddrinfo", "timed out", "timeout", "connection", "network", "urlopen", "resolution",
+                  "temporary failure", "unreachable", "ssl")
+
+
+class _Stopped(Exception):
+    pass
+
+
+def _explain(error):
+    """A plain sentence for a yt-dlp failure."""
+    text = str(error).lower()
+    if "no suitable extractor" in text:
+        return NOT_YOUTUBE
+    if any(w in text for w in _PRIVATE_WORDS):
+        return PRIVATE
+    if any(w in text for w in _GONE_WORDS):
+        return UNAVAILABLE
+    if any(w in text for w in _NETWORK_WORDS):
+        return NETWORK
+    return CHANGED
 
 
 def _load_ytdlp():
@@ -41,15 +82,23 @@ def run(args, progress):
     url = check_url(args.get("url"))
     out_dir = args.get("outDir")
     if not isinstance(out_dir, str) or not out_dir:
-        raise UserError("The app has no folder to save the video in.")
+        raise UserError(NO_FOLDER)
     try:
         os.makedirs(out_dir, exist_ok=True)
     except OSError:
-        raise UserError("The folder for the video could not be created.")
+        raise UserError(FOLDER_FAILED)
 
     ytdlp = _load_ytdlp()
+    seen = {"id": None, "stopped": False, "checked": 0.0}
 
     def hook(d):
+        now = time.monotonic()
+        if now - seen["checked"] >= CANCEL_CHECK_SECONDS:
+            seen["checked"] = now
+            if stdin_closed():
+                seen["stopped"] = True
+        if seen["stopped"]:
+            raise _Stopped()
         if d.get("status") == "finished":
             progress(1.0, "Download finished")
             return
@@ -61,6 +110,7 @@ def run(args, progress):
     opts = {
         "format": FORMAT,
         "noplaylist": True,
+        "allowed_extractors": ["youtube"],
         "max_filesize": MAX_BYTES,
         "outtmpl": "%(id)s.%(ext)s",
         "paths": {"home": out_dir},
@@ -74,19 +124,28 @@ def run(args, progress):
         with ytdlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
             _check_info(info)
+            seen["id"] = info["id"]
+            if info.get("is_live") or info.get("live_status") in LIVE_STATUSES:
+                raise UserError(LIVE)
             size = info.get("filesize") or info.get("filesize_approx")
             if isinstance(size, (int, float)) and size > MAX_BYTES:
-                raise UserError("That video is too big. The limit is 800 MB.")
+                raise UserError(TOO_BIG)
+            if stdin_closed():
+                raise _Stopped()
             info = ydl.extract_info(url, download=True)
             _check_info(info)
     except UserError:
+        _clean_up(out_dir, seen["id"])
         raise
-    except Exception:
-        raise UserError(FAILED)
+    except Exception as error:
+        _clean_up(out_dir, seen["id"])
+        if seen["stopped"] or isinstance(error, _Stopped):
+            raise UserError(CANCELLED)
+        raise UserError(_explain(error))
 
     path = _find_file(out_dir, info["id"])
     if path is None:
-        raise UserError(FAILED)
+        raise UserError(NOT_SAVED)
     title = info.get("title")
     return {
         "path": path,
@@ -95,9 +154,27 @@ def run(args, progress):
     }
 
 
+def _clean_up(out_dir, vid):
+    """Remove half-downloaded files of this video (never anything else)."""
+    if not isinstance(vid, str) or not ID_RE.match(vid):
+        return
+    try:
+        names = os.listdir(out_dir)
+    except OSError:
+        return
+    for name in names:
+        if name.startswith(vid + ".") and (".part" in name or name.endswith(".ytdl")):
+            try:
+                os.remove(os.path.join(out_dir, name))
+            except OSError:
+                pass
+
+
 def _check_info(info):
-    if not isinstance(info, dict) or info.get("_type") == "playlist" or "entries" in info:
+    if not isinstance(info, dict):
         raise UserError(NOT_YOUTUBE)
+    if info.get("_type") == "playlist" or "entries" in info:
+        raise UserError(PLAYLIST)
     vid = info.get("id")
     if not isinstance(vid, str) or not ID_RE.match(vid):
         raise UserError(NOT_YOUTUBE)

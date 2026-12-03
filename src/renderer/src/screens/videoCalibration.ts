@@ -136,3 +136,72 @@ export function moveEdge(box: Box, edge: Edge, delta: number, size: { width: num
   else next.bottom = Math.min(size.height, Math.max(box.top + MIN_BOX, value))
   return next
 }
+
+/** A time in seconds as minutes and seconds, like 1:40. */
+export function formatTime(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds))
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
+
+/** The edge of the box closest to a point, for a click on the picture. */
+export function nearestEdge(box: Box, x: number, y: number): Edge {
+  const distances: Array<[Edge, number]> = [
+    ['left', Math.abs(x - box.left)],
+    ['right', Math.abs(x - box.right)],
+    ['top', Math.abs(y - box.top)],
+    ['bottom', Math.abs(y - box.bottom)]
+  ]
+  return distances.reduce((best, next) => (next[1] < best[1] ? next : best))[0]
+}
+
+/** The saved keyboard marks (video pixels) as a box on the picture, which is `scale` times the video size. */
+export function boxFromCalibration(keyboard: Box, scale: number): Box {
+  return {
+    left: Math.round(keyboard.left * scale),
+    right: Math.round(keyboard.right * scale),
+    top: Math.round(keyboard.top * scale),
+    bottom: Math.round(keyboard.bottom * scale)
+  }
+}
+
+const COLOUR_STEP = 32
+
+/** The colour that fills most of a picture (RGBA data), found on a coarse grid of colours and a sample of the pixels. */
+export function mostCommonColour(data: Uint8ClampedArray): Rgb {
+  const counts = new Map<number, { n: number; sum: [number, number, number] }>()
+  const pixels = Math.floor(data.length / 4)
+  const skip = Math.max(1, Math.floor(pixels / 20000))
+  for (let p = 0; p < pixels; p += skip) {
+    const at = p * 4
+    const key =
+      Math.floor(data[at] / COLOUR_STEP) * 64 + Math.floor(data[at + 1] / COLOUR_STEP) * 8 + Math.floor(data[at + 2] / COLOUR_STEP)
+    const entry = counts.get(key) ?? { n: 0, sum: [0, 0, 0] }
+    entry.n++
+    entry.sum[0] += data[at]
+    entry.sum[1] += data[at + 1]
+    entry.sum[2] += data[at + 2]
+    counts.set(key, entry)
+  }
+  let best: { n: number; sum: [number, number, number] } | undefined
+  for (const entry of counts.values()) if (!best || entry.n > best.n) best = entry
+  if (!best) return [0, 0, 0]
+  return [Math.round(best.sum[0] / best.n), Math.round(best.sum[1] / best.n), Math.round(best.sum[2] / best.n)]
+}
+
+export type PickProblem = 'background' | 'white' | 'black' | 'other'
+
+const NEAR_BACKGROUND = 40
+const NEAR_OTHER_HAND = 60
+const WHITE_FROM = 215
+const BLACK_TO = 40
+
+const distance = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+/** What is wrong with a picked hand colour, or undefined when it can be used. */
+export function checkHandPick(colour: Rgb, background: Rgb, otherHand: Rgb | undefined): PickProblem | undefined {
+  if (distance(colour, background) < NEAR_BACKGROUND) return 'background'
+  if (colour.every((c) => c >= WHITE_FROM)) return 'white'
+  if (colour.every((c) => c <= BLACK_TO)) return 'black'
+  if (otherHand && distance(colour, otherHand) < NEAR_OTHER_HAND) return 'other'
+  return undefined
+}

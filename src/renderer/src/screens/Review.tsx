@@ -32,6 +32,7 @@ import type { Hand, Note } from '../../../shared/song'
 import { songEventsPlan } from '../falling/songEvents'
 import { SongClock } from '../falling/clock'
 import { beatToSeconds, secondsToBeat, songNotesInSeconds } from '../../../shared/songTime'
+import BackLink from './BackLink'
 import LineStaff from './LineStaff'
 import styles from './Review.module.css'
 import { SOUND_OFF, soundIsRunning } from './playState'
@@ -39,6 +40,12 @@ import { SOUND_OFF, soundIsRunning } from './playState'
 const SAVE_AFTER_MS = 500
 const NOT_OPENED = 'The notes could not be opened.'
 const NO_PICTURE = 'The picture of this line could not be opened.'
+
+// "The video at 1:12": the time in the video, as minutes and seconds.
+function videoTimeWords(timeS: number): string {
+  const whole = Math.max(0, Math.floor(timeS))
+  return `The video at ${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
 // From this width the editor sticks to the top of the notes column (see Review.module.css).
 const STICKY_EDITOR_QUERY = '(min-width: 1000px)'
 const prefersReducedMotion = (): boolean =>
@@ -132,6 +139,9 @@ export default function Review({ scanId }: { scanId: string }) {
   const [saving, setSaving] = useState(false)
   // The blob address of each line picture, by "page:line" (null when it could not be opened).
   const [pictures, setPictures] = useState<Record<string, string | null>>({})
+  // The video picture of each line of a video song, by line index (null when the video is not there any more).
+  const [videoPictures, setVideoPictures] = useState<Record<number, { url: string; words: string } | null>>({})
+  const videoAsked = useRef(new Set<number>())
 
   const alive = useRef(true)
   const urls = useRef(new Set<string>())
@@ -434,6 +444,28 @@ export default function Review({ scanId }: { scanId: string }) {
     })()
   }, [scanId, span, pictureKey, isVideo])
 
+  // The video picture of the line shown, for a video song: the video at the start of the line. When the video is
+  // gone (the app was closed since), there is simply no picture.
+  useEffect(() => {
+    if (!isVideo || !span || videoAsked.current.has(lineIndex)) return
+    videoAsked.current.add(lineIndex)
+    const index = lineIndex
+    void (async () => {
+      let found: { url: string; words: string } | null = null
+      try {
+        const reply = await window.pianoLearner.video.frameForScan({ scanId, beat: span.startBeat })
+        if (reply.ok && alive.current) {
+          const url = URL.createObjectURL(new Blob([new Uint8Array(reply.data)], { type: 'image/jpeg' }))
+          urls.current.add(url)
+          found = { url, words: videoTimeWords(reply.timeS) }
+        }
+      } catch (error) {
+        console.error('The video picture could not be opened:', error)
+      }
+      if (alive.current) setVideoPictures((old) => ({ ...old, [index]: found }))
+    })()
+  }, [scanId, span, lineIndex, isVideo])
+
   // Moves keyboard focus to the note chosen with the arrow keys, or to the neighbour of a deleted note.
   useEffect(() => {
     if (focusSelector.current === undefined) return
@@ -449,15 +481,7 @@ export default function Review({ scanId }: { scanId: string }) {
           Check the notes
         </h1>
         <div className={styles.actions}>
-          {isVideo ? (
-            <a href="#/" className="button button-secondary">
-              Back to the library
-            </a>
-          ) : (
-            <a href={`#/scan/${scanId}/read`} className="button button-secondary">
-              Back to reading
-            </a>
-          )}
+          <BackLink to={isVideo ? '#/' : `#/scan/${scanId}/read`}>{isVideo ? 'Back to your songs' : 'Back to reading'}</BackLink>
         </div>
       </div>
         <p className={styles.note}>Opening the notes…</p>
@@ -472,15 +496,7 @@ export default function Review({ scanId }: { scanId: string }) {
           Check the notes
         </h1>
         <div className={styles.actions}>
-          {isVideo ? (
-            <a href="#/" className="button button-secondary">
-              Back to the library
-            </a>
-          ) : (
-            <a href={`#/scan/${scanId}/read`} className="button button-secondary">
-              Back to reading
-            </a>
-          )}
+          <BackLink to={isVideo ? '#/' : `#/scan/${scanId}/read`}>{isVideo ? 'Back to your songs' : 'Back to reading'}</BackLink>
         </div>
       </div>
         <section className={styles.panel}>
@@ -490,7 +506,7 @@ export default function Review({ scanId }: { scanId: string }) {
           <div className={styles.controls}>
             {isVideo ? (
               <a href="#/" className="button">
-                Back to the library
+                Back to your songs
               </a>
             ) : (
               <a href={`#/scan/${scanId}/read`} className="button">
@@ -510,6 +526,7 @@ export default function Review({ scanId }: { scanId: string }) {
   const selected = draft.song.notes.find((n) => n.id === selectedId)
   const problems = unsureNotes(draft)
   const picture = pictureKey ? pictures[pictureKey] : undefined
+  const videoPicture = videoPictures[lineIndex]
 
   // Gives the change to the history, or says nothing changed.
   const change = (next: Draft, nowSelected?: string): void => {
@@ -794,15 +811,7 @@ export default function Review({ scanId }: { scanId: string }) {
           Check the notes
         </h1>
         <div className={styles.actions}>
-          {isVideo ? (
-            <a href="#/" className="button button-secondary">
-              Back to the library
-            </a>
-          ) : (
-            <a href={`#/scan/${scanId}/read`} className="button button-secondary">
-              Back to reading
-            </a>
-          )}
+          <BackLink to={isVideo ? '#/' : `#/scan/${scanId}/read`}>{isVideo ? 'Back to your songs' : 'Back to reading'}</BackLink>
         </div>
       </div>
       <p className={styles.status} role="status">
@@ -897,8 +906,15 @@ export default function Review({ scanId }: { scanId: string }) {
 
         <div className={styles.columns}>
           <div className={styles.pictureColumn}>
-            <h2 className={styles.heading}>{isVideo ? 'Your song' : span ? `Your sheet: page ${span.page}, line ${span.line}` : 'Your sheet'}</h2>
-            {isVideo ? (
+            {isVideo ? null : (
+              <h2 className={styles.heading}>{span ? `Your sheet: page ${span.page}, line ${span.line}` : 'Your sheet'}</h2>
+            )}
+            {isVideo && videoPicture ? (
+              <>
+                <img className={styles.picture} src={videoPicture.url} alt={videoPicture.words} loading="lazy" />
+                <p className={styles.note}>This is the video at the start of this line. Compare it with the notes marked ?.</p>
+              </>
+            ) : isVideo ? (
               <p className={styles.note}>This song was read from a video, so there is no picture of the sheet.</p>
             ) : picture ? (
               <img
@@ -909,7 +925,7 @@ export default function Review({ scanId }: { scanId: string }) {
             ) : (
               <p className={styles.note}>{picture === null ? NO_PICTURE : 'Opening the picture…'}</p>
             )}
-            <h2 className={styles.heading}>{isVideo ? 'What the video showed' : 'What Claude Code read'}</h2>
+            <h2 className={styles.heading}>{isVideo ? 'The notes the app read from the video' : 'What Claude Code read'}</h2>
             <LineStaff draft={draft} lineIndex={lineIndex} selectedId={selectedId} soundingStart={shown?.newestStart} />
           </div>
 
@@ -1021,7 +1037,8 @@ export default function Review({ scanId }: { scanId: string }) {
             </div>
             <h2 className={styles.heading}>Notes in this line</h2>
             <p className={styles.note}>
-              ? = {isVideo ? 'the app' : 'Claude Code'} was not sure about this note. C4 is middle C. A quarter note is 1 beat.
+              ? = {isVideo ? 'the app' : 'Claude Code'} was not sure about this note.
+              {isVideo ? ' Its start or its length may be a little off, so check it against the video.' : ''} C4 is middle C. A quarter note is 1 beat.
             </p>
             {/* The arrow keys move the selection inside this list. */}
             <div className={styles.bars} role="group" aria-label="Notes" onKeyDown={onListKey}>

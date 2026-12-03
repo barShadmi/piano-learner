@@ -7,12 +7,13 @@ import type {
   VideoCancelReply,
   VideoDownloadReply,
   VideoFrameReply,
+  VideoSaveDraftInput,
+  VideoScanFrameReply,
   VideoPickReply,
   VideoProbeReply,
   VideoProgress,
   VideoSaveDraftReply,
-  VideoScanReply,
-  VideoSource
+  VideoScanReply
 } from '../shared/video'
 import type { HistoryRun, RunInput, StorageSnapshot } from '../shared/history'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
@@ -199,7 +200,10 @@ const video = {
     ipcRenderer.invoke('video:frame', { videoId, timeS }),
   scan: (videoId: string, calibration: Calibration): Promise<VideoScanReply> =>
     ipcRenderer.invoke('video:scan', { videoId, calibration }),
-  saveDraft: (input: { title: string; draft: Draft; source: VideoSource }): Promise<VideoSaveDraftReply> =>
+  // The picture of a video song at a beat, for the review screen. Only a scan id and a beat are sent.
+  frameForScan: (input: { scanId: string; beat: number }): Promise<VideoScanFrameReply> =>
+    ipcRenderer.invoke('video:frameForScan', { scanId: input.scanId, beat: input.beat }),
+  saveDraft: (input: VideoSaveDraftInput): Promise<VideoSaveDraftReply> =>
     ipcRenderer.invoke('video:saveDraft', input),
   cancel: (): Promise<VideoCancelReply> => ipcRenderer.invoke('video:cancel'),
   onProgress: (callback: (event: VideoProgress) => void): (() => void) => {

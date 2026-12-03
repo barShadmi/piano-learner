@@ -90,3 +90,10 @@
   height: var(--space-3);
   accent-color: var(--accent);
 }
+
+.error {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--wrong);
+  overflow-wrap: anywhere;
+}

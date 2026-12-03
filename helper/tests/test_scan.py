@@ -74,19 +74,21 @@ class DetectionTests(ScanCase):
         self.assertEqual([n["startS"] for n in found], sorted(n["startS"] for n in found))
 
     def test_a_short_note_is_kept_and_a_blip_is_dropped(self):
-        keep = (60, 1.0, 1.06, "right")  # 3 frames at 60 fps
-        blip = (72, 1.0, 1.02, "left")  # about one frame
-        found, _ = self.scan([keep, blip], fps=60, speed=600)
-        self.assertMatches([keep], found, fps=60)
+        keep = (60, 1.0, 1.1, "right")  # 3 frames at 30 fps
+        blip = (72, 1.0, 1.02, "left")  # less than one frame
+        found, _ = self.scan([keep, blip], fps=30, speed=600)
+        self.assertMatches([keep], found, fps=30)
 
     def test_two_notes_in_a_row_on_one_key_stay_two(self):
         truth = [(65, 1.0, 1.5, "right"), (65, 1.65, 2.2, "right")]
         found, _ = self.scan(truth)
         self.assertMatches(truth, found)
 
-    def test_a_one_or_two_frame_dropout_is_filled(self):
-        found, _ = self.scan([(65, 1.0, 1.5, "right"), (65, 1.55, 2.2, "right")])
-        self.assertEqual(len(found), 1)
+    def test_a_50_ms_gap_on_one_key_stays_two_notes(self):
+        truth = [(65, 1.0, 1.5, "right"), (65, 1.55, 2.2, "right")]
+        found, _ = self.scan(truth)
+        self.assertMatches(truth, found)
+        self.assertEqual(len(found), 2)
 
     def test_two_wide_neighbour_notes_do_not_make_a_black_key(self):
         truth = [(60, 1.0, 1.8, "right"), (62, 1.0, 1.8, "right")]
@@ -148,6 +150,197 @@ class AccuracyTests(ScanCase):
         truth = [(21 + i, 0.5 + i * 0.3, 0.5 + i * 0.3 + 0.25, "right" if i % 2 else "left") for i in range(88)]
         found, _ = self.scan(truth, first=21, last=108)
         self.assertMatches(truth, found)
+
+
+SMALL = dict(width=640, height=360, kb=(10, 630, 300, 360), speed=150)
+
+
+def with_gap(pitch, hand, start, length, gap_px, second=0.7, speed=150):
+    """Two notes on one key; the second begins gap_px pixels of fall after the first ends."""
+    end1 = start + length
+    start2 = end1 + gap_px / float(speed)
+    return [(pitch, start, end1, hand), (pitch, start2, start2 + second, hand)]
+
+
+class RepeatedNoteTests(ScanCase):
+    def test_a_gap_of_1_to_4_px_keeps_two_notes_with_an_outline(self):
+        for gap in (1, 2, 3, 4):
+            for outline in (1, 2):
+                truth = with_gap(65, "right", 1.0, 0.8, gap)
+                found, _ = self.scan(truth, name="g%d%d.mp4" % (gap, outline), outline=outline, glow=2, **SMALL)
+                self.assertMatches(truth, found, tolerance=2.0, label="gap %d px outline %d" % (gap, outline))
+                self.assertEqual(len(found), 2, "gap %d px outline %d" % (gap, outline))
+
+    def test_a_gap_of_1_to_4_px_keeps_two_notes_without_an_outline(self):
+        for gap in (1, 2, 3, 4):
+            truth = with_gap(60, "left", 1.0, 0.8, gap)
+            found, _ = self.scan(truth, name="p%d.mp4" % gap, **SMALL)
+            self.assertEqual(len(found), 2, "gap %d px" % gap)
+            self.assertMatches(truth, found, label="plain gap %d px" % gap)
+
+    def test_repeated_black_key_notes_stay_separate(self):
+        truth = with_gap(61, "right", 1.0, 0.8, 2) + with_gap(70, "left", 1.2, 0.6, 3)
+        found, _ = self.scan(truth, outline=1, black_scale=0.65, glow=2, **SMALL)
+        self.assertMatches(truth, found)
+
+    def test_a_gap_at_1280_wide_keeps_two_notes(self):
+        truth = with_gap(65, "right", 1.0, 0.8, 4, speed=300)
+        found, _ = self.scan(truth, outline=2, glow=4, speed=300)
+        self.assertMatches(truth, found)
+        self.assertEqual(len(found), 2)
+
+    def test_four_repeats_in_a_row(self):
+        truth, t = [], 1.0
+        for _ in range(4):
+            truth.append((64, t, t + 0.3, "right"))
+            t += 0.3 + 3 / 150.0
+        found, _ = self.scan(truth, outline=1, **SMALL)
+        self.assertMatches(truth, found)
+
+
+class FadedColourTests(ScanCase):
+    def test_black_key_notes_65_percent_as_bright_are_found(self):
+        truth = [(61, 1.0, 1.8, "right"), (66, 1.0, 1.8, "left"), (70, 2.0, 2.6, "right"),
+                 (63, 2.2, 3.0, "left")]
+        found, _ = self.scan(truth, black_scale=0.65, **SMALL)
+        self.assertMatches(truth, found)
+
+    def test_black_key_notes_with_outline_and_glow(self):
+        truth = [(73, 1.0, 1.8, "right"), (58, 1.0, 1.8, "left"), (60, 1.5, 2.3, "right")]
+        found, _ = self.scan(truth, black_scale=0.6, outline=2, glow=2, **SMALL)
+        self.assertMatches(truth, found)
+
+
+@unittest.skipUnless(synth.have_ffmpeg(), "ffmpeg is needed to re-encode the test video")
+class Reencoded640Tests(ScanCase):
+    def test_all_notes_found_after_an_h264_re_encode_to_640x360(self):
+        truth = []
+        truth += with_gap(65, "right", 1.0, 0.6, 4)
+        truth += with_gap(61, "left", 1.0, 0.6, 3)
+        truth += with_gap(72, "right", 3.0, 0.5, 4)
+        truth += [(52, 2.2, 2.8, "right"), (55, 2.2, 2.8, "right"), (59, 2.2, 2.8, "right"),
+                  (66, 4.5, 5.2, "left"), (49, 4.5, 5.2, "right")]
+        found, _ = self.scan(truth, width=1280, height=720, kb=(20, 1260, 600, 720), speed=300,
+                             outline=2, black_scale=0.65, glow=4, reencode=(640, 360))
+        self.assertMatches(truth, found, tolerance=3.0, label="h264 640x360")
+        pairs = [n for n in found if n["pitch"] in (65, 61, 72)]
+        self.assertEqual(len(pairs), 6, "repeated notes stay separate")
+
+    def test_a_long_song_with_repeats_after_a_re_encode(self):
+        truth = []
+        t = 0.6
+        for i, pitch in enumerate((60, 61, 64, 66, 67, 70, 72, 73)):
+            hand = "right" if i % 2 else "left"
+            truth += with_gap(pitch, hand, t, 0.4, 1 + i % 4, second=0.4, speed=150)
+            t += 1.4
+        found, _ = self.scan(truth, outline=1, black_scale=0.65, glow=2, reencode=(640, 360), **SMALL)
+        self.assertMatches(truth, found, tolerance=3.0, label="h264 song with repeats")
+
+
+class FillRuleTests(unittest.TestCase):
+    def layout(self):
+        import keys
+        return keys.layout(0, 70, 60, 71)
+
+    def on_array(self, frames):
+        import numpy as np
+        return np.zeros((frames, 12, 2), dtype=bool)
+
+    def test_a_one_frame_dropout_that_still_shows_the_note_colour_is_filled(self):
+        import numpy as np
+        layout = self.layout()
+        on = self.on_array(20)
+        on[2:8, 0, 0] = True
+        on[9:15, 0, 0] = True
+        share = np.zeros(on.shape, dtype=np.float32)
+        share[8, 0, 0] = 0.6
+        notes = scan.extract_notes(on, 0.04, layout, share=share)
+        self.assertEqual(len(notes), 1)
+
+    def test_a_one_frame_dropout_with_background_ends_the_note(self):
+        import numpy as np
+        layout = self.layout()
+        on = self.on_array(20)
+        on[2:8, 0, 0] = True
+        on[9:15, 0, 0] = True
+        share = np.zeros(on.shape, dtype=np.float32)
+        notes = scan.extract_notes(on, 0.04, layout, share=share)
+        self.assertEqual(len(notes), 2)
+
+    def test_two_frame_gap_is_never_filled(self):
+        import numpy as np
+        layout = self.layout()
+        on = self.on_array(20)
+        on[2:8, 0, 0] = True
+        on[10:16, 0, 0] = True
+        share = np.full(on.shape, 0.9, dtype=np.float32)
+        self.assertEqual(len(scan.extract_notes(on, 0.04, layout, share=share)), 2)
+
+
+class SpeedAndLimitTests(ScanCase):
+    def test_a_result_over_15000_notes_is_refused_with_a_plain_sentence(self):
+        many = [{"pitch": 60, "startS": i, "endS": i + 0.5, "hand": "right"} for i in range(scan.MAX_NOTES + 1)]
+        path = os.path.join(self.dir, "x.mp4")
+        calibration = synth.write_video(path, [(60, 1.0, 1.5, "right")])
+        with mock.patch.object(scan, "extract_notes", return_value=many):
+            with self.assertRaises(UserError) as caught:
+                scan.run({"path": path, "calibration": calibration}, noop)
+        self.assertIn("15,000", str(caught.exception))
+
+    def test_15000_notes_fit_in_one_reply_line(self):
+        import json
+        note = {"pitch": 108, "startS": 899.9999, "endS": 900.0, "hand": "right"}
+        line = json.dumps({"id": 1, "ok": True, "result": {"notes": [note] * scan.MAX_NOTES, "frames": 27000, "fps": 59.94}},
+                          separators=(",", ":"))
+        self.assertLess(len(line), main.MAX_LINE)
+
+    def test_at_most_30_frames_a_second_are_analysed(self):
+        self.assertEqual(scan.MAX_ANALYSED_FPS, 30)
+        path = os.path.join(self.dir, "s.mp4")
+        calibration = synth.write_video(path, [(60, 1.0, 1.5, "right")], fps=60)
+        import cv2
+        retrieved = []
+
+        class Spy(object):
+            def __init__(self, cap):
+                self.cap = cap
+
+            def __getattr__(self, name):
+                return getattr(self.cap, name)
+
+            def retrieve(self):
+                retrieved.append(1)
+                return self.cap.retrieve()
+
+        with mock.patch.object(scan, "open_video", lambda p: Spy(cv2.VideoCapture(p))):
+            result = scan.run({"path": path, "calibration": calibration}, noop)
+        self.assertLessEqual(len(retrieved), result["frames"] // 2 + 1)
+        self.assertGreater(len(retrieved), 10)
+
+    def test_opencv_leaves_one_core_free(self):
+        import cv2
+        path = os.path.join(self.dir, "t.mp4")
+        calibration = synth.write_video(path, [(60, 1.0, 1.5, "right")])
+        with mock.patch.object(cv2, "setNumThreads") as setter, mock.patch.object(os, "cpu_count", return_value=8):
+            scan.run({"path": path, "calibration": calibration}, noop)
+        setter.assert_called_with(7)
+        with mock.patch.object(cv2, "setNumThreads") as setter, mock.patch.object(os, "cpu_count", return_value=1):
+            scan.run({"path": path, "calibration": calibration}, noop)
+        setter.assert_called_with(1)
+
+    def test_error_sentences_are_plain(self):
+        banned = ("helper", "job", "json", "request", "4k")
+        info = {"width": 4096, "height": 2304, "fps": 30.0, "frameCount": 300, "durationS": 10.0}
+        with self.assertRaises(UserError) as caught:
+            scan.check_limits(info)
+        bad = None
+        with self.assertRaises(UserError) as caught2:
+            scan.check_calibration(bad, {"width": 640, "height": 360})
+        for error in (caught, caught2):
+            text = str(error.exception).lower()
+            for word in banned:
+                self.assertNotIn(word, text)
+        self.assertEqual(scan.CANCELLED, "Reading stopped. Press Try again to start over.")
 
 
 class LimitTests(ScanCase):

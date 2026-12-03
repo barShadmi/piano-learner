@@ -34,7 +34,8 @@ let root: Root
 let host: HTMLElement
 let scans: Array<{ id: string; calibration: Calibration }>
 let cancels: number
-let saved: Array<{ title: string; draft: unknown; source: { url?: string; fileName?: string } }>
+let saved: Array<{ videoId: string; title: string; draft: unknown; startS?: number }>
+let unmounted: boolean
 let scanReply: VideoScanReply
 let saveReply: VideoSaveDraftReply
 let finishScan: (() => void) | undefined
@@ -44,6 +45,7 @@ beforeEach(() => {
   scans = []
   cancels = 0
   saved = []
+  unmounted = false
   scanReply = { ok: true, notes: STEADY }
   saveReply = { ok: true, scanId: SCAN }
   finishScan = undefined
@@ -64,7 +66,7 @@ beforeEach(() => {
         cancels++
         return Promise.resolve({ ok: true })
       },
-      saveDraft: (input: { title: string; draft: unknown; source: { url?: string; fileName?: string } }) => {
+      saveDraft: (input: { videoId: string; title: string; draft: unknown; startS?: number }) => {
         saved.push(input)
         return Promise.resolve(saveReply)
       },
@@ -81,8 +83,9 @@ beforeEach(() => {
   root = createRoot(host)
 })
 
-afterEach(() => {
-  act(() => root.unmount())
+afterEach(async () => {
+  if (!unmounted) act(() => root.unmount())
+  await new Promise((resolve) => setTimeout(resolve, 0))
   host.remove()
 })
 
@@ -92,6 +95,7 @@ async function show(): Promise<void> {
   })
 }
 
+const text = (): string => host.textContent ?? ''
 const status = (): string => host.querySelector('[role="status"]')?.textContent ?? ''
 const button = (name: string): HTMLButtonElement | undefined =>
   [...host.querySelectorAll('button')].find((b) => (b.textContent ?? '') === name)
@@ -105,13 +109,24 @@ describe('Video scan screen', () => {
     expect(songFromVideoNotes(MESSY, options).quality).toBeLessThan(0.5)
   })
 
-  it('starts reading with the saved marks and says the progress in words', async () => {
+  it('starts reading with the saved marks, names the screen and the song, and gives a time hint', async () => {
     await show()
     expect(scans).toEqual([{ id: ID, calibration: CALIBRATION }])
+    expect(host.querySelector('h1')?.textContent).toBe('Reading the notes')
+    expect(text()).toContain('Canon in D')
+    expect(text()).toContain('This can take a few minutes for a long video. You can leave this screen open and wait.')
+    expect(button('Stop reading')).toBeDefined()
+    expect(button('Stop')).toBeUndefined()
+  })
+
+  it('says only that reading started, and keeps the changing percentage outside the spoken words', async () => {
+    await show()
+    expect(status()).toBe('Reading the notes…')
     await act(async () => progressListener?.({ progress: 0.4, note: 'Reading the notes' }))
-    expect(status()).toContain('Reading the notes: 40%')
+    expect(status()).toBe('Reading the notes…')
+    expect(host.querySelector('[data-progress-text]')?.textContent).toBe('40%')
+    expect(host.querySelector('[data-progress-text]')?.closest('[role="status"]')).toBeNull()
     expect(host.querySelector('progress')?.getAttribute('value')).toBe('40')
-    expect(button('Stop')).toBeDefined()
   })
 
   it('reads the notes only once even when React starts the screen twice', async () => {
@@ -130,7 +145,10 @@ describe('Video scan screen', () => {
     await act(async () => finishScan?.())
     expect(saved).toHaveLength(1)
     expect(saved[0].title).toBe('Canon in D')
-    expect(saved[0].source).toEqual({ url: 'https://youtu.be/abc' })
+    expect(saved[0].videoId).toBe(ID)
+    expect(Object.keys(saved[0]).sort()).toEqual(['draft', 'startS', 'title', 'videoId'])
+    // The video time of beat 0, so the review screen can ask for the picture of each line.
+    expect(saved[0].startS).toBeCloseTo(1, 1)
     expect((saved[0].draft as { lines: unknown[] }).lines.length).toBeGreaterThan(0)
     expect(window.location.hash).toBe(`#/scan/${SCAN}/review`)
   })
@@ -139,20 +157,25 @@ describe('Video scan screen', () => {
     scanReply = { ok: true, notes: MESSY }
     await show()
     await act(async () => finishScan?.())
-    expect(status()).toMatch(/I am not sure about the tempo\. My guess is \d+ beats a minute\./)
+    expect(status()).toBe(
+      "The note lengths may be twice or half what they should be. The song still plays at the video's speed. Check a few notes on the next screen."
+    )
+    expect(status()).not.toMatch(/\bI\b/)
     expect(window.location.hash).toBe(`#/video/${ID}/scan`)
     expect(link('Check the notes')?.getAttribute('href')).toBe(`#/scan/${SCAN}/review`)
   })
 
   it('stops the reading when Stop is pressed and offers to try again', async () => {
     await show()
-    await act(async () => button('Stop')!.click())
+    await act(async () => button('Stop reading')!.click())
     expect(cancels).toBe(1)
-    scanReply = { ok: false, error: 'The reading was stopped.' }
+    scanReply = { ok: false, error: 'Stopped.' }
     await act(async () => finishScan?.())
-    expect(status()).toBe('The reading was stopped.')
+    expect(status()).toBe('Stopped.')
     expect(saved).toEqual([])
     expect(button('Try again')).toBeDefined()
+    // The Stop button is gone, so focus goes to the first new action, not to the page start.
+    expect(document.activeElement).toBe(button('Try again'))
     expect(link('Back to the keyboard marks')?.getAttribute('href')).toBe(`#/video/${ID}`)
     await act(async () => button('Try again')!.click())
     expect(scans).toHaveLength(2)
@@ -173,7 +196,39 @@ describe('Video scan screen', () => {
     await act(async () => finishScan?.())
     expect(status()).toBe('The song could not be saved.')
     expect(window.location.hash).toBe(`#/video/${ID}/scan`)
-    expect(link('Back to the library')?.getAttribute('href')).toBe('#/')
+    expect(link('Back to your songs')?.getAttribute('href')).toBe('#/')
+  })
+
+  it('stops the reading when the screen is left, and does not move on afterwards', async () => {
+    await show()
+    unmounted = true
+    await act(async () => root.unmount())
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(cancels).toBe(1)
+    await act(async () => finishScan?.())
+    expect(saved).toEqual([])
+    expect(window.location.hash).toBe(`#/video/${ID}/scan`)
+  })
+
+  it('does not stop anything when it is left after the reading finished', async () => {
+    await show()
+    await act(async () => finishScan?.())
+    unmounted = true
+    await act(async () => root.unmount())
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(cancels).toBe(0)
+  })
+
+  it('does not stop the reading that React starts twice in development', async () => {
+    await act(async () => {
+      root.render(
+        <StrictMode>
+          <VideoScan videoId={ID} />
+        </StrictMode>
+      )
+    })
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(cancels).toBe(0)
   })
 
   it('asks for the marks again when they are gone (the app was reloaded)', async () => {

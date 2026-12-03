@@ -7,11 +7,12 @@ export const MAX_VIDEO_PIXEL = 8192
 export const LOWEST_PITCH = 21
 export const HIGHEST_PITCH = 108
 
-export const VIDEO_BUSY = 'A video is already being read.'
+export const VIDEO_BUSY = 'A video is already being read. Wait for it to finish, or press Stop.'
 export const VIDEO_BAD_ID = 'That video is not available any more. Pick it again.'
 export const VIDEO_BAD_URL = 'That link is not a YouTube video.'
-export const VIDEO_BAD_TIME = 'That time is not valid.'
-export const VIDEO_BAD_CALIBRATION = 'The keyboard marks are not valid.'
+export const VIDEO_BAD_TIME = 'That time is not inside the video. Move the slider and try again.'
+export const VIDEO_NOT_AVAILABLE = 'The video picture is not available for this song.'
+export const VIDEO_BAD_CALIBRATION = 'The keyboard marks do not fit the picture. Move the box over the keyboard and try again.'
 
 export type Rgb = [number, number, number]
 
@@ -30,7 +31,9 @@ export interface VideoInfo {
   durationS: number
 }
 
+/** One note as the video scan reports it, in seconds. */
 export interface VideoNote {
+  /** MIDI note number */
   pitch: number
   startS: number
   endS: number
@@ -53,6 +56,10 @@ export type VideoProbeReply = ({ ok: true } & VideoInfo) | VideoError
 export type VideoFrameReply =
   | { ok: true; data: Uint8Array; width: number; height: number; scale: number }
   | VideoError
+/** The picture for a beat of a video song: like a frame, plus the time in the video it is from. */
+export type VideoScanFrameReply =
+  | { ok: true; data: Uint8Array; width: number; height: number; scale: number; timeS: number }
+  | VideoError
 export type VideoScanReply = { ok: true; notes: VideoNote[] } | VideoError
 export type VideoCancelReply = { ok: true }
 
@@ -64,6 +71,14 @@ export interface VideoSource {
 export const MAX_VIDEO_SOURCE_TEXT = 500
 /** The title a video song has when Bar gave none. */
 export const DEFAULT_VIDEO_TITLE = 'Video song'
+/** What the screen sends to keep a video for a scan's pictures: the video id, a title, the draft and where beat 0 is in the video. */
+export interface VideoSaveDraftInput {
+  videoId: string
+  title: string
+  draft: unknown
+  /** Video time in seconds of beat 0 of the song. Without it the video is not kept. */
+  startS?: number
+}
 export type VideoSaveDraftReply = { ok: true; scanId: string } | VideoError
 
 /** A clean copy of the source (only url and fileName, as text), or undefined when it is not valid or has neither. */

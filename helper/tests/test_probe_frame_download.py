@@ -152,7 +152,7 @@ class UrlCheckTests(unittest.TestCase):
         for url in bad:
             with self.assertRaises(UserError, msg=repr(url)) as cm:
                 download.check_url(url)
-            self.assertEqual(str(cm.exception), "That link is not a YouTube video.")
+            self.assertEqual(str(cm.exception), download.NOT_YOUTUBE)
 
 
 def fake_ytdlp(info, fail=None, size_ok=True):
@@ -217,7 +217,8 @@ class DownloadTests(TempDirCase):
         self.run_download(mod)
         opts = [c[1] for c in calls if c[0] == "init"][-1]
         self.assertTrue(opts["noplaylist"])
-        self.assertEqual(opts["format"], "best[height<=720][ext=mp4]/best[height<=720]/best")
+        self.assertEqual(opts["format"], "bestvideo[height<=1080][vcodec^=avc1][ext=mp4]/best[height<=720][ext=mp4]/best")
+        self.assertEqual(opts["allowed_extractors"], ["youtube"])
         self.assertEqual(opts["max_filesize"], 800 * 1024 * 1024)
         self.assertEqual(opts["outtmpl"], "%(id)s.%(ext)s")
         self.assertEqual(opts["paths"]["home"], self.dir)
@@ -236,21 +237,97 @@ class DownloadTests(TempDirCase):
         mod, _ = fake_ytdlp(INFO, fail="getaddrinfo failed with secret details")
         with self.assertRaises(UserError) as cm:
             self.run_download(mod)
-        self.assertEqual(
-            str(cm.exception),
-            "The video could not be downloaded. Check your internet connection.")
+        self.assertEqual(str(cm.exception), download.NETWORK)
+
+    def test_a_private_video_says_so(self):
+        mod, _ = fake_ytdlp(INFO, fail="ERROR: [youtube] abc: Private video. Sign in if you've been granted access")
+        with self.assertRaises(UserError) as cm:
+            self.run_download(mod)
+        self.assertEqual(str(cm.exception), download.PRIVATE)
+
+    def test_an_unavailable_video_says_so(self):
+        mod, _ = fake_ytdlp(INFO, fail="ERROR: Video unavailable")
+        with self.assertRaises(UserError) as cm:
+            self.run_download(mod)
+        self.assertEqual(str(cm.exception), download.UNAVAILABLE)
+
+    def test_an_unknown_failure_says_youtube_may_have_changed(self):
+        mod, _ = fake_ytdlp(INFO, fail="Unable to extract player response")
+        with self.assertRaises(UserError) as cm:
+            self.run_download(mod)
+        self.assertEqual(str(cm.exception), download.CHANGED)
+
+    def test_every_download_sentence_is_plain(self):
+        for text in (download.NOT_YOUTUBE, download.NETWORK, download.PRIVATE, download.UNAVAILABLE,
+                     download.CHANGED, download.PLAYLIST, download.LIVE, download.TOO_BIG,
+                     download.NO_FOLDER, download.FOLDER_FAILED, download.NOT_SAVED):
+            lowered = text.lower()
+            for word in ("helper", "job", "json", "request", "4k"):
+                self.assertNotIn(word, lowered)
+            self.assertTrue(text.endswith("."))
+
+    def test_a_live_stream_is_refused_before_downloading(self):
+        for extra in ({"is_live": True}, {"live_status": "is_upcoming"}, {"live_status": "post_live"},
+                      {"live_status": "is_live"}):
+            mod, calls = fake_ytdlp(dict(INFO, **extra))
+            with self.assertRaises(UserError) as cm:
+                self.run_download(mod)
+            self.assertEqual(str(cm.exception), download.LIVE)
+            self.assertNotIn(("extract", GOOD_URL, True), calls)
+
+    def test_stopping_during_the_download_cancels_and_cleans_up(self):
+        mod, _ = fake_ytdlp(INFO)
+        orig = mod.YoutubeDL.extract_info
+
+        def with_part(self, url, download=True):
+            if download:
+                for name in ("abcDEF12345.mp4.part", "abcDEF12345.mp4.ytdl", "abcDEF12345.f137.mp4.part"):
+                    with open(os.path.join(self.opts["paths"]["home"], name), "wb") as f:
+                        f.write(b"x")
+            return orig(self, url, download)
+
+        mod.YoutubeDL.extract_info = with_part
+        with mock.patch.object(download, "stdin_closed", lambda fd=0: True):
+            with self.assertRaises(UserError) as cm:
+                self.run_download(mod)
+        self.assertEqual(str(cm.exception), "Reading stopped. Press Try again to start over.")
+        self.assertEqual(os.listdir(self.dir), [])
+
+    def test_a_failed_download_removes_part_files_too(self):
+        mod, _ = fake_ytdlp(INFO)
+        orig = mod.YoutubeDL.extract_info
+
+        def broken(self, url, download=True):
+            if download:
+                with open(os.path.join(self.opts["paths"]["home"], "abcDEF12345.mp4.part"), "wb") as f:
+                    f.write(b"x")
+                raise RuntimeError("Unable to extract something")
+            return orig(self, url, download)
+
+        mod.YoutubeDL.extract_info = broken
+        with self.assertRaises(UserError):
+            self.run_download(mod)
+        self.assertEqual(os.listdir(self.dir), [])
+
+    def test_other_files_in_the_folder_are_left_alone(self):
+        with open(self.path("other.mp4"), "wb") as f:
+            f.write(b"keep")
+        mod, _ = fake_ytdlp(INFO, fail="Unable to extract")
+        with self.assertRaises(UserError):
+            self.run_download(mod)
+        self.assertEqual(os.listdir(self.dir), ["other.mp4"])
 
     def test_a_playlist_result_is_refused(self):
         mod, _ = fake_ytdlp({"_type": "playlist", "id": "PL1", "entries": []})
         with self.assertRaises(UserError) as cm:
             self.run_download(mod)
-        self.assertEqual(str(cm.exception), "That link is not a YouTube video.")
+        self.assertEqual(str(cm.exception), download.PLAYLIST)
 
     def test_too_big_is_refused_before_downloading(self):
         mod, calls = fake_ytdlp(dict(INFO, filesize_approx=900 * 1024 * 1024))
         with self.assertRaises(UserError) as cm:
             self.run_download(mod)
-        self.assertEqual(str(cm.exception), "That video is too big. The limit is 800 MB.")
+        self.assertEqual(str(cm.exception), download.TOO_BIG)
         self.assertNotIn(("extract", GOOD_URL, True), calls)
 
     def test_odd_video_id_is_refused(self):
@@ -281,9 +358,7 @@ class DownloadTests(TempDirCase):
         mod.YoutubeDL.extract_info = skip
         with self.assertRaises(UserError) as cm:
             self.run_download(mod)
-        self.assertEqual(
-            str(cm.exception),
-            "The video could not be downloaded. Check your internet connection.")
+        self.assertEqual(str(cm.exception), download.NOT_SAVED)
 
 
 if __name__ == "__main__":

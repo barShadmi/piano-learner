@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { checkCalibration, isVideoId, isYoutubeUrl, type Calibration } from './video'
+import {
+  VIDEO_BAD_CALIBRATION,
+  VIDEO_BAD_ID,
+  VIDEO_BAD_TIME,
+  VIDEO_BAD_URL,
+  VIDEO_BUSY,
+  checkCalibration,
+  isVideoId,
+  isYoutubeUrl,
+  type Calibration
+} from './video'
 
 function good(): Calibration {
   return {
@@ -92,5 +102,16 @@ describe('isVideoId', () => {
     expect(isVideoId('/etc/passwd')).toBe(false)
     expect(isVideoId('../x')).toBe(false)
     expect(isVideoId(5)).toBe(false)
+  })
+})
+
+describe('error sentences', () => {
+  it('are plain words that say what to do, with no program words', () => {
+    for (const text of [VIDEO_BUSY, VIDEO_BAD_ID, VIDEO_BAD_URL, VIDEO_BAD_TIME, VIDEO_BAD_CALIBRATION]) {
+      expect(text).toMatch(/\.$/)
+      expect(text).not.toMatch(/helper|job|json|invalid/i)
+    }
+    expect(VIDEO_BAD_TIME).toContain('slider')
+    expect(VIDEO_BUSY).toContain('Stop')
   })
 })

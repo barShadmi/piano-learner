@@ -2,15 +2,7 @@
 // finds the tempo, lines the notes up on a grid, and builds 4/4 bars.
 // Pure TypeScript: no screen code and no Node APIs.
 import type { Hand, Measure, Note, Song, SongSource } from './song'
-
-/** One note as the video scan reports it. */
-export interface VideoNote {
-  /** MIDI note number */
-  pitch: number
-  startS: number
-  endS: number
-  hand: Hand
-}
+import { HIGHEST_PITCH, LOWEST_PITCH, type VideoNote } from './video'
 
 export interface VideoSongOptions {
   title: string
@@ -25,6 +17,8 @@ export interface VideoSongResult {
   bpm: number
   /** 0..1: how well the notes sat on the beat grid. Low means the tempo is a guess. */
   quality: number
+  /** The time in the video, in seconds, of beat 0 of the song (the start of bar 1). Can be below 0 when the music starts at once after a pickup. */
+  startS: number
 }
 
 const MIN_BPM = 50
@@ -39,10 +33,23 @@ const SEARCH_STEP = 0.5
 /** A tiny push towards a usual tempo (near 100) when two tempos fit equally well, like 50 and 100. */
 const USUAL_BPM = 100
 const USUAL_PREFERENCE = 0.003
-/** Note lengths in beats: sixteenth up to two bars. */
 /** Note ends in videos come a little early: a note shows about this share of its true length. */
 const SHOWN_LENGTH = 0.9
+/** Note lengths in beats: sixteenth up to two bars. */
 const DURATIONS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8]
+
+/** A note is "unsure" when its start is more than this share of a sixteenth off the grid. */
+const UNSURE_OFF = 0.4
+/** Or when its length is this deep inside the gap between two note values (0.5 = exactly between). */
+const UNSURE_LENGTH_MIN = 0.35
+const UNSURE_LENGTH_MAX = 0.65
+/** Or when it is shorter than this many beats. */
+const UNSURE_SHORT = 0.15
+/** A non-zero bar offset or a 3/4 meter must beat the plain choice by this factor. */
+const OFFSET_MARGIN = 1.25
+const METER_MARGIN = 1.3
+/** Each accidental in a key must save more than this share of the notes to be worth it. */
+const KEY_COST = 0.02
 
 interface Cluster {
   hand: Hand
@@ -56,8 +63,8 @@ function usable(n: VideoNote): boolean {
     Number.isFinite(n.endS) &&
     n.endS > n.startS &&
     Number.isInteger(n.pitch) &&
-    n.pitch >= 21 &&
-    n.pitch <= 108 &&
+    n.pitch >= LOWEST_PITCH &&
+    n.pitch <= HIGHEST_PITCH &&
     (n.hand === 'left' || n.hand === 'right')
   )
 }
@@ -108,6 +115,68 @@ function fitGrid(times: number[], step: number): Fit {
   return { phase, error: total / times.length }
 }
 
+/** True when a length (in beats) is very short or sits in the middle between two note values. */
+function lengthIsDoubtful(wanted: number): boolean {
+  if (wanted < UNSURE_SHORT) return true
+  for (let i = 0; i + 1 < DURATIONS.length; i++) {
+    const lo = DURATIONS[i]
+    const hi = DURATIONS[i + 1]
+    if (wanted >= lo && wanted <= hi) {
+      const share = (wanted - lo) / (hi - lo)
+      return share > UNSURE_LENGTH_MIN && share < UNSURE_LENGTH_MAX
+    }
+  }
+  return false
+}
+
+/** How much a note says "a bar starts here": left hand and long notes count more. */
+function downbeatWeight(n: Note): number {
+  return 1 + (n.hand === 'left' ? 2 : 0) + (n.duration >= 2 ? 1 : 0)
+}
+
+/**
+ * Picks the bar length (3 or 4 beats) and how many beats of pickup come before the first bar,
+ * from where the left-hand and long notes start. When in doubt: 4/4 with no pickup.
+ */
+function chooseMeter(notes: Note[]): { beats: 3 | 4; offset: number } {
+  const total = notes.reduce((sum, n) => sum + downbeatWeight(n), 0)
+  if (notes.length < 6) return { beats: 4, offset: 0 }
+  const fit = (beats: number): { offset: number; lift: number } => {
+    const scores = Array.from({ length: beats }, (_, offset) =>
+      notes.reduce(
+        (sum, n) => ((n.start + offset) % beats === 0 ? sum + downbeatWeight(n) : sum),
+        0
+      )
+    )
+    let best = 0
+    for (let o = 1; o < beats; o++) if (scores[o] > scores[best] * OFFSET_MARGIN) best = o
+    return { offset: best, lift: (scores[best] * beats) / total }
+  }
+  const four = fit(4)
+  const three = fit(3)
+  return three.lift > four.lift * METER_MARGIN
+    ? { beats: 3, offset: three.offset }
+    : { beats: 4, offset: four.offset }
+}
+
+/** The key (sharps positive, flats negative) whose scale holds the most of the notes, simple keys first. */
+function guessKey(notes: Note[]): number {
+  if (notes.length === 0) return 0
+  let best = 0
+  let bestCost = Infinity
+  for (let fifths = -5; fifths <= 6; fifths++) {
+    const tonic = (((fifths * 7) % 12) + 12) % 12
+    const out = notes.filter((n) => !MAJOR_STEPS.includes((n.pitch - tonic + 120) % 12)).length
+    const cost = out / notes.length + KEY_COST * Math.abs(fifths)
+    if (cost < bestCost - 1e-9) {
+      bestCost = cost
+      best = fifths
+    }
+  }
+  return best
+}
+const MAJOR_STEPS = [0, 2, 4, 5, 7, 9, 11]
+
 function newId(): string {
   return globalThis.crypto.randomUUID()
 }
@@ -153,7 +222,8 @@ export function songFromVideoNotes(input: VideoNote[], options: VideoSongOptions
     start: number
     length: number
     hand: Hand
-    confidence: number
+    /** How far the start was from the grid, as a share of a sixteenth */
+    offShare: number
   }
   const placed: Placed[] = []
   for (const c of clusters) {
@@ -165,7 +235,7 @@ export function songFromVideoNotes(input: VideoNote[], options: VideoSongOptions
         start,
         length: (n.endS - c.time) / beatS / SHOWN_LENGTH,
         hand: n.hand,
-        confidence: Math.max(0, Math.min(1, 1 - off / (stepS / 2)))
+        offShare: off / stepS
       })
     }
   }
@@ -188,6 +258,7 @@ export function songFromVideoNotes(input: VideoNote[], options: VideoSongOptions
       let duration = DURATIONS.reduce((best, d) =>
         Math.abs(d - wanted) < Math.abs(best - wanted) ? d : best
       )
+      const unsure = p.offShare > UNSURE_OFF || lengthIsDoubtful(wanted)
       if (next !== undefined) duration = Math.min(duration, next.start - p.start)
       finished.push({
         id: '',
@@ -195,7 +266,7 @@ export function songFromVideoNotes(input: VideoNote[], options: VideoSongOptions
         start: p.start,
         duration,
         hand: p.hand,
-        confidence: p.confidence
+        confidence: unsure ? 0.5 : 1
       })
     })
   }
@@ -204,23 +275,26 @@ export function songFromVideoNotes(input: VideoNote[], options: VideoSongOptions
     n.id = `n${i + 1}`
   })
 
+  const { beats, offset } = chooseMeter(finished)
+  for (const n of finished) n.start += offset
+
   const lastBeat = finished.reduce((end, n) => Math.max(end, n.start + n.duration), 0)
-  const measureCount = Math.max(1, Math.ceil(lastBeat / 4))
+  const measureCount = Math.max(1, Math.ceil(lastBeat / beats))
   const measures: Measure[] = Array.from({ length: measureCount }, (_, index) => ({
     index,
-    start: index * 4,
-    timeSignature: { beats: 4, beatUnit: 4 }
+    start: index * beats,
+    timeSignature: { beats, beatUnit: 4 }
   }))
 
   const song: Song = {
     formatVersion: 1,
     id: options.id ?? newId(),
     title: options.title,
-    keyFifths: 0,
+    keyFifths: guessKey(finished),
     measures,
     tempos: [{ start: 0, bpm }],
     notes: finished,
     source: options.source
   }
-  return { song, bpm, quality }
+  return { song, bpm, quality, startS: t0 - offset * beatS }
 }

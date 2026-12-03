@@ -118,8 +118,8 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
 
     // The key range: the 61 key choice is 36 to 96, the range of the demo.
     await window.getByLabel('61 keys').check()
-    await expect(window.getByLabel('First note')).toHaveValue('C2')
-    await expect(window.getByLabel('Last note')).toHaveValue('C7')
+    await expect(window.getByLabel('Lowest key')).toHaveValue('C2')
+    await expect(window.getByLabel('Highest key')).toHaveValue('C7')
 
     // The colours: press the hand button, then click a falling note of that hand on the picture. At 20% of the video
     // (2.2 s) the right hand E5 (pitch 76) is falling and a long left hand C3 (pitch 48) is on its way.
@@ -129,11 +129,11 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
       // The picture is 1280 x 360 and the canvas keeps that ratio, so a video pixel is rect.width / 1280 on the page.
       await window.mouse.click(rect.x + (vx / 1280) * rect.width, rect.y + (vy / 360) * rect.height)
     }
-    await window.getByRole('button', { name: 'This is a right hand note' }).click()
+    await window.getByRole('button', { name: 'Pick the right hand colour' }).click()
     await clickPicture(whiteKeyX(demo, 76), 240)
     await expect(window.getByRole('status').filter({ hasText: 'Right hand colour picked.' })).toBeVisible()
     // The left hand is picked with the keys: the cross starts in the middle of the width, over the keyboard line / 2.
-    await window.getByRole('button', { name: 'This is a left hand note' }).click()
+    await window.getByRole('button', { name: 'Pick the left hand colour' }).click()
     const cross = window.locator('[data-cross]')
     await expect(cross).toBeFocused()
     const wantX = Math.round(whiteKeyX(demo, 48))
@@ -183,9 +183,9 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
       ]
       const boxes = [
         ...(await Promise.all(names.map(async (name) => [name, await slider(name).boundingBox()] as const))),
-        ['First note', await window.getByLabel('First note').boundingBox()] as const,
-        ['This is a right hand note', await window.getByRole('button', { name: 'This is a right hand note' }).boundingBox()] as const,
-        ['This is a left hand note', await window.getByRole('button', { name: 'This is a left hand note' }).boundingBox()] as const,
+        ['First note', await window.getByLabel('Lowest key').boundingBox()] as const,
+        ['This is a right hand note', await window.getByRole('button', { name: 'Pick the right hand colour' }).boundingBox()] as const,
+        ['This is a left hand note', await window.getByRole('button', { name: 'Pick the left hand colour' }).boundingBox()] as const,
         ['Left swatch', await window.locator('[data-hand="left"]').boundingBox()] as const,
         ['Read the notes', await window.getByRole('button', { name: 'Read the notes' }).boundingBox()] as const
       ]
@@ -220,16 +220,16 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     await expect(window.getByRole('heading', { name: 'Check the notes', level: 1 })).toBeVisible({ timeout: 90_000 })
 
     // 5. The review shows the song read from the video: 15 notes, and no sheet picture.
-    await expect(window.getByRole('heading', { name: 'Your song' })).toBeVisible()
-    await expect(window.getByRole('link', { name: 'Back to the library' })).toBeVisible()
+    await expect(window.getByRole('heading', { name: 'The notes the app read from the video' })).toBeVisible()
+    await expect(window.getByRole('link', { name: 'Back to your songs' })).toBeVisible()
     await expect(window.getByRole('link', { name: 'Back to reading' })).toHaveCount(0)
     await expect(window.locator('[data-chip]')).toHaveCount(demo.song.length)
     await expect(window.getByLabel('Title')).toHaveValue('demo')
     await shoot(app, window, '5-review')
 
     // 6. The library shows the unfinished video scan (the review is already saved as a draft).
-    await window.getByRole('link', { name: 'Back to the library' }).click()
-    await expect(window.getByRole('heading', { name: 'Unfinished scans' })).toBeVisible()
+    await window.getByRole('link', { name: 'Back to your songs' }).click()
+    await expect(window.getByRole('heading', { name: 'Not finished yet' })).toBeVisible()
     await expect(window.getByRole('link', { name: /^Carry on with demo/ })).toBeVisible()
     await shoot(app, window, '6-library-unfinished')
 
@@ -241,7 +241,7 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     await window.getByRole('button', { name: 'Save to my songs' }).click()
     await expect(window.getByRole('heading', { name: 'Your songs', level: 1 })).toBeVisible({ timeout: 20_000 })
     await expect(window.getByRole('link', { name: 'Play Video demo tune', exact: true })).toBeVisible()
-    await expect(window.getByRole('heading', { name: 'Unfinished scans' })).toHaveCount(0)
+    await expect(window.getByRole('heading', { name: 'Not finished yet' })).toHaveCount(0)
     await shoot(app, window, '7-library-saved')
   } finally {
     await app.close()

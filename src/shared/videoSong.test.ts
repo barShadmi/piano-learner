@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { validateSong } from './song/validate'
-import { songFromVideoNotes, type VideoNote } from './videoSong'
+import type { VideoNote } from './video'
+import { songFromVideoNotes } from './videoSong'
 
 const SOURCE = { kind: 'video' as const, fileName: 'tutorial.mp4' }
 const OPTIONS = { title: 'Test tune', source: SOURCE }
@@ -208,5 +209,129 @@ describe('songFromVideoNotes: the song it returns', () => {
   it('sorts notes by start', () => {
     const starts = songFromVideoNotes(played(tune(), 100, 1).reverse(), OPTIONS).song.notes.map((n) => n.start)
     expect(starts).toEqual([...starts].sort((a, b) => a - b))
+  })
+})
+
+describe('songFromVideoNotes: which notes need a check', () => {
+  const unsure = (notes: VideoNote[]) =>
+    songFromVideoNotes(notes, OPTIONS).song.notes.filter((n) => (n.confidence ?? 1) < 1)
+
+  it('marks no note when a clean, slightly jittered song sits on the grid', () => {
+    expect(unsure(played(tune(), 100, 2.3))).toHaveLength(0)
+  })
+
+  it('marks exactly the one note that is half a sixteenth off the grid', () => {
+    // At 100 bpm a sixteenth is 0.15 s. Move one note, start and end, by 0.45 of that.
+    const notes = played(tune(), 100, 2.3, 0)
+    const target = notes.findIndex((n) => n.pitch === 79)
+    notes[target] = { ...notes[target], startS: notes[target].startS + 0.0675, endS: notes[target].endS + 0.0675 }
+    const marked = unsure(notes)
+    expect(marked).toHaveLength(1)
+    expect(marked[0].pitch).toBe(79)
+  })
+
+  it('marks a note whose length falls between two note values', () => {
+    const notes = played(tune(), 100, 2.3, 0)
+    // A 1-beat note shown for 1.25 beats of true length: between a quarter and a dotted quarter.
+    const target = notes.findIndex((n) => n.pitch === 79)
+    notes[target] = { ...notes[target], endS: notes[target].startS + 0.6 * 1.25 * 0.9 }
+    expect(unsure(notes).map((n) => n.pitch)).toEqual([79])
+  })
+})
+
+describe('songFromVideoNotes: bars, pickup and key', () => {
+  /** Left hand holds one long note per bar, the right hand plays eighth notes (they pin the tempo). */
+  function waltzOrMarch(beats: number, bars: number, firstBeat: number, pickup: boolean): Planned[] {
+    const out: Planned[] = []
+    if (pickup) out.push({ pitch: 72, start: 0, duration: 0.5, hand: 'right' }, { pitch: 74, start: 0.5, duration: 0.5, hand: 'right' })
+    for (let bar = 0; bar < bars; bar++) {
+      const b = firstBeat + bar * beats
+      out.push({ pitch: 48 + (bar % 3), start: b, duration: beats, hand: 'left' })
+      for (let i = 0; i < beats * 2; i++) {
+        out.push({ pitch: 72 + ((bar + i) % 5), start: b + i / 2, duration: 0.5, hand: 'right' })
+      }
+    }
+    return out
+  }
+
+  it('starts bar 1 after a one-beat pickup', () => {
+    const song = songFromVideoNotes(played(waltzOrMarch(4, 8, 1, true), 100, 2), OPTIONS).song
+    expect(song.measures[0].timeSignature).toEqual({ beats: 4, beatUnit: 4 })
+    // The pickup sits on the last beat of a bar before bar 1: the first note starts at beat 3.
+    expect(Math.min(...song.notes.map((n) => n.start))).toBe(3)
+    // The long left-hand notes land on bar starts.
+    const lefts = song.notes.filter((n) => n.hand === 'left')
+    for (const n of lefts) expect(n.start % 4).toBe(0)
+    expect(validateSong(song).ok).toBe(true)
+  })
+
+  it('leaves a song that starts on the downbeat at offset 0', () => {
+    const song = songFromVideoNotes(played(waltzOrMarch(4, 8, 0, false), 100, 2), OPTIONS).song
+    expect(Math.min(...song.notes.map((n) => n.start))).toBe(0)
+  })
+
+  it('builds 3/4 bars for a waltz', () => {
+    const song = songFromVideoNotes(played(waltzOrMarch(3, 8, 0, false), 100, 2), OPTIONS).song
+    expect(song.measures).toHaveLength(8)
+    expect(song.measures[1]).toEqual({ index: 1, start: 3, timeSignature: { beats: 3, beatUnit: 4 } })
+    expect(validateSong(song).ok).toBe(true)
+  })
+
+  it('keeps 4/4 for the normal tune', () => {
+    const song = songFromVideoNotes(played(tune(), 100, 1), OPTIONS).song
+    expect(song.measures[0].timeSignature).toEqual({ beats: 4, beatUnit: 4 })
+  })
+
+  it('guesses F major (one flat) from the notes it uses', () => {
+    const scale = [65, 67, 69, 70, 72, 74, 76, 77]
+    const plan: Planned[] = []
+    for (let i = 0; i < 24; i++) {
+      plan.push({ pitch: scale[i % 8], start: i, duration: 1, hand: 'right' })
+    }
+    expect(songFromVideoNotes(played(plan, 100, 1), OPTIONS).song.keyFifths).toBe(-1)
+  })
+
+  it('guesses D major (two sharps) and leaves a C major tune at 0', () => {
+    const d = [62, 64, 66, 67, 69, 71, 73, 74]
+    const plan: Planned[] = Array.from({ length: 24 }, (_, i) => ({
+      pitch: d[i % 8], start: i, duration: 1, hand: 'right' as const
+    }))
+    expect(songFromVideoNotes(played(plan, 100, 1), OPTIONS).song.keyFifths).toBe(2)
+    expect(songFromVideoNotes(played(tune(), 100, 1), OPTIONS).song.keyFifths).toBe(0)
+  })
+
+  it('keeps key 0 when only a few notes say nothing', () => {
+    const song = songFromVideoNotes(
+      [{ pitch: 60, startS: 1, endS: 1.5, hand: 'right' }, { pitch: 62, startS: 1.6, endS: 2.1, hand: 'right' }],
+      OPTIONS
+    ).song
+    expect(song.keyFifths).toBe(0)
+  })
+})
+
+describe('songFromVideoNotes: where beat 0 is in the video', () => {
+  it('says the video time of beat 0, so a beat can be turned back into a picture time', () => {
+    const result = songFromVideoNotes(played(tune(), 100, 2.3), OPTIONS)
+    expect(result.startS).toBeCloseTo(2.3, 1)
+  })
+
+  it('counts the pickup: beat 0 comes before the first note when the first note sits on beat 3', () => {
+    const plan: Planned[] = [
+      { pitch: 72, start: 0, duration: 0.5, hand: 'right' },
+      { pitch: 74, start: 0.5, duration: 0.5, hand: 'right' }
+    ]
+    for (let bar = 0; bar < 8; bar++) {
+      const b = 1 + bar * 4
+      plan.push({ pitch: 48 + (bar % 3), start: b, duration: 4, hand: 'left' })
+      for (let i = 0; i < 8; i++) plan.push({ pitch: 72 + ((bar + i) % 5), start: b + i / 2, duration: 0.5, hand: 'right' })
+    }
+    const result = songFromVideoNotes(played(plan, 100, 2), OPTIONS)
+    const first = Math.min(...result.song.notes.map((n) => n.start))
+    expect(first).toBe(3)
+    expect(result.startS).toBeCloseTo(2 - 3 * 0.6, 1)
+  })
+
+  it('is 0 when there are no notes', () => {
+    expect(songFromVideoNotes([], OPTIONS).startS).toBe(0)
   })
 })

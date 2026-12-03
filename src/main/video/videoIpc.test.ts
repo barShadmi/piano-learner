@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ import { draftFromVideoSong } from '../../shared/videoDraft'
 import { songFromVideoNotes } from '../../shared/videoSong'
 import { readReviewDraft, readVideoSource, listUnfinishedScans } from '../scanStore'
 import { DEFAULT_VIDEO_TITLE, VIDEO_BAD_CALIBRATION, VIDEO_BAD_ID, VIDEO_BAD_TIME, VIDEO_BAD_URL, VIDEO_BUSY } from '../../shared/video'
+import { VIDEO_NOT_AVAILABLE } from '../../shared/video'
 import { registerVideoIpc } from './videoIpc'
 
 type Reply = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -31,6 +32,7 @@ let helperMade: number
 let showOpenDialog: ReturnType<typeof vi.fn>
 let sent: Array<[string, unknown]>
 let windowAvailable: boolean
+let control: ReturnType<typeof registerVideoIpc>
 
 function call(channel: string, input?: unknown): Promise<Reply> {
   const handler = handlers.get(channel)
@@ -69,7 +71,7 @@ function register(e2eFile?: string): void {
     isDestroyed: () => false,
     webContents: { isDestroyed: () => false, send: (channel: string, payload: unknown) => sent.push([channel, payload]) }
   }
-  registerVideoIpc({ handle: (channel: string, fn: Handler) => handlers.set(channel, fn) } as unknown as IpcMain, {
+  control = registerVideoIpc({ handle: (channel: string, fn: Handler) => handlers.set(channel, fn) } as unknown as IpcMain, {
     dialog: { showOpenDialog } as unknown as Dialog,
     getWindow: () => (windowAvailable ? (win as unknown as BrowserWindow) : null),
     helper: () => {
@@ -86,11 +88,12 @@ afterEach(() => {
 })
 
 describe('registration', () => {
-  it('registers the seven channels and does not make the helper yet', () => {
+  it('registers the eight channels and does not make the helper yet', () => {
     expect([...handlers.keys()].sort()).toEqual([
       'video:cancel',
       'video:download',
       'video:frame',
+      'video:frameForScan',
       'video:pick',
       'video:probe',
       'video:saveDraft',
@@ -287,9 +290,70 @@ describe('video:frame', () => {
     request.mockResolvedValue({ width: 10, height: 10, scale: 1 })
     expect(await call('video:frame', { videoId: id, timeS: 1 })).toEqual({
       ok: false,
-      error: 'The picture could not be read.'
+      error: 'The picture could not be read. Try another time in the video.'
     })
     expect(readdirSync(join(userData, 'video-tmp'))).toEqual([])
+  })
+})
+
+describe('video:frame queue', () => {
+  it('waits for a running job and then runs, and never answers busy', async () => {
+    const id = await pickVideo()
+    let finishScan: (v: unknown) => void = () => {}
+    request.mockImplementationOnce(() => new Promise((resolve) => (finishScan = resolve)))
+    const scan = call('video:scan', { videoId: id, calibration: CALIBRATION })
+    request.mockImplementationOnce(async (_cmd, args) => {
+      writeFileSync(args.out as string, Buffer.from([1, 2]))
+      return { width: 4, height: 4, scale: 1 }
+    })
+    const first = call('video:frame', { videoId: id, timeS: 1 })
+    const second = call('video:frame', { videoId: id, timeS: 2 })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(request).toHaveBeenCalledTimes(1)
+    request.mockImplementationOnce(async (_cmd, args) => {
+      writeFileSync(args.out as string, Buffer.from([3]))
+      return { width: 4, height: 4, scale: 1 }
+    })
+    finishScan({ notes: [] })
+    expect((await scan).ok).toBe(true)
+    const [a, b] = await Promise.all([first, second])
+    expect(a.ok).toBe(true)
+    expect(b.ok).toBe(true)
+    expect(request.mock.calls.map((c) => c[0])).toEqual(['scan', 'frame', 'frame'])
+  })
+
+  it('still turns a second scan away while a frame is being read', async () => {
+    const id = await pickVideo()
+    let finish: (v: unknown) => void = () => {}
+    request.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    const frame = call('video:frame', { videoId: id, timeS: 1 })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(await call('video:scan', { videoId: id, calibration: CALIBRATION })).toEqual({ ok: false, error: VIDEO_BUSY })
+    finish({ width: 1, height: 1, scale: 1 })
+    await frame
+  })
+})
+
+describe('start-up clean-up and file types', () => {
+  it('removes old downloads and half-made pictures before the first download', async () => {
+    mkdirSync(join(userData, 'videos'), { recursive: true })
+    mkdirSync(join(userData, 'video-tmp'), { recursive: true })
+    writeFileSync(join(userData, 'videos', 'old.mp4'), 'x')
+    writeFileSync(join(userData, 'videos', 'old.mp4.part'), 'x')
+    writeFileSync(join(userData, 'video-tmp', 'old.jpg'), 'x')
+    register()
+    let seen: string[] = []
+    request.mockImplementation(async () => {
+      seen = [...readdirSync(join(userData, 'videos')), ...readdirSync(join(userData, 'video-tmp'))]
+      return { path: join(userData, 'videos', 'new.mp4'), title: 't' }
+    })
+    await call('video:download', { url: 'https://youtu.be/abc123' })
+    expect(seen).toEqual([])
+  })
+
+  it('refuses a downloaded file that is not a video type', async () => {
+    request.mockResolvedValue({ path: join(userData, 'videos', 'x.exe'), title: 't' })
+    expect((await call('video:download', { url: 'https://youtu.be/abc123' })).ok).toBe(false)
   })
 })
 
@@ -335,6 +399,15 @@ describe('video:scan', () => {
     expect((await call('video:scan', { videoId: id, calibration: CALIBRATION })).ok).toBe(false)
   })
 
+  it('accepts 15000 notes and refuses more', async () => {
+    const id = await pickVideo()
+    const many = (n: number) => ({ notes: Array.from({ length: n }, () => ({ pitch: 60, startS: 0, endS: 1, hand: 'right' })) })
+    request.mockResolvedValueOnce(many(15_000))
+    expect((await call('video:scan', { videoId: id, calibration: CALIBRATION })).ok).toBe(true)
+    request.mockResolvedValueOnce(many(15_001))
+    expect((await call('video:scan', { videoId: id, calibration: CALIBRATION })).ok).toBe(false)
+  })
+
   it('does not fail when there is no window for progress', async () => {
     const id = await pickVideo()
     windowAvailable = false
@@ -375,10 +448,10 @@ describe('video:cancel', () => {
     let fail: (e: Error) => void = () => {}
     request.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)))
     const running = call('video:scan', { videoId: id, calibration: CALIBRATION })
-    stop.mockImplementationOnce(async () => fail(new Error('The video helper stopped before it could answer.')))
+    stop.mockImplementationOnce(async () => fail(new Error('The video reader stopped before it finished. Try again.')))
     expect(await call('video:cancel')).toEqual({ ok: true })
     expect(stop).toHaveBeenCalledTimes(1)
-    expect(await running).toEqual({ ok: false, error: 'The video job was cancelled.' })
+    expect(await running).toEqual({ ok: false, error: 'Stopped.' })
     request.mockResolvedValueOnce({ notes: [] })
     expect((await call('video:scan', { videoId: id, calibration: CALIBRATION })).ok).toBe(true)
   })
@@ -403,11 +476,8 @@ describe('video:saveDraft', () => {
     )
 
   it('makes a scan with the draft and the video marker, and gives its id', async () => {
-    const reply = await call('video:saveDraft', {
-      title: '  My tune ',
-      draft: draftOf(),
-      source: { fileName: 'clip.mp4' }
-    })
+    const videoId = await pickVideo(join(userData, 'clip.mp4'))
+    const reply = await call('video:saveDraft', { videoId, title: '  My tune ', draft: draftOf() })
     expect(reply).toEqual({ ok: true, scanId: expect.any(String) })
     const scanId = reply.scanId as string
     expect(await readVideoSource(scansFolder(), scanId)).toEqual({ fileName: 'clip.mp4' })
@@ -419,24 +489,46 @@ describe('video:saveDraft', () => {
   })
 
   it('uses a plain title when the title is blank', async () => {
-    const reply = await call('video:saveDraft', { title: '   ', draft: draftOf(), source: { fileName: 'a.mp4' } })
+    const videoId = await pickVideo()
+    const reply = await call('video:saveDraft', { videoId, title: '   ', draft: draftOf() })
     expect(reply.ok).toBe(true)
     const saved = await readReviewDraft(scansFolder(), reply.scanId as string)
     expect(saved.ok && saved.draft?.song.title).toBe(DEFAULT_VIDEO_TITLE)
   })
 
-  it('writes the source into the song, so the saved song says it came from a video', async () => {
+  it('builds the source from the video id, not from anything the screen sends', async () => {
+    request.mockResolvedValue({ path: join(userData, 'videos', 'abc.mp4'), title: 'A tune' })
+    const down = await call('video:download', { url: 'https://youtu.be/abc' })
     const reply = await call('video:saveDraft', {
+      videoId: down.videoId,
       title: 'T',
       draft: draftOf(),
-      source: { url: 'https://youtu.be/abc' }
+      source: { url: 'https://evil.example/x' }
     })
     const saved = await readReviewDraft(scansFolder(), reply.scanId as string)
     expect(saved.ok && saved.draft?.song.source).toEqual({ kind: 'video', url: 'https://youtu.be/abc' })
   })
 
+  it('deletes a downloaded file once the draft is saved, but keeps a file Bar picked', async () => {
+    mkdirSync(join(userData, 'videos'), { recursive: true })
+    const file = join(userData, 'videos', 'abc.mp4')
+    writeFileSync(file, 'x')
+    request.mockResolvedValue({ path: file, title: 'A tune' })
+    const down = await call('video:download', { url: 'https://youtu.be/abc' })
+    const mine = join(userData, 'clip.mp4')
+    writeFileSync(mine, 'x')
+    const pickedId = await pickVideo(mine)
+    expect((await call('video:saveDraft', { videoId: pickedId, title: 'T', draft: draftOf() })).ok).toBe(true)
+    expect(existsSync(mine)).toBe(true)
+    expect(existsSync(file)).toBe(true)
+    expect((await call('video:saveDraft', { videoId: down.videoId, title: 'T', draft: draftOf() })).ok).toBe(true)
+    expect(existsSync(file)).toBe(false)
+    expect(await call('video:probe', { videoId: down.videoId })).toEqual({ ok: false, error: VIDEO_BAD_ID })
+  })
+
   it('refuses bad input and leaves no scan folder behind', async () => {
-    const good = { title: 'T', draft: draftOf(), source: { fileName: 'a.mp4' } }
+    const videoId = await pickVideo()
+    const good = { videoId, title: 'T', draft: draftOf() }
     const bad: unknown[] = [
       undefined,
       'nonsense',
@@ -444,17 +536,124 @@ describe('video:saveDraft', () => {
       { ...good, title: 'x'.repeat(201) },
       { ...good, draft: undefined },
       { ...good, draft: { ...good.draft, song: {} } },
-      { ...good, source: 'x' },
-      { ...good, source: {} },
-      { ...good, source: { fileName: 'x'.repeat(501) } },
-      { ...good, source: undefined }
+      { ...good, videoId: 'nope' },
+      { ...good, videoId: UNKNOWN_ID }
     ]
     for (const input of bad) expect((await call('video:saveDraft', input)).ok).toBe(false)
     expect(existsSync(scansFolder()) ? readdirSync(scansFolder()) : []).toEqual([])
   })
 
   it('does not need the helper', async () => {
-    await call('video:saveDraft', { title: 'T', draft: draftOf(), source: { fileName: 'a.mp4' } })
+    const videoId = await pickVideo()
+    await call('video:saveDraft', { videoId, title: 'T', draft: draftOf() })
     expect(helperMade).toBe(0)
+  })
+})
+
+describe('video:frameForScan (pictures on the review screen)', () => {
+  const draftOf = () =>
+    draftFromVideoSong(
+      songFromVideoNotes(
+        [
+          { pitch: 60, startS: 0, endS: 0.5, hand: 'right' },
+          { pitch: 48, startS: 0.6, endS: 1.1, hand: 'left' }
+        ],
+        { title: 'T', source: { kind: 'video', fileName: 'a.mp4' } }
+      ).song
+    )
+  const BPM = draftOf().song.tempos[0].bpm
+  const answerFrame = (): void => {
+    request.mockImplementation(async (cmd, args) => {
+      if (cmd === 'frame') {
+        writeFileSync(args.out as string, Buffer.from([0xff, 0xd8, 0xff]))
+        return { width: 640, height: 360, scale: 0.5 }
+      }
+      return {}
+    })
+  }
+  async function saveWithTiming(path = join(userData, 'clip.mp4'), startS: number | null = 2): Promise<{ scanId: string; videoId: string }> {
+    const videoId = await pickVideo(path)
+    const reply = await call('video:saveDraft', { videoId, title: 'T', draft: draftOf(), ...(startS === null ? {} : { startS }) })
+    expect(reply.ok).toBe(true)
+    return { scanId: reply.scanId as string, videoId }
+  }
+
+  it('gives the picture at a beat, using the time of beat 0 and the tempo of the saved song', async () => {
+    const { scanId } = await saveWithTiming()
+    answerFrame()
+    const reply = await call('video:frameForScan', { scanId, beat: 8 })
+    const wantS = 2 + (8 * 60) / BPM
+    expect(reply).toEqual({ ok: true, data: new Uint8Array([0xff, 0xd8, 0xff]), width: 640, height: 360, scale: 0.5, timeS: expect.closeTo(wantS, 9) })
+    expect(request).toHaveBeenCalledWith('frame', expect.objectContaining({ path: join(userData, 'clip.mp4'), timeS: expect.closeTo(wantS, 9) }), undefined)
+    expect(JSON.stringify(reply)).not.toContain(userData)
+  })
+
+  it('never asks for a time before the start of the video', async () => {
+    const { scanId } = await saveWithTiming(join(userData, 'clip.mp4'), -1.5)
+    answerFrame()
+    const reply = await call('video:frameForScan', { scanId, beat: 0 })
+    expect(reply).toMatchObject({ ok: true, timeS: 0 })
+  })
+
+  it('says "not available" for a scan with no video kept, an unknown scan, and bad input', async () => {
+    const { scanId } = await saveWithTiming(join(userData, 'clip.mp4'), null)
+    const unavailable = { ok: false, error: VIDEO_NOT_AVAILABLE }
+    expect(await call('video:frameForScan', { scanId, beat: 0 })).toEqual(unavailable)
+    expect(await call('video:frameForScan', { scanId: UNKNOWN_ID, beat: 0 })).toEqual(unavailable)
+    const bad: unknown[] = [undefined, 'x', {}, { scanId: 'nope', beat: 0 }, { scanId, beat: 'a' }, { scanId, beat: NaN }, { scanId, beat: -1 }, { scanId, beat: 1e9 }]
+    for (const input of bad) expect((await call('video:frameForScan', input)).ok).toBe(false)
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('refuses a start time that is not a number and saves nothing', async () => {
+    const videoId = await pickVideo()
+    for (const startS of ['2', NaN, Infinity, 1e9, -1e9]) {
+      expect((await call('video:saveDraft', { videoId, title: 'T', draft: draftOf(), startS })).ok).toBe(false)
+    }
+    expect(existsSync(join(userData, 'scans')) ? readdirSync(join(userData, 'scans')) : []).toEqual([])
+  })
+
+  it('keeps a downloaded video while the scan is open, and deletes it when the scan is gone', async () => {
+    mkdirSync(join(userData, 'videos'), { recursive: true })
+    const file = join(userData, 'videos', 'abc.mp4')
+    writeFileSync(file, 'x')
+    request.mockResolvedValueOnce({ path: file, title: 'A tune' })
+    const down = await call('video:download', { url: 'https://youtu.be/abc' })
+    const saved = await call('video:saveDraft', { videoId: down.videoId, title: 'T', draft: draftOf(), startS: 1 })
+    expect(existsSync(file)).toBe(true)
+    await control.scanGone(saved.scanId as string)
+    expect(existsSync(file)).toBe(false)
+    expect(await call('video:frameForScan', { scanId: saved.scanId, beat: 0 })).toEqual({ ok: false, error: VIDEO_NOT_AVAILABLE })
+    // A second call, or an unknown scan, is harmless.
+    await control.scanGone(saved.scanId as string)
+    await control.scanGone('not an id')
+  })
+
+  it('does not delete a file Bar picked when the scan is gone', async () => {
+    const mine = join(userData, 'clip.mp4')
+    writeFileSync(mine, 'x')
+    const { scanId } = await saveWithTiming(mine)
+    await control.scanGone(scanId)
+    expect(existsSync(mine)).toBe(true)
+  })
+
+  it('has nothing after the app starts again: the old downloads are cleaned and the ids are forgotten', async () => {
+    mkdirSync(join(userData, 'videos'), { recursive: true })
+    const file = join(userData, 'videos', 'abc.mp4')
+    writeFileSync(file, 'x')
+    request.mockResolvedValueOnce({ path: file, title: 'A tune' })
+    const down = await call('video:download', { url: 'https://youtu.be/abc' })
+    const saved = await call('video:saveDraft', { videoId: down.videoId, title: 'T', draft: draftOf(), startS: 1 })
+    register()
+    expect(await call('video:frameForScan', { scanId: saved.scanId, beat: 0 })).toEqual({ ok: false, error: VIDEO_NOT_AVAILABLE })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(existsSync(file)).toBe(false)
+  })
+
+  it('says "not available" when the picture itself cannot be read', async () => {
+    const { scanId } = await saveWithTiming()
+    request.mockRejectedValueOnce(new Error('The picture could not be read. Try another time in the video.'))
+    const reply = await call('video:frameForScan', { scanId, beat: 1 })
+    expect(reply.ok).toBe(false)
   })
 })

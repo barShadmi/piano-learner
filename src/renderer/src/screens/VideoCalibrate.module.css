@@ -1,10 +1,29 @@
 .screen {
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-6);
 }
 
 @media (min-width: 1600px) {
   .screen {
-    padding: var(--space-6);
+    padding: var(--space-7);
+  }
+}
+
+/* Short windows: less air around the heading, so every control fits without scrolling. */
+@media (max-height: 820px) {
+  .screen {
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .title {
+    font-size: var(--text-xl);
+  }
+
+  .layout {
+    margin-top: var(--space-2);
+  }
+
+  .status {
+    min-height: var(--space-5);
   }
 }
 
@@ -17,7 +36,7 @@
 }
 
 .title {
-  font-size: var(--text-xl);
+  font-size: var(--text-2xl);
   margin: 0;
 }
 
@@ -29,9 +48,10 @@
 }
 
 .status {
-  min-height: var(--space-5);
-  margin: var(--space-2) 0 0;
-  font-size: var(--text-md);
+  /* Room for two lines, so the buttons below do not jump when a sentence appears. */
+  min-height: var(--space-7);
+  margin: 0;
+  font-size: var(--text-sm);
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -40,7 +60,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  margin-top: var(--space-2);
+  margin-top: var(--space-4);
 }
 
 /* Wide windows: the picture on the left, every control in a column beside it. */
@@ -58,7 +78,7 @@
   padding: var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -78,7 +98,7 @@
    (the allowance is the heading, the status line, the panel title and the moment slider). */
 .stage {
   position: relative;
-  width: min(100%, calc((100vh - var(--space-9) * 2 - var(--space-6)) * var(--aspect, 1.7778)));
+  width: min(100%, calc((100vh - var(--space-9) * 2 - var(--space-8)) * var(--aspect, 1.7778)));
   background: var(--surface-raised);
   border-radius: var(--radius-2);
   line-height: 0;
@@ -131,9 +151,11 @@
   height: var(--space-4);
 }
 
+/* Two tones, so the ring shows on a light and on a dark picture: ink outside, paper just inside it. */
 .handle:focus-visible::before {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--surface);
 }
 
 .slider {
@@ -147,19 +169,33 @@
   color: var(--text);
 }
 
-.group {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-2);
-  padding: var(--space-1) var(--space-3) var(--space-2);
-  margin: 0;
+.momentRow {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
   gap: var(--space-2);
 }
 
+.group {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2);
+  padding: 0 var(--space-3) var(--space-1);
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* The step heading above says the same, so the legend is only for screen readers. */
 .legend {
-  font-size: var(--text-md);
-  padding: 0 var(--space-2);
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .choice {
@@ -178,26 +214,55 @@
 
 .presets {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: var(--space-3);
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  column-gap: var(--space-1);
+}
+
+.details {
+  font-size: var(--text-sm);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.readRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .names {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--space-3);
 }
 
 .handButton {
+  flex: none;
   padding-left: var(--space-3);
   padding-right: var(--space-3);
 }
 
+/* The button of the hand that is being picked: filled, so it reads as pressed (not by colour alone: aria-pressed too). */
+.pressed {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+
 .handRow {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
 }
 
 /* The cross for picking a colour with the keys: a plus made of two lines, 44 px to find. */
@@ -236,13 +301,14 @@
 .cross:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--surface);
 }
 
 .nameField {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--text-md);
+  gap: 0;
+  font-size: var(--text-sm);
 }
 
 .field {
@@ -270,10 +336,12 @@
 }
 
 .swatch {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  font-size: var(--text-md);
+  gap: var(--space-2);
+  font-size: var(--text-sm);
 }
 
 /* The colour itself is picked from the video, so it is set inline; the border keeps a pale or dark colour visible. */

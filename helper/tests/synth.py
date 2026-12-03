@@ -6,6 +6,8 @@ and its top edge on the key line at endS, so it is "on the key" in between.
 write_video returns the calibration a user would have marked.
 """
 import os
+import shutil
+import subprocess
 import sys
 
 HELPER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -41,7 +43,17 @@ def draw_keyboard(frame, left, right, top, bottom, first, last):
     return layout
 
 
-def render_frame(t, notes, layout_by_pitch, colors, size, kb, first, last, speed, decoy, margin=1):
+OUTLINE_RGB = (235, 235, 235)
+
+
+def have_ffmpeg():
+    return shutil.which("ffmpeg") is not None
+
+
+def render_frame(t, notes, layout_by_pitch, colors, size, kb, first, last, speed, decoy, margin=1,
+                 outline=0, black_scale=1.0, glow=0):
+    """outline: px of light border inside each note. black_scale: black-key notes are
+    this much darker. glow: px band above the keyboard, lighter than the note, while it plays."""
     width, height = size
     left, right, top, bottom = kb
     frame = np.empty((height, width, 3), dtype=np.uint8)
@@ -57,7 +69,18 @@ def render_frame(t, notes, layout_by_pitch, colors, size, kb, first, last, speed
         x0, x1 = int(round(key.x0)), int(round(key.x1))
         if not key.black:
             x0, x1 = x0 + margin, x1 - margin
-        frame[r0:r1, x0:x1] = _bgr(colors[hand])
+        rgb = colors[hand]
+        if key.black:
+            rgb = tuple(int(round(c * black_scale)) for c in rgb)
+        o = outline if (r1 - r0) > 2 * outline + 1 else 0
+        if o:
+            frame[r0:r1, x0:x1] = _bgr(OUTLINE_RGB)
+            frame[r0 + o:r1 - o, x0 + o:x1 - o] = _bgr(rgb)
+        else:
+            frame[r0:r1, x0:x1] = _bgr(rgb)
+        if glow and y_bottom >= top:
+            light = tuple(int(round((c + 255) / 2)) for c in rgb)
+            frame[max(0, top - glow):top, x0:x1] = _bgr(light)
     draw_keyboard(frame, left, right, top, bottom, first, last)
     if decoy and bottom < height:
         # Below the keyboard: a strip in a hand colour that must be ignored.
@@ -67,8 +90,13 @@ def render_frame(t, notes, layout_by_pitch, colors, size, kb, first, last, speed
 
 
 def write_video(path, notes, *, width=1280, height=360, fps=30, first=36, last=96,
-                kb=None, colors=None, speed=300, brightness=1.0, tail=0.5, decoy=False, margin=1):
-    """Write an mp4v video and return the matching calibration dict."""
+                kb=None, colors=None, speed=300, brightness=1.0, tail=0.5, decoy=False, margin=1,
+                outline=0, black_scale=1.0, glow=0, reencode=None):
+    """Write an mp4v video and return the matching calibration dict.
+
+    reencode=(w, h) then converts the file to H.264 at that size with ffmpeg
+    (the way a downloaded video looks); the calibration is scaled to match.
+    """
     if kb is None:
         kb = (20, width - 20, height - 60, height)
     left, right, top, bottom = kb
@@ -84,12 +112,24 @@ def write_video(path, notes, *, width=1280, height=360, fps=30, first=36, last=9
     try:
         for i in range(count):
             frame = render_frame(i / fps, notes, layout_by_pitch, colors, (width, height),
-                                 kb, first, last, speed, decoy, margin)
+                                 kb, first, last, speed, decoy, margin, outline, black_scale, glow)
             if brightness != 1.0:
                 frame = (frame.astype(np.float32) * brightness).astype(np.uint8)
             writer.write(frame)
     finally:
         writer.release()
+    if reencode:
+        new_w, new_h = reencode
+        raw = path + ".raw.mp4"
+        os.replace(path, raw)
+        try:
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-vf", "scale=%d:%d" % (new_w, new_h),
+                            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "26", path],
+                           check=True, stdin=subprocess.DEVNULL)
+        finally:
+            os.remove(raw)
+        fx, fy = new_w / width, new_h / height
+        left, right, top, bottom = left * fx, right * fx, round(top * fy), round(bottom * fy)
     return {
         "keyboard": {"left": left, "right": right, "top": top, "bottom": bottom},
         "firstPitch": first,

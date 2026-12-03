@@ -26,11 +26,15 @@ let downloadReply: VideoDownloadReply
 let probeReply: VideoProbeReply
 let progressListener: ((event: VideoProgress) => void) | undefined
 let pending: (() => void) | undefined
+let cancels: number
+let unmounted: boolean
 
 beforeEach(() => {
   downloads = []
   probes = []
   pending = undefined
+  cancels = 0
+  unmounted = false
   pickReply = { ok: false, cancelled: true }
   downloadReply = { ok: true, videoId: ID, title: 'Canon in D' }
   probeReply = { ok: true, ...INFO }
@@ -50,6 +54,10 @@ beforeEach(() => {
         probes.push(id)
         return Promise.resolve(probeReply)
       },
+      cancel: () => {
+        cancels++
+        return Promise.resolve({ ok: true })
+      },
       onProgress: (callback: (event: VideoProgress) => void) => {
         progressListener = callback
         return () => {
@@ -63,8 +71,10 @@ beforeEach(() => {
   root = createRoot(host)
 })
 
-afterEach(() => {
-  act(() => root.unmount())
+afterEach(async () => {
+  if (!unmounted) act(() => root.unmount())
+  // Let a stop that waits one turn happen now, not in the next test.
+  await new Promise((resolve) => setTimeout(resolve, 0))
   host.remove()
 })
 
@@ -77,6 +87,7 @@ async function show(): Promise<void> {
 const text = (): string => host.textContent ?? ''
 const button = (name: string): HTMLButtonElement | undefined =>
   [...host.querySelectorAll('button')].find((b) => (b.textContent ?? '') === name)
+const linkError = (): HTMLElement | null => host.querySelector('#video-link-error')
 const field = (): HTMLInputElement => host.querySelector('input[type="text"], input:not([type])') as HTMLInputElement
 
 async function typeLink(value: string): Promise<void> {
@@ -104,7 +115,75 @@ describe('Video start screen', () => {
     await typeLink('https://example.com/watch?v=1')
     await act(async () => button('Get video')!.click())
     expect(downloads).toEqual([])
-    expect(host.querySelector('[role="status"]')?.textContent).toBe(VIDEO_BAD_URL)
+    expect(linkError()?.textContent).toBe(VIDEO_BAD_URL)
+    expect(field().getAttribute('aria-invalid')).toBe('true')
+    expect(field().getAttribute('aria-describedby')).toBe('video-link-error')
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('')
+  })
+
+  it('shows an example link in the field and in the help text', async () => {
+    await show()
+    expect(field().getAttribute('placeholder')).toBe('https://www.youtube.com/watch?v=...')
+    expect(text()).toContain('For example: https://www.youtube.com/watch?v=...')
+  })
+
+  it('asks for a link when the field is empty', async () => {
+    await show()
+    await act(async () => button('Get video')!.click())
+    expect(downloads).toEqual([])
+    expect(linkError()?.textContent).toBe('Paste a YouTube link first.')
+    // Typing again clears the old problem.
+    await typeLink('x')
+    expect(linkError()).toBeNull()
+    expect(field().getAttribute('aria-invalid')).toBeNull()
+  })
+
+  it('accepts a link written without https', async () => {
+    await show()
+    await typeLink('www.youtube.com/watch?v=abc')
+    await act(async () => button('Get video')!.click())
+    expect(downloads).toEqual(['https://www.youtube.com/watch?v=abc'])
+    await typeLink('youtu.be/xyz')
+    await act(async () => pending?.())
+    await act(async () => button('Get video')!.click())
+    expect(downloads[1]).toBe('https://youtu.be/xyz')
+  })
+
+  it('offers Stop while the video downloads, and stops it', async () => {
+    await show()
+    expect(button('Stop')).toBeUndefined()
+    await typeLink('https://youtu.be/abc')
+    await act(async () => button('Get video')!.click())
+    expect(button('Stop')).toBeDefined()
+    await act(async () => button('Stop')!.click())
+    expect(cancels).toBe(1)
+    downloadReply = { ok: false, error: 'Stopped.' }
+    await act(async () => pending?.())
+    expect(linkError()?.textContent).toBe('Stopped.')
+    expect(button('Stop')).toBeUndefined()
+    expect(window.location.hash).toBe('#/video')
+  })
+
+  it('stops the download and does not move on when the screen is left', async () => {
+    await show()
+    await typeLink('https://youtu.be/abc')
+    await act(async () => button('Get video')!.click())
+    unmounted = true
+    await act(async () => root.unmount())
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(cancels).toBe(1)
+    window.location.hash = '#/somewhere'
+    await act(async () => pending?.())
+    expect(window.location.hash).toBe('#/somewhere')
+    expect(probes).toEqual([])
+  })
+
+  it('does not cancel anything when it is left with nothing running', async () => {
+    await show()
+    unmounted = true
+    await act(async () => root.unmount())
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(cancels).toBe(0)
   })
 
   it('downloads, shows progress in words, reads the video size and opens the marking screen', async () => {
@@ -113,9 +192,11 @@ describe('Video start screen', () => {
     await act(async () => button('Get video')!.click())
     expect(downloads).toEqual(['https://www.youtube.com/watch?v=abc'])
 
+    // The words that are read out say it started; the percentage is shown outside them.
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Getting the video…')
     await act(async () => progressListener?.({ progress: 0.4, note: 'Downloading' }))
-    expect(host.querySelector('[role="status"]')?.textContent).toContain('Getting the video: 40%')
-    expect(host.querySelector('[role="status"]')?.textContent).toContain('Downloading')
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Getting the video…')
+    expect(host.querySelector('[data-progress-text]')?.textContent).toBe('40%')
     expect(host.querySelector('progress')?.getAttribute('value')).toBe('40')
     // While one thing runs the other buttons say they are off.
     expect(button('Get video')?.getAttribute('aria-disabled')).toBe('true')
@@ -132,7 +213,7 @@ describe('Video start screen', () => {
     await typeLink('https://youtu.be/abc')
     await act(async () => button('Get video')!.click())
     await act(async () => pending?.())
-    expect(host.querySelector('[role="status"]')?.textContent).toBe(downloadReply.error)
+    expect(linkError()?.textContent).toBe(downloadReply.error)
     expect(button('Get video')?.getAttribute('aria-disabled')).toBe('false')
     expect(window.location.hash).toBe('#/video')
   })

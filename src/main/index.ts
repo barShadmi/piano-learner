@@ -25,7 +25,7 @@ import { runImportInWorker } from './import/runInWorker'
 import { loadSettings } from './settingsStore'
 import { createHelper, type Helper } from './helper/helperProcess'
 import { helperPaths } from './helper/helperPaths'
-import { registerVideoIpc } from './video/videoIpc'
+import { registerVideoIpc, type VideoControl } from './video/videoIpc'
 
 // These three are for development and the screenshot script only.
 // A packaged app ignores them, so nobody can steer an installed app with them.
@@ -161,7 +161,7 @@ function createWindow(): void {
   // Windows shutdown or log off skips before-quit, so give the piano its speakers back here too.
   win.on('session-end', () => {
     stopReading()
-    void videoHelper?.stop()
+    void videoHelper?.stop({ immediately: true })
     audio.stopSong()
     audio.stopMidi()
     audio.stop()
@@ -262,18 +262,23 @@ if (!app.requestSingleInstanceLock()) {
       // The history database (settings and finished runs). A broken file is moved aside inside openHistoryDb.
       historyDb = openHistoryDb(join(settingsFolder, 'pianolearner.db'))
       registerHistoryIpc(historyDb)
+      // The video of a video song is kept for the review pictures until its song is saved or its scan removed.
+      const videoKept: { control?: VideoControl } = {}
+      const scanGone = async (scanId: string): Promise<void> => videoKept.control?.scanGone(scanId)
       // The song library. Each import runs in a worker thread (built next to this file).
       registerSongsIpc({
         folder: join(settingsFolder, 'songs'),
         scansFolder: join(settingsFolder, 'scans'),
         chooseFile: chooseSongFile,
-        importFile: (path) => runImportInWorker(path, { workerFile: join(__dirname, 'importWorker.js') })
+        importFile: (path) => runImportInWorker(path, { workerFile: join(__dirname, 'importWorker.js') }),
+        onScanGone: scanGone
       })
       // The scans of sheet music pictures, kept in a folder of their own.
       registerScansIpc({
         folder: join(settingsFolder, 'scans'),
         chooseFiles: chooseScanFiles,
-        activeScanId: () => scanRunner?.activeScanId()
+        activeScanId: () => scanRunner?.activeScanId(),
+        onScanGone: scanGone
       })
       // Claude Code reads each line picture (through Bar's own Claude account, never an API key).
       const runner = createScanRunner({
@@ -299,7 +304,7 @@ if (!app.requestSingleInstanceLock()) {
       simplifyRunner = simplifier
       registerSimplifyIpc({ runner: simplifier })
       // Video import: the file dialog, the download, still pictures and the note reading. The helper starts on first use.
-      registerVideoIpc(ipcMain, {
+      videoKept.control = registerVideoIpc(ipcMain, {
         dialog,
         getWindow: () => mainWindow,
         helper: getVideoHelper,
@@ -324,7 +329,7 @@ if (!app.requestSingleInstanceLock()) {
 
 app.on('before-quit', () => {
   stopReading()
-  void videoHelper?.stop()
+  void videoHelper?.stop({ immediately: true })
   stopWatchingHealth?.()
   audio.stopSong()
   audio.stopMidi()

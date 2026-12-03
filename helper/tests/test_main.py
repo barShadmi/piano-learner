@@ -249,5 +249,95 @@ class SubprocessTests(unittest.TestCase):
             json.loads(line)
 
 
+
+class PlainWordsTests(unittest.TestCase):
+    def test_every_error_sentence_is_plain_and_has_a_next_step(self):
+        replies, _ = run_lines("{bad\n[1]\n" + "x" * (main.MAX_LINE + 5) + "\n" + req(1, "nope"))
+        self.assertEqual(len(replies), 4)
+        for reply in replies:
+            text = reply["error"].lower()
+            for word in ("helper", "job", "json", "request", "4k", "command"):
+                self.assertNotIn(word, text)
+            self.assertIn("try again", text)
+
+    def test_a_crash_inside_a_command_says_try_again(self):
+        def boom(args, progress):
+            raise RuntimeError("secret internals")
+
+        main.COMMANDS["boom"] = boom
+        real_err = sys.stderr
+        sys.stderr = io.StringIO()
+        try:
+            replies, _ = run_lines(req(8, "boom"))
+        finally:
+            sys.stderr = real_err
+            del main.COMMANDS["boom"]
+        self.assertEqual(replies[0]["error"], main.FAILED)
+        self.assertNotIn("command", main.FAILED.lower())
+
+
+class BigReplyTests(unittest.TestCase):
+    def test_a_reply_over_one_megabyte_becomes_a_plain_error_at_once(self):
+        def huge(args, progress):
+            return {"notes": [{"pitch": 60, "startS": 1.0, "endS": 2.0, "hand": "right"}] * 25000}
+
+        main.COMMANDS["huge"] = huge
+        try:
+            replies, raw = run_lines(req(30, "huge") + req(31, "version"))
+        finally:
+            del main.COMMANDS["huge"]
+        self.assertEqual([r["id"] for r in replies], [30, 31])
+        self.assertFalse(replies[0]["ok"])
+        self.assertEqual(replies[0]["error"], main.TOO_MUCH)
+        self.assertTrue(replies[1]["ok"])
+        self.assertLess(len(raw), main.MAX_LINE)
+
+
+class PriorityAndIdleTests(unittest.TestCase):
+    def test_posix_priority_is_lowered_with_nice(self):
+        from unittest import mock
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.object(os, "nice", create=True) as nice:
+            main.lower_priority()
+        nice.assert_called_once_with(5)
+
+    def test_a_failure_to_lower_priority_is_ignored(self):
+        from unittest import mock
+        with mock.patch.object(sys, "platform", "linux"), \
+                mock.patch.object(os, "nice", create=True, side_effect=OSError("no")):
+            main.lower_priority()
+
+    def test_idle_for_two_minutes_stops_the_helper(self):
+        self.assertEqual(main.IDLE_SECONDS, 120)
+        clock = [1000.0]
+        state = main.Activity(lambda: clock[0])
+        self.assertFalse(state.idle_for(120))
+        clock[0] += 119
+        self.assertFalse(state.idle_for(120))
+        clock[0] += 2
+        self.assertTrue(state.idle_for(120))
+
+    def test_a_busy_helper_is_never_idle(self):
+        clock = [0.0]
+        state = main.Activity(lambda: clock[0])
+        state.begin()
+        clock[0] += 10000
+        self.assertFalse(state.idle_for(120))
+        state.end()
+        self.assertFalse(state.idle_for(120))
+        clock[0] += 121
+        self.assertTrue(state.idle_for(120))
+
+    def test_the_loop_marks_work_as_busy_and_done(self):
+        from unittest import mock
+        seen = []
+        state = main.Activity()
+        real_begin, real_end = state.begin, state.end
+        state.begin = lambda: (seen.append("begin"), real_begin())
+        state.end = lambda: (seen.append("end"), real_end())
+        out = io.StringIO()
+        main.run(io.StringIO(req(1, "version")), out, activity=state)
+        self.assertEqual(seen, ["begin", "end"])
+
+
 if __name__ == "__main__":
     unittest.main()

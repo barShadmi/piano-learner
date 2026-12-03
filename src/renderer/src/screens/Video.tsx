@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { VIDEO_BAD_URL, isYoutubeUrl, type VideoProgress } from '../../../shared/video'
+import BackLink from './BackLink'
 import styles from './Video.module.css'
 import { rememberVideo, type VideoSource } from './videoSession'
 
+const EMPTY_LINK = 'Paste a YouTube link first.'
+const EXAMPLE = 'https://www.youtube.com/watch?v=...'
 const NOT_STARTED = 'The video could not be started. Try again.'
 
 // "Moonlight Sonata.mp4" becomes "Moonlight Sonata".
@@ -11,21 +14,54 @@ function titleOf(fileName: string): string {
   return dot > 0 ? fileName.slice(0, dot) : fileName
 }
 
+// A link pasted without "https://" still works: "www.youtube.com/watch?v=abc" and "http://..." both become https.
+function withHttps(text: string): string {
+  if (/^http:\/\//i.test(text)) return `https://${text.slice(7)}`
+  return /^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`
+}
+
 export default function Video() {
   const [link, setLink] = useState('')
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<VideoProgress | undefined>(undefined)
+  // About the file choice, and about the link (shown under the link field).
   const [message, setMessage] = useState('')
+  const [linkError, setLinkError] = useState('')
+  const [stopping, setStopping] = useState(false)
+  // True while a link is being downloaded or looked at, and false after the screen is left.
+  const downloading = useRef(false)
+  const mounted = useRef(true)
 
   useEffect(() => {
     return window.pianoLearner.video.onProgress((event) => setProgress(event))
   }, [])
 
+  // Leaving the screen stops a download. The check waits one turn so React's test double mount does not stop it.
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      setTimeout(() => {
+        if (mounted.current || !downloading.current) return
+        window.pianoLearner.video.cancel().then(
+          () => undefined,
+          () => undefined
+        )
+      }, 0)
+    }
+  }, [])
+
   // Looks at the video, remembers it for the next screens, and goes to the marking screen.
-  const open = async (videoId: string, title: string, source: VideoSource): Promise<void> => {
+  const open = async (
+    videoId: string,
+    title: string,
+    source: VideoSource,
+    say: (text: string) => void
+  ): Promise<void> => {
     const info = await window.pianoLearner.video.probe(videoId)
+    if (!mounted.current) return
     if (!info.ok) {
-      setMessage(info.error)
+      say(info.error)
       return
     }
     rememberVideo(videoId, { title, source, info })
@@ -34,27 +70,39 @@ export default function Video() {
 
   const getVideo = async (): Promise<void> => {
     if (busy) return
-    const url = link.trim()
+    const typed = link.trim()
+    if (typed === '') {
+      setLinkError(EMPTY_LINK)
+      return
+    }
+    const url = withHttps(typed)
     if (!isYoutubeUrl(url)) {
-      setMessage(VIDEO_BAD_URL)
+      setLinkError(VIDEO_BAD_URL)
       return
     }
     setBusy(true)
+    downloading.current = true
+    setStopping(false)
     setMessage('')
+    setLinkError('')
     setProgress({ progress: 0 })
     try {
       const reply = await window.pianoLearner.video.download(url)
+      if (!mounted.current) return
       if (!reply.ok) {
-        setMessage(reply.error)
+        setLinkError(reply.error)
         return
       }
-      await open(reply.videoId, reply.title, { url })
+      await open(reply.videoId, reply.title, { url }, setLinkError)
     } catch (error) {
       console.error('The video could not be downloaded:', error)
-      setMessage(NOT_STARTED)
+      if (mounted.current) setLinkError(NOT_STARTED)
     } finally {
-      setProgress(undefined)
-      setBusy(false)
+      downloading.current = false
+      if (mounted.current) {
+        setProgress(undefined)
+        setBusy(false)
+      }
     }
   }
 
@@ -69,7 +117,7 @@ export default function Video() {
         if ('error' in reply) setMessage(reply.error)
         return
       }
-      await open(reply.videoId, titleOf(reply.name), { fileName: reply.name })
+      await open(reply.videoId, titleOf(reply.name), { fileName: reply.name }, setMessage)
     } catch (error) {
       console.error('The video could not be opened:', error)
       setMessage(NOT_STARTED)
@@ -78,11 +126,19 @@ export default function Video() {
     }
   }
 
+  const stop = async (): Promise<void> => {
+    if (stopping) return
+    setStopping(true)
+    try {
+      await window.pianoLearner.video.cancel()
+    } catch (error) {
+      console.error('The download could not be stopped:', error)
+    }
+  }
+
   const percent = progress === undefined ? 0 : Math.round(Math.max(0, Math.min(1, progress.progress)) * 100)
-  const status =
-    progress === undefined
-      ? message
-      : `Getting the video: ${percent}%${progress.note ? ` (${progress.note})` : ''}`
+  // Read out once when it starts. The percentage changes all the time, so it sits outside the spoken words.
+  const status = progress === undefined ? message : 'Getting the video…'
 
   return (
     <main className={styles.screen}>
@@ -91,23 +147,33 @@ export default function Video() {
           Import video
         </h1>
         <div className={styles.actions}>
-          <a href="#/" className="button button-secondary">
-            Back to your songs
-          </a>
+          {progress !== undefined ? (
+            <button type="button" className="button button-secondary" aria-disabled={stopping} onClick={() => void stop()}>
+              Stop
+            </button>
+          ) : null}
+          <BackLink to="#/">Back to your songs</BackLink>
         </div>
       </div>
       <p className={styles.status} role="status">
         {status}
       </p>
       {progress !== undefined ? (
-        <progress className={styles.meter} max={100} value={percent} aria-label="Getting the video" />
+        <>
+          <p className={styles.hint} data-progress-text="">
+            {percent}%
+          </p>
+          <progress className={styles.meter} max={100} value={percent} aria-label="Getting the video" />
+        </>
       ) : null}
       <div className={styles.choices}>
         <section className={styles.panel} aria-labelledby="video-link-title">
           <h2 className={styles.panelTitle} id="video-link-title">
             Paste a YouTube link
           </h2>
-          <p className={styles.hint}>Use a falling-note video. It is saved on this PC so the notes can be read.</p>
+          <p className={styles.hint}>
+            Use a falling-note video. It is saved on this PC so the notes can be read. For example: {EXAMPLE}
+          </p>
           <label className={styles.label} htmlFor="video-link">
             YouTube link
           </label>
@@ -116,13 +182,24 @@ export default function Video() {
             type="text"
             className={styles.field}
             value={link}
+            placeholder={EXAMPLE}
             autoComplete="off"
             spellCheck={false}
-            onChange={(event) => setLink(event.target.value)}
+            aria-invalid={linkError ? 'true' : undefined}
+            aria-describedby={linkError ? 'video-link-error' : undefined}
+            onChange={(event) => {
+              setLink(event.target.value)
+              setLinkError('')
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') void getVideo()
             }}
           />
+          {linkError ? (
+            <p className={styles.error} id="video-link-error" role="alert">
+              {linkError}
+            </p>
+          ) : null}
           <button type="button" className="button" aria-disabled={busy} onClick={() => void getVideo()}>
             Get video
           </button>

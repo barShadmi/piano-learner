@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
   KEY_PRESETS,
+  boxFromCalibration,
+  checkHandPick,
   cLabels,
+  formatTime,
   guessKeys,
   meanColour,
   moveEdge,
+  mostCommonColour,
+  nearestEdge,
   parseNoteName
 } from './videoCalibration'
 
@@ -103,5 +108,60 @@ describe('moveEdge', () => {
     expect(moveEdge(box, 'right', 500, size).right).toBe(1000)
     expect(moveEdge(box, 'left', 5000, size).left).toBe(892)
     expect(moveEdge(box, 'top', 5000, size).top).toBe(592)
+  })
+})
+
+describe('formatTime', () => {
+  it('writes minutes and seconds', () => {
+    expect(formatTime(0)).toBe('0:00')
+    expect(formatTime(20)).toBe('0:20')
+    expect(formatTime(100)).toBe('1:40')
+    expect(formatTime(3725.4)).toBe('62:05')
+  })
+})
+
+describe('nearestEdge', () => {
+  const box = { left: 100, right: 900, top: 400, bottom: 600 }
+  it('picks the edge closest to the click', () => {
+    expect(nearestEdge(box, 110, 500)).toBe('left')
+    expect(nearestEdge(box, 890, 500)).toBe('right')
+    expect(nearestEdge(box, 500, 390)).toBe('top')
+    expect(nearestEdge(box, 500, 610)).toBe('bottom')
+  })
+})
+
+describe('boxFromCalibration', () => {
+  it('turns video pixels into picture pixels', () => {
+    expect(boxFromCalibration({ left: 20, right: 2000, top: 800, bottom: 1000 }, 0.5)).toEqual({
+      left: 10,
+      right: 1000,
+      top: 400,
+      bottom: 500
+    })
+  })
+})
+
+describe('mostCommonColour', () => {
+  it('finds the colour that fills most of the picture', () => {
+    const data = new Uint8ClampedArray(20 * 20 * 4)
+    for (let i = 0; i < data.length; i += 4) data.set([20, 22, 30, 255], i)
+    for (let i = 0; i < 40; i += 4) data.set([200, 30, 30, 255], i)
+    const [r, g, b] = mostCommonColour(data)
+    expect(Math.abs(r - 20)).toBeLessThan(10)
+    expect(Math.abs(g - 22)).toBeLessThan(10)
+    expect(Math.abs(b - 30)).toBeLessThan(10)
+  })
+})
+
+describe('checkHandPick', () => {
+  const background: [number, number, number] = [20, 22, 30]
+  it('accepts a bright colour that is not the background', () => {
+    expect(checkHandPick([200, 30, 30], background, undefined)).toBeUndefined()
+  })
+  it('refuses the background, white, black and the other hand', () => {
+    expect(checkHandPick([25, 25, 32], background, undefined)).toBe('background')
+    expect(checkHandPick([245, 245, 245], [120, 60, 60], undefined)).toBe('white')
+    expect(checkHandPick([5, 5, 5], [120, 60, 60], undefined)).toBe('black')
+    expect(checkHandPick([190, 40, 40], background, [200, 30, 30])).toBe('other')
   })
 })

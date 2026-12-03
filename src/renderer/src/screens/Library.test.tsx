@@ -203,7 +203,7 @@ describe('Your songs list', () => {
     await act(async () => {})
 
     expect(rows()[1].textContent).toContain('Imported')
-    expect(rows()[2].textContent).toContain('From video')
+    expect(rows()[2].textContent).toContain('From a video')
   })
 
   it('asks about the simpler versions when a family is removed, and Yes removes it once and refreshes', async () => {
@@ -574,7 +574,7 @@ describe('Make simpler versions: focus, removal and unmount', () => {
   })
 })
 
-describe('Unfinished scans', () => {
+describe('Not finished yet', () => {
   const SCAN_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
   const SCAN_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
   const MARCH = new Date(2026, 2, 5, 12).getTime()
@@ -582,17 +582,17 @@ describe('Unfinished scans', () => {
   const unnamed: UnfinishedScan = { id: SCAN_B, createdAt: MARCH, pageCount: 1, step: 'lines' }
 
   const section = (): HTMLElement | null =>
-    [...host.querySelectorAll<HTMLElement>('section')].find((el) => el.textContent?.includes('Unfinished scans')) ?? null
+    [...host.querySelectorAll<HTMLElement>('section')].find((el) => el.textContent?.includes('Not finished yet')) ?? null
 
   it('shows no section when there are no unfinished scans, or the list cannot be read', async () => {
     await show()
     await act(async () => {})
-    expect(text()).not.toContain('Unfinished scans')
+    expect(text()).not.toContain('Not finished yet')
 
     unfinishedFails = true
     await act(async () => root.render(<Library />))
     await act(async () => {})
-    expect(text()).not.toContain('Unfinished scans')
+    expect(text()).not.toContain('Not finished yet')
   })
 
   it('lists each scan with its title or its date, its page count and how far it got', async () => {
@@ -601,7 +601,7 @@ describe('Unfinished scans', () => {
     await act(async () => {})
 
     const heading = host.querySelector('h2')
-    expect(heading?.textContent).toBe('Unfinished scans')
+    expect(heading?.textContent).toBe('Not finished yet')
     const items = [...(section()?.querySelectorAll('li') ?? [])]
     expect(items).toHaveLength(2)
     expect(items[0].textContent).toContain('Moon Song')
@@ -695,7 +695,7 @@ describe('Unfinished scans', () => {
     await act(async () => button('Remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
     await act(async () => button('Yes, remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
     await act(async () => {})
-    expect(text()).not.toContain('Unfinished scans')
+    expect(text()).not.toContain('Not finished yet')
   })
 
   it('says so and keeps the scan when it could not be removed', async () => {

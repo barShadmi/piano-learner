@@ -1,4 +1,5 @@
 import { spawn as nodeSpawn } from 'node:child_process'
+import { setPriority as osSetPriority, constants as osConstants } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
 
 // Runs the bundled Python helper and talks to it in JSON lines (see docs/plans/phase-4/python-helper.md).
@@ -10,14 +11,16 @@ import { StringDecoder } from 'node:string_decoder'
 const MAX_LINE_BYTES = 1024 * 1024
 const DEFAULT_TIMEOUT_MS = 30_000
 const STOP_GRACE_MS = 2000
+const IDLE_STOP_MS = 2 * 60_000
 const RESTART_WINDOW_MS = 60_000
 const MAX_STARTS_IN_WINDOW = 4 // the first start and 3 restarts
 
-export const MSG_KEEPS_STOPPING = 'The video helper keeps stopping.'
-const MSG_STOPPED = 'The video helper stopped before it could answer.'
-const MSG_NOT_STARTED = 'The video helper could not be started.'
-const MSG_TIMEOUT = 'The video helper took too long to answer.'
-const MSG_CANCELLED = 'The request was cancelled.'
+export const MSG_KEEPS_STOPPING = 'The video reader keeps stopping. Close the app and open it again.'
+const MSG_STOPPED = 'The video reader stopped before it finished. Try again.'
+const MSG_NOT_STARTED = 'The video reader could not be started. Close the app and open it again.'
+const MSG_TIMEOUT = 'Reading the video took too long. Try a shorter video.'
+const MSG_CANCELLED = 'Stopped.'
+const MSG_TOO_BIG = 'The answer was too big to read. Try a shorter video.'
 
 interface Readable {
   on(event: 'data', listener: (chunk: Buffer | string) => void): unknown
@@ -35,6 +38,7 @@ export interface HelperChild {
   on(event: 'exit', listener: (code: number | null, signal: string | null) => void): unknown
   on(event: 'error', listener: (e: Error) => void): unknown
   kill(signal?: string): unknown
+  pid?: number
 }
 
 export interface HelperSpawnOptions {
@@ -55,7 +59,8 @@ export interface RequestOptions {
 
 export interface Helper {
   request(cmd: string, args: Record<string, unknown>, options?: RequestOptions): Promise<unknown>
-  stop(): Promise<void>
+  /** Ends the helper. `immediately` kills it at once (the app is quitting). */
+  stop(options?: { immediately?: boolean }): Promise<void>
   isRunning(): boolean
 }
 
@@ -66,6 +71,8 @@ export interface HelperOptions {
   log?: (message: string) => void
   parentEnv?: Record<string, string | undefined>
   now?: () => number
+  /** Lowers the priority of the started process. Tests replace it. */
+  setPriority?: (pid: number) => void
 }
 
 interface Pending {
@@ -74,6 +81,8 @@ interface Pending {
   onProgress?: (fraction: number, note?: string) => void
   cleanup: () => void
 }
+
+const defaultSetPriority = (pid: number): void => osSetPriority(pid, osConstants.priority.PRIORITY_BELOW_NORMAL)
 
 const defaultSpawn: SpawnFn = (command, args, options) =>
   nodeSpawn(command, args, options) as unknown as HelperChild
@@ -98,12 +107,14 @@ export function createHelper(options: HelperOptions): Helper {
   const spawn = options.spawn ?? defaultSpawn
   const log = options.log ?? ((m: string) => console.warn(m))
   const now = options.now ?? Date.now
+  const lowerPriority = options.setPriority ?? defaultSetPriority
   const pending = new Map<number, Pending>()
   let child: HelperChild | null = null
   let starts: number[] = []
   let nextId = 1
   let stopWaiters: Array<() => void> = []
   let killTimer: NodeJS.Timeout | undefined
+  let idleTimer: NodeJS.Timeout | undefined
 
   function failAll(message: string): void {
     const waiting = [...pending.values()]
@@ -119,6 +130,8 @@ export function createHelper(options: HelperOptions): Helper {
     child = null
     if (killTimer) clearTimeout(killTimer)
     killTimer = undefined
+    if (idleTimer) clearTimeout(idleTimer)
+    idleTimer = undefined
     failAll(message)
     const waiters = stopWaiters
     stopWaiters = []
@@ -163,6 +176,13 @@ export function createHelper(options: HelperOptions): Helper {
     }
   }
 
+  // A reply over 1 MB is dropped. The request it answered cannot be told from the line, so every waiting
+  // request fails at once with a plain sentence (only one job runs at a time).
+  function tooBig(): void {
+    log('The video helper sent a line over 1 MB; it was dropped.')
+    failAll(MSG_TOO_BIG)
+  }
+
   function readerFor(): (chunk: Buffer | string) => void {
     const decoder = new StringDecoder('utf8')
     let buffer = ''
@@ -180,7 +200,7 @@ export function createHelper(options: HelperOptions): Helper {
         if (nl < 0) {
           buffer += text
           if (Buffer.byteLength(buffer) > MAX_LINE_BYTES) {
-            log('The video helper sent a line over 1 MB; it was dropped.')
+            tooBig()
             buffer = ''
             dropping = true
           }
@@ -190,7 +210,7 @@ export function createHelper(options: HelperOptions): Helper {
         buffer = ''
         text = text.slice(nl + 1)
         if (Buffer.byteLength(line) > MAX_LINE_BYTES) {
-          log('The video helper sent a line over 1 MB; it was dropped.')
+          tooBig()
           continue
         }
         if (line.trim() !== '') handleLine(line)
@@ -216,6 +236,13 @@ export function createHelper(options: HelperOptions): Helper {
       throw new Error(MSG_NOT_STARTED)
     }
     child = c
+    if (typeof c.pid === 'number') {
+      try {
+        lowerPriority(c.pid)
+      } catch {
+        // a lower priority is only a kindness to the piano; the helper still works without it
+      }
+    }
     c.stdout?.on('data', readerFor())
     c.stderr?.on('data', () => {})
     c.stdin?.on('error', () => {})
@@ -237,11 +264,15 @@ export function createHelper(options: HelperOptions): Helper {
       return Promise.reject(e instanceof Error ? e : new Error(MSG_NOT_STARTED))
     }
     const id = nextId++
+    if (idleTimer) clearTimeout(idleTimer)
+    idleTimer = undefined
     return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         if (pending.delete(id)) {
           cleanup()
           reject(new Error(MSG_TIMEOUT))
+          // A helper that is this late is stuck: end it. The next request starts a fresh one.
+          void end(false, false)
         }
       }, opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)
       const onAbort = (): void => {
@@ -253,6 +284,7 @@ export function createHelper(options: HelperOptions): Helper {
       function cleanup(): void {
         clearTimeout(timer)
         opts.signal?.removeEventListener('abort', onAbort)
+        scheduleIdleStop()
       }
       pending.set(id, { resolve, reject, onProgress: opts.onProgress, cleanup })
       opts.signal?.addEventListener('abort', onAbort, { once: true })
@@ -267,14 +299,39 @@ export function createHelper(options: HelperOptions): Helper {
     })
   }
 
-  function stop(): Promise<void> {
+  function scheduleIdleStop(): void {
+    if (!child || pending.size > 0) return
+    if (idleTimer) clearTimeout(idleTimer)
+    idleTimer = setTimeout(() => {
+      idleTimer = undefined
+      if (pending.size === 0) void end(true, false)
+    }, IDLE_STOP_MS)
+    idleTimer.unref?.()
+  }
+
+  // `quit`: also ask the program to leave. Not while a request runs: a program that is busy would only read it
+  // after the job, so the end of stdin is the signal it can check during the job.
+  function end(quit: boolean, immediately: boolean): Promise<void> {
     const c = child
     if (!c) return Promise.resolve()
     return new Promise<void>((resolve) => {
       stopWaiters.push(resolve)
+      if (immediately) {
+        try {
+          c.stdin?.end()
+        } catch {
+          // the kill below still ends it
+        }
+        try {
+          c.kill('SIGKILL')
+        } catch {
+          // already gone
+        }
+        return
+      }
       if (killTimer) return
       try {
-        c.stdin?.write(JSON.stringify({ id: 0, cmd: 'quit', args: {} }) + '\n')
+        if (quit) c.stdin?.write(JSON.stringify({ id: 0, cmd: 'quit', args: {} }) + '\n')
         c.stdin?.end()
       } catch {
         // the kill below still ends it
@@ -287,6 +344,10 @@ export function createHelper(options: HelperOptions): Helper {
         }
       }, STOP_GRACE_MS)
     })
+  }
+
+  function stop(stopOptions: { immediately?: boolean } = {}): Promise<void> {
+    return end(pending.size === 0, stopOptions.immediately === true)
   }
 
   return { request, stop, isRunning: () => child !== null }

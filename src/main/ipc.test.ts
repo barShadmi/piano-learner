@@ -473,6 +473,20 @@ describe('cleaned page removal IPC', () => {
     expect(await call('scans:remove', { scanId })).toEqual({ ok: true })
   })
 
+  it('scans:remove tells onScanGone about a scan that was removed, and not about one that was refused', async () => {
+    const scanId = await scanWithPage()
+    const gone: string[] = []
+    handlers.clear()
+    registerScansIpc({ folder, chooseFiles: async () => chosen, activeScanId: () => scanId, onScanGone: (id) => void gone.push(id) })
+    expect((await call('scans:remove', { scanId })).ok).toBe(false)
+    expect((await call('scans:remove', { scanId: '../x' })).ok).toBe(false)
+    expect(gone).toEqual([])
+    handlers.clear()
+    registerScansIpc({ folder, chooseFiles: async () => chosen, onScanGone: (id) => void gone.push(id) })
+    expect(await call('scans:remove', { scanId })).toEqual({ ok: true })
+    expect(gone).toEqual([scanId])
+  })
+
   it('scans:remove refuses anything that is not a scan id, and deletes nothing', async () => {
     const scanId = await scanWithPage()
     writeFileSync(join(root, 'keep.txt'), 'x')
@@ -896,6 +910,25 @@ describe('review IPC', () => {
       source: { kind: 'sheet', fileName: 'My tune' },
       notes: saved.song.notes.map((n) => ({ ...n }))
     })
+  })
+
+  it('tells onScanGone when the song is saved from a scan, and not when it could not be saved', async () => {
+    const gone: string[] = []
+    handlers.clear()
+    registerScansIpc({ folder: scansFolder, chooseFiles: async () => undefined })
+    registerSongsIpc({
+      folder: songsFolder,
+      scansFolder,
+      chooseFile: async () => undefined,
+      importFile: async () => ({ ok: false, error: 'no' }),
+      onScanGone: (id) => void gone.push(id)
+    })
+    const scanId = await makeScan()
+    expect((await call('songs:saveReviewed', { scanId, title: 'T' })).ok).toBe(false)
+    expect(gone).toEqual([])
+    await call('scans:saveReview', { scanId, draft: draft() })
+    expect((await call('songs:saveReviewed', { scanId, title: 'T' })).ok).toBe(true)
+    expect(gone).toEqual([scanId])
   })
 
   it('marks the scan finished when its song is saved, so it leaves the unfinished list', async () => {

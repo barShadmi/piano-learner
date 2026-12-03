@@ -1,10 +1,7 @@
 // What the three video screens pass to each other. Kept in memory only: it is gone when the app closes.
-import type { Calibration, VideoInfo } from '../../../shared/video'
+import type { Calibration, VideoInfo, VideoSource } from '../../../shared/video'
 
-export interface VideoSource {
-  url?: string
-  fileName?: string
-}
+export type { VideoSource }
 
 export interface VideoSession {
   title: string
