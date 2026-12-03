@@ -7,12 +7,11 @@
 //    any user job is waiting or running, so Bar's own work always goes first.
 //  - Stop ends the job that is running (the caller stops the helper, which makes the job fail, and the failure is
 //    turned into the stopped text) and ends everything that is waiting, at once, without running it.
-import { VIDEO_BUSY } from '../../shared/video'
+import { VIDEO_BUSY, VIDEO_STOPPED } from '../../shared/video'
 
 export type JobKind = 'user' | 'frame' | 'background'
 export type JobResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
-const MSG_STOPPED = 'Reading stopped. Press Try again to start over.'
 const MSG_BAD_ANSWER = 'The video reader gave an answer the app could not read. Try again.'
 
 export interface JobQueue {
@@ -45,7 +44,7 @@ export function createJobQueue(): JobQueue {
     return running !== null || users > 0
   }
 
-  async function run<T>(kind: JobKind, work: () => Promise<T>, stoppedText = MSG_STOPPED, since = stops): Promise<JobResult<T>> {
+  async function run<T>(kind: JobKind, work: () => Promise<T>, stoppedText = VIDEO_STOPPED, since = stops): Promise<JobResult<T>> {
     if (kind === 'user') users++
     try {
       while (stops === since && blocked(kind)) await new Promise<void>((resolve) => waiters.push(resolve))

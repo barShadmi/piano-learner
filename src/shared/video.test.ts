@@ -5,6 +5,7 @@ import {
   VIDEO_BAD_TIME,
   VIDEO_BAD_URL,
   VIDEO_BUSY,
+  VIDEO_STOPPED,
   checkCalibration,
   isVideoId,
   isYoutubeUrl,
@@ -113,5 +114,11 @@ describe('error sentences', () => {
     }
     expect(VIDEO_BAD_TIME).toContain('slider')
     expect(VIDEO_BUSY).toContain('Stop')
+  })
+})
+
+describe('stop sentence', () => {
+  it('is the one sentence Bar sees when a read is stopped', () => {
+    expect(VIDEO_STOPPED).toBe('Reading stopped. Press Try again to start over.')
   })
 })

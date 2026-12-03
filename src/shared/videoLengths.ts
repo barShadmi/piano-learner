@@ -203,6 +203,13 @@ export function assignLengths(placed: LengthNote[], beatS: number): void {
       p.duration = got.duration
       // A dotted value that no other note of the hand uses is more likely a short plain note.
       const dottedAlone = DOTTED.includes(got.duration) && !used.has(got.duration)
+      // When the plain value just above it is one the hand does use, take that and stay sure.
+      const above = DURATIONS[DURATIONS.indexOf(got.duration) + 1]
+      if (dottedAlone && above !== undefined && !DOTTED.includes(above) && used.has(above)) {
+        p.duration = above
+        p.lengthUnsure = false
+        continue
+      }
       p.lengthUnsure = got.unsure || dottedAlone
     }
   }

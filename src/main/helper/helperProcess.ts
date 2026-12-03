@@ -1,6 +1,7 @@
 import { spawn as nodeSpawn } from 'node:child_process'
 import { setPriority as osSetPriority, constants as osConstants } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
+import { VIDEO_STOPPED } from '../../shared/video'
 
 // Runs the bundled Python helper and talks to it in JSON lines (see docs/plans/phase-4/python-helper.md).
 // Safety rules kept here:
@@ -19,7 +20,6 @@ export const MSG_KEEPS_STOPPING = 'The video reader keeps stopping. Close PianoL
 const MSG_STOPPED = 'The video reader stopped before it finished. Try again.'
 const MSG_NOT_STARTED = 'The video reader could not be started. Close PianoLearner and open it again.'
 const MSG_TIMEOUT = 'Reading the video took too long. Try a shorter video.'
-const MSG_CANCELLED = 'Reading stopped. Press Try again to start over.'
 const MSG_ERROR = 'Reading the video stopped. Close PianoLearner, open it again and try once more.'
 const MSG_TOO_BIG = 'That video has too many notes to read. Try a shorter video.'
 
@@ -261,7 +261,7 @@ export function createHelper(options: HelperOptions): Helper {
     args: Record<string, unknown>,
     opts: RequestOptions = {}
   ): Promise<unknown> {
-    if (opts.signal?.aborted) return Promise.reject(new Error(MSG_CANCELLED))
+    if (opts.signal?.aborted) return Promise.reject(new Error(VIDEO_STOPPED))
     let target: HelperChild
     try {
       target = child ?? start()
@@ -283,7 +283,7 @@ export function createHelper(options: HelperOptions): Helper {
       const onAbort = (): void => {
         if (pending.delete(id)) {
           cleanup()
-          reject(new Error(MSG_CANCELLED))
+          reject(new Error(VIDEO_STOPPED))
         }
       }
       function cleanup(): void {
