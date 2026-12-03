@@ -533,25 +533,32 @@ describe('Video calibration: the help and the words', () => {
     expect(rule('legend')).not.toContain('clip-path')
     expect(rule('summary')).toContain('underline')
     expect(css).toMatch(/\.summary::before\s*\{[^}]*content:/)
-    // Preset labels stay on one line, two to a row.
+    // Preset labels stay on one line, all four in one row.
     expect(rule('choice')).toContain('white-space: nowrap')
-    expect(rule('presets')).toContain('repeat(2')
+    expect(rule('presets')).toContain('repeat(4')
     expect(text()).toContain(
       'Check: each C label should sit on the white key just left of a pair of black keys, and the thin lines should match the key edges. If they drift apart, choose another number of keys or move the box.'
     )
-    const summary = host.querySelector('details > summary') as HTMLElement
-    expect(summary.textContent).toBe(
+    // The two key fields are always on the screen, outside the closed help box.
+    const details = host.querySelector('details') as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    expect(details.contains(input('Lowest key'))).toBe(false)
+    expect(details.contains(input('Highest key'))).toBe(false)
+    const summary = details.querySelector('summary') as HTMLElement
+    expect(summary.textContent).toBe('How to choose the keys')
+    expect(details.textContent).toContain(
       'Most videos show all 88 keys. If the keyboard is cut off, type the lowest and highest key you can see, like C2 and C7.'
     )
-    // Closed at 88 keys; the two key fields are inside it.
-    expect(summary.closest('details')?.open).toBe(false)
-    expect(summary.closest('details')?.contains(input('Lowest key'))).toBe(true)
+    expect(css).toMatch(/\.summary::before\s*\{[^}]*font-size:\s*var\(--text-/)
   })
 
-  it('opens the key fields when the key range is not one of the usual sizes', async () => {
+  it('keeps the key fields and the help box as they are when a custom range is typed', async () => {
     await show()
     await setValue(input('Lowest key'), 'F1')
-    expect(host.querySelector('details')?.open).toBe(true)
+    const details = host.querySelector('details') as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    expect(details.contains(input('Lowest key'))).toBe(false)
+    expect(input('Lowest key').value).toBe('F1')
   })
 
   it('does not interrupt typing with an alert for a bad range', async () => {

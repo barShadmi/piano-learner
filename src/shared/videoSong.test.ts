@@ -284,6 +284,153 @@ describe('songFromVideoNotes: length from the time to the next note of the same 
   })
 })
 
+describe('songFromVideoNotes: legato, rests and held notes (never silently wrong)', () => {
+  const BEAT = 0.6 // 100 bpm
+  interface Seg {
+    pitch: number
+    start: number // beats
+    /** Seconds the note is drawn */
+    lengthS: number
+    /** The note value it should be read as, in beats */
+    want: number
+    hand?: 'left' | 'right'
+  }
+  const toNotes = (segs: Seg[], beat = BEAT, offsetS = 1): VideoNote[] =>
+    segs.map((g) => ({
+      pitch: g.pitch,
+      startS: offsetS + g.start * beat,
+      endS: offsetS + g.start * beat + g.lengthS,
+      hand: g.hand ?? 'right'
+    }))
+  /** Quarters, each drawn `lengthS`, from beat `from`. */
+  const quarters = (count: number, from: number, lengthS: number): Seg[] =>
+    Array.from({ length: count }, (_, i) => ({ pitch: 70 + (i % 4), start: from + i, lengthS, want: 1 }))
+  const read = (segs: Seg[], beat = BEAT) => songFromVideoNotes(toNotes(segs, beat), OPTIONS).song.notes
+  const at = (notes: ReturnType<typeof read>, pitch: number, start: number) => notes.find((n) => n.pitch === pitch && Math.abs(n.start - start) < 1e-9)
+  /** Every note is right and sure; the last note of the hand only has to be right or marked. */
+  const expectAllRight = (segs: Seg[], beat = BEAT): void => {
+    const notes = read(segs, beat)
+    expect(notes).toHaveLength(segs.length)
+    const lastStart = Math.max(...segs.map((g) => g.start))
+    for (const g of segs) {
+      const n = notes.find((x) => x.pitch === g.pitch && Math.abs(x.start - g.start) < 1e-9)
+      expect(n, `pitch ${g.pitch} at ${g.start}`).toBeDefined()
+      if (g.start === lastStart) {
+        if (n?.duration !== g.want) expect(n?.confidence, `last note ${n?.duration} want ${g.want}`).toBeLessThan(1)
+        continue
+      }
+      expect(n?.duration, `pitch ${g.pitch} at ${g.start}`).toBe(g.want)
+      expect(n?.confidence, `pitch ${g.pitch} at ${g.start} should be sure`).toBe(1)
+    }
+  }
+  /** Every note is right, or marked with a '?'. */
+  const expectRightOrUnsure = (segs: Seg[], beat = BEAT): void => {
+    const notes = read(segs, beat)
+    for (const g of segs) {
+      const n = notes.find((x) => x.pitch === g.pitch && Math.abs(x.start - g.start) < 1e-9)
+      expect(n, `pitch ${g.pitch} at ${g.start}`).toBeDefined()
+      if (n?.duration !== g.want) expect(n?.confidence, `pitch ${g.pitch} at ${g.start} is ${n?.duration}, want ${g.want}`).toBeLessThan(1)
+    }
+  }
+
+  it("keeps the demo's 0.463 s quarters at 100 bpm quarters", () => {
+    expectAllRight(quarters(10, 0, 0.463))
+  })
+
+  it.each([0.9, 0.8, 0.7, 0.6])('keeps quarters drawn %s of their length as quarters with no "?"', (share) => {
+    expectAllRight(quarters(12, 0, BEAT * share))
+  })
+
+  it.each([0.06, 0.12, 0.2, 0.24])('keeps quarters with a fixed %s s cut as quarters with no "?"', (cut) => {
+    expectAllRight(quarters(12, 0, BEAT - cut))
+  })
+
+  it.each([120, 140])('keeps eighths and quarters with a fixed 0.1 s gap right at %i bpm', (bpm) => {
+    const beat = 60 / bpm
+    const segs: Seg[] = []
+    let b = 0
+    for (let bar = 0; bar < 4; bar++) {
+      for (const d of [1, 0.5, 0.5, 1, 1]) {
+        segs.push({ pitch: 70 + (segs.length % 5), start: b, lengthS: d * beat - 0.1, want: d })
+        b += d
+      }
+    }
+    expectAllRight(segs, beat)
+  })
+
+  it.each([120, 140])('is right or unsure for a run of only eighths with a 0.1 s gap at %i bpm', (bpm) => {
+    const beat = 60 / bpm
+    const segs: Seg[] = Array.from({ length: 16 }, (_, i) => ({ pitch: 70 + (i % 5), start: i * 0.5, lengthS: beat * 0.5 - 0.1, want: 0.5 }))
+    expectRightOrUnsure(segs, beat)
+  })
+
+  const withRest = (want: number, rest: number): Seg[] => {
+    // Quarters, then one note of `want` beats followed by `rest` beats of silence, then quarters again.
+    const segs = quarters(8, 0, BEAT * 0.9)
+    segs.push({ pitch: 80, start: 8, lengthS: want * BEAT * 0.9, want })
+    segs.push(...quarters(8, 8 + want + rest, BEAT * 0.9).map((g) => ({ ...g, pitch: g.pitch + 10 })))
+    return segs
+  }
+  it.each([
+    ['a quarter and an eighth rest', 1, 0.5],
+    ['a half and a quarter rest', 2, 1],
+    ['a dotted half and a quarter rest', 3, 1],
+    ['a dotted quarter and an eighth rest', 1.5, 0.5],
+    ['a quarter and a whole bar of rest', 1, 4],
+    ['a quarter and a bar of rest', 1, 3],
+    ['an eighth and a quarter rest', 0.5, 1]
+  ])('keeps %s as the note with its rest', (_name, want, rest) => {
+    expectAllRight(withRest(want, rest))
+  })
+
+  it('keeps a held half note under a dotted quarter and an eighth in the same hand', () => {
+    const segs: Seg[] = quarters(8, 0, BEAT * 0.9)
+    for (let bar = 0; bar < 3; bar++) {
+      const b = 8 + bar * 2
+      segs.push({ pitch: 60 + bar, start: b, lengthS: 2 * BEAT * 0.9, want: 2 })
+      segs.push({ pitch: 72 + bar, start: b, lengthS: 1.5 * BEAT * 0.9, want: 1.5 })
+      segs.push({ pitch: 76 + bar, start: b + 1.5, lengthS: 0.5 * BEAT * 0.9, want: 0.5 })
+    }
+    segs.push(...quarters(2, 14, BEAT * 0.9).map((g) => ({ ...g, pitch: g.pitch + 20 })))
+    expectAllRight(segs)
+  })
+
+  it('keeps repeated notes of one key right', () => {
+    const segs: Seg[] = Array.from({ length: 12 }, (_, i) => ({ pitch: 72, start: i, lengthS: BEAT * 0.7, want: 1 }))
+    expectAllRight(segs)
+  })
+
+  it('never gives a legato length that is not a note value', () => {
+    // A note drawn most of the way to a next note 1.25 beats away must not become 1.25.
+    const segs = quarters(8, 0, BEAT * 0.9)
+    segs.push({ pitch: 80, start: 8, lengthS: BEAT * 1.15, want: 1 })
+    segs.push({ pitch: 81, start: 9.25, lengthS: BEAT * 0.9, want: 1 })
+    const notes = read(segs)
+    const n = notes.find((x) => x.pitch === 80)
+    expect([0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8]).toContain(n?.duration)
+  })
+
+  describe('the last note of a hand', () => {
+    const last = (lengthS: number, want: number, startBeat = 8) => [
+      ...quarters(8, 0, BEAT * 0.9),
+      { pitch: 84, start: startBeat, lengthS, want }
+    ]
+    it('is a sure quarter when drawn at the usual 0.9', () => {
+      expectAllRight(last(BEAT * 0.9, 1))
+    })
+    it.each([0.7, 0.6])('is right or unsure when a quarter is drawn %s of its length', (share) => {
+      expectRightOrUnsure(last(BEAT * share, 1))
+    })
+    it('is marked when it lands on a dotted value the other notes do not use', () => {
+      const notes = read(last(BEAT * 0.7, 1))
+      const n = at(notes, 84, 8)
+      expect(n?.duration === 1 || (n?.confidence ?? 1) < 1).toBe(true)
+      const dotted = read(last(BEAT * 1.5 * 0.9, 1.5))
+      expect(at(dotted, 84, 8)?.confidence).toBe(0.5)
+    })
+  })
+})
+
 describe('songFromVideoNotes: bars, pickup and key', () => {
   /** Left hand holds one long note per bar, the right hand plays eighth notes (they pin the tempo). */
   function waltzOrMarch(beats: number, bars: number, firstBeat: number, pickup: boolean): Planned[] {

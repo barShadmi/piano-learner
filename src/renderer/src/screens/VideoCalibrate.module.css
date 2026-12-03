@@ -212,13 +212,29 @@
 
 .presets {
   display: grid;
-  grid-template-columns: repeat(2, auto);
+  grid-template-columns: repeat(4, auto);
   justify-content: space-between;
   column-gap: var(--space-3);
 }
 
 .details {
+  flex: none;
   font-size: var(--text-sm);
+}
+
+/* The help text opens over the lines below it, so the screen does not grow when it opens. */
+.help {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2);
+  font-size: var(--text-sm);
+  color: var(--text);
 }
 
 .summary {
@@ -236,6 +252,7 @@
 .summary::before {
   content: '\25B8';
   flex: none;
+  font-size: var(--text-lg);
   text-decoration: none;
 }
 
@@ -255,9 +272,11 @@
   gap: var(--space-2);
 }
 
+/* The two key fields side by side, and the help toggle beside them. */
 .names {
   display: flex;
   flex-wrap: nowrap;
+  align-items: flex-end;
   gap: var(--space-3);
 }
 

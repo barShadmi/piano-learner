@@ -171,6 +171,9 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
       const css = await swatch.locator('span').first().evaluate((el) => (el as HTMLElement).style.background)
       expect(near(css, cal.hands[hand]), `${hand} swatch ${css} should be near ${cal.hands[hand]}`).toBe(true)
     }
+    // A custom range (B1 to C7) goes in the always visible fields; the layout is then measured with it.
+    await window.getByLabel('Lowest key').fill('B1')
+    await expect(window.getByLabel('Lowest key')).toHaveValue('B1')
     // Everything is reachable without scrolling at the small window sizes, also at 110% zoom.
     for (const [w, h, zoom] of [
       [1280, 800, 1],
@@ -208,12 +211,16 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
       console.log(report)
       for (const [name, b] of boxes) {
         expect(b, `${name} at ${report}`).not.toBeNull()
+        expect(b!.height, `${name} has a real height: ${report}`).toBeGreaterThan(0)
         expect(b!.y + b!.height, `${name} is above the bottom edge: ${report}`).toBeLessThanOrEqual(viewport.h)
         expect(b!.x + b!.width, `${name} is inside the width: ${report}`).toBeLessThanOrEqual(viewport.w)
       }
       const picture = await window.locator('canvas[role="img"]').boundingBox()
       console.log(`${w}x${h} zoom ${zoom}: picture ${Math.round(picture!.width)}x${Math.round(picture!.height)}`)
     }
+    // Back to the 61 key choice for the scan.
+    await window.getByLabel('61 keys').check()
+    await expect(window.getByLabel('Lowest key')).toHaveValue('C2')
     await app.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows()[0]
       win.webContents.setZoomFactor(1)

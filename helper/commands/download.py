@@ -1,4 +1,5 @@
 """The download command: fetch a YouTube video with yt-dlp (no shell, no ffmpeg)."""
+import errno
 import os
 import re
 import time
@@ -29,6 +30,9 @@ NOT_SAVED = "The video could not be saved. Try again, or choose a shorter video.
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 LIVE_STATUSES = {"is_live", "is_upcoming", "post_live"}
 
+# Errors of writing the file (disk full, no permission, read-only disk), not of the network.
+_FILE_ERRNOS = {errno.ENOSPC, errno.EDQUOT, errno.EACCES, errno.EPERM, errno.EROFS, errno.EIO, errno.EFBIG,
+                errno.ENAMETOOLONG, errno.EMFILE, errno.ENFILE}
 _PRIVATE_WORDS = ("private video", "sign in", "log in", "login", "members-only", "members only",
                   "age-restricted", "confirm your age")
 _GONE_WORDS = ("unavailable", "has been removed", "been terminated", "does not exist", "not available",
@@ -72,9 +76,17 @@ def _is_connection_failure(error):
     return False
 
 
+def _is_file_failure(error):
+    """True for a file problem: the disk is full, or the file or folder may not be written."""
+    return any(isinstance(e, (PermissionError, IsADirectoryError, NotADirectoryError))
+               or (isinstance(e, OSError) and e.errno in _FILE_ERRNOS) for e in _causes(error))
+
+
 def _explain(error):
     """A plain sentence for a yt-dlp failure."""
     text = str(error).lower()
+    if _is_file_failure(error):
+        return NOT_SAVED
     if _is_connection_failure(error):
         return NETWORK
     if "no suitable extractor" in text:

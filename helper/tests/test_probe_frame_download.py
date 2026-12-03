@@ -296,6 +296,24 @@ class DownloadTests(TempDirCase):
                 self.run_download(mod)
             self.assertEqual(str(cm.exception), download.NETWORK, repr(error))
 
+    def test_a_full_disk_or_a_file_error_is_the_not_saved_sentence_not_the_network_one(self):
+        import errno
+        import os
+        for code in (errno.ENOSPC, errno.EACCES, errno.EROFS, errno.EIO, errno.EFBIG):
+            for wrap in (False, True):
+                mod, _ = fake_ytdlp(INFO)
+                error = OSError(code, os.strerror(code))
+
+                def broken(self, url, download=True, error=error, wrap=wrap):
+                    if wrap:
+                        raise RuntimeError("ERROR: unable to write data") from error
+                    raise error
+
+                mod.YoutubeDL.extract_info = broken
+                with self.assertRaises(UserError, msg=str(code)) as cm:
+                    self.run_download(mod)
+                self.assertEqual(str(cm.exception), download.NOT_SAVED, str(code))
+
     def test_a_proxy_or_transport_failure_by_class_name_is_the_network_sentence(self):
         class ProxyError(Exception):
             pass

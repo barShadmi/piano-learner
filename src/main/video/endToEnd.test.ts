@@ -38,6 +38,7 @@ describe.skipIf(!python || !existsSync(script))('a video of a known song, read b
       const found = built.song.notes.map((n) => `${n.pitch}:${n.hand}:${n.start}:${n.duration}`).sort()
       const truth = made.song.map(([pitch, start, length, hand]) => `${pitch}:${hand}:${start}:${length}`).sort()
       expect(found).toEqual(truth)
+      for (const n of built.song.notes) expect(n.confidence, `note ${n.pitch} at beat ${n.start}`).toBe(1)
       expect(built.quality).toBeGreaterThan(0.5)
     } finally {
       await helper.stop()
