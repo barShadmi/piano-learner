@@ -11,7 +11,7 @@ import Keyboard from '../keyboard/Keyboard'
 import SheetView from '../sheet/SheetView'
 import { useWindowHeight } from '../useWindowHeight'
 import styles from './Play.module.css'
-import { EARLY_LINE, FIRST_TIME_LINE, firstTimeShown, loopLegend, NO_KEYS_LINE, noPianoText, waitedKeys, waitingText } from './playState'
+import { EARLY_LINE, FIRST_TIME_LINE, firstTimeShown, loopLegend, NO_KEYS_LINE, noPianoText, videoAdvice, waitedKeys, waitingText } from './playState'
 import PlayControls from './PlayControls'
 import { stepNoteText } from '../../../shared/practice'
 import { finishAnnouncement, type StepAction } from '../../../shared/score'
@@ -281,7 +281,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           {song.source.kind === 'video' ? (
             <>
               {' '}
-              <span id="play-hint-video">Start with one hand, in Learn, at 60%.</span>
+              <span id="play-hint-video">{videoAdvice(tempo.percent)}</span>
             </>
           ) : null}
         </p>
@@ -321,7 +321,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
                 ? EARLY_LINE
                 : blocked !== undefined && !pianoConnected
                   ? noPianoText(blocked)
-                  : firstTimeShown({ savedSetting, started })
+                  : firstTimeShown({ savedSetting, started }) && song.source.kind !== 'video'
                     ? FIRST_TIME_LINE
                     : view.status}
           {/* A step note that comes up during a run is said here, with the status; the finish announcement has its own. */}

@@ -448,7 +448,11 @@
 
 /* Zoomed in, the picture is three times as wide inside a window that scrolls, so the keys line is easier to place. */
 .zoomWindow {
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: auto;
+  padding-inline: var(--space-5);
+  scroll-padding: var(--space-5);
+  box-sizing: border-box;
   width: 100%;
   max-height: calc(var(--space-9) * 3);
   border-radius: var(--radius-2);

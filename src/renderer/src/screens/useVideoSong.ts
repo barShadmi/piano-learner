@@ -29,8 +29,11 @@ function baseOf(draft: Draft): VideoBase | undefined {
 }
 
 // The words said after a change, from what the new run really has.
-function wordsFor(patch: VideoSettings, run: VideoRunDraft): string {
-  if (patch.bpm !== undefined) return `Speed is now ${run.bpm} beats a minute.`
+function wordsFor(patch: VideoSettings, run: VideoRunDraft, before: number): string {
+  if (patch.bpm !== undefined) {
+    if (run.bpm === before) return 'Note lengths kept as they are.'
+    return run.bpm > before ? 'Notes are now twice as long.' : 'Notes are now half as long.'
+  }
   if (patch.beatsPerBar !== undefined) return `Bars now have ${run.beatsPerBar} beats.`
   if (patch.pickup !== undefined) return `Pickup is now ${pickupWords(run.pickup).toLowerCase()}.`
   if (patch.keyFifths !== undefined) return `Key is now ${keyWords(run.draft.song.keyFifths)}.`
@@ -44,6 +47,8 @@ export interface VideoView {
   pickup: number
   keyFifths: number
   usingGuess: boolean
+  /** Bar said "keep them" about the note lengths. */
+  tempoKept: boolean
   /** Sharp or flat of each black key note, by id. */
   spelling: Record<string, Spelling>
   /** The video time of beat 0 and the tempo: what the pictures depend on. */
@@ -58,12 +63,13 @@ interface Options {
   history: History<Draft> | null
   /** Puts a new draft in the history (and clears what pointed into the old one). */
   onReplace: (next: Draft) => void
-  setMessage: (text: string) => void
 }
 
-export function useVideoSong({ scanId, isVideo, root, history, onReplace, setMessage }: Options) {
+export function useVideoSong({ scanId, isVideo, root, history, onReplace }: Options) {
   const [details, setDetails] = useState<VideoDetails | null>(null)
   const [made, setMade] = useState<ReadonlyMap<Song, VideoState>>(new Map())
+  // What was said after the last change, and the song it was said about: it goes away when the song is another one.
+  const [said, setSaid] = useState<{ text: string; song: Song } | undefined>(undefined)
   const [pending, setPending] = useState<{ settings: VideoSettings; patch: VideoSettings } | undefined>(undefined)
   // The timing the main side has been told about. The pictures wait for it.
   const [told, setTold] = useState<string | undefined>(undefined)
@@ -117,7 +123,15 @@ export function useVideoSong({ scanId, isVideo, root, history, onReplace, setMes
     let draft = next.draft
     if (sameBars(next.draft.song, state.baseline.song)) {
       // Only the key (or nothing) differs: Bar's edits stay.
-      draft = { ...present, song: { ...present.song, keyFifths: next.draft.song.keyFifths } }
+      // The black keys are spelled again for the new key (a note Bar moved to another key loses its spelling).
+      const again = new Map(next.draft.song.notes.map((n) => [n.id, n]))
+      const notesAgain = present.song.notes.map((n) => {
+        const fresh = again.get(n.id)
+        const kept = { ...n }
+        delete kept.spelling
+        return fresh && fresh.pitch === n.pitch && fresh.spelling !== undefined ? { ...kept, spelling: fresh.spelling } : kept
+      })
+      draft = { ...present, song: { ...present.song, keyFifths: next.draft.song.keyFifths, notes: notesAgain } }
     } else if (edited && !force) {
       setPending({ settings, patch })
       return
@@ -125,7 +139,7 @@ export function useVideoSong({ scanId, isVideo, root, history, onReplace, setMes
     setPending(undefined)
     setMade((old) => new Map(old).set(draft.song, nextState))
     onReplace(draft)
-    setMessage(wordsFor(patch, next))
+    setSaid({ text: wordsFor(patch, next, state.run.bpm), song: draft.song })
   }
 
   const settings = state?.run.settings ?? {}
@@ -137,10 +151,14 @@ export function useVideoSong({ scanId, isVideo, root, history, onReplace, setMes
       (patch.pickup === undefined || patch.pickup === state.run.pickup) &&
       (patch.keyFifths === undefined || patch.keyFifths === state.run.draft.song.keyFifths))
   const change = (patch: VideoSettings): void => {
-    if (!same(patch)) run({ ...settings, ...patch }, patch, false)
+    if (same(patch)) return
+    const next = { ...settings, ...patch }
+    // Choosing note lengths with a button is not "keep them".
+    if (patch.bpm !== undefined) delete next.tempoKept
+    run(next, patch, false)
   }
   const keepTempo = (): void => {
-    if (state) run({ ...settings, bpm: state.run.bpm }, { bpm: state.run.bpm }, false)
+    if (state) run({ ...settings, bpm: state.run.bpm, tempoKept: true }, { bpm: state.run.bpm }, false)
   }
   const reset = (): void => run({}, {}, false)
   const confirm = (): void => {
@@ -155,6 +173,7 @@ export function useVideoSong({ scanId, isVideo, root, history, onReplace, setMes
     pickup: state.run.pickup,
     keyFifths: state.run.draft.song.keyFifths,
     usingGuess: settingsAreGuess(state.run.settings),
+    tempoKept: state.run.settings.tempoKept === true,
     spelling: state.run.result.spelling,
     timing: `${state.run.result.startS}|${state.run.bpm}`
   }
@@ -196,6 +215,8 @@ export function useVideoSong({ scanId, isVideo, root, history, onReplace, setMes
     calibration: details?.calibration,
     /** The timing the pictures may use now (the main side has been told); undefined until known. */
     pictureTiming,
+    /** The words about the last change, while the song on the screen is the one it made. */
+    said: said && present && said.song === present.song ? said.text : '',
     pending: pending !== undefined,
     change,
     keepTempo,

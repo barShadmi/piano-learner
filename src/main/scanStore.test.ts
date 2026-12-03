@@ -705,6 +705,15 @@ describe('review draft', () => {
     expect(draft.lines.length).toBeGreaterThan(0)
   })
 
+  it('keeps the flat or sharp spelling of a black key', async () => {
+    const scanId = await createScan(folder)
+    const draft = reviewDraft()
+    draft.song.notes[0] = { ...draft.song.notes[0], pitch: 70, spelling: 'flat' }
+    expect(await saveReviewDraft(folder, scanId, draft)).toEqual({ ok: true })
+    const reply = await readReviewDraft(folder, scanId)
+    expect(reply.ok && reply.draft?.song.notes[0].spelling).toBe('flat')
+  })
+
   it('gives no draft (not an error) when none was saved', async () => {
     const scanId = await createScan(folder)
     expect(await readReviewDraft(folder, scanId)).toEqual({ ok: true, draft: null })

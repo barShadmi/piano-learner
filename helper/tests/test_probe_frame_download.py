@@ -108,7 +108,7 @@ class FrameTests(TempDirCase):
         write_video(p)
         with self.assertRaises(UserError) as cm:
             frame.run({"path": p, "timeS": 99, "out": self.path("f.jpg")}, noop)
-        self.assertEqual(str(cm.exception), "That time is past the end of the video.")
+        self.assertEqual(str(cm.exception), "That time is not inside the video. Move the slider and try again.")
 
     def test_a_bad_time_says_to_move_the_slider(self):
         p = self.path("a.mp4")

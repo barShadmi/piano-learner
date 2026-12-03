@@ -7,11 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_VIDEO_TITLE, type VideoFrameReply, type VideoProbeReply } from '../../../shared/video'
 import VideoCalibrate from './VideoCalibrate'
 import { forgetVideos, rememberCalibration, rememberVideo, videoSession } from './videoSession'
-
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const ID = '0a1b2c3d-0000-4000-8000-0123456789ab'
-const INFO = { width: 2000, height: 1000, fps: 30, frameCount: 3000, durationS: 100 }
+const INFO = {
+  width: 2000,
+  height: 1000,
+  fps: 30,
+  frameCount: 3000,
+  durationS: 100
+}
 
 let root: Root
 let host: HTMLElement
@@ -31,7 +36,13 @@ const originalRect = HTMLElement.prototype.getBoundingClientRect
 beforeEach(() => {
   frames = []
   probes = []
-  frameReply = { ok: true, data: new Uint8Array([1, 2, 3]), width: 1000, height: 500, scale: 0.5 }
+  frameReply = {
+    ok: true,
+    data: new Uint8Array([1, 2, 3]),
+    width: 1000,
+    height: 500,
+    scale: 0.5
+  }
   probeReply = { ok: true, ...INFO }
   clickColour = [200, 30, 30]
   frameGate = undefined
@@ -39,7 +50,11 @@ beforeEach(() => {
   clears = 0
   lastRead = undefined
   forgetVideos()
-  rememberVideo(ID, { title: 'Canon', source: { fileName: 'canon.mp4' }, info: INFO })
+  rememberVideo(ID, {
+    title: 'Canon',
+    source: { fileName: 'canon.mp4' },
+    info: INFO
+  })
   window.location.hash = `#/video/${ID}`
   ;(globalThis as unknown as { createImageBitmap: unknown }).createImageBitmap = () =>
     Promise.resolve({ width: 1000, height: 500, close: () => {} })
@@ -67,7 +82,17 @@ beforeEach(() => {
     )
   } as unknown as typeof HTMLCanvasElement.prototype.getContext
   HTMLElement.prototype.getBoundingClientRect = function () {
-    return { left: 0, top: 0, width: 500, height: 250, right: 500, bottom: 250, x: 0, y: 0, toJSON: () => ({}) }
+    return {
+      left: 0,
+      top: 0,
+      width: 500,
+      height: 250,
+      right: 500,
+      bottom: 250,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    }
   }
   ;(window as unknown as { pianoLearner: unknown }).pianoLearner = {
     video: {
@@ -180,7 +205,10 @@ describe('Video calibration: the picture', () => {
 
   it('says in plain words when the video is gone, with a way back', async () => {
     forgetVideos()
-    probeReply = { ok: false, error: 'That video is not available any more. Choose it again.' }
+    probeReply = {
+      ok: false,
+      error: 'That video is not available any more. Choose it again.'
+    }
     await show()
     expect(status()).toBe('That video is not available any more. Choose it again.')
     expect(host.querySelector('a[href="#/video"]')).not.toBeNull()
@@ -224,10 +252,10 @@ describe('Video calibration: the keyboard box', () => {
     expect(css).toMatch(/\.handle \{[^}]*height:\s*44px/)
   })
 
-  it('spreads the top and bottom handles at a third and two thirds so a short box keeps them apart', async () => {
+  it('spreads the top and bottom handles at 40% and 60% so both stay inside the zoom window and a short box keeps them apart', async () => {
     await show()
-    expect(parseFloat(slider('Keyboard top edge').style.left)).toBeCloseTo(33.33, 1)
-    expect(parseFloat(slider('Keyboard bottom edge').style.left)).toBeCloseTo(66.67, 1)
+    expect(parseFloat(slider('Keyboard top edge').style.left)).toBeCloseTo(40, 1)
+    expect(parseFloat(slider('Keyboard bottom edge').style.left)).toBeCloseTo(60, 1)
   })
 
   it('says each edge in words for a screen reader', async () => {
@@ -330,6 +358,59 @@ describe('Video calibration: zoom in on the keys', () => {
     expect(slider('Keyboard top edge').getAttribute('aria-valuenow')).toBe('399')
   })
 
+  it('leaves room at the sides of the zoom window and scrolls both ways', async () => {
+    const css = readFileSync(join(process.cwd(), 'src/renderer/src/screens/VideoCalibrate.module.css'), 'utf8')
+    const rule = /\.zoomWindow \{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(rule).toContain('padding-inline: var(--space-5)')
+    expect(rule).toContain('scroll-padding')
+    expect(rule).toContain('overflow-x: auto')
+    expect(rule).toContain('overflow-y: auto')
+    expect(rule).not.toContain('overflow-y: hidden')
+  })
+
+  it('brings the box to the middle again when the window is resized', async () => {
+    const callbacks: Array<() => void> = []
+    ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      constructor(cb: () => void) {
+        callbacks.push(cb)
+      }
+      observe(): void {}
+      disconnect(): void {}
+    }
+    const sizes = { w: 400, h: 300 }
+    const cw = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+    const ch = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.hasAttribute('data-stage') ? 3000 : sizes.w
+      }
+    })
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.hasAttribute('data-stage') ? 1500 : sizes.h
+      }
+    })
+    try {
+      await show()
+      await act(async () => input('Zoom in on the keys').click())
+      const view = host.querySelector('[data-zoom-window]') as HTMLElement
+      const first = { left: view.scrollLeft, top: view.scrollTop }
+      sizes.w = 800
+      sizes.h = 150
+      await act(async () => callbacks.forEach((cb) => cb()))
+      expect(view.scrollLeft).not.toBe(first.left)
+      expect(first.top).toBeGreaterThan(0)
+    } finally {
+      delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver
+      if (cw) Object.defineProperty(HTMLElement.prototype, 'clientWidth', cw)
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth
+      if (ch) Object.defineProperty(HTMLElement.prototype, 'clientHeight', ch)
+      else delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight
+    }
+  })
+
   it('uses tokens only and 44 pixels to hit', async () => {
     const css = readFileSync(join(process.cwd(), 'src/renderer/src/screens/VideoCalibrate.module.css'), 'utf8')
     expect(css).toMatch(/\.zoomToggle \{[^}]*min-height:\s*44px/)
@@ -376,7 +457,9 @@ describe('Video calibration: the hand colours', () => {
     await clickPicture(100, 100)
     const swatch = host.querySelector('[data-hand="right"]') as HTMLElement
     expect(swatch.textContent).toBe('Right hand. This is the colour in the video.')
-    expect(text()).toContain('In the app the right hand is always blue and the left hand orange. The squares show the colours in the video.')
+    expect(text()).toContain(
+      'Press a button, then click a falling note of that hand. The hands need two different colours. (In the app, right is always blue and left orange.)'
+    )
     expect(swatch.querySelector('span[style]')?.getAttribute('style')).toContain('rgb(200, 30, 30)')
     expect(button('Pick the right hand colour')?.getAttribute('aria-pressed')).toBe('false')
   })
@@ -430,13 +513,21 @@ describe('Video calibration: the words and the theme', () => {
   })
 
   it('says in plain words when the video is small', async () => {
-    rememberVideo(ID, { title: 'Canon', source: { fileName: 'canon.mp4' }, info: { ...INFO, height: 480 } })
+    rememberVideo(ID, {
+      title: 'Canon',
+      source: { fileName: 'canon.mp4' },
+      info: { ...INFO, height: 480 }
+    })
     await show()
     expect(text()).toContain('This video is small (480 pixels high), so the keys and notes may be hard to read.')
   })
 
   it('says nothing about size for a video of 720 pixels or more', async () => {
-    rememberVideo(ID, { title: 'Canon', source: { fileName: 'canon.mp4' }, info: { ...INFO, height: 720 } })
+    rememberVideo(ID, {
+      title: 'Canon',
+      source: { fileName: 'canon.mp4' },
+      info: { ...INFO, height: 720 }
+    })
     await show()
     expect(text()).not.toContain('This video is small')
   })
@@ -462,7 +553,9 @@ describe('Video calibration: picking a colour with the keyboard', () => {
     await act(async () => button('Pick the right hand colour')!.click())
     expect(cross()).not.toBeNull()
     expect(document.activeElement).toBe(cross())
-    expect(text()).toContain('Right hand: click a falling note in the picture, or move the cross onto one with the arrow keys and press Enter.')
+    expect(text()).toContain(
+      'Right hand: click a falling note in the picture, or move the cross onto one with the arrow keys and press Enter.'
+    )
     expect(cross()?.getAttribute('aria-label')).toContain('press Enter')
   })
 
@@ -630,7 +723,10 @@ describe('Video calibration: the help and the words', () => {
     // Preset labels stay on one line, all four in one row.
     expect(rule('choice')).toContain('white-space: nowrap')
     expect(rule('presets')).toContain('repeat(4')
-    expect(text()).not.toContain('Check: each C label')
+    expect(text()).toContain(
+      'Check: each C label should sit on the white key just left of a pair of black keys, and the thin lines should match the key edges. If they drift apart, choose another number of keys or move the box.'
+    )
+    expect(text().indexOf('Check: each C label')).toBeLessThan(text().indexOf('That is 88 keys.'))
     // The two key fields are always on the screen, outside the closed help box.
     const details = host.querySelector('details') as HTMLDetailsElement
     expect(details.open).toBe(false)

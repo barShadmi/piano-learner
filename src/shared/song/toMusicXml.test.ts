@@ -549,3 +549,21 @@ describe('songToMusicXml: flatPitches', () => {
     expect(xml).toContain('<step>A</step><alter>1</alter><octave>4</octave>')
   })
 })
+
+describe('songToMusicXml: note spelling', () => {
+  it('writes Bb after A in C major when the note says flat', () => {
+    const song = makeSong([note(69, 0, 1), note(70, 1, 1, { spelling: 'flat' })])
+    const { xml } = songToMusicXml(song)
+    expect(xml).toContain('<step>B</step><alter>-1</alter><octave>4</octave>')
+  })
+
+  it('writes a sharp when the note says sharp, even in a flat key', () => {
+    const song = makeSong([note(70, 0, 1, { spelling: 'sharp' })], { keyFifths: -2 })
+    expect(songToMusicXml(song).xml).toContain('<step>A</step><alter>1</alter><octave>4</octave>')
+  })
+
+  it('uses the key signature when the note has no spelling', () => {
+    const song = makeSong([note(70, 0, 1)], { keyFifths: -2 })
+    expect(songToMusicXml(song).xml).toContain('<step>B</step><alter>-1</alter><octave>4</octave>')
+  })
+})

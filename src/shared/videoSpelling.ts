@@ -28,9 +28,10 @@ export function spellBlackKeys(notes: Note[], keyFifths: number): Record<string,
       if (!BLACK.includes(n.pitch % 12)) return
       const before = neighbour(pitches, i, -1)
       const after = neighbour(pitches, i, 1)
-      // Coming up to it: a sharp. Coming down to it: a flat. With nothing before, the way it leaves says the same.
-      if (before !== undefined) out[n.id] = before < n.pitch ? 'sharp' : 'flat'
-      else if (after !== undefined) out[n.id] = after > n.pitch ? 'sharp' : 'flat'
+      // Where it goes decides when the next note is a semitone or a tone away: up is a sharp, down is a flat.
+      // Otherwise the way it was reached decides, and with nothing before it, a sharp.
+      if (after !== undefined && Math.abs(after - n.pitch) <= 2) out[n.id] = after > n.pitch ? 'sharp' : 'flat'
+      else if (before !== undefined) out[n.id] = before < n.pitch ? 'sharp' : 'flat'
       else out[n.id] = 'sharp'
     })
   }

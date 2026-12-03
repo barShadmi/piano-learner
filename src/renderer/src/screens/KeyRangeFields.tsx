@@ -72,6 +72,9 @@ export default function KeyRangeFields({ firstText, lastText, first, last, range
           </details>
         </div>
       </fieldset>
+      <p className={styles.hint}>
+        Check: each C label should sit on the white key just left of a pair of black keys, and the thin lines should match the key edges. If they drift apart, choose another number of keys or move the box.
+      </p>
       {first !== undefined && last !== undefined && rangeOk ? <p className={styles.hint}>That is {last - first + 1} keys.</p> : null}
     </>
   )

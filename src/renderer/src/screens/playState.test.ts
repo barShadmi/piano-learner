@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { leadInEnd, loopAriaLabel, loopLabel, loopLegend, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, NO_KEYS_LINE, FIRST_TIME_LINE, waitedKeys, SILENT_END_LINE } from './playState'
+import { leadInEnd, loopAriaLabel, loopLabel, loopLegend, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, NO_KEYS_LINE, FIRST_TIME_LINE, videoAdvice, waitedKeys, SILENT_END_LINE } from './playState'
 
 describe('loopLabel and loopLegend', () => {
   it('reads Loop: off when the loop is off, whatever the range', () => {
@@ -287,5 +287,16 @@ describe('waitedKeys', () => {
   })
   it('is empty when nothing is waited for', () => {
     expect(waitedKeys([], [], 0).lit.size).toBe(0)
+  })
+})
+
+describe('videoAdvice', () => {
+  it('says the song starts slow, with the real speed', () => {
+    expect(videoAdvice(50)).toBe('New song from a video: choose Hands: Right, then press Learn. It starts slow, at 50%.')
+    expect(videoAdvice(60)).toBe('New song from a video: choose Hands: Right, then press Learn. It starts slow, at 60%.')
+  })
+
+  it('does not say slow when the speed was raised', () => {
+    expect(videoAdvice(100)).toBe('New song from a video: choose Hands: Right, then press Learn. The speed is 100%. Try 60% or less first.')
   })
 })

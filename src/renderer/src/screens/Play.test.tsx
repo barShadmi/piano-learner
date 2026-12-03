@@ -2246,7 +2246,7 @@ describe('the other hand as a backing track', () => {
 })
 
 describe('advice for a song read from a video', () => {
-  const ADVICE = 'Start with one hand, in Learn, at 60%.'
+  const ADVICE = 'New song from a video: choose Hands: Right, then press Learn. It starts slow, at 50%.'
   const openAs = async (source: Song['source']): Promise<void> => {
     const song = { ...(JSON.parse(JSON.stringify(sampleJson)) as Song), source }
     ;(window as unknown as { pianoLearner: { songs: unknown } }).pianoLearner.songs = { get: () => Promise.resolve({ ok: true, song }) }
@@ -2261,6 +2261,20 @@ describe('advice for a song read from a video', () => {
     expect(text().split(ADVICE)).toHaveLength(2)
     expect(host.querySelector('#play-hint-video')?.textContent).toBe(ADVICE)
     expect(host.querySelector('#play-hint-video')?.closest('p')?.textContent).toContain('Learn: waits for you.')
+  })
+
+  it('says the real speed, and does not say it starts slow when the speed is high', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    await openAs({ kind: 'video', fileName: 'clip.mp4' })
+    expect(host.querySelector('#play-hint-video')?.textContent).toBe(
+      'New song from a video: choose Hands: Right, then press Learn. The speed is 100%. Try 60% or less first.'
+    )
+  })
+
+  it('shows the advice once: the first-time line is hidden for a video song', async () => {
+    await openAs({ kind: 'video', fileName: 'clip.mp4' })
+    expect(text()).not.toContain('New? Choose Hands')
+    expect(text()).not.toContain('Start with one hand')
   })
 
   it('shows no advice for a song from a sheet, a file or the sample', async () => {

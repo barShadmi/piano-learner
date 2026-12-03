@@ -87,6 +87,29 @@ function newId(): string {
   return globalThis.crypto.randomUUID()
 }
 
+/**
+ * Time to the next start of the same hand, per note (Infinity for the last one): sorted unique starts per hand,
+ * then a binary search for the next larger one.
+ */
+export function nextSameHandGaps(placed: ReadonlyArray<{ hand: Hand; start: number }>): number[] {
+  const gaps = placed.map(() => Infinity)
+  for (const hand of ['left', 'right'] as const) {
+    const starts = [...new Set(placed.filter((p) => p.hand === hand).map((p) => p.start))].sort((a, b) => a - b)
+    placed.forEach((p, i) => {
+      if (p.hand !== hand) return
+      let low = 0
+      let high = starts.length
+      while (low < high) {
+        const mid = (low + high) >> 1
+        if (starts[mid] > p.start) high = mid
+        else low = mid + 1
+      }
+      if (low < starts.length) gaps[i] = starts[low] - p.start
+    })
+  }
+  return gaps
+}
+
 export function songFromVideoNotes(
   input: VideoNote[],
   options: VideoSongOptions,
@@ -171,21 +194,8 @@ export function songFromVideoNotes(
     }
   }
 
-  // Time to the next start of the same hand: sorted unique starts, then a binary search for the next larger one.
-  for (const hand of ['left', 'right'] as const) {
-    const starts = [...new Set(placed.filter((p) => p.hand === hand).map((p) => p.start))].sort((a, b) => a - b)
-    for (const p of placed) {
-      if (p.hand !== hand) continue
-      let low = 0
-      let high = starts.length
-      while (low < high) {
-        const mid = (low + high) >> 1
-        if (starts[mid] > p.start) high = mid
-        else low = mid + 1
-      }
-      if (low < starts.length) p.gap = starts[low] - p.start
-    }
-  }
+  const gaps = nextSameHandGaps(placed)
+  placed.forEach((p, i) => (p.gap = gaps[i]))
 
   assignLengths(placed, beatS)
 
@@ -245,6 +255,8 @@ export function songFromVideoNotes(
     overrides.keyFifths !== undefined && Number.isInteger(overrides.keyFifths)
       ? Math.max(-7, Math.min(7, overrides.keyFifths))
       : guessedKey
+  const spelling = spellBlackKeys(finished, keyFifths)
+  for (const n of finished) if (spelling[n.id] !== undefined) n.spelling = spelling[n.id]
   const song: Song = {
     formatVersion: 1,
     id: options.id ?? newId(),
@@ -267,7 +279,7 @@ export function songFromVideoNotes(
     quality,
     startS: t0 - shiftBeats * beatS,
     tempoUnsure: fixedBpm === undefined && tempoDoubtful(bpm, quality),
-    spelling: spellBlackKeys(finished, keyFifths),
+    spelling,
     guess
   }
 }

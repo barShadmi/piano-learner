@@ -95,6 +95,7 @@ let host: HTMLElement
 let notes = scanNotes()
 let details: VideoDetails | null
 let savedDraft: Draft
+let sentDrafts: Draft[]
 let settingsSaved: VideoSettingsInput[]
 let frameCalls: Array<{ scanId: string; beat: number }>
 let frameReply: VideoScanFrameReply
@@ -117,6 +118,7 @@ beforeEach(() => {
   osmd.drawings = 0
   osmd.rules = []
   settingsSaved = []
+  sentDrafts = []
   frameCalls = []
   frameReply = FRAME
   settingsGate = undefined
@@ -127,7 +129,10 @@ beforeEach(() => {
   ;(window as unknown as { pianoLearner: unknown }).pianoLearner = {
     scans: {
       review: async (): Promise<ReviewReadReply> => ({ ok: true, draft: savedDraft, video: true }),
-      saveReview: (): Promise<ReviewSaveReply> => Promise.resolve({ ok: true }),
+      saveReview: (_scanId: string, draft: Draft): Promise<ReviewSaveReply> => {
+        sentDrafts.push(draft)
+        return Promise.resolve({ ok: true })
+      },
       lineImage: () => Promise.resolve({ ok: false, error: 'no' })
     },
     scanner: { result: () => Promise.resolve({ ok: true, result: null, running: false }) },
@@ -166,7 +171,8 @@ async function show() {
 }
 
 const text = (): string => host.textContent ?? ''
-const nameOf = (el: Element): string => el.getAttribute('aria-label') ?? el.textContent ?? ''
+// The tick on a pressed button is hidden from screen readers, so it is not part of the name.
+const nameOf = (el: Element): string => el.getAttribute('aria-label') ?? (el.textContent ?? '').replace(/^✓/, '')
 const button = (name: string): HTMLButtonElement | undefined => [...host.querySelectorAll('button')].find((b) => nameOf(b) === name)
 const click = (name: string) =>
   act(async () => {
@@ -187,16 +193,23 @@ const lineButton = (n: number): HTMLButtonElement | undefined =>
   [...host.querySelectorAll<HTMLButtonElement>('nav[aria-label="Lines"] button')].find((b) => (b.textContent ?? '').startsWith(`Line ${n}`))
 const lastSettings = (): VideoSettingsInput | undefined => settingsSaved.at(-1)
 const settingsBox = (): Element | null => host.querySelector('[aria-labelledby="song-settings-title"]')
-const speedText = (): string => settingsBox()?.querySelector('[aria-label="Speed"] p')?.textContent ?? ''
+// "100 beats a minute", with "(not sure)" when the box says so.
+const speedText = (): string => {
+  const words = settingsBox()?.querySelector('[aria-label="Note lengths"] p')?.textContent ?? ''
+  const found = /(\d+) beats a minute(, not sure)?/.exec(words)
+  return found ? `${found[1]} beats a minute${found[2] ? ' (not sure)' : ''}` : words
+}
+// What the settings box said after the last change.
+const said = (): string => settingsBox()?.querySelector('[role="status"]')?.textContent ?? ''
 
 describe('Song settings in the review of a video song', () => {
   it('shows the settings the app found, with labelled controls', async () => {
     await show()
     expect(settingsBox()).not.toBeNull()
-    expect(host.querySelector('#song-settings-title')?.textContent).toBe('Song settings')
+    expect(host.querySelector('#song-settings-title')?.textContent).toBe('Song settings: 100 beats a minute, 4/4, no pickup, F major or D minor, 1 flat')
     expect(speedText()).toBe('100 beats a minute')
-    expect(button('4/4')?.getAttribute('aria-pressed')).toBe('true')
-    expect(select('Pickup').value).toBe('0')
+    expect(button('4 beats (4/4)')?.getAttribute('aria-pressed')).toBe('true')
+    expect(select('Notes before bar 1 (pickup)').value).toBe('0')
     // The app heard a B flat in the tune, so it guessed F major (one flat).
     expect(select('Key').value).toBe('-1')
     expect(button("Use the app's guess")?.getAttribute('aria-disabled')).toBe('true')
@@ -226,7 +239,7 @@ describe('Song settings in the review of a video song', () => {
   describe('undo and redo with fewer lines', () => {
     it('keep a line on the screen when the line that was shown is gone', async () => {
       await show()
-      await click('Double speed')
+      await click('Make notes twice as long')
       const lines = host.querySelectorAll('nav[aria-label="Lines"] button').length
       await act(async () => lineButton(lines)?.click())
       await click('Undo')
@@ -242,30 +255,33 @@ describe('Song settings in the review of a video song', () => {
   })
 
   describe('speed', () => {
-    it('Double speed makes the notes again at twice the speed number, keeps it, and says so', async () => {
+    it('Make notes twice as long makes the notes again at twice the speed number, keeps it, and says so', async () => {
       await show()
       const before = chips()
-      await click('Double speed')
+      await click('Make notes twice as long')
       expect(speedText()).toBe('200 beats a minute')
       expect(lastSettings()).toMatchObject({ scanId: SCAN, settings: { bpm: 200 }, bpm: 200 })
       expect(lastSettings()?.startS).toBeCloseTo(runVideoDraft(notes, BASE, { bpm: 200 }).result.startS, 9)
-      expect(status()).toBe('Speed is now 200 beats a minute.')
+      expect(said()).toBe('Notes are now twice as long.')
+      expect(status()).toBe('')
       expect(chips()).not.toEqual(before)
       expect(button("Use the app's guess")?.getAttribute('aria-disabled')).not.toBe('true')
     })
 
-    it('Half speed halves it', async () => {
+    it('Make notes half as long halves it', async () => {
       await show()
-      await click('Half speed')
+      await click('Make notes half as long')
       expect(speedText()).toBe('50 beats a minute')
+      expect(said()).toBe('Notes are now half as long.')
       expect(lastSettings()?.settings).toEqual({ bpm: 50 })
     })
 
     it('Undo brings back the speed together with the notes, and the old settings are kept again', async () => {
       await show()
       const before = chips()
-      await click('Double speed')
+      await click('Make notes twice as long')
       await click('Undo')
+      expect(said()).toBe('')
       expect(speedText()).toBe('100 beats a minute')
       expect(chips()).toEqual(before)
       expect(lastSettings()).toMatchObject({ settings: {}, bpm: 100 })
@@ -279,21 +295,21 @@ describe('Song settings in the review of a video song', () => {
     it('3/4 makes bars of three beats and keeps the choice', async () => {
       await show()
       const lines = host.querySelectorAll('nav[aria-label="Lines"] button').length
-      await click('3/4')
-      expect(button('3/4')?.getAttribute('aria-pressed')).toBe('true')
-      expect(button('4/4')?.getAttribute('aria-pressed')).toBe('false')
+      await click('3 beats (3/4)')
+      expect(button('3 beats (3/4)')?.getAttribute('aria-pressed')).toBe('true')
+      expect(button('4 beats (4/4)')?.getAttribute('aria-pressed')).toBe('false')
       expect(lastSettings()?.settings).toEqual({ beatsPerBar: 3 })
-      expect(status()).toBe('Bars now have 3 beats.')
+      expect(said()).toBe('Bars now have 3 beats.')
       // Eight bars of 4/4 are 32 beats: in 3/4 that needs more bars, so more lines.
       expect(host.querySelectorAll('nav[aria-label="Lines"] button').length).toBeGreaterThan(lines)
     })
 
     it('a pickup moves the notes in the bars, says it in words and keeps the choice', async () => {
       await show()
-      await choose(select('Pickup'), '8')
-      expect(select('Pickup').value).toBe('8')
+      await choose(select('Notes before bar 1 (pickup)'), '8')
+      expect(select('Notes before bar 1 (pickup)').value).toBe('8')
       expect(lastSettings()?.settings).toEqual({ pickup: 8 })
-      expect(status()).toBe('Pickup is now 2 beats.')
+      expect(said()).toBe('Pickup is now 2 beats.')
     })
 
     it('a key names it in words and keeps the choice, and keeps the notes Bar changed', async () => {
@@ -304,7 +320,7 @@ describe('Song settings in the review of a video song', () => {
       expect(edited.some((c) => c.startsWith('C♯5') || c.startsWith('Db5'))).toBe(true)
       await choose(select('Key'), '-2')
       expect(lastSettings()?.settings).toEqual({ keyFifths: -2 })
-      expect(status()).toBe('Key is now B♭ major, 2 flats.')
+      expect(said()).toBe('Key is now B♭ major or G minor, 2 flats.')
       expect(host.querySelector('[role="alert"]')).toBeNull()
       // The edit is still there; only the black key's name follows the key.
       expect(chips().some((c) => c.startsWith('Db5'))).toBe(true)
@@ -312,7 +328,7 @@ describe('Song settings in the review of a video song', () => {
 
     it('says a choice that changes nothing, with no new run', async () => {
       await show()
-      await choose(select('Pickup'), '0')
+      await choose(select('Notes before bar 1 (pickup)'), '0')
       expect(settingsSaved).toEqual([])
     })
   })
@@ -320,13 +336,13 @@ describe('Song settings in the review of a video song', () => {
   describe('use the app\'s guess', () => {
     it('puts every choice back, and Undo brings the choices back', async () => {
       await show()
-      await click('Double speed')
-      await click('3/4')
+      await click('Make notes twice as long')
+      await click('3 beats (3/4)')
       await click("Use the app's guess")
       expect(speedText()).toBe('100 beats a minute')
-      expect(button('4/4')?.getAttribute('aria-pressed')).toBe('true')
+      expect(button('4 beats (4/4)')?.getAttribute('aria-pressed')).toBe('true')
       expect(lastSettings()?.settings).toEqual({})
-      expect(status()).toBe("Using the app's guess again.")
+      expect(said()).toBe("Using the app's guess again.")
       expect(button("Use the app's guess")?.getAttribute('aria-disabled')).toBe('true')
       await click('Undo')
       expect(speedText()).toBe('200 beats a minute')
@@ -344,7 +360,7 @@ describe('Song settings in the review of a video song', () => {
       await show()
       await edit()
       const edited = chips()
-      await click('Double speed')
+      await click('Make notes twice as long')
       expect(host.querySelector('[role="alert"]')?.textContent).toContain('You changed some notes by hand.')
       expect(settingsSaved).toEqual([])
       expect(chips()).toEqual(edited)
@@ -354,11 +370,32 @@ describe('Song settings in the review of a video song', () => {
       expect(speedText()).toBe('100 beats a minute')
     })
 
+    it('Keep my changes puts focus back on the control that started the change', async () => {
+      await show()
+      await edit()
+      const starter = button('Make notes twice as long')!
+      await act(async () => starter.focus())
+      await click('Make notes twice as long')
+      expect(document.activeElement).toBe(button('Keep my changes'))
+      await click('Keep my changes')
+      expect(document.activeElement).toBe(starter)
+    })
+
+    it('Change and drop my changes puts focus back on the control that started the change', async () => {
+      await show()
+      await edit()
+      const starter = button('Make notes twice as long')!
+      await act(async () => starter.focus())
+      await click('Make notes twice as long')
+      await click('Change and drop my changes')
+      expect(document.activeElement).toBe(starter)
+    })
+
     it('Change and drop my changes makes the notes again, and Undo brings the edits back', async () => {
       await show()
       await edit()
       const edited = chips()
-      await click('Double speed')
+      await click('Make notes twice as long')
       await click('Change and drop my changes')
       expect(host.querySelector('[role="alert"]')).toBeNull()
       expect(speedText()).toBe('200 beats a minute')
@@ -371,7 +408,7 @@ describe('Song settings in the review of a video song', () => {
 
     it('does not ask when nothing was changed by hand', async () => {
       await show()
-      await click('Double speed')
+      await click('Make notes twice as long')
       expect(host.querySelector('[role="alert"]')).toBeNull()
     })
 
@@ -379,21 +416,21 @@ describe('Song settings in the review of a video song', () => {
       await show()
       await edit()
       await click('Undo')
-      await click('Double speed')
+      await click('Make notes twice as long')
       expect(host.querySelector('[role="alert"]')).toBeNull()
     })
 
     it('asks after a restart too, when the saved draft already holds edits', async () => {
       savedDraft = { ...savedDraft, song: { ...savedDraft.song, notes: savedDraft.song.notes.slice(1) } }
       await show()
-      await click('Double speed')
+      await click('Make notes twice as long')
       expect(host.querySelector('[role="alert"]')).not.toBeNull()
     })
 
     it('puts a note picked before back to nothing selected after the notes were made again', async () => {
       await show()
       await act(async () => chip('C5')?.click())
-      await click('Double speed')
+      await click('Make notes twice as long')
       expect(host.querySelector('button[data-chip][aria-pressed="true"]')).toBeNull()
     })
   })
@@ -401,21 +438,44 @@ describe('Song settings in the review of a video song', () => {
   describe('when the app is not sure about the speed', () => {
     beforeEach(() => startWith(messyNotes()))
 
+    it('opens the settings box by itself and asks about the note lengths', async () => {
+      await show()
+      expect(settingsBox()?.querySelector('details')?.open).toBe(true)
+      expect(button('Keep them')).toBeDefined()
+    })
+
     it('says "(not sure)" next to the speed and says it is a guess', async () => {
       await show()
       expect(speedText()).toMatch(/beats a minute \(not sure\)$/)
-      expect(text()).toContain('The speed is only a guess.')
+      expect(text()).toContain('The note lengths are a guess.')
     })
 
-    it('Keep it keeps the speed, stops asking and saves that choice', async () => {
+    it('Keep them keeps the speed, stops asking and saves that choice', async () => {
       await show()
       const before = chips()
       const bpm = runVideoDraft(notes, BASE, {}).bpm
-      await click('Keep it')
-      expect(text()).not.toContain('The speed is only a guess.')
+      await click('Keep them')
+      expect(text()).not.toContain('The note lengths are a guess.')
       expect(speedText()).toBe(`${bpm} beats a minute`)
-      expect(lastSettings()?.settings).toEqual({ bpm })
+      expect(lastSettings()?.settings).toEqual({ bpm, tempoKept: true })
       expect(chips()).toEqual(before)
+    })
+
+    it('does not ask again after the review is opened again with the kept choice', async () => {
+      await show()
+      const bpm = runVideoDraft(notes, BASE, {}).bpm
+      act(() => root.unmount())
+      root = createRoot(host)
+      startWith(messyNotes(), { bpm, tempoKept: true })
+      await show()
+      expect(button('Keep them')).toBeUndefined()
+      expect(settingsBox()?.querySelector('details')?.open).toBe(false)
+    })
+
+    it('asks again when the note lengths were chosen with a button instead of kept', async () => {
+      await show()
+      await click('Make notes twice as long')
+      expect(lastSettings()?.settings.tempoKept).toBeUndefined()
     })
 
     it('keeps the notes Bar changed when the speed is kept', async () => {
@@ -423,7 +483,7 @@ describe('Song settings in the review of a video song', () => {
       await act(async () => host.querySelector<HTMLButtonElement>('button[data-chip]')?.click())
       await click('One key up')
       const edited = chips()
-      await click('Keep it')
+      await click('Keep them')
       expect(host.querySelector('[role="alert"]')).toBeNull()
       expect(chips()).toEqual(edited)
     })
@@ -439,14 +499,27 @@ describe('Song settings in the review of a video song', () => {
       expect(host.querySelector<HTMLInputElement>('section[aria-label="Edit the selected note"] input')?.value).toBe('Bb4')
     })
 
-    it('writes the same flat on the staff in C major, where the key does not decide', async () => {
+    it('writes the black key on the staff as the list names it in C major, where the direction of the tune decides', async () => {
       await show()
       await choose(select('Key'), '0')
       await act(async () => {
         await new Promise((r) => setTimeout(r, 700))
       })
-      expect(osmd.xmls.at(-1)).toContain('<step>B</step><alter>-1</alter><octave>4</octave>')
-      expect(osmd.xmls.at(-1)).not.toContain('<step>A</step><alter>1</alter><octave>4</octave>')
+      expect(chips().some((c) => c.startsWith('A♯4'))).toBe(true)
+      expect(osmd.xmls.at(-1)).toContain('<step>A</step><alter>1</alter><octave>4</octave>')
+      expect(osmd.xmls.at(-1)).not.toContain('<step>B</step><alter>-1</alter><octave>4</octave>')
+    })
+
+    it('writes the notes of the song again with the new key, so the saved song agrees with the screen', async () => {
+      await show()
+      // The tune was guessed in F major (one flat), so its black key is a flat.
+      expect(savedDraft.song.notes.some((n) => n.spelling === 'flat')).toBe(true)
+      await choose(select('Key'), '2')
+      await click('Save to my songs')
+      const sent = sentDrafts.at(-1)!
+      expect(sent.song.keyFifths).toBe(2)
+      expect(sent.song.notes.some((n) => n.spelling === 'flat')).toBe(false)
+      expect(sent.song.notes.some((n) => n.spelling === 'sharp')).toBe(true)
     })
 
     it('follows the key when one is chosen', async () => {
@@ -475,19 +548,19 @@ describe('Song settings in the review of a video song', () => {
       expect(host.querySelector('img')).not.toBeNull()
     })
 
-    it('has Earlier and Later, which ask for the picture one beat before or after the start of the line', async () => {
+    it('has Picture a bit earlier and Picture a bit later, which ask for the picture one beat before or after the start of the line', async () => {
       await show()
       const start = savedDraft.lines[0].startBeat
       expect(frameCalls.at(-1)).toEqual({ scanId: SCAN, beat: start })
-      await click('Later')
+      await click('Picture a bit later')
       expect(frameCalls.at(-1)).toEqual({ scanId: SCAN, beat: start + 1 })
       expect(status()).toBe('The picture is now 1 beat later than the start of the line.')
-      await click('Later')
+      await click('Picture a bit later')
       expect(frameCalls.at(-1)).toEqual({ scanId: SCAN, beat: start + 2 })
       expect(status()).toBe('The picture is now 2 beats later than the start of the line.')
-      await click('Earlier')
-      await click('Earlier')
-      await click('Earlier')
+      await click('Picture a bit earlier')
+      await click('Picture a bit earlier')
+      await click('Picture a bit earlier')
       expect(frameCalls.at(-1)?.beat).toBe(Math.max(0, start - 1))
       expect(status()).toBe('The picture is now 1 beat earlier than the start of the line.')
     })
@@ -495,17 +568,18 @@ describe('Song settings in the review of a video song', () => {
     it('has a way back to the start of the line only after the picture was moved', async () => {
       await show()
       expect(button('Back to the start of the line')).toBeUndefined()
-      await click('Later')
+      await click('Picture a bit later')
       expect(text()).toContain('This is the video 1 beat later than the start of this line.')
       await click('Back to the start of the line')
       expect(text()).toContain('This is the video at the start of this line.')
       expect(status()).toBe('The picture is at the start of the line again.')
       expect(button('Back to the start of the line')).toBeUndefined()
+      expect(document.activeElement).toBe(button('Picture a bit earlier'))
     })
 
     it('keeps the move for the next line, and never asks for a time before the start of the song', async () => {
       await show()
-      await click('Earlier')
+      await click('Picture a bit earlier')
       expect(frameCalls.at(-1)).toEqual({ scanId: SCAN, beat: 0 })
       await act(async () => lineButton(2)?.click())
       expect(frameCalls.at(-1)).toEqual({ scanId: SCAN, beat: savedDraft.lines[1].startBeat - 1 })
@@ -516,7 +590,7 @@ describe('Song settings in the review of a video song', () => {
       const asked = frameCalls.length
       let release: () => void = () => {}
       settingsGate = new Promise((resolve) => (release = resolve))
-      await click('Double speed')
+      await click('Make notes twice as long')
       // The picture waits for the new timing to reach the main side.
       expect(frameCalls).toHaveLength(asked)
       await act(async () => release())
@@ -529,8 +603,8 @@ describe('Song settings in the review of a video song', () => {
       expect(host.querySelector('img')).toBeNull()
       expect(text()).toContain('There is no picture here. The app keeps only the pictures you looked at before, not the whole video.')
       // Bar can still move the picture (a place he looked at before may have one).
-      expect(button('Earlier')).toBeDefined()
-      expect(button('Later')).toBeDefined()
+      expect(button('Picture a bit earlier')).toBeDefined()
+      expect(button('Picture a bit later')).toBeDefined()
     })
   })
 })

@@ -25,11 +25,11 @@ def run(args, progress):
         info = read_info(cap)
         index = int(round(time_s * info["fps"]))
         if index >= info["frameCount"]:
-            raise UserError("That time is past the end of the video.")
+            raise UserError("That time is not inside the video. Move the slider and try again.")
         cap.set(cv2.CAP_PROP_POS_FRAMES, index)
         ok, image = cap.read()
         if not ok or image is None:
-            raise UserError("That time is past the end of the video.")
+            raise UserError("That time is not inside the video. Move the slider and try again.")
     finally:
         cap.release()
 

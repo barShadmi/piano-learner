@@ -6,6 +6,7 @@ import {
   KEY_CHOICES,
   draftFromVideoSong,
   effectivePickup,
+  keyName,
   keyWords,
   pickupWords,
   runVideoDraft,
@@ -195,11 +196,14 @@ describe('words for the settings', () => {
     expect(pickupWords(1)).toBe('1 sixteenth note')
     expect(pickupWords(6)).toBe('6 sixteenth notes')
   })
-  it('names the major key and its sharps or flats', () => {
-    expect(keyWords(0)).toBe('C major, no sharps or flats')
-    expect(keyWords(1)).toBe('G major, 1 sharp')
-    expect(keyWords(-2)).toBe('B♭ major, 2 flats')
-    expect(keyWords(3)).toBe('A major, 3 sharps')
+  it('names both keys that share a signature, with its sharps or flats', () => {
+    expect(keyWords(0)).toBe('C major or A minor, no sharps or flats')
+    expect(keyWords(1)).toBe('G major or E minor, 1 sharp')
+    expect(keyWords(-2)).toBe('B♭ major or G minor, 2 flats')
+    expect(keyWords(3)).toBe('A major or F♯ minor, 3 sharps')
+    expect(keyWords(-7)).toBe('C♭ major or A♭ minor, 7 flats')
+    expect(keyWords(7)).toBe('C♯ major or A♯ minor, 7 sharps')
+    expect(keyName(-2)).toBe('B♭ major')
     expect(KEY_CHOICES).toHaveLength(15)
     expect(KEY_CHOICES[0]).toBe(-7)
     expect(KEY_CHOICES[14]).toBe(7)
@@ -215,6 +219,10 @@ describe('settingsAreGuess', () => {
 })
 
 describe('checkVideoSettings', () => {
+  it('remembers that the note lengths were kept, and refuses anything but true or false', () => {
+    expect(checkVideoSettings({ bpm: 55, tempoKept: true })).toEqual({ bpm: 55, tempoKept: true })
+    expect(checkVideoSettings({ tempoKept: 'yes' })).toBeUndefined()
+  })
   it('keeps only what is allowed', () => {
     expect(checkVideoSettings({ bpm: 120, beatsPerBar: 3, pickup: 2, keyFifths: -1, extra: 'x' })).toEqual({ bpm: 120, beatsPerBar: 3, pickup: 2, keyFifths: -1 })
     expect(checkVideoSettings({})).toEqual({})

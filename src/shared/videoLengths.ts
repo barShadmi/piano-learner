@@ -3,8 +3,11 @@
 // Pure TypeScript: no screen code and no Node APIs.
 import type { Hand } from './song'
 
-/** Note ends in videos come a little early: a note shows about this share of its true length. */
+/** Note ends in videos come a little early: a note shows about this share of its true length (when the video does not say). */
 const SHOWN_LENGTH = 0.9
+/** The usual drawn share measured from a video is kept inside this range. */
+const SHOWN_MIN = 0.5
+const SHOWN_MAX = 1
 /** Note lengths in beats: sixteenth up to two bars. */
 const DURATIONS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8]
 
@@ -70,9 +73,20 @@ interface LengthInput {
   gap: number
 }
 
-/** The old reading of a drawn length: the note shows about SHOWN_LENGTH of its value. */
-function drawnReading(length: number): { duration: number; unsure: boolean } {
-  const wanted = length / SHOWN_LENGTH
+/**
+ * The share of its time to the next note of the same hand that a note is usually drawn in this video
+ * (the median over notes that have a next note, kept between SHOWN_MIN and SHOWN_MAX).
+ */
+function usualShown(notes: LengthInput[]): number {
+  // A note drawn under SHOWN_MIN of the gap is a note followed by a rest, not the video's usual cut.
+  const shares = notes.filter((n) => n.gap !== Infinity && n.gap > 0).map((n) => n.length / n.gap)
+  const m = median(shares.filter((x) => x >= SHOWN_MIN))
+  return m === undefined ? SHOWN_LENGTH : Math.min(SHOWN_MAX, Math.max(SHOWN_MIN, m))
+}
+
+/** The old reading of a drawn length: the note shows about `shown` of its value. */
+function drawnReading(length: number, shown: number): { duration: number; unsure: boolean } {
+  const wanted = length / shown
   return { duration: roundToValue(wanted), unsure: lengthIsDoubtful(wanted) }
 }
 
@@ -111,9 +125,10 @@ function usualCut(notes: LengthInput[], beatS: number): Cut | undefined {
 function lengthBeforeNext(
   n: LengthInput,
   usual: Cut | undefined,
-  beatS: number
+  beatS: number,
+  shown: number
 ): { duration: number; unsure: boolean } {
-  const old = drawnReading(n.length)
+  const old = drawnReading(n.length, shown)
   const named = namedValue(n.gap)
   const lengthS = n.length * beatS
   const gapS = n.gap * beatS
@@ -155,13 +170,14 @@ export interface LengthNote extends LengthInput {
 
 /** Sets duration and lengthUnsure of every note: first those with a next note in their hand, then the last note of each hand. */
 export function assignLengths(placed: LengthNote[], beatS: number): void {
+  const shown = usualShown(placed)
   const cut = usualCut(
     placed.filter((p) => p.gap !== Infinity),
     beatS
   )
   for (const p of placed) {
     if (p.gap === Infinity) continue
-    const got = lengthBeforeNext(p, cut, beatS)
+    const got = lengthBeforeNext(p, cut, beatS, shown)
     p.duration = got.duration
     p.lengthUnsure = got.unsure
   }
@@ -169,7 +185,7 @@ export function assignLengths(placed: LengthNote[], beatS: number): void {
     const used = new Set(placed.filter((p) => p.hand === hand && p.gap !== Infinity).map((p) => p.duration))
     for (const p of placed) {
       if (p.hand !== hand || p.gap !== Infinity) continue
-      const got = drawnReading(p.length)
+      const got = drawnReading(p.length, shown)
       p.duration = got.duration
       // A dotted value that no other note of the hand uses is more likely a short plain note.
       const dottedAlone = DOTTED.includes(got.duration) && !used.has(got.duration)

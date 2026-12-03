@@ -1,5 +1,14 @@
 // The picture from the video with the marks over it: the box handles, the picking cross and a zoom on the keys.
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject
+} from 'react'
 import type { Hand } from './HandColourPicker'
 import type { Frame } from './useVideoFrame'
 import type { Box, Edge } from './videoCalibration'
@@ -11,7 +20,14 @@ const EDGE_LABEL: Record<Edge, string> = {
   top: 'Keyboard top edge',
   bottom: 'Keyboard bottom edge'
 }
-const EDGE_PLACE: Record<Edge, string> = { left: 'the left', right: 'the left', top: 'the top', bottom: 'the top' }
+const EDGE_PLACE: Record<Edge, string> = {
+  left: 'the left',
+  right: 'the left',
+  top: 'the top',
+  bottom: 'the top'
+}
+// The box's top line sits this far below the top of the zoom window (the token --space-9, 96px).
+const TOP_GAP = 96
 const EDGES: Edge[] = ['left', 'right', 'top', 'bottom']
 
 interface Props {
@@ -49,29 +65,53 @@ export default function CalibrationStage({
 }: Props) {
   const zoomWindow = useRef<HTMLDivElement>(null)
 
-  // Zoomed in, the window shows the keyboard strip: the box is brought to the middle of it.
+  // The latest box, so the centring can read it without running on every handle move.
+  const boxNow = useRef(box)
   useEffect(() => {
+    boxNow.current = box
+  }, [box])
+
+  // Zoomed in, the window shows the keyboard strip: the box is centred sideways and its top line sits a little below the top.
+  const centre = useCallback(() => {
     const view = zoomWindow.current
     const stageEl = stage.current
-    if (!zoomed || !view || !stageEl || !frame || !box) {
-      if (view) view.scrollTo?.({ left: 0, top: 0 })
+    const b = boxNow.current
+    if (!view || !stageEl || !frame || !b) return
+    const midX = ((b.left + b.right) / 2 / frame.width) * stageEl.clientWidth
+    const topY = (b.top / frame.height) * stageEl.clientHeight
+    view.scrollLeft = Math.max(0, midX - view.clientWidth / 2)
+    view.scrollTop = Math.max(0, topY - TOP_GAP)
+  }, [frame, stage])
+
+  // Only when the zoom is switched, the frame changes or the window is resized, not on every move of a handle.
+  useEffect(() => {
+    const view = zoomWindow.current
+    if (!zoomed || !view) {
+      if (view) {
+        view.scrollLeft = 0
+        view.scrollTop = 0
+      }
       return
     }
-    const midX = ((box.left + box.right) / 2 / frame.width) * stageEl.clientWidth
-    const midY = ((box.top + box.bottom) / 2 / frame.height) * stageEl.clientHeight
-    view.scrollTo?.({ left: midX - view.clientWidth / 2, top: midY - view.clientHeight / 2 })
-    // Only when the zoom is switched, not on every move of a handle.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zoomed])
+    centre()
+    if (typeof ResizeObserver === 'undefined') return
+    const watcher = new ResizeObserver(() => centre())
+    watcher.observe(view)
+    return () => watcher.disconnect()
+  }, [zoomed, centre])
 
-  // The handles sit at the middle of the left and right edges, and a third and two thirds along the top and bottom,
-  // so a short box keeps them apart.
+  // The left and right handles sit at the middle of their edges. The top and bottom handles sit 40% and 60% along the box,
+  // so a short box keeps them apart and both stay near the middle of the zoom window, which is centred on the box.
+  // The window scrolls both ways, so a box taller than the window is still reached by scrolling down.
   const handlePlace = (edge: Edge): { left: string; top: string } => {
     if (!frame || !box) return { left: '0%', top: '0%' }
     const width = box.right - box.left
-    const x = edge === 'left' ? box.left : edge === 'right' ? box.right : box.left + width * (edge === 'top' ? 1 / 3 : 2 / 3)
+    const x = edge === 'left' ? box.left : edge === 'right' ? box.right : box.left + width * (edge === 'top' ? 0.4 : 0.6)
     const y = edge === 'top' ? box.top : edge === 'bottom' ? box.bottom : (box.top + box.bottom) / 2
-    return { left: `${(x / frame.width) * 100}%`, top: `${(y / frame.height) * 100}%` }
+    return {
+      left: `${(x / frame.width) * 100}%`,
+      top: `${(y / frame.height) * 100}%`
+    }
   }
 
   return (
@@ -129,7 +169,10 @@ export default function CalibrationStage({
             data-cross=""
             data-x={cross.x}
             data-y={cross.y}
-            style={{ left: `${(cross.x / frame.width) * 100}%`, top: `${(cross.y / frame.height) * 100}%` }}
+            style={{
+              left: `${(cross.x / frame.width) * 100}%`,
+              top: `${(cross.y / frame.height) * 100}%`
+            }}
             aria-label={`Colour picker for a ${picking} hand note. Use the arrow keys to move the cross onto a note and press Enter. Escape stops.`}
             onKeyDown={onCrossKey}
           />

@@ -337,9 +337,37 @@
 }
 
 .handButton[aria-pressed='true'] {
-  border-width: 2px;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
   font-weight: 700;
-  background: var(--surface-raised);
+}
+
+.tick {
+  margin-right: var(--space-1);
+}
+
+.settingsSummary {
+  /* A list item keeps the marker (the triangle) that shows the box opens. */
+  min-height: 44px;
+  padding: var(--space-2) 0;
+  box-sizing: border-box;
+  cursor: pointer;
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.settingsBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+}
+
+.settingsRows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 .nameField,

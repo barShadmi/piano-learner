@@ -58,7 +58,7 @@ class LoopTests(unittest.TestCase):
         replies, _ = run_lines(req(3, "nope") + req(4, "version"))
         self.assertEqual([r["id"] for r in replies], [3, 4])
         self.assertFalse(replies[0]["ok"])
-        self.assertIsInstance(replies[0]["error"], str)
+        self.assertEqual(replies[0]["error"], main.FAILED)
         self.assertTrue(replies[1]["ok"])
 
     def test_bad_json_fails_and_loop_goes_on(self):

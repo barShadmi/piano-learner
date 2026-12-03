@@ -128,6 +128,28 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     expect(zoomedStage.width, 'the zoomed picture is wider than its window').toBeGreaterThan(zoomedView.width * 2)
     expect(zoomedView.height, 'the zoom window is a strip of the picture').toBeLessThan(zoomedStage.height)
     await shoot(app, window, '2-zoom')
+    // At each size the zoom window shows the keyboard region: the top and bottom handles can be brought inside it
+    // (by scrolling the window if the box is taller than it) and then lie inside the window rectangle.
+    for (const [zw, zh] of [
+      [1280, 800],
+      [1920, 1080],
+      [1024, 640]
+    ] as const) {
+      await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(size[0], size[1]), [zw, zh])
+      await window.waitForTimeout(500)
+      for (const name of ['Keyboard top edge', 'Keyboard bottom edge']) {
+        await slider(name).evaluate((el) => el.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+        const viewRect = (await zoomWindow.boundingBox())!
+        const hb = (await slider(name).boundingBox())!
+        const where = `${name} at ${zw}x${zh}`
+        expect(hb.x, `${where} is inside the zoom window (left)`).toBeGreaterThanOrEqual(viewRect.x)
+        expect(hb.x + hb.width, `${where} is inside the zoom window (right)`).toBeLessThanOrEqual(viewRect.x + viewRect.width + 1)
+        expect(hb.y, `${where} is inside the zoom window (top)`).toBeGreaterThanOrEqual(viewRect.y)
+        expect(hb.y + hb.height, `${where} is inside the zoom window (bottom)`).toBeLessThanOrEqual(viewRect.y + viewRect.height + 1)
+      }
+    }
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
+    await window.waitForTimeout(300)
     await slider('Keyboard top edge').focus()
     await window.keyboard.press('ArrowDown')
     await expect(slider('Keyboard top edge')).toHaveAttribute('aria-valuenow', '289')
@@ -323,13 +345,14 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     const labelBox = (await window.locator('[data-key-label]').first().boundingBox())!
     expect(labelBox.y, 'the key names are over the lower part of the picture').toBeGreaterThan(pictureBox.y + pictureBox.height * 0.6)
     expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(pictureBox.x + pictureBox.width)
-    // Earlier and Later move the picture in time, and say so.
+    // Picture a bit earlier and later move the picture in time, and say so.
     // A function, because the window is a new one after the app was opened again.
     const statusLine = (): Locator => window.locator('main > p[role="status"]')
-    await window.getByRole('button', { name: 'Later' }).click()
+    await window.getByRole('button', { name: 'Picture a bit later' }).click()
     await expect(statusLine()).toHaveText('The picture is now 1 beat later than the start of the line.')
     await window.getByRole('button', { name: 'Back to the start of the line' }).click()
     await expect(statusLine()).toHaveText('The picture is at the start of the line again.')
+    await expect(window.getByRole('button', { name: 'Picture a bit earlier' }), 'focus moves on when the button goes').toBeFocused()
     await shoot(app, window, '5-review')
 
     // 6. The app is closed and opened again: the unfinished song is in the library, and its picture is still there
@@ -350,39 +373,56 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     await expect(window.locator('[data-key-label]')).toHaveCount(6)
     await shoot(app, window, '6-review-after-restart')
 
-    // 7. Song settings: the app's guess, double speed, and the way back to the guess; undo; and the choice is kept.
+    // 7. Song settings: the app's guess, note lengths twice as long, and the way back to the guess; undo; and the choice is kept.
     const settings = window.locator('[aria-labelledby="song-settings-title"]')
-    await expect(settings.getByRole('heading', { name: 'Song settings' })).toBeVisible()
-    const speed = settings.getByRole('group', { name: 'Speed' }).locator('p')
-    const guessBpm = Number(/^(\d+) beats a minute/.exec((await speed.textContent()) ?? '')![1])
+    await expect(settings.locator('summary')).toContainText('Song settings: ')
+    // The box is closed unless the app has something to ask: open it.
+    const openBox = async (): Promise<void> => {
+      if ((await settings.locator('details').getAttribute('open')) === null) await settings.locator('summary').click()
+    }
+    await openBox()
+    const speed = settings.getByRole('group', { name: 'Note lengths', exact: true }).locator('p')
+    const said = settings.getByRole('status')
+    const guessBpm = Number(/\((\d+) beats a minute/.exec((await speed.textContent()) ?? '')![1])
     expect(guessBpm).toBeGreaterThanOrEqual(20)
     await expect(settings.getByRole('button', { name: "Use the app's guess" })).toHaveAttribute('aria-disabled', 'true')
     await shoot(app, window, '7-song-settings')
-    await settings.getByRole('button', { name: 'Double speed' }).click()
-    await expect(speed).toHaveText(new RegExp(`^${guessBpm * 2} beats a minute`))
-    await expect(statusLine()).toHaveText(`Speed is now ${guessBpm * 2} beats a minute.`)
+    // The question about slow note lengths (many tiny notes): made by halving until the app asks, then put back.
+    if (shots) {
+      for (let i = 0; i < 4 && (await settings.getByRole('button', { name: 'Make them longer' }).count()) === 0; i++) {
+        await settings.getByRole('button', { name: 'Make notes half as long' }).click()
+      }
+      await expect(settings.getByRole('button', { name: 'Make them longer' })).toBeVisible()
+      await shoot(app, window, '7-song-settings-ask')
+      await settings.getByRole('button', { name: "Use the app's guess" }).click()
+      await expect(speed).toHaveText(new RegExp(`\\(${guessBpm} beats a minute`))
+    }
+    await settings.getByRole('button', { name: 'Make notes twice as long' }).click()
+    await expect(speed).toHaveText(new RegExp(`\\(${guessBpm * 2} beats a minute`))
+    await expect(said).toHaveText('Notes are now twice as long.')
     // The bars are twice as long in beats, so the notes now fill more lines: the list shows one line at a time.
     expect(await window.locator('[data-chip]').count()).toBeLessThan(demo.song.length)
     await expect(window.getByRole('navigation', { name: 'Lines' }).getByRole('button')).not.toHaveCount(1)
     await shoot(app, window, '7-song-settings-doubled')
     await window.getByRole('button', { name: 'Undo', exact: true }).click()
-    await expect(speed).toHaveText(new RegExp(`^${guessBpm} beats a minute`))
+    await expect(speed).toHaveText(new RegExp(`\\(${guessBpm} beats a minute`))
     await window.getByRole('button', { name: 'Redo', exact: true }).click()
-    await expect(speed).toHaveText(new RegExp(`^${guessBpm * 2} beats a minute`))
+    await expect(speed).toHaveText(new RegExp(`\\(${guessBpm * 2} beats a minute`))
     // Bar lengths and the key can be changed with the keyboard: a list is a native control.
-    await settings.getByRole('button', { name: '3/4' }).click()
-    await expect(settings.getByRole('button', { name: '3/4' })).toHaveAttribute('aria-pressed', 'true')
+    await settings.getByRole('button', { name: '3 beats (3/4)' }).click()
+    await expect(settings.getByRole('button', { name: '3 beats (3/4)' })).toHaveAttribute('aria-pressed', 'true')
     await settings.getByRole('button', { name: "Use the app's guess" }).click()
-    await expect(statusLine()).toHaveText("Using the app's guess again.")
-    await expect(speed).toHaveText(new RegExp(`^${guessBpm} beats a minute`))
-    await expect(settings.getByRole('button', { name: '4/4' })).toHaveAttribute('aria-pressed', 'true')
-    await settings.getByRole('button', { name: 'Double speed' }).click()
-    await expect(speed).toHaveText(new RegExp(`^${guessBpm * 2} beats a minute`))
+    await expect(said).toHaveText("Using the app's guess again.")
+    await expect(speed).toHaveText(new RegExp(`\\(${guessBpm} beats a minute`))
+    await expect(settings.getByRole('button', { name: '4 beats (4/4)' })).toHaveAttribute('aria-pressed', 'true')
+    await settings.getByRole('button', { name: 'Make notes twice as long' }).click()
+    await expect(speed).toHaveText(new RegExp(`\\(${guessBpm * 2} beats a minute`))
     // The choice is kept: leave the review and come back.
     await window.getByRole('link', { name: 'Back to your songs' }).click()
     await window.getByRole('link', { name: /^Carry on with demo/ }).click()
     await expect(window.getByRole('heading', { name: 'Check the notes', level: 1 })).toBeVisible()
-    await expect(settings.getByRole('group', { name: 'Speed' }).locator('p')).toHaveText(new RegExp(`^${guessBpm * 2} beats a minute`))
+    await openBox()
+    await expect(settings.getByRole('group', { name: 'Note lengths', exact: true }).locator('p')).toHaveText(new RegExp(`\\(${guessBpm * 2} beats a minute`))
     await expect(settings.getByRole('button', { name: "Use the app's guess" })).not.toHaveAttribute('aria-disabled', 'true')
 
     // 8. Give it a name and save: the song is in the library, the unfinished scan is gone, and its Play screen
@@ -394,7 +434,7 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     await expect(window.getByRole('heading', { name: 'Not finished yet' })).toHaveCount(0)
     await shoot(app, window, '8-library-saved')
     await window.getByRole('link', { name: 'Play Video demo tune', exact: true }).click()
-    await expect(window.getByText('Start with one hand, in Learn, at 60%.')).toBeVisible()
+    await expect(window.getByText('New song from a video: choose Hands: Right, then press Learn. It starts slow, at 50%.')).toBeVisible()
     await shoot(app, window, '8-play-advice')
     // Nothing of the draft is left on disk once the song is saved.
     const scansDir = path.join(userData, 'scans')

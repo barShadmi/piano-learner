@@ -19,6 +19,8 @@ export interface Note {
   velocity?: number
   /** 0..1, from scanning */
   confidence?: number
+  /** How a black key is written: sharp or flat. Missing means the key signature decides. */
+  spelling?: 'sharp' | 'flat'
 }
 
 export interface TimeSignature {

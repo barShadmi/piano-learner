@@ -63,3 +63,27 @@ describe('spellBlackKeys', () => {
     expect(spellBlackKeys(lone, 0)[lone[0].id]).toBe('sharp')
   })
 })
+
+describe('spellBlackKeys: by where the note goes', () => {
+  it('D-Eb-D is a flat (it goes down a semitone)', () => {
+    const n = line([62, 63, 62])
+    expect(spellBlackKeys(n, 0)[n[1].id]).toBe('flat')
+  })
+
+  it('C-C#-D is a sharp (it goes up a semitone)', () => {
+    const n = line([60, 61, 62])
+    expect(spellBlackKeys(n, 0)[n[1].id]).toBe('sharp')
+  })
+
+  it('E-Eb-D is a flat', () => {
+    const n = line([64, 63, 62])
+    expect(spellBlackKeys(n, 0)[n[1].id]).toBe('flat')
+  })
+
+  it('goes by the note before when the next one is more than two semitones away', () => {
+    const n = line([72, 70, 62])
+    expect(spellBlackKeys(n, 0)[n[1].id]).toBe('flat')
+    const m = line([60, 70, 80])
+    expect(spellBlackKeys(m, 0)[m[1].id]).toBe('sharp')
+  })
+})

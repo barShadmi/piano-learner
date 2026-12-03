@@ -170,7 +170,7 @@ describe('Video scan screen', () => {
     await show()
     await act(async () => finishScan?.())
     expect(status()).toBe(
-      "The note lengths may be twice or half what they should be. The song still plays at the video's speed. Check a few notes on the next screen."
+      'The note lengths may be twice or half what they should be. If they look wrong, use Song settings on the next screen.'
     )
     expect(status()).not.toMatch(/\bI\b/)
     expect(window.location.hash).toBe(`#/video/${ID}/scan`)

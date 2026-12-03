@@ -48,6 +48,8 @@ export interface VideoSettings {
   /** Sixteenth notes of pickup before the first full bar. */
   pickup?: number
   keyFifths?: number
+  /** Bar looked at the note lengths and said "keep them", so the app does not ask again. */
+  tempoKept?: boolean
 }
 export const MIN_TEMPO_CHOICE = 20
 export const MAX_TEMPO_CHOICE = 300
@@ -57,7 +59,7 @@ export const MAX_PICKUP = 16
 /** A clean copy of the settings, or undefined when any value is not allowed. */
 export function checkVideoSettings(value: unknown): VideoSettings | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
-  const { bpm, beatsPerBar, pickup, keyFifths } = value as Record<string, unknown>
+  const { bpm, beatsPerBar, pickup, keyFifths, tempoKept } = value as Record<string, unknown>
   const out: VideoSettings = {}
   if (bpm !== undefined) {
     if (typeof bpm !== 'number' || !Number.isFinite(bpm) || bpm < MIN_TEMPO_CHOICE || bpm > MAX_TEMPO_CHOICE) return undefined
@@ -74,6 +76,10 @@ export function checkVideoSettings(value: unknown): VideoSettings | undefined {
   if (keyFifths !== undefined) {
     if (!Number.isInteger(keyFifths) || (keyFifths as number) < -7 || (keyFifths as number) > 7) return undefined
     out.keyFifths = keyFifths as number
+  }
+  if (tempoKept !== undefined) {
+    if (typeof tempoKept !== 'boolean') return undefined
+    if (tempoKept) out.tempoKept = true
   }
   return out
 }

@@ -19,7 +19,7 @@ export default function HandColourPicker({ hands, picking, onStart, buttons }: P
   return (
     <>
       <p className={styles.hint}>
-        Press a button, then click a falling note of that hand. The hands need two different colours. In the app the right hand is always blue and the left hand orange. The squares show the colours in the video.
+        Press a button, then click a falling note of that hand. The hands need two different colours. (In the app, right is always blue and left orange.)
       </p>
       {(['right', 'left'] as const).map((hand) => {
         const colour = hands[hand]

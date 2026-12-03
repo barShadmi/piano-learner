@@ -1,4 +1,5 @@
 // The left column of the review: the picture of the line (the sheet, or the video) and the staff of what was read.
+import { useRef } from 'react'
 import type { Draft, LineSpan } from '../../../shared/review'
 import type { Calibration } from '../../../shared/video'
 import LineStaff from './LineStaff'
@@ -50,6 +51,7 @@ export default function ReviewPicture({
   soundingStart,
   flatPitches
 }: Props) {
+  const earlier = useRef<HTMLButtonElement>(null)
   const labels = videoPicture && calibration ? keyLabels(videoPicture, calibration) : []
   const where = shift === 0 ? 'at the start of this line' : `${beatsWords(Math.abs(shift))} ${shift < 0 ? 'earlier' : 'later'} than the start of this line`
   return (
@@ -91,14 +93,22 @@ export default function ReviewPicture({
       )}
       {isVideo ? (
         <div className={styles.controls} role="group" aria-label="Move the picture in time">
-          <button type="button" className="button button-secondary" onClick={() => onShift(-1)}>
-            Earlier
+          <button type="button" className="button button-secondary" ref={earlier} onClick={() => onShift(-1)}>
+            Picture a bit earlier
           </button>
           <button type="button" className="button button-secondary" onClick={() => onShift(1)}>
-            Later
+            Picture a bit later
           </button>
           {shift !== 0 ? (
-            <button type="button" className="button button-secondary" onClick={() => onShift(0)}>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => {
+                onShift(0)
+                // This button goes away, so focus moves to the one next to it.
+                earlier.current?.focus()
+              }}
+            >
               Back to the start of the line
             </button>
           ) : null}

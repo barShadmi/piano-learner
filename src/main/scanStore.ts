@@ -526,7 +526,7 @@ function onlyKnownFields(song: Song): Song {
     })),
     tempos: song.tempos.map((t) => pick(t, ['start', 'bpm'])),
     notes: song.notes.map((n) =>
-      pick(n, ['id', 'pitch', 'start', 'duration', 'hand', 'finger', 'fingerSource', 'velocity', 'confidence'])
+      pick(n, ['id', 'pitch', 'start', 'duration', 'hand', 'finger', 'fingerSource', 'velocity', 'confidence', 'spelling'])
     ),
     source: pick(song.source, ['kind', 'fileName', 'url'])
   } as unknown as Song

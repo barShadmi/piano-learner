@@ -944,4 +944,94 @@ describe('the pictures at the start of every line are kept in the background', (
     expect(existsSync(join(scansFolder(), saved.scanId as string, 'video-frames'))).toBe(false)
     expect(await call('video:frameForScan', { scanId: saved.scanId, beat: 0 })).toEqual({ ok: false, error: VIDEO_NOT_AVAILABLE })
   })
+
+  describe('while a person is importing', () => {
+    // A draft with 20 lines: the background pictures take a while, and the first one is held by the gate.
+    const manyLines = {
+      ...draft,
+      lines: Array.from({ length: 20 }, (_, i) => ({
+        ...draft.lines[0],
+        line: i,
+        startBeat: i * 4,
+        endBeat: i * 4 + 4,
+        firstMeasure: 0,
+        lastMeasure: 0
+      }))
+    }
+    async function saveWithSlowPicture(): Promise<{ release: () => void; id: string }> {
+      let release: () => void = () => {}
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      request.mockImplementation(async (cmd, args) => {
+        if (cmd === 'frame') {
+          await gate
+          writeFileSync(args.out as string, Buffer.from([0xff, 0xd8, 0xff]))
+          return { width: 640, height: 360, scale: 0.5 }
+        }
+        if (cmd === 'probe') return { width: 1, height: 1, fps: 30, frameCount: 10, durationS: 1 }
+        return { notes: [] }
+      })
+      const videoId = await pickVideo(join(userData, 'clip.mp4'))
+      const saved = await call('video:saveDraft', { videoId, title: 'T', draft: manyLines, startS: 1 })
+      expect(saved.ok).toBe(true)
+      await new Promise((r) => setTimeout(r, 20))
+      expect(request.mock.calls.filter(([c]) => c === 'frame')).toHaveLength(1)
+      return { release, id: await pickVideo(join(userData, 'other.mp4')) }
+    }
+
+    it('video:probe waits for the picture being made and is not answered busy', async () => {
+      const { release, id } = await saveWithSlowPicture()
+      const probe = call('video:probe', { videoId: id })
+      release()
+      const reply = await probe
+      expect(reply.error).not.toBe(VIDEO_BUSY)
+      expect(reply.ok).toBe(true)
+      await control.settled()
+    })
+
+    it('video:scan waits for the picture being made and is not answered busy', async () => {
+      const { release, id } = await saveWithSlowPicture()
+      const scan = call('video:scan', { videoId: id, calibration: CALIBRATION })
+      release()
+      const reply = await scan
+      expect(reply.error).not.toBe(VIDEO_BUSY)
+      expect(reply.ok).toBe(true)
+      await control.settled()
+    })
+
+    it('Stop ends a scan that is waiting for the picture, at once, without starting the helper job', async () => {
+      const { release, id } = await saveWithSlowPicture()
+      const scan = call('video:scan', { videoId: id, calibration: CALIBRATION })
+      await call('video:cancel')
+      expect(await scan).toEqual({ ok: false, error: 'Reading stopped. Press Try again to start over.' })
+      release()
+      await control.settled()
+      expect(request.mock.calls.some(([c]) => c === 'scan')).toBe(false)
+    })
+
+    it('Stop ends a download that is waiting for the picture with "Download stopped."', async () => {
+      const { release } = await saveWithSlowPicture()
+      const download = call('video:download', { url: 'https://youtu.be/abc123' })
+      await call('video:cancel')
+      expect(await download).toEqual({ ok: false, error: 'Download stopped.' })
+      release()
+      await control.settled()
+      expect(request.mock.calls.some(([c]) => c === 'download')).toBe(false)
+    })
+
+    it('the background pictures stop at once while the import runs, instead of making it wait for all 20', async () => {
+      const { release, id } = await saveWithSlowPicture()
+      let finishProbe: (v: unknown) => void = () => {}
+      request.mockImplementation(async (cmd, args) => {
+        if (cmd === 'probe') return new Promise((resolve) => (finishProbe = resolve))
+        if (cmd === 'frame') writeFileSync(args.out as string, Buffer.from([0xff, 0xd8, 0xff]))
+        return { width: 640, height: 360, scale: 0.5 }
+      })
+      const probe = call('video:probe', { videoId: id })
+      release()
+      await control.settled()
+      expect(frameTimes()).toHaveLength(1)
+      finishProbe({ width: 1, height: 1, fps: 30, frameCount: 10, durationS: 1 })
+      expect((await probe).ok).toBe(true)
+    })
+  })
 })

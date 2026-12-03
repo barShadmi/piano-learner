@@ -9,6 +9,7 @@ const HANDS = ['left', 'right']
 const BEAT_UNITS = [1, 2, 4, 8, 16]
 const SOURCE_KINDS = ['sheet', 'midi', 'musicxml', 'video']
 const FINGER_SOURCES = ['printed', 'auto', 'user']
+const SPELLINGS = ['sharp', 'flat']
 const LEVELS = ['melody', 'melody-bass', 'full']
 
 function isObj(v: unknown): v is Obj {
@@ -209,6 +210,10 @@ export function validateSong(value: unknown): ValidationResult {
         (!isNum(n.confidence) || n.confidence < 0 || n.confidence > 1)
       ) {
         fail(`${path}.confidence`, 'must be 0..1')
+      }
+
+      if (n.spelling !== undefined && (typeof n.spelling !== 'string' || !SPELLINGS.includes(n.spelling))) {
+        fail(`${path}.spelling`, 'must be sharp or flat')
       }
     }
   }

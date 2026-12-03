@@ -15,7 +15,7 @@ const handlers = {
   onConfirm: vi.fn(),
   onCancel: vi.fn()
 }
-const BASE = { bpm: 100, tempoUnsure: false, beatsPerBar: 4 as 3 | 4, pickup: 0, keyFifths: 0, usingGuess: true, pending: false }
+const BASE = { bpm: 100, tempoUnsure: false, beatsPerBar: 4 as 3 | 4, pickup: 0, keyFifths: 0, usingGuess: true, pending: false, said: '', tempoKept: false }
 
 beforeEach(() => {
   for (const fn of Object.values(handlers)) fn.mockReset()
@@ -35,7 +35,7 @@ async function show(props: Partial<typeof BASE> = {}): Promise<void> {
 }
 const text = (): string => host.textContent ?? ''
 const button = (name: string): HTMLButtonElement | undefined =>
-  [...host.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name)
+  [...host.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.replace(/^✓/, "")) === name)
 const click = (name: string) =>
   act(async () => {
     button(name)?.click()
@@ -49,52 +49,80 @@ const choose = (el: HTMLSelectElement, value: string) =>
   })
 
 describe('SongSettings', () => {
-  it('has a heading and says in plain words that the song sounds the same', async () => {
+  it('is a closed box whose summary says the settings in plain words', async () => {
     await show()
-    expect(host.querySelector('h2')?.textContent).toBe('Song settings')
-    expect(text()).toContain('The song sounds the same.')
+    const details = host.querySelector('details')!
+    expect(details.open).toBe(false)
+    expect(host.querySelector('summary')?.textContent).toBe('Song settings: 100 beats a minute, 4/4, no pickup, C major or A minor, no sharps or flats')
+    expect(host.querySelector('section')?.getAttribute('aria-labelledby')).toBe(host.querySelector('summary')?.id)
+    await show({ bpm: 90, beatsPerBar: 3, pickup: 4, keyFifths: -1 })
+    expect(host.querySelector('summary')?.textContent).toBe('Song settings: 90 beats a minute, 3/4, 1 beat pickup, F major or D minor, 1 flat')
   })
 
-  it('shows the speed in beats a minute, with "(not sure)" only when the app is not sure', async () => {
+  it('says in plain words that this changes how notes are written, not how the song sounds', async () => {
+    await show()
+    expect(text()).toContain('The app worked these out from the video. Change them if the notes look wrong.')
+    expect(text()).toContain('This changes how the notes are written, not how the song sounds. To practise slower, use Speed on the Play screen.')
+  })
+
+  it('opens on its own only when the app is not sure or the note lengths look slow or fast', async () => {
+    await show({ bpm: 100 })
+    expect(host.querySelector('details')?.open).toBe(false)
+    await show({ bpm: 100, tempoUnsure: true })
+    expect(host.querySelector('details')?.open).toBe(true)
+  })
+
+  it('opens for a slow or fast speed even when the app is sure', async () => {
+    await show({ bpm: 55 })
+    expect(host.querySelector('details')?.open).toBe(true)
+    await show({ bpm: 200 })
+    expect(host.querySelector('details')?.open).toBe(true)
+  })
+
+  it('says how long a quarter note is, and the beats a minute, with "(not sure)" only when unsure', async () => {
     await show({ bpm: 96 })
-    expect(text()).toContain('96 beats a minute')
-    expect(text()).not.toContain('not sure')
+    expect(host.querySelector('[aria-label="Note lengths"] p')?.textContent).toBe('A quarter note is 0.6 s (96 beats a minute)')
     await show({ bpm: 96, tempoUnsure: true })
-    expect(text()).toContain('96 beats a minute (not sure)')
+    expect(host.querySelector('[aria-label="Note lengths"] p')?.textContent).toBe('A quarter note is 0.6 s (96 beats a minute, not sure)')
   })
 
-  it('has Half speed and Double speed, which ask for half and double the speed', async () => {
+  it('has buttons that make the notes twice or half as long', async () => {
     await show({ bpm: 90 })
-    await click('Half speed')
+    await click('Make notes half as long')
     expect(handlers.onChange).toHaveBeenLastCalledWith({ bpm: 45 })
-    await click('Double speed')
+    await click('Make notes twice as long')
     expect(handlers.onChange).toHaveBeenLastCalledWith({ bpm: 180 })
+    expect(text()).not.toContain('speed')
   })
 
-  it('turns a speed button off at the limit and does nothing when it is pressed', async () => {
+  it('turns a note-length button off at the limit and does nothing when it is pressed', async () => {
     await show({ bpm: 300 })
-    expect(button('Double speed')?.getAttribute('aria-disabled')).toBe('true')
-    await click('Double speed')
+    expect(button('Make notes twice as long')?.getAttribute('aria-disabled')).toBe('true')
+    await click('Make notes twice as long')
     expect(handlers.onChange).not.toHaveBeenCalled()
   })
 
-  it('shows the time signature as two buttons, the chosen one pressed', async () => {
+  it('shows the bar length as two buttons, the chosen one pressed with a tick that is not read out', async () => {
     await show({ beatsPerBar: 3 })
-    expect(button('3/4')?.getAttribute('aria-pressed')).toBe('true')
-    expect(button('4/4')?.getAttribute('aria-pressed')).toBe('false')
-    await click('4/4')
+    expect(button('3 beats (3/4)')?.getAttribute('aria-pressed')).toBe('true')
+    expect(button('4 beats (4/4)')?.getAttribute('aria-pressed')).toBe('false')
+    const tick = button('3 beats (3/4)')?.querySelector('span[aria-hidden="true"]')
+    expect(tick?.textContent).toBe('✓')
+    expect(button('4 beats (4/4)')?.querySelector('span[aria-hidden="true"]')).toBeNull()
+    expect(button('3 beats (3/4)')?.getAttribute('aria-disabled')).toBeNull()
+    await click('4 beats (4/4)')
     expect(handlers.onChange).toHaveBeenLastCalledWith({ beatsPerBar: 4 })
   })
 
-  it('does not ask again for the time signature that is already chosen', async () => {
+  it('does not ask again for the bar length that is already chosen', async () => {
     await show({ beatsPerBar: 4 })
-    await click('4/4')
+    await click('4 beats (4/4)')
     expect(handlers.onChange).not.toHaveBeenCalled()
   })
 
   it('has a labelled pickup list for the bar length, in beats or sixteenth notes', async () => {
     await show({ beatsPerBar: 4, pickup: 4 })
-    const pickup = select('Pickup')
+    const pickup = select('Notes before bar 1 (pickup)')
     expect(pickup.value).toBe('4')
     expect([...pickup.options].map((o) => o.textContent)).toEqual([
       'None',
@@ -120,15 +148,15 @@ describe('SongSettings', () => {
 
   it('has a shorter pickup list in 3/4', async () => {
     await show({ beatsPerBar: 3 })
-    expect(select('Pickup').options).toHaveLength(12)
+    expect(select('Notes before bar 1 (pickup)').options).toHaveLength(12)
   })
 
-  it('has a labelled key list from seven flats to seven sharps', async () => {
+  it('has a labelled key list from seven flats to seven sharps, each naming both keys', async () => {
     await show({ keyFifths: -2 })
     const key = select('Key')
     expect(key.options).toHaveLength(15)
     expect(key.value).toBe('-2')
-    expect(key.selectedOptions[0].textContent).toBe('B♭ major, 2 flats')
+    expect(key.selectedOptions[0].textContent).toBe('B♭ major or G minor, 2 flats')
     await choose(key, '1')
     expect(handlers.onChange).toHaveBeenLastCalledWith({ keyFifths: 1 })
   })
@@ -143,34 +171,66 @@ describe('SongSettings', () => {
     expect(handlers.onReset).toHaveBeenCalledTimes(1)
   })
 
-  describe('when the app is not sure about the speed', () => {
-    it('asks "This looks slow. Double speed?" for a slow speed, with a button to double and one to keep it', async () => {
+  it('shows what was said after a change, inside the box, as a status', async () => {
+    await show({ said: 'Notes are now twice as long.' })
+    const status = host.querySelector('details [role="status"]')
+    expect(status?.textContent).toBe('Notes are now twice as long.')
+  })
+
+  describe('the question about the note lengths', () => {
+    it('asks about slow note lengths, with a button to make them longer and one to keep them', async () => {
       await show({ bpm: 55, tempoUnsure: true })
-      expect(text()).toContain('This looks slow. Double speed?')
-      await click('Double it')
+      expect(text()).toContain('The notes look very short (many eighths and sixteenths). Make them twice as long?')
+      await click('Make them longer')
       expect(handlers.onChange).toHaveBeenLastCalledWith({ bpm: 110 })
-      await click('Keep it')
+      await click('Keep them')
       expect(handlers.onKeepTempo).toHaveBeenCalledTimes(1)
     })
 
-    it('asks about half speed for a fast speed', async () => {
+    it('asks about fast note lengths, with a button to make them shorter', async () => {
       await show({ bpm: 200, tempoUnsure: true })
-      expect(text()).toContain('This looks fast. Half speed?')
-      await click('Halve it')
+      expect(text()).toContain('The notes look very long. Make them half as long?')
+      await click('Make them shorter')
       expect(handlers.onChange).toHaveBeenLastCalledWith({ bpm: 100 })
     })
 
-    it('says it is only a guess, with a way to keep it, for a speed in between', async () => {
+    it('says the lengths are a guess, with a way to keep them, for a speed in between', async () => {
       await show({ bpm: 100, tempoUnsure: true })
-      expect(text()).toContain('The speed is only a guess. If the notes look too long or too short, try Half speed or Double speed.')
-      expect(button('Double it')).toBeUndefined()
-      expect(button('Keep it')).toBeDefined()
+      expect(text()).toContain('The note lengths are a guess. If they look too long or too short, use the buttons below.')
+      expect(button('Make them longer')).toBeUndefined()
+      expect(button('Keep them')).toBeDefined()
     })
 
-    it('shows nothing about it when the app is sure', async () => {
+    it('asks when the lengths look slow or fast even if the app is sure', async () => {
       await show({ bpm: 55, tempoUnsure: false })
-      expect(text()).not.toContain('This looks slow')
-      expect(button('Keep it')).toBeUndefined()
+      expect(text()).toContain('Make them twice as long?')
+      await show({ bpm: 200, tempoUnsure: false })
+      expect(text()).toContain('Make them half as long?')
+    })
+
+    it('shows nothing when the app is sure and the lengths look ordinary', async () => {
+      await show({ bpm: 100, tempoUnsure: false })
+      expect(button('Keep them')).toBeUndefined()
+      expect(text()).not.toContain('Make them')
+    })
+
+    it('does not ask when the note lengths were already kept, and the box stays closed', async () => {
+      await show({ bpm: 55, tempoKept: true })
+      expect(button('Keep them')).toBeUndefined()
+      expect(host.querySelector('details')?.open).toBe(false)
+    })
+
+    it('hides the question after Keep them, and puts focus on Make notes twice as long', async () => {
+      await show({ bpm: 55, tempoUnsure: false })
+      await click('Keep them')
+      expect(button('Keep them')).toBeUndefined()
+      expect(document.activeElement).toBe(button('Make notes twice as long'))
+    })
+
+    it('puts focus on Make notes twice as long after Make them longer', async () => {
+      await show({ bpm: 55, tempoUnsure: true })
+      await click('Make them longer')
+      expect(document.activeElement).toBe(button('Make notes twice as long'))
     })
   })
 
@@ -178,13 +238,36 @@ describe('SongSettings', () => {
     it('warns in plain words and asks, with Keep my changes in focus', async () => {
       await show({ pending: true })
       const warning = host.querySelector('[role="alert"]')
-      expect(warning?.textContent).toContain('You changed some notes by hand.')
-      expect(warning?.textContent).toContain('Undo brings them back.')
+      expect(warning?.textContent).toBe(
+        'You changed some notes by hand. This change reads the notes again from the video, so those changes are lost. Undo brings them back.'
+      )
       expect(document.activeElement).toBe(button('Keep my changes'))
       await click('Change and drop my changes')
       expect(handlers.onConfirm).toHaveBeenCalledTimes(1)
       await click('Keep my changes')
       expect(handlers.onCancel).toHaveBeenCalledTimes(1)
+    })
+
+    it('opens the box when a warning waits', async () => {
+      await show({ pending: true })
+      expect(host.querySelector('details')?.open).toBe(true)
+    })
+
+    it('puts focus back on the control that started the change when the question is answered', async () => {
+      await show({ bpm: 100 })
+      host.querySelector('details')!.open = true
+      const starter = button('3 beats (3/4)')!
+      await act(async () => starter.focus())
+      await show({ pending: true })
+      expect(document.activeElement).toBe(button('Keep my changes'))
+      await show({ pending: false })
+      expect(document.activeElement).toBe(starter)
+    })
+
+    it('puts focus on the box summary when nothing started the change', async () => {
+      await show({ pending: true })
+      await show({ pending: false })
+      expect(document.activeElement).toBe(host.querySelector('summary'))
     })
 
     it('shows no warning when nothing waits', async () => {

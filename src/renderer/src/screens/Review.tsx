@@ -74,7 +74,7 @@ export default function Review({ scanId }: { scanId: string }) {
     setWaitingFor(undefined)
     setLineIndex((index) => Math.min(index, next.lines.length - 1))
   }
-  const video = useVideoSong({ scanId, isVideo, root, history, onReplace: replaceDraft, setMessage })
+  const video = useVideoSong({ scanId, isVideo, root, history, onReplace: replaceDraft })
   const { picture, videoPicture } = useReviewPictures({
     scanId,
     isVideo,
@@ -371,6 +371,7 @@ export default function Review({ scanId }: { scanId: string }) {
         {video.view ? (
           <SongSettings
             {...video.view}
+            said={video.said}
             pending={video.pending}
             onChange={video.change}
             onKeepTempo={video.keepTempo}

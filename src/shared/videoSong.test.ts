@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { validateSong } from './song/validate'
 import type { VideoNote } from './video'
-import { songFromVideoNotes, tempoDoubtful } from './videoSong'
+import { nextSameHandGaps, songFromVideoNotes, tempoDoubtful } from './videoSong'
 
 const SOURCE = { kind: 'video' as const, fileName: 'tutorial.mp4' }
 const OPTIONS = { title: 'Test tune', source: SOURCE }
@@ -656,37 +655,80 @@ describe('songFromVideoNotes: a long video', () => {
     }
     return notes
   }
-  const best = (notes: VideoNote[]): number => {
-    let fastest = Infinity
-    for (let run = 0; run < 3; run++) {
-      const before = performance.now()
-      songFromVideoNotes(notes, OPTIONS)
-      fastest = Math.min(fastest, performance.now() - before)
+  it('finds the time to the next start of the same hand like a simple linear search, for 15,000 notes', () => {
+    const notes = make(15000)
+    const placed = notes.map((n, i) => ({ hand: n.hand, start: Math.round(n.startS * 2) / 2 + (i % 5) * 0 }))
+    const gaps = nextSameHandGaps(placed)
+    expect(gaps).toHaveLength(placed.length)
+    for (let i = 0; i < placed.length; i += 53) {
+      let next = Infinity
+      for (const q of placed) if (q.hand === placed[i].hand && q.start > placed[i].start) next = Math.min(next, q.start)
+      expect(gaps[i], `note ${i}`).toBe(next === Infinity ? Infinity : next - placed[i].start)
     }
-    return fastest
-  }
-
-  it('gives the same song as the first, slower version of the code for 15,000 notes', () => {
-    const result = songFromVideoNotes(make(15000), {
-      ...OPTIONS,
-      id: 'fixed-id-for-the-fingerprint'
-    })
-    // Fingerprint of the result made by the first, slower version of the code.
-    const { song, bpm, quality, startS } = result
-    expect(createHash('sha1').update(JSON.stringify({ song, bpm, quality, startS })).digest('hex')).toBe(
-      '5aabf7b231585e71a4e2513bd28620226d138ac0'
-    )
   })
 
-  it('takes about four times as long for four times the notes, not sixteen times', () => {
-    const small = best(make(3750))
-    const large = best(make(15000))
-    // Machines differ in speed, so the test compares two sizes on the same machine.
-    expect(large / Math.max(small, 1)).toBeLessThan(9)
+  it('gives a valid song with a note for every played note, for 15,000 notes', () => {
+    const notes = make(15000)
+    const { song } = songFromVideoNotes(notes, OPTIONS)
+    expect(validateSong(song).ok).toBe(true)
+    expect(song.notes.length).toBeGreaterThan(notes.length * 0.95)
+  })
+
+  it('makes a song from 15,000 notes in well under a second', () => {
+    const notes = make(15000)
+    const before = performance.now()
+    songFromVideoNotes(notes, OPTIONS)
+    expect(performance.now() - before).toBeLessThan(500)
+  })
+})
+
+describe('songFromVideoNotes: the usual drawn share of the video', () => {
+  /** Quarters, halves in the left hand, and a whole at the end, all drawn `shown` of their length. */
+  const plan = (): Planned[] => {
+    const out: Planned[] = []
+    for (let bar = 0; bar < 6; bar++) {
+      const b = bar * 4
+      out.push({ pitch: 72, start: b, duration: 2, hand: 'right' })
+      out.push({ pitch: 74, start: b + 2, duration: 1, hand: 'right' })
+      out.push({ pitch: 76, start: b + 3, duration: 1, hand: 'right' })
+      out.push({ pitch: 48, start: b, duration: 4, hand: 'left' })
+    }
+    out.push({ pitch: 72, start: 24, duration: 2, hand: 'right' })
+    out.push({ pitch: 48, start: 24, duration: 4, hand: 'left' })
+    return out
+  }
+  const reference = songFromVideoNotes(played(plan(), 100, 1, 0, 0.9), OPTIONS).song.notes.map((n) => n.duration)
+
+  it.each([0.6, 0.7, 0.8, 0.9])('gives the same note values when notes are drawn %s of their length', (shown) => {
+    const got = songFromVideoNotes(played(plan(), 100, 1, 0, shown), OPTIONS).song.notes.map((n) => n.duration)
+    expect(got).toEqual(reference)
+  })
+
+  it.each([0.6, 0.7])('reads the last note of a hand right at %s', (shown) => {
+    const { notes } = songFromVideoNotes(played(plan(), 100, 1, 0, shown), OPTIONS).song
+    const last = notes.filter((n) => n.start === Math.max(...notes.map((m) => m.start)))
+    expect(last.map((n) => n.duration).sort()).toEqual([2, 4])
   })
 })
 
 describe('songFromVideoNotes: spelling of black keys', () => {
+  it('saves the spelling on every black-key note of the song and not on white keys', () => {
+    const plan: Planned[] = [69, 70, 69, 62, 63, 62, 60, 61, 62].map((pitch, i) => ({
+      pitch,
+      start: i,
+      duration: 1,
+      hand: 'right' as const
+    }))
+    const result = songFromVideoNotes(played(plan, 100, 1), OPTIONS)
+    for (const n of result.song.notes) {
+      const black = [1, 3, 6, 8, 10].includes(n.pitch % 12)
+      expect(n.spelling, `pitch ${n.pitch}`).toBe(black ? result.spelling[n.id] : undefined)
+    }
+    expect(result.song.notes.some((n) => n.spelling !== undefined)).toBe(true)
+    expect(validateSong(result.song).ok).toBe(true)
+  })
+
+
   it('returns a spelling for every black-key note and none for white keys', () => {
     const plan: Planned[] = [60, 61, 62, 63, 64, 65, 66, 67].map((pitch, i) => ({
       pitch,

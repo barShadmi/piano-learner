@@ -12,7 +12,7 @@ const NO_NOTES =
 const MARKS_LOST = 'The keyboard marks were lost. Go back and mark the keyboard again.'
 const SURE_ENOUGH = 0.5
 const TEMPO_DOUBT =
-  "The note lengths may be twice or half what they should be. The song still plays at the video's speed. Check a few notes on the next screen."
+  'The note lengths may be twice or half what they should be. If they look wrong, use Song settings on the next screen.'
 const TIME_HINT = 'This can take a few minutes for a long video. You can leave this screen open and wait.'
 
 export default function VideoScan({ videoId }: { videoId: string }) {

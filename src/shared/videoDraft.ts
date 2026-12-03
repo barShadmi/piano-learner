@@ -112,9 +112,16 @@ export function pickupWords(sixteenths: number): string {
 export const KEY_CHOICES: number[] = Array.from({ length: 15 }, (_, i) => i - 7)
 const MAJOR_BY_FIFTHS = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯']
 
-/** "G major, 1 sharp". */
+const MINOR_BY_FIFTHS = ['A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯', 'G♯', 'D♯', 'A♯']
+
+/** "G major". */
+export function keyName(fifths: number): string {
+  return `${MAJOR_BY_FIFTHS[fifths + 7] ?? 'C'} major`
+}
+
+/** "G major or E minor, 1 sharp": the two keys that share a signature (the minor starts nine semitones above the major). */
 export function keyWords(fifths: number): string {
-  const name = `${MAJOR_BY_FIFTHS[fifths + 7] ?? 'C'} major`
+  const name = `${keyName(fifths)} or ${MINOR_BY_FIFTHS[fifths + 7] ?? 'A'} minor`
   if (fifths === 0) return `${name}, no sharps or flats`
   const count = Math.abs(fifths)
   return `${name}, ${count} ${fifths > 0 ? 'sharp' : 'flat'}${count === 1 ? '' : 's'}`

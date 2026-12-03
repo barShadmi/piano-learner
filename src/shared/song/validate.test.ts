@@ -240,6 +240,21 @@ describe('validateSong step 2 checks', () => {
     expect(errorsOf(song)).toEqual([])
   })
 
+  it('accepts a spelling of sharp or flat and a note without one', () => {
+    for (const spelling of ['sharp', 'flat'] as const) {
+      const song = freshSong()
+      noteAt(song, 0).spelling = spelling
+      expect(errorsOf(song)).toEqual([])
+    }
+    expect(errorsOf(freshSong())).toEqual([])
+  })
+
+  it('rejects a spelling that is not sharp or flat', () => {
+    const song = freshSong()
+    ;(noteAt(song, 0) as unknown as Record<string, unknown>).spelling = 'natural'
+    expect(hasErrorAt(errorsOf(song), 'notes[0].spelling')).toBe(true)
+  })
+
   it('rejects a sheet source with an empty fileName', () => {
     const song = freshSong()
     song.source = { kind: 'sheet', fileName: '' }
