@@ -42,12 +42,12 @@ function lcg(seed: number): () => number {
 }
 
 /** What the video scan would give: seconds, jittered starts, ends a little short. */
-function played(plan: Planned[], bpm: number, offsetS: number, jitterS = 0.025): VideoNote[] {
+function played(plan: Planned[], bpm: number, offsetS: number, jitterS = 0.025, shown = 0.9): VideoNote[] {
   const beat = 60 / bpm
   const rand = lcg(bpm)
   return plan.map((n) => {
     const startS = offsetS + n.start * beat + rand() * jitterS
-    const endS = offsetS + (n.start + n.duration * 0.9) * beat + rand() * jitterS
+    const endS = offsetS + (n.start + n.duration * shown) * beat + rand() * jitterS
     return { pitch: n.pitch, startS, endS, hand: n.hand }
   })
 }
@@ -230,12 +230,57 @@ describe('songFromVideoNotes: which notes need a check', () => {
     expect(marked[0].pitch).toBe(79)
   })
 
-  it('marks a note whose length falls between two note values', () => {
+  it('marks the last note of a hand when its length falls between two note values', () => {
     const notes = played(tune(), 100, 2.3, 0)
-    // A 1-beat note shown for 1.25 beats of true length: between a quarter and a dotted quarter.
-    const target = notes.findIndex((n) => n.pitch === 79)
-    notes[target] = { ...notes[target], endS: notes[target].startS + 0.6 * 1.25 * 0.9 }
-    expect(unsure(notes).map((n) => n.pitch)).toEqual([79])
+    // A last note with 1.25 beats of true length: between a quarter and a dotted quarter.
+    const start = 2.3 + 40 * 0.6
+    notes.push({ pitch: 84, startS: start, endS: start + 0.6 * 1.25 * 0.9, hand: 'right' })
+    expect(unsure(notes).map((n) => n.pitch)).toEqual([84])
+  })
+
+  it('prefers the plain value in the doubt band: 1.25 beats is a quarter, not a dotted quarter', () => {
+    const notes = played([{ pitch: 72, start: 0, duration: 1, hand: 'right' }], 100, 2, 0)
+    const start = 2 + 8 * 0.6
+    notes.push({ pitch: 84, startS: start, endS: start + 0.6 * 1.25 * 0.9, hand: 'right' })
+    const last = songFromVideoNotes(notes, OPTIONS).song.notes.find((n) => n.pitch === 84)
+    expect(last?.duration).toBe(1)
+  })
+})
+
+describe('songFromVideoNotes: length from the time to the next note of the same hand', () => {
+  /** Eight quarter notes in the right hand, then one more; each drawn `shown` of its length. */
+  const quarters = (bpm: number, shown: number): VideoNote[] => {
+    const plan: Planned[] = []
+    for (let i = 0; i < 9; i++) plan.push({ pitch: 72 + (i % 3), start: i, duration: 1, hand: 'right' })
+    return played(plan, bpm, 1, 0, shown)
+  }
+
+  it.each([0.8, 0.65])('keeps quarters drawn %s of their length as quarters with no "?"', (shown) => {
+    const { notes } = songFromVideoNotes(quarters(100, shown), OPTIONS).song
+    for (const n of notes.slice(0, 8)) {
+      expect(n.duration).toBe(1)
+      expect(n.confidence).toBe(1)
+    }
+  })
+
+  it("keeps the demo's 0.463 s note at 0.48 s spacing a quarter with no '?'", () => {
+    const beat = 0.48
+    const notes: VideoNote[] = []
+    for (let i = 0; i < 9; i++) {
+      notes.push({ pitch: 72 + (i % 3), startS: 1 + i * beat, endS: 1 + i * beat + 0.463, hand: 'right' })
+    }
+    const result = songFromVideoNotes(notes, OPTIONS).song.notes
+    for (const n of result.slice(0, 8)) {
+      expect(n.duration).toBe(1)
+      expect(n.confidence).toBe(1)
+    }
+  })
+
+  it('still writes a rest when a note is much shorter than the time to the next one', () => {
+    const plan: Planned[] = []
+    for (let i = 0; i < 8; i++) plan.push({ pitch: 72 + (i % 3), start: i * 2, duration: 1, hand: 'right' })
+    const { notes } = songFromVideoNotes(played(plan, 100, 1, 0), OPTIONS).song
+    for (const n of notes.slice(0, 7)) expect(n.duration).toBe(1)
   })
 })
 

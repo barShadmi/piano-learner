@@ -12,7 +12,14 @@ const helperDir = path.resolve(__dirname, '../../../helper')
 const script = path.join(helperDir, 'main.py')
 
 // The whole video path with the real Python helper: a demo video of a known song is drawn, the helper reads the notes,
-// and the tempo and bars are found. Skipped unless PIANOLEARNER_PYTHON is set (the CI image and the dev container set it).
+// and the tempo and bars are found. Skipped on a dev PC without PIANOLEARNER_PYTHON, but never in CI: there the test below fails when it is missing.
+describe.runIf(Boolean(process.env.CI))('the real helper in CI', () => {
+  it('is set up, so the video tests are not silently skipped', () => {
+    expect(python, 'PIANOLEARNER_PYTHON must be set in CI').toBeTruthy()
+    expect(existsSync(script)).toBe(true)
+  })
+})
+
 describe.skipIf(!python || !existsSync(script))('a video of a known song, read by the real helper', () => {
   it('gives back the same notes, hands and tempo', async () => {
     const folder = mkdtempSync(path.join(tmpdir(), 'pl-video-'))

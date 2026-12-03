@@ -7,7 +7,7 @@ import { launch } from './helpers'
 
 // The whole video import with the real Python helper: the demo video is drawn by helper/tests/make_demo_video.py,
 // then the test uses the screens the way Bar does (keys on the edge handles, a key range choice, clicks on the picture),
-// reads the notes, checks the review and saves. Skipped when PIANOLEARNER_PYTHON (a Python with OpenCV) is not set.
+// reads the notes, checks the review and saves. Skipped on a dev PC without PIANOLEARNER_PYTHON (a Python with OpenCV), but fails in CI.
 // VIDEO_SHOTS=<folder> also saves screenshots of every screen in both themes and two window sizes.
 const python = process.env['PIANOLEARNER_PYTHON']
 const shots = process.env['VIDEO_SHOTS']
@@ -63,6 +63,8 @@ async function shoot(app: Awaited<ReturnType<typeof launch>>, window: Page, name
 }
 
 test('a demo video is marked, read, reviewed and saved with the real helper', async () => {
+  // In CI a missing Python is a failure, not a skip.
+  if (process.env['CI']) expect(python, 'PIANOLEARNER_PYTHON must be set in CI').toBeTruthy()
   test.skip(!python, 'set PIANOLEARNER_PYTHON to a Python with OpenCV')
   test.setTimeout(180_000)
   if (shots) fs.mkdirSync(shots, { recursive: true })
@@ -90,6 +92,12 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     })
     await expect(window.getByRole('heading', { name: 'Import video', level: 1 })).toBeVisible()
     await shoot(app, window, '1-start')
+    // A link that is not YouTube shows the link problem under the field.
+    await window.getByRole('textbox', { name: 'YouTube link' }).fill('https://example.com/video')
+    await window.getByRole('button', { name: 'Get video' }).click()
+    await expect(window.locator('#video-link-error')).toBeVisible()
+    await shoot(app, window, '1-start-link-error')
+    await window.getByRole('textbox', { name: 'YouTube link' }).fill('')
     await window.getByRole('button', { name: 'Choose a video file' }).click()
 
     // 2. The marking screen: the picture comes from the real helper.
@@ -100,6 +108,9 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     const slider = (name: string) => window.getByRole('slider', { name })
     await expect(slider('Keyboard top edge')).toHaveAttribute('aria-valuenow', '288')
     await shoot(app, window, '2-calibrate-before')
+    // A handle with the keyboard focus shows its ring.
+    await slider('Keyboard left edge').focus()
+    await shoot(app, window, '2-handle-focus')
 
     // 3. Mark the box with the arrow keys (Shift moves 10 pixels): left 0 -> 20, right 1280 -> 1260, top 288 -> 300.
     const press = async (name: string, key: string, times: number): Promise<void> => {
@@ -130,6 +141,8 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
       await window.mouse.click(rect.x + (vx / 1280) * rect.width, rect.y + (vy / 360) * rect.height)
     }
     await window.getByRole('button', { name: 'Pick the right hand colour' }).click()
+    // Picking mode: the pressed button, the cross and the words.
+    await shoot(app, window, '3-picking')
     await clickPicture(whiteKeyX(demo, 76), 240)
     await expect(window.getByRole('status').filter({ hasText: 'Right hand colour picked.' })).toBeVisible()
     // The left hand is picked with the keys: the cross starts in the middle of the width, over the keyboard line / 2.
@@ -175,6 +188,7 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
       )
       await window.waitForTimeout(300)
       const viewport = await window.evaluate(() => ({ w: self.innerWidth, h: self.innerHeight }))
+      if (shots) await window.screenshot({ path: path.join(shots, `3-layout-${w}x${h}-zoom${zoom}.png`) })
       const names = [
         'Keyboard left edge',
         'Keyboard right edge',
@@ -210,12 +224,29 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     // 4. Read the notes. The progress is best effort: the demo is short.
     await window.getByRole('button', { name: 'Read the notes' }).click()
     if (shots) {
+      // The scan may be quick: take the pictures one after the other while the bar is still on the screen.
       const bar = window.getByRole('progressbar', { name: 'Reading the notes' })
       const caught = await bar.waitFor({ state: 'visible', timeout: 3000 }).then(
         () => true,
         () => false
       )
-      if (caught) await window.screenshot({ path: path.join(shots, '4-scan-progress-1280x800-light.png') }).catch(() => undefined)
+      if (caught) {
+        const snap = async (name: string): Promise<void> => {
+          await window.screenshot({ path: path.join(shots, name) }).catch(() => undefined)
+        }
+        await snap('4-scan-progress-1280x800-light.png')
+        await window.evaluate(() => {
+          document.documentElement.dataset.theme = 'dark'
+        })
+        await snap('4-scan-progress-1280x800-dark.png')
+        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1920, 1080))
+        await snap('4-scan-progress-1920x1080-dark.png')
+        await window.evaluate(() => {
+          document.documentElement.dataset.theme = 'light'
+        })
+        await snap('4-scan-progress-1920x1080-light.png')
+        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
+      }
     }
     await expect(window.getByRole('heading', { name: 'Check the notes', level: 1 })).toBeVisible({ timeout: 90_000 })
 

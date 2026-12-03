@@ -473,6 +473,9 @@ export default function Review({ scanId }: { scanId: string }) {
     focusSelector.current = undefined
   })
 
+  // Where the back link goes: a song from a video has no pages to read again.
+  const back = isVideo ? { to: '#/', label: 'Back to your songs' } : { to: `#/scan/${scanId}/read`, label: 'Back to reading' }
+
   if (phase === 'loading') {
     return (
       <main className={styles.screen}>
@@ -481,7 +484,7 @@ export default function Review({ scanId }: { scanId: string }) {
           Check the notes
         </h1>
         <div className={styles.actions}>
-          <BackLink to={isVideo ? '#/' : `#/scan/${scanId}/read`}>{isVideo ? 'Back to your songs' : 'Back to reading'}</BackLink>
+          <BackLink to={back.to}>{back.label}</BackLink>
         </div>
       </div>
         <p className={styles.note}>Opening the notes…</p>
@@ -496,7 +499,7 @@ export default function Review({ scanId }: { scanId: string }) {
           Check the notes
         </h1>
         <div className={styles.actions}>
-          <BackLink to={isVideo ? '#/' : `#/scan/${scanId}/read`}>{isVideo ? 'Back to your songs' : 'Back to reading'}</BackLink>
+          <BackLink to={back.to}>{back.label}</BackLink>
         </div>
       </div>
         <section className={styles.panel}>
@@ -811,7 +814,7 @@ export default function Review({ scanId }: { scanId: string }) {
           Check the notes
         </h1>
         <div className={styles.actions}>
-          <BackLink to={isVideo ? '#/' : `#/scan/${scanId}/read`}>{isVideo ? 'Back to your songs' : 'Back to reading'}</BackLink>
+          <BackLink to={back.to}>{back.label}</BackLink>
         </div>
       </div>
       <p className={styles.status} role="status">

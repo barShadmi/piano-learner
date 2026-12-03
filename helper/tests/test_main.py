@@ -256,7 +256,8 @@ class PlainWordsTests(unittest.TestCase):
         self.assertEqual(len(replies), 4)
         for reply in replies:
             text = reply["error"].lower()
-            for word in ("helper", "job", "json", "request", "4k", "command"):
+            for word in ("helper", "job", "json", "request", "4k", "command", "answer", "result", "message",
+                         ".jpg", "please"):
                 self.assertNotIn(word, text)
             self.assertIn("try again", text)
 
@@ -274,6 +275,8 @@ class PlainWordsTests(unittest.TestCase):
             del main.COMMANDS["boom"]
         self.assertEqual(replies[0]["error"], main.FAILED)
         self.assertNotIn("command", main.FAILED.lower())
+        self.assertEqual(main.FAILED, "Something inside the app failed. Close PianoLearner, open it again and try once more.")
+        self.assertEqual(main.TOO_MUCH, "That video has too many notes to read. Try a shorter video.")
 
 
 class BigReplyTests(unittest.TestCase):
@@ -306,37 +309,10 @@ class PriorityAndIdleTests(unittest.TestCase):
                 mock.patch.object(os, "nice", create=True, side_effect=OSError("no")):
             main.lower_priority()
 
-    def test_idle_for_two_minutes_stops_the_helper(self):
-        self.assertEqual(main.IDLE_SECONDS, 120)
-        clock = [1000.0]
-        state = main.Activity(lambda: clock[0])
-        self.assertFalse(state.idle_for(120))
-        clock[0] += 119
-        self.assertFalse(state.idle_for(120))
-        clock[0] += 2
-        self.assertTrue(state.idle_for(120))
-
-    def test_a_busy_helper_is_never_idle(self):
-        clock = [0.0]
-        state = main.Activity(lambda: clock[0])
-        state.begin()
-        clock[0] += 10000
-        self.assertFalse(state.idle_for(120))
-        state.end()
-        self.assertFalse(state.idle_for(120))
-        clock[0] += 121
-        self.assertTrue(state.idle_for(120))
-
-    def test_the_loop_marks_work_as_busy_and_done(self):
-        from unittest import mock
-        seen = []
-        state = main.Activity()
-        real_begin, real_end = state.begin, state.end
-        state.begin = lambda: (seen.append("begin"), real_begin())
-        state.end = lambda: (seen.append("end"), real_end())
-        out = io.StringIO()
-        main.run(io.StringIO(req(1, "version")), out, activity=state)
-        self.assertEqual(seen, ["begin", "end"])
+    def test_the_helper_has_no_idle_watchdog_of_its_own(self):
+        # the app stops the helper after two idle minutes; one place decides
+        for name in ("Activity", "_watch_idle", "IDLE_SECONDS"):
+            self.assertFalse(hasattr(main, name), name)
 
 
 if __name__ == "__main__":

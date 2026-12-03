@@ -8,8 +8,6 @@ stdout carries only these lines; anything else printed goes to stderr.
 import json
 import os
 import sys
-import threading
-import time
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -20,35 +18,12 @@ import pkgutil  # noqa: E402
 import commands  # noqa: E402
 
 MAX_LINE = 1024 * 1024
-IDLE_SECONDS = 120  # the helper stops by itself after this long without work
 
-LINE_TOO_LONG = "That message was too long to read. Please try again."
-UNREADABLE = "That message could not be read. Please try again."
-UNKNOWN = "That action is not known. Please restart the app and try again."
-FAILED = "Something went wrong while reading the video. Please try again."
-TOO_MUCH = "The result was too big to send. Please try a shorter video and try again."
-
-
-class Activity:
-    """When the helper last did something, and whether it is working now."""
-
-    def __init__(self, clock=time.monotonic):
-        self._clock = clock
-        self._busy = False
-        self._last = clock()
-
-    def begin(self):
-        self._busy = True
-
-    def end(self):
-        self._busy = False
-        self._last = self._clock()
-
-    def touch(self):
-        self._last = self._clock()
-
-    def idle_for(self, seconds):
-        return not self._busy and self._clock() - self._last >= seconds
+LINE_TOO_LONG = "That was too long to read. Try again."
+UNREADABLE = "That could not be read. Try again."
+UNKNOWN = "That action is not known. Close PianoLearner, open it again and try again."
+FAILED = "Something inside the app failed. Close PianoLearner, open it again and try once more."
+TOO_MUCH = "That video has too many notes to read. Try a shorter video."
 
 
 def lower_priority():
@@ -64,21 +39,6 @@ def lower_priority():
             os.nice(5)
     except Exception:
         pass
-
-
-def _watch_idle(activity, out, seconds=IDLE_SECONDS, poll=5.0):
-    def watch():
-        while True:
-            time.sleep(poll)
-            if activity.idle_for(seconds):
-                try:
-                    out.flush()
-                finally:
-                    os._exit(0)
-
-    thread = threading.Thread(target=watch, name="idle", daemon=True)
-    thread.start()
-    return thread
 
 
 def _version(args, progress):
@@ -153,9 +113,8 @@ def protect_stdout():
     return open(saved, "w", encoding="utf-8", newline="\n", closefd=True)
 
 
-def run(stdin, out, guard_stdout=False, activity=None):
+def run(stdin, out, guard_stdout=False):
     """Serve requests until quit or end of input."""
-    activity = activity or Activity()
     real_stdout = sys.stdout
     if guard_stdout:
         sys.stdout = sys.stderr
@@ -193,7 +152,6 @@ def run(stdin, out, guard_stdout=False, activity=None):
             def progress(value, note="", _id=req_id):
                 _send(out, {"id": _id, "progress": value, "note": note})
 
-            activity.begin()
             try:
                 result = handler(args, progress)
                 line = json.dumps({"id": req_id, "ok": True, "result": result}, separators=(",", ":"))
@@ -209,8 +167,6 @@ def run(stdin, out, guard_stdout=False, activity=None):
                 else:
                     traceback.print_exc(file=sys.stderr)
                     _fail(out, req_id, FAILED)
-            finally:
-                activity.end()
     finally:
         sys.stdout = real_stdout
 
@@ -219,10 +175,8 @@ def main():
     stdin = getattr(sys.stdin, "buffer", sys.stdin)
     out = protect_stdout()
     lower_priority()
-    activity = Activity()
-    _watch_idle(activity, out)
     try:
-        run(stdin, out, guard_stdout=True, activity=activity)
+        run(stdin, out, guard_stdout=True)
     finally:
         try:
             out.flush()

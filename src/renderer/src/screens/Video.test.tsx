@@ -121,10 +121,19 @@ describe('Video start screen', () => {
     expect(host.querySelector('[role="status"]')?.textContent).toBe('')
   })
 
-  it('shows an example link in the field and in the help text', async () => {
+  it('shows the example link once, as the placeholder, not again in the help text', async () => {
     await show()
     expect(field().getAttribute('placeholder')).toBe('https://www.youtube.com/watch?v=...')
-    expect(text()).toContain('For example: https://www.youtube.com/watch?v=...')
+    expect(text()).not.toContain('For example')
+    expect(text()).not.toContain('watch?v=')
+  })
+
+  it('clears the link problem when another action starts', async () => {
+    await show()
+    await act(async () => button('Get video')!.click())
+    expect(linkError()?.textContent).toBe('Paste a YouTube link first.')
+    await act(async () => button('Choose a video file')!.click())
+    expect(linkError()).toBeNull()
   })
 
   it('asks for a link when the field is empty', async () => {
@@ -157,9 +166,11 @@ describe('Video start screen', () => {
     expect(button('Stop')).toBeDefined()
     await act(async () => button('Stop')!.click())
     expect(cancels).toBe(1)
-    downloadReply = { ok: false, error: 'Stopped.' }
+    downloadReply = { ok: false, error: 'Download stopped.' }
     await act(async () => pending?.())
-    expect(linkError()?.textContent).toBe('Stopped.')
+    expect(linkError()?.textContent).toBe('Download stopped.')
+    // Stop is gone, so focus goes to the link field instead of being lost.
+    expect(document.activeElement).toBe(field())
     expect(button('Stop')).toBeUndefined()
     expect(window.location.hash).toBe('#/video')
   })

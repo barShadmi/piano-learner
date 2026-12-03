@@ -42,13 +42,11 @@ export default function HandColourPicker({ hands, picking, onStart, buttons }: P
                 <>
                   <span className={styles.chip} style={{ background: rgbText(colour) }} />
                   <span>
-                    {word} hand. In the app: {APP_COLOUR[hand]}
+                    {word} hand. The app will show it in {APP_COLOUR[hand]}.
                   </span>
                 </>
               ) : (
-                <span>
-                  {word} hand: not picked yet. In the app: {APP_COLOUR[hand]}
-                </span>
+                <span>{word} hand: not picked yet.</span>
               )}
             </div>
           </div>

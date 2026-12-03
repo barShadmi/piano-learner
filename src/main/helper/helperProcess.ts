@@ -19,9 +19,9 @@ export const MSG_KEEPS_STOPPING = 'The video reader keeps stopping. Close the ap
 const MSG_STOPPED = 'The video reader stopped before it finished. Try again.'
 const MSG_NOT_STARTED = 'The video reader could not be started. Close the app and open it again.'
 const MSG_TIMEOUT = 'Reading the video took too long. Try a shorter video.'
-const MSG_CANCELLED = 'Stopped.'
+const MSG_CANCELLED = 'Reading stopped. Press Try again to start over.'
 const MSG_ERROR = 'Reading the video stopped. Close PianoLearner, open it again and try once more.'
-const MSG_TOO_BIG = 'The answer was too big to read. Try a shorter video.'
+const MSG_TOO_BIG = 'That video has too many notes to read. Try a shorter video.'
 
 interface Readable {
   on(event: 'data', listener: (chunk: Buffer | string) => void): unknown

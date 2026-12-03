@@ -4,8 +4,8 @@ import re
 import time
 from urllib.parse import parse_qs, urlsplit
 
+import cancel
 from commands.probe import UserError
-from commands.scan import CANCELLED, stdin_closed
 
 NAME = "download"
 
@@ -18,15 +18,14 @@ CANCEL_CHECK_SECONDS = 0.25
 NOT_YOUTUBE = "That link is not a YouTube video. Copy the link from a video page and try again."
 PLAYLIST = "That link is a playlist. Open one video and copy its link."
 LIVE = "That video is a live stream, so it cannot be read yet. Use the link to a finished video and try again."
-TOO_BIG = "That video is too big (the limit is 800 MB). Please pick a shorter video and try again."
-NO_FOLDER = "The app has no place to save the video. Close the app, open it again and try again."
+TOO_BIG = "That video is too big (the limit is 800 MB). Choose a shorter video and try again."
+NO_FOLDER = "The app has no place to save the video. Close PianoLearner and open it again, then try again."
 FOLDER_FAILED = "The app could not make a folder for the video. Check that your disk has room, then try again."
 NETWORK = "The video could not be downloaded. Check your internet connection and try again."
-PRIVATE = "That video is private or needs a sign-in, so the app cannot get it. Pick a video that anyone can watch and try again."
-UNAVAILABLE = "That video is not available any more. Check the link or pick another video, then try again."
-CHANGED = "YouTube would not give the app this video. Try again later or pick another video."
-NOT_SAVED = "The video could not be saved. Try again, or pick a shorter video."
-FAILED = NETWORK
+PRIVATE = "That video is private or needs a sign-in, so the app cannot get it. Choose a video that anyone can watch and try again."
+UNAVAILABLE = "That video is not available any more. Check the link or choose another video, then try again."
+CHANGED = "YouTube would not give the app this video. Try again later or choose another video."
+NOT_SAVED = "The video could not be saved. Try again, or choose a shorter video."
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 LIVE_STATUSES = {"is_live", "is_upcoming", "post_live"}
 
@@ -42,9 +41,42 @@ class _Stopped(Exception):
     pass
 
 
+def _causes(error):
+    """The error and everything it was raised from or while handling."""
+    seen = []
+    pending = [error]
+    while pending and len(seen) < 10:
+        e = pending.pop()
+        if not isinstance(e, BaseException) or any(e is x for x in seen):
+            continue
+        seen.append(e)
+        pending += [e.__cause__, e.__context__]
+        info = getattr(e, "exc_info", None)
+        if isinstance(info, tuple) and len(info) > 1:
+            pending.append(info[1])
+    return seen
+
+
+def _is_connection_failure(error):
+    """True for a connection that failed (no internet, DNS, proxy, timeout, unreachable)."""
+    for e in _causes(error):
+        if isinstance(getattr(e, "code", None), int):
+            continue  # YouTube answered with a refusal (HTTP 403 and the like)
+        if isinstance(e, (OSError, TimeoutError)) and not isinstance(
+                e, (FileNotFoundError, PermissionError, IsADirectoryError, NotADirectoryError)):
+            return True
+        names = [c.__name__.lower() for c in type(e).__mro__]
+        if any(w in n for n in names for w in ("transporterror", "proxyerror", "timeout", "connectionerror",
+                                                "urlerror")):
+            return True
+    return False
+
+
 def _explain(error):
     """A plain sentence for a yt-dlp failure."""
     text = str(error).lower()
+    if _is_connection_failure(error):
+        return NETWORK
     if "no suitable extractor" in text:
         return NOT_YOUTUBE
     if "not a bot" in text:
@@ -110,7 +142,7 @@ def run(args, progress):
         now = time.monotonic()
         if now - seen["checked"] >= CANCEL_CHECK_SECONDS:
             seen["checked"] = now
-            if stdin_closed():
+            if cancel.stdin_closed():
                 seen["stopped"] = True
         if seen["stopped"]:
             raise _Stopped()
@@ -145,7 +177,7 @@ def run(args, progress):
             size = info.get("filesize") or info.get("filesize_approx")
             if isinstance(size, (int, float)) and size > MAX_BYTES:
                 raise UserError(TOO_BIG)
-            if stdin_closed():
+            if cancel.stdin_closed():
                 raise _Stopped()
             info = ydl.extract_info(url, download=True)
             _check_info(info)
@@ -155,7 +187,7 @@ def run(args, progress):
     except Exception as error:
         _clean_up(out_dir, seen["id"])
         if seen["stopped"] or isinstance(error, _Stopped):
-            raise UserError(CANCELLED)
+            raise UserError(cancel.DOWNLOAD_STOPPED)
         raise UserError(_explain(error))
 
     path = _find_file(out_dir, info["id"])

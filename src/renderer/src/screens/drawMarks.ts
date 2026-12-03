@@ -14,6 +14,8 @@ export interface MarkStyle {
   fontSize: number
   padSmall: number
   padMedium: number
+  /** Keeps the names clear of the edge handles at the sides of the box. */
+  padLarge: number
 }
 
 const FAINT = 0.45
@@ -65,8 +67,9 @@ export function drawMarks(
     for (const label of cLabels(box, range.first, range.last)) {
       const width = ctx.measureText(label.text).width
       const half = width / 2 + pad
-      // A name next to the edge of the box is pulled in, so it is never cut off.
-      const x = Math.min(Math.max(label.x, box.left + half), box.right - half)
+      // A name next to a side of the box is pulled in, so it is never cut off or hidden under a handle.
+      const room = style.padLarge * style.cssPx
+      const x = Math.min(Math.max(label.x, box.left + half + room), box.right - half - room)
       ctx.fillStyle = style.halo
       ctx.fillRect(x - half, y - size, width + pad * 2, size + pad)
       ctx.fillStyle = style.text
@@ -102,6 +105,7 @@ export function readMarkStyle(cssPx: number): MarkStyle {
     fontFamily: token('--font-sans'),
     fontSize: pixels('--text-sm'),
     padSmall: pixels('--space-1'),
-    padMedium: pixels('--space-2')
+    padMedium: pixels('--space-2'),
+    padLarge: pixels('--space-5')
   }
 }

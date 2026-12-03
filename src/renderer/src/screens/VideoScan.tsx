@@ -174,16 +174,18 @@ export default function VideoScan({ videoId }: { videoId: string }) {
         </div>
       </div>
       {session ? <p className={styles.hint}>{session.title}</p> : null}
-      <p className={styles.status} role="status">
+      <p className={running ? `${styles.status} ${styles.srOnly}` : styles.status} role="status">
         {status}
       </p>
       {running ? (
         <>
           <p className={styles.hint}>{TIME_HINT}</p>
-          <p className={styles.hint} data-progress-text="">
-            {stopping ? 'Stopping…' : `${percent}%`}
-          </p>
-          <progress className={styles.meter} max={100} value={percent} aria-label="Reading the notes" />
+          <div className={styles.meterRow}>
+            <progress className={styles.meter} max={100} value={percent} aria-label="Reading the notes" />
+            <span className={styles.percent} data-progress-text="">
+              {stopping ? 'Stopping…' : `${percent}%`}
+            </span>
+          </div>
         </>
       ) : null}
     </main>

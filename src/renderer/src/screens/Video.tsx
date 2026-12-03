@@ -31,6 +31,7 @@ export default function Video() {
   // True while a link is being downloaded or looked at, and false after the screen is left.
   const downloading = useRef(false)
   const mounted = useRef(true)
+  const linkField = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     return window.pianoLearner.video.onProgress((event) => setProgress(event))
@@ -102,6 +103,8 @@ export default function Video() {
       if (mounted.current) {
         setProgress(undefined)
         setBusy(false)
+        // Stop and the progress bar are gone now: keep the keyboard on the link field.
+        linkField.current?.focus()
       }
     }
   }
@@ -110,6 +113,7 @@ export default function Video() {
     if (busy) return
     setBusy(true)
     setMessage('')
+    setLinkError('')
     try {
       const reply = await window.pianoLearner.video.pick()
       // A cancelled dialog says nothing.
@@ -160,10 +164,12 @@ export default function Video() {
       </p>
       {progress !== undefined ? (
         <>
-          <p className={styles.hint} data-progress-text="">
-            {percent}%
-          </p>
-          <progress className={styles.meter} max={100} value={percent} aria-label="Getting the video" />
+          <div className={styles.meterRow}>
+            <progress className={styles.meter} max={100} value={percent} aria-label="Getting the video" />
+            <span className={styles.percent} data-progress-text="">
+              {percent}%
+            </span>
+          </div>
         </>
       ) : null}
       <div className={styles.choices}>
@@ -172,13 +178,14 @@ export default function Video() {
             Paste a YouTube link
           </h2>
           <p className={styles.hint}>
-            Use a falling-note video. It is saved on this PC so the notes can be read. For example: {EXAMPLE}
+            Use a falling-note video. It is saved on this PC so the notes can be read.
           </p>
           <label className={styles.label} htmlFor="video-link">
             YouTube link
           </label>
           <input
             id="video-link"
+            ref={linkField}
             type="text"
             className={styles.field}
             value={link}

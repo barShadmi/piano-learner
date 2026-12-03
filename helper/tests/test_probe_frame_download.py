@@ -12,6 +12,7 @@ sys.path.insert(0, HELPER)
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
+import cancel  # noqa: E402
 import main  # noqa: E402
 from commands import download, frame, probe  # noqa: E402
 from commands.probe import UserError  # noqa: E402
@@ -117,6 +118,14 @@ class FrameTests(TempDirCase):
         ):
             with self.assertRaises(UserError):
                 frame.run(args, noop)
+
+    def test_a_picture_name_that_is_not_jpg_is_refused_without_a_file_type_in_the_sentence(self):
+        p = self.path("a.mp4")
+        write_video(p)
+        with self.assertRaises(UserError) as cm:
+            frame.run({"path": p, "timeS": 1, "out": self.path("f.png")}, noop)
+        self.assertEqual(str(cm.exception), "The picture could not be saved there.")
+        self.assertNotIn(".jpg", str(cm.exception))
 
     def test_missing_video_is_a_plain_sentence(self):
         with self.assertRaises(UserError) as cm:
@@ -272,6 +281,56 @@ class DownloadTests(TempDirCase):
             self.run_download(mod)
         self.assertEqual(str(cm.exception), download.NETWORK)
 
+    def test_a_connection_failure_with_no_telltale_words_is_still_the_network_sentence(self):
+        import socket
+        import urllib.error
+        for error in (OSError("boom"), socket.timeout("x"), ConnectionResetError("x"),
+                      urllib.error.URLError("x"), TimeoutError()):
+            mod, _ = fake_ytdlp(INFO)
+
+            def broken(self, url, download=True, error=error):
+                raise RuntimeError("ERROR: Unable to download webpage") from error
+
+            mod.YoutubeDL.extract_info = broken
+            with self.assertRaises(UserError, msg=repr(error)) as cm:
+                self.run_download(mod)
+            self.assertEqual(str(cm.exception), download.NETWORK, repr(error))
+
+    def test_a_proxy_or_transport_failure_by_class_name_is_the_network_sentence(self):
+        class ProxyError(Exception):
+            pass
+
+        class TransportError(Exception):
+            pass
+
+        for cls in (ProxyError, TransportError):
+            mod, _ = fake_ytdlp(INFO)
+
+            def broken(self, url, download=True, cls=cls):
+                raise cls("nothing helpful")
+
+            mod.YoutubeDL.extract_info = broken
+            with self.assertRaises(UserError) as cm:
+                self.run_download(mod)
+            self.assertEqual(str(cm.exception), download.NETWORK)
+
+    def test_only_a_real_refusal_says_youtube_would_not_give_the_video(self):
+        mod, _ = fake_ytdlp(INFO, fail="HTTP Error 403: Forbidden")
+        with self.assertRaises(UserError) as cm:
+            self.run_download(mod)
+        self.assertEqual(str(cm.exception), download.CHANGED)
+
+    def test_download_sentences_use_the_same_words_everywhere(self):
+        for text in (download.NOT_YOUTUBE, download.NETWORK, download.PRIVATE, download.UNAVAILABLE,
+                     download.CHANGED, download.PLAYLIST, download.LIVE, download.TOO_BIG,
+                     download.NO_FOLDER, download.FOLDER_FAILED, download.NOT_SAVED):
+            lowered = text.lower()
+            self.assertNotIn("please", lowered)
+            self.assertNotIn("pick", lowered)
+            self.assertNotIn("close the app", lowered)
+        self.assertIn("Close PianoLearner and open it again", download.NO_FOLDER)
+        self.assertFalse(hasattr(download, "FAILED"))
+
     def test_a_private_video_says_so(self):
         mod, _ = fake_ytdlp(INFO, fail="ERROR: [youtube] abc: Private video. Sign in if you've been granted access")
         with self.assertRaises(UserError) as cm:
@@ -328,10 +387,10 @@ class DownloadTests(TempDirCase):
             return orig(self, url, download)
 
         mod.YoutubeDL.extract_info = with_part
-        with mock.patch.object(download, "stdin_closed", lambda fd=0: True):
+        with mock.patch.object(cancel, "stdin_closed", lambda fd=0: True):
             with self.assertRaises(UserError) as cm:
                 self.run_download(mod)
-        self.assertEqual(str(cm.exception), "Reading stopped. Press Try again to start over.")
+        self.assertEqual(str(cm.exception), "Download stopped.")
         self.assertEqual(os.listdir(self.dir), [])
 
     def test_a_failed_download_removes_part_files_too(self):

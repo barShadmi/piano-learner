@@ -1,4 +1,5 @@
 // The size of the keyboard (the usual sizes, or the lowest and highest key typed in) and its check text.
+import { useState } from 'react'
 import styles from './VideoCalibrate.module.css'
 import { KEY_PRESETS, cLabels } from './videoCalibration'
 
@@ -16,7 +17,16 @@ interface Props {
   onPreset: (first: number, last: number) => void
 }
 
+const CLOSED_BOX =
+  'Most videos show all 88 keys. If the keyboard is cut off, type the lowest and highest key you can see, like C2 and C7.'
+const CHECK =
+  'Check: each C label should sit on the white key just left of a pair of black keys, and the thin lines should match the key edges. If they drift apart, choose another number of keys or move the box.'
+
 export default function KeyRangeFields({ firstText, lastText, first, last, rangeOk, onFirst, onLast, onPreset }: Props) {
+  // The typed fields stay closed for a usual size, and open by themselves for any other range.
+  const usual = KEY_PRESETS.some((preset) => first === preset.first && last === preset.last)
+  const [open, setOpen] = useState(!usual)
+  if (!usual && !open) setOpen(true)
   const labels = first !== undefined && last !== undefined && rangeOk ? cLabels({ left: 0, right: 1, top: 0, bottom: 1 }, first, last) : []
   const cRange =
     labels.length === 0 ? 'none' : labels.length === 1 ? labels[0].text : `${labels[0].text} to ${labels[labels.length - 1].text}`
@@ -24,14 +34,7 @@ export default function KeyRangeFields({ firstText, lastText, first, last, range
   return (
     <>
       <fieldset className={styles.group}>
-        <legend className={styles.legend}>How many keys does the keyboard show?</legend>
-        <details className={styles.details}>
-          <summary className={styles.summary}>How to check the keys</summary>
-          <p className={styles.hint}>
-            Count the keys in the picture: a full piano has 88. Then check that the lowest and highest key below are the first
-            and last key you see.
-          </p>
-        </details>
+        <legend className={styles.legend}>How many keys does the video show?</legend>
         <div className={styles.presets}>
           {KEY_PRESETS.map((preset) => (
             <label key={preset.keys} className={styles.choice} htmlFor={`keys-${preset.keys}`}>
@@ -46,37 +49,41 @@ export default function KeyRangeFields({ firstText, lastText, first, last, range
             </label>
           ))}
         </div>
-        <div className={styles.names}>
-          {(
-            [
-              ['first-note', 'Lowest key', firstText, onFirst],
-              ['last-note', 'Highest key', lastText, onLast]
-            ] as const
-          ).map(([id, label, value, onChange]) => (
-            <div key={id} className={styles.nameField}>
-              <label htmlFor={id}>{label}</label>
-              <input
-                id={id}
-                className={styles.field}
-                type="text"
-                value={value}
-                spellCheck={false}
-                autoComplete="off"
-                aria-invalid={!rangeOk}
-                aria-describedby={describedBy}
-                onChange={(event) => onChange(event.target.value)}
-              />
-            </div>
-          ))}
-        </div>
+        <details className={styles.details} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+          <summary className={styles.summary}>{CLOSED_BOX}</summary>
+          <div className={styles.names}>
+            {(
+              [
+                ['first-note', 'Lowest key', firstText, onFirst],
+                ['last-note', 'Highest key', lastText, onLast]
+              ] as const
+            ).map(([id, label, value, onChange]) => (
+              <div key={id} className={styles.nameField}>
+                <label htmlFor={id}>{label}</label>
+                <input
+                  id={id}
+                  className={styles.field}
+                  type="text"
+                  value={value}
+                  spellCheck={false}
+                  autoComplete="off"
+                  aria-invalid={!rangeOk}
+                  aria-describedby={describedBy}
+                  onChange={(event) => onChange(event.target.value)}
+                />
+              </div>
+            ))}
+          </div>
+        </details>
         {rangeOk ? null : (
-          <p className={styles.problem} id={PROBLEM_ID} role="alert">
+          <p className={styles.problem} id={PROBLEM_ID}>
             {BAD_RANGE}
           </p>
         )}
       </fieldset>
+      <p className={styles.hint}>{CHECK}</p>
       <p className={styles.hint}>
-        Thin lines on the keys, C names ({cRange}) on the C keys.
+        C names ({cRange}) are on the C keys.
         {first !== undefined && last !== undefined && rangeOk ? ` That is ${last - first + 1} keys.` : ''}
       </p>
     </>

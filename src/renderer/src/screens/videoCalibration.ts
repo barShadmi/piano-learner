@@ -53,17 +53,17 @@ const BLACK_CLASSES = new Set([1, 3, 6, 8, 10])
 export const isBlackPitch = (pitch: number): boolean => BLACK_CLASSES.has(((pitch % 12) + 12) % 12)
 
 // How far a black key sits from the line between its two white keys, in white key widths.
-// The usual piano shifts: C# and F# lean left, D# and A# lean right, G# stays in the middle.
+// The same numbers as helper/keys.py: C# and F# lean left, D# and A# lean right, G# stays in the middle.
 function blackShift(pitch: number): number {
   switch (((pitch % 12) + 12) % 12) {
     case 1:
-      return -0.1
+      return -0.08
     case 3:
-      return 0.1
+      return 0.08
     case 6:
-      return -0.12
+      return -0.1
     case 10:
-      return 0.12
+      return 0.1
     default:
       return 0
   }
@@ -199,9 +199,9 @@ const distance = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1]
 
 /** What is wrong with a picked hand colour, or undefined when it can be used. */
 export function checkHandPick(colour: Rgb, background: Rgb, otherHand: Rgb | undefined): PickProblem | undefined {
-  if (distance(colour, background) < NEAR_BACKGROUND) return 'background'
   if (colour.every((c) => c >= WHITE_FROM)) return 'white'
   if (colour.every((c) => c <= BLACK_TO)) return 'black'
+  if (distance(colour, background) < NEAR_BACKGROUND) return 'background'
   if (otherHand && distance(colour, otherHand) < NEAR_OTHER_HAND) return 'other'
   return undefined
 }

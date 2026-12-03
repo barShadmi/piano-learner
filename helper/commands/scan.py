@@ -18,11 +18,11 @@ the distance of the strip from the keyboard, using the measured fall speed.
 """
 import math
 import os
-import stat
-import sys
+from typing import Any, NamedTuple
 
 import numpy as np
 
+import cancel
 import keys
 from commands.probe import UserError, check_path, open_video, read_info
 
@@ -33,8 +33,6 @@ MAX_SECONDS = 15 * 60
 MAX_LONG_SIDE = 3840
 MAX_SHORT_SIDE = 2160
 MAX_NOTES = 15000
-
-CANCELLED = "Reading stopped. Press Try again to start over."
 
 STRIP_SCALE = 0.9  # strip height as a share of a white key's width (8..36 rows)
 SKIP_SCALE = 0.2  # rows left out above the keyboard (the key glow), same scale
@@ -89,11 +87,11 @@ def tolerance(rgb_a, rgb_b):
 
 def check_limits(info):
     if info["durationS"] > MAX_SECONDS:
-        raise UserError("That video is longer than 15 minutes. Please use a shorter one.")
+        raise UserError("That video is longer than 15 minutes. Use a shorter one.")
     long_side = max(info["width"], info["height"])
     short_side = min(info["width"], info["height"])
     if long_side > MAX_LONG_SIDE or short_side > MAX_SHORT_SIDE:
-        raise UserError("That video's picture is too large to read. Please use a smaller version, such as full HD (1080p).")
+        raise UserError("That video's picture is too large to read. Use a smaller version, such as full HD (1080p).")
 
 
 def _number(value):
@@ -131,42 +129,33 @@ def check_calibration(cal, info):
     return layout, box, hands
 
 
-def _stdin_closed(fd):
-    """True when the pipe on fd has been closed by the other end and is empty.
-
-    Nothing is read, so requests waiting on the pipe are left alone. Anything
-    that is not a pipe or socket (a terminal, a file, /dev/null) never counts.
-    """
-    try:
-        mode = os.fstat(fd).st_mode
-        if not (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)):
-            return False
-        if sys.platform == "win32":
-            import ctypes
-            import msvcrt
-            from ctypes import wintypes
-
-            handle = msvcrt.get_osfhandle(fd)
-            available = wintypes.DWORD(0)
-            ok = ctypes.windll.kernel32.PeekNamedPipe(
-                wintypes.HANDLE(handle), None, 0, None, ctypes.byref(available), None)
-            return not ok
-        import fcntl
-        import select
-        import struct
-        import termios
-
-        readable, _, _ = select.select([fd], [], [], 0)
-        if not readable:
-            return False
-        waiting = struct.unpack("i", fcntl.ioctl(fd, termios.FIONREAD, b"\0\0\0\0"))[0]
-        return waiting == 0
-    except Exception:
-        return False
+class KeyLook(NamedTuple):
+    """What one frame shows for each key of one hand (arrays with one value per key)."""
+    timing: Any  # on in the timing rows
+    share: Any  # share of strip rows that are on
+    edge: Any  # row of the bottom edge of a note, or -1
+    gap_low: Any  # lowest row of a gap inside a note, or -1
+    gap_top: Any  # row of the note above that gap, or -1
+    left: Any  # the outer left edge of a black key is the note colour too
+    right: Any
+    anywhere: Any  # on in enough rows of the whole strip
+    low_row: Any  # lowest on row, or -1
+    top_row: Any  # highest on row, or -1
 
 
-def stdin_closed(fd=0):
-    return _stdin_closed(fd)
+class Strip(NamedTuple):
+    """The whole-strip evidence used when a wide glow covers the timing rows."""
+    anywhere: Any
+    low_row: Any
+    top_row: Any
+    rows: int  # rows in the strip
+    skip: int  # rows left out between the strip and the keyboard
+    speed: Any  # rows a second, or None
+
+
+def row_to_seconds(frame, step_seconds, rows, speed):
+    """Time of a frame plus the time a note takes to fall `rows` rows (the one timing rule)."""
+    return frame * step_seconds + rows / speed
 
 
 def _runs(series):
@@ -217,7 +206,7 @@ def extract_notes(on, step_seconds, layout, share=None, breaks=None, shift=(0.0,
     start and to an end, for the distance between the strip and the keyboard.
     flanks: (left, right) arrays like on; True when the outer edge of a black key
     is the note colour too.
-    main: (anywhere, low_row, top_row, strip_rows, skip, rows_per_second) or None. anywhere is
+    main: a Strip or None. anywhere is
     on-like but looks at the whole strip (a black key only counts when a white key next to it
     is not on for most of the stretch). Where the timing rows explain too little of a stretch
     of it (a wide key glow covers them), that stretch is the note, timed from its edges.
@@ -263,8 +252,8 @@ def extract_notes(on, step_seconds, layout, share=None, breaks=None, shift=(0.0,
                     t_start, t_end = a * step_seconds, (b - 1) * step_seconds
                     if speed:
                         # distance of the lower edge / upper edge from the keyboard, in rows
-                        t_start += (strip_rows - 1 - int(low_row[a, k, h]) + skip) / speed
-                        t_end += (strip_rows - int(top_row[b - 1, k, h]) + skip) / speed
+                        t_start = row_to_seconds(a, step_seconds, strip_rows - 1 - int(low_row[a, k, h]) + skip, speed)
+                        t_end = row_to_seconds(b - 1, step_seconds, strip_rows - int(top_row[b - 1, k, h]) + skip, speed)
                     timed = [t for t in timed if not _overlap(a, b, t[0], t[1])]
                     timed.append((a, b, t_start, max(t_end, t_start)))
             for a, b, start, end in sorted(timed):
@@ -304,8 +293,7 @@ def _flank_on(near, f0, f1, timing_rows):
 
 
 def _look(near, c0, c1, sizes, flank):
-    """For one hand: (timing on, share of rows on, bottom edge row, gap low row, gap top row,
-    left flank, right flank, anywhere-in-strip on, lowest on row, highest on row) per key."""
+    """For one hand: a KeyLook of per-key arrays."""
     rows, width = near.shape
     cumulative = np.zeros((rows, width + 1), dtype=np.float32)
     np.cumsum(near, axis=1, dtype=np.float32, out=cumulative[:, 1:])
@@ -334,7 +322,7 @@ def _look(near, c0, c1, sizes, flank):
     anywhere = row_on.sum(axis=0) >= min(MAIN_ROWS, rows)
     low_row = np.where(row_on.any(axis=0), rows - 1 - np.argmax(row_on[::-1], axis=0), -1).astype(np.int16)
     top_row = np.where(row_on.any(axis=0), np.argmax(row_on, axis=0), -1).astype(np.int16)
-    return timing, share, edge, gap_low, gap_top, left, right, anywhere, low_row, top_row
+    return KeyLook(timing, share, edge, gap_low, gap_top, left, right, anywhere, low_row, top_row)
 
 
 def _fall_speed(edges, rows):
@@ -349,6 +337,21 @@ def _fall_speed(edges, rows):
     if len(samples) < 3:
         return None
     return float(np.median(samples))
+
+
+_KINDS = {"timing": bool, "share": np.float32, "edge": np.int16, "gap_low": np.int16, "gap_top": np.int16,
+          "left": bool, "right": bool, "anywhere": bool, "low_row": np.int16, "top_row": np.int16}
+
+
+def _new_store(frames, count):
+    """One array per kind of per-frame fact: [frame, key, hand]."""
+    return {name: np.zeros((frames, count, 2), dtype=kind) for name, kind in _KINDS.items()}
+
+
+def _grown(arr, frames):
+    bigger = np.zeros((frames,) + arr.shape[1:], dtype=arr.dtype)
+    bigger[:arr.shape[0]] = arr
+    return bigger
 
 
 def run(args, progress):
@@ -381,8 +384,9 @@ def run(args, progress):
                  np.maximum(c1, np.clip(np.round([k.x1 for k in layout]), 0, width).astype(int)))
 
         total = info["frameCount"]
-        keep = {"on": [], "share": [], "edge": [], "low": [], "top": [], "left": [], "right": [],
-                "any": [], "lowrow": [], "toprow": []}
+        capacity = max(16, int(math.ceil(total / step)) + 2)
+        count = len(layout)
+        keep = _new_store(capacity, count)
         done_pct = 0
         index = 0
         analysed = 0
@@ -403,34 +407,31 @@ def run(args, progress):
             for i in (0, 1):
                 near = (dist[i] <= tol) & (dist[i] <= dist[1 - i])
                 looked.append(_look(near, c0, c1, sizes, flank))
-            for n, name in enumerate(("on", "share", "edge", "low", "top", "left", "right",
-                                    "any", "lowrow", "toprow")):
-                keep[name].append(np.stack([looked[0][n], looked[1][n]], axis=1))
+            if analysed >= capacity:
+                capacity *= 2
+                keep = {name: _grown(arr, capacity) for name, arr in keep.items()}
+            for i in (0, 1):
+                for name in KeyLook._fields:
+                    keep[name][analysed, :, i] = getattr(looked[i], name)
             index += 1
             analysed += 1
-            if analysed % CANCEL_EVERY == 0 and stdin_closed():
-                raise UserError(CANCELLED)
+            if analysed % CANCEL_EVERY == 0 and cancel.stdin_closed():
+                raise UserError(cancel.CANCELLED)
             pct = min(100, int(index * 100 / max(total, index)))
             while done_pct + PROGRESS_STEP <= pct:
                 done_pct += PROGRESS_STEP
                 progress(done_pct / 100.0, "Reading the notes")
-        count = len(layout)
-        on = np.array(keep["on"], dtype=bool).reshape(analysed, count, 2)
-        share = np.array(keep["share"], dtype=np.float32).reshape(analysed, count, 2)
-        edge = np.array(keep["edge"], dtype=np.int16).reshape(analysed, count, 2)
-        low = np.array(keep["low"], dtype=np.int16).reshape(analysed, count, 2)
-        gap_top = np.array(keep["top"], dtype=np.int16).reshape(analysed, count, 2)
-        flanks = tuple(np.array(keep[n], dtype=bool).reshape(analysed, count, 2) for n in ("left", "right"))
-
-        anywhere = np.array(keep["any"], dtype=bool).reshape(analysed, count, 2)
-        low_row = np.array(keep["lowrow"], dtype=np.int16).reshape(analysed, count, 2)
-        top_row = np.array(keep["toprow"], dtype=np.int16).reshape(analysed, count, 2)
+        on, share, edge, low, gap_top, anywhere, low_row, top_row = (
+            keep[n][:analysed] for n in ("timing", "share", "edge", "gap_low", "gap_top", "anywhere",
+                                          "low_row", "top_row"))
+        flanks = (keep["left"][:analysed], keep["right"][:analysed])
 
         rows_per_frame = _fall_speed(edge, strip_rows)
         if rows_per_frame:
             speed = rows_per_frame / step_seconds  # rows a second
             half = step_seconds / 2
-            shift = ((skip + TIMING_ROWS - 0.5) / speed - half, (skip + 0.5) / speed - half)
+            shift = (row_to_seconds(0, step_seconds, skip + TIMING_ROWS - 0.5, speed) - half,
+                     row_to_seconds(0, step_seconds, skip + 0.5, speed) - half)
         else:
             speed = None
             shift = (0.0, 0.0)
@@ -438,11 +439,10 @@ def run(args, progress):
         if speed:
             frames, keys_, hands_ = np.nonzero(low >= 0)
             for f, k, hd in zip(frames, keys_, hands_):
-                t = f * step_seconds
-                end1 = t + ((strip_rows - 1 - int(low[f, k, hd])) + skip) / speed
-                start2 = t + ((strip_rows - 1 - int(gap_top[f, k, hd])) + skip) / speed
+                end1 = row_to_seconds(f, step_seconds, (strip_rows - 1 - int(low[f, k, hd])) + skip, speed)
+                start2 = row_to_seconds(f, step_seconds, (strip_rows - 1 - int(gap_top[f, k, hd])) + skip, speed)
                 breaks.setdefault((int(k), int(hd)), []).append((end1, start2))
-        main = (anywhere, low_row, top_row, strip_rows, skip, speed)
+        main = Strip(anywhere, low_row, top_row, strip_rows, skip, speed)
         notes = extract_notes(on, step_seconds, layout, share=share, breaks=breaks, shift=shift, flanks=flanks,
                               main=main)
         if not notes:
@@ -450,7 +450,7 @@ def run(args, progress):
                             "above any glow on the keys. Go back, move it up a bit and try again.")
         if len(notes) > MAX_NOTES:
             raise UserError("That video has more than 15,000 notes, which is too many to show. "
-                            "Please use a shorter video or one with fewer notes.")
+                            "Use a shorter video or one with fewer notes.")
         return {"notes": notes, "frames": index, "fps": info["fps"]}
     finally:
         cap.release()

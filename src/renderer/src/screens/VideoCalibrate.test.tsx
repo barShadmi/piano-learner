@@ -169,13 +169,13 @@ describe('Video calibration: the picture', () => {
     expect(videoSession(ID)?.title).toBe(DEFAULT_VIDEO_TITLE)
   })
 
-  it('has a back link saying Back to Import video, and a Choose a video again link', async () => {
+  it('has a back link saying Back to the video choice, and a Choose a video again link', async () => {
     forgetVideos()
     probeReply = { ok: false, error: 'gone' }
     await show()
     const links = [...host.querySelectorAll('a[href="#/video"]')].map((a) => a.textContent)
-    expect(links).toEqual(['Back to Import video', 'Choose a video again'])
-    expect(text()).not.toContain('Back to video choice')
+    expect(links).toEqual(['Back to the video choice', 'Choose a video again'])
+    expect(text()).not.toContain('Back to Import video')
   })
 
   it('says in plain words when the video is gone, with a way back', async () => {
@@ -251,6 +251,8 @@ describe('Video calibration: the keyboard box', () => {
     await clickPicture(250, 100)
     // The click is at 500, 200 in picture pixels: the top edge (400) is the nearest.
     expect(slider('Keyboard top edge').getAttribute('aria-valuenow')).toBe('200')
+    // The move is told, naming the edge, so it is not silent.
+    expect(status()).toContain('Top edge moved to where you clicked.')
   })
 })
 
@@ -288,12 +290,12 @@ describe('Video calibration: the key range', () => {
 describe('Video calibration: the hand colours', () => {
   it('shows each colour with its word after a click on a note', async () => {
     await show()
-    expect(text()).toContain('Right hand: not picked yet')
+    expect(text()).toContain('Right hand: not picked yet.')
     await act(async () => button('Pick the right hand colour')!.click())
     expect(button('Pick the right hand colour')?.getAttribute('aria-pressed')).toBe('true')
     await clickPicture(100, 100)
     const swatch = host.querySelector('[data-hand="right"]') as HTMLElement
-    expect(swatch.textContent).toContain('Right hand')
+    expect(swatch.textContent).toBe('Right hand. The app will show it in blue.')
     expect(swatch.querySelector('span[style]')?.getAttribute('style')).toContain('rgb(200, 30, 30)')
     expect(button('Pick the right hand colour')?.getAttribute('aria-pressed')).toBe('false')
   })
@@ -470,7 +472,7 @@ describe('Video calibration: a hand colour that cannot work', () => {
     await show()
     await pick('right', [122, 92, 62])
     expect(text()).toContain('Right hand: not picked yet')
-    expect(status()).toContain('That spot is the colour of the picture background')
+    expect(status()).toContain('That spot is the empty background behind the notes, not a note.')
     expect(status()).toContain('ring')
   })
 
@@ -504,20 +506,58 @@ describe('Video calibration: a hand colour that cannot work', () => {
 
   it('tells the hand the colour will have in the app', async () => {
     await show()
-    expect(text()).toContain('In the app: blue')
-    expect(text()).toContain('In the app: orange')
+    expect(text()).not.toContain('In the app')
+    await pick2()
+    expect(text()).toContain('Right hand. The app will show it in blue.')
+    expect(text()).toContain('Left hand. The app will show it in orange.')
   })
 })
 
 describe('Video calibration: the help and the words', () => {
   it('numbers the steps and tells how to check the key range', async () => {
     await show()
-    expect(text()).toContain('1. Mark the keyboard')
+    expect(text()).toContain('1. Put the box on the keys')
     expect(text()).toContain('2. Say which keys it shows')
     expect(text()).toContain('3. Pick the hand colours')
     expect(text()).toContain('4. Read the notes')
-    expect(text()).toContain('Count the keys in the picture')
-    expect(text()).toContain('lowest and highest key')
+    expect(text()).not.toContain('Count the keys')
+  })
+
+  it('shows the key question as a visible legend and the check text always', async () => {
+    await show()
+    const legend = host.querySelector('legend') as HTMLElement
+    expect(legend.textContent).toBe('How many keys does the video show?')
+    const css = readFileSync(join(process.cwd(), 'src/renderer/src/screens/VideoCalibrate.module.css'), 'utf8')
+    const rule = (name: string): string => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
+    // The legend is on the screen, not clipped away; the closed box has a marker and an underline.
+    expect(rule('legend')).not.toContain('clip-path')
+    expect(rule('summary')).toContain('underline')
+    expect(css).toMatch(/\.summary::before\s*\{[^}]*content:/)
+    // Preset labels stay on one line, two to a row.
+    expect(rule('choice')).toContain('white-space: nowrap')
+    expect(rule('presets')).toContain('repeat(2')
+    expect(text()).toContain(
+      'Check: each C label should sit on the white key just left of a pair of black keys, and the thin lines should match the key edges. If they drift apart, choose another number of keys or move the box.'
+    )
+    const summary = host.querySelector('details > summary') as HTMLElement
+    expect(summary.textContent).toBe(
+      'Most videos show all 88 keys. If the keyboard is cut off, type the lowest and highest key you can see, like C2 and C7.'
+    )
+    // Closed at 88 keys; the two key fields are inside it.
+    expect(summary.closest('details')?.open).toBe(false)
+    expect(summary.closest('details')?.contains(input('Lowest key'))).toBe(true)
+  })
+
+  it('opens the key fields when the key range is not one of the usual sizes', async () => {
+    await show()
+    await setValue(input('Lowest key'), 'F1')
+    expect(host.querySelector('details')?.open).toBe(true)
+  })
+
+  it('does not interrupt typing with an alert for a bad range', async () => {
+    await show()
+    await setValue(input('Highest key'), 'Z9')
+    expect(host.querySelector('[role="alert"]')).toBeNull()
   })
 
   it('says click, not focus, and where to move the moment slider', async () => {

@@ -153,13 +153,33 @@ describe('mostCommonColour', () => {
   })
 })
 
+describe('black key shifts', () => {
+  it('match the Python helper: C# -0.08, D# 0.08, F# -0.10, A# 0.10, G# 0', () => {
+    // One octave C..B in a box 70 wide: a white key is 10, the boundary after n white keys is 10 * n.
+    const keys = guessKeys({ left: 0, right: 70, top: 0, bottom: 10 }, 60, 71)
+    const middle = (pitch: number): number => {
+      const key = keys.find((k) => k.pitch === pitch)!
+      return (key.left + key.right) / 2
+    }
+    expect(middle(61)).toBeCloseTo(10 - 0.8, 6)
+    expect(middle(63)).toBeCloseTo(20 + 0.8, 6)
+    expect(middle(66)).toBeCloseTo(40 - 1, 6)
+    expect(middle(68)).toBeCloseTo(50, 6)
+    expect(middle(70)).toBeCloseTo(60 + 1, 6)
+  })
+})
+
 describe('checkHandPick', () => {
+  it('checks white and black before the background, so a white key on a white picture says white', () => {
+    expect(checkHandPick([245, 245, 245], [240, 240, 240], undefined)).toBe('white')
+    expect(checkHandPick([10, 10, 10], [12, 12, 12], undefined)).toBe('black')
+  })
   const background: [number, number, number] = [20, 22, 30]
   it('accepts a bright colour that is not the background', () => {
     expect(checkHandPick([200, 30, 30], background, undefined)).toBeUndefined()
   })
   it('refuses the background, white, black and the other hand', () => {
-    expect(checkHandPick([25, 25, 32], background, undefined)).toBe('background')
+    expect(checkHandPick([125, 62, 60], [120, 60, 60], undefined)).toBe('background')
     expect(checkHandPick([245, 245, 245], [120, 60, 60], undefined)).toBe('white')
     expect(checkHandPick([5, 5, 5], [120, 60, 60], undefined)).toBe('black')
     expect(checkHandPick([190, 40, 40], background, [200, 30, 30])).toBe('other')

@@ -129,6 +129,15 @@ describe('Video scan screen', () => {
     expect(host.querySelector('progress')?.getAttribute('value')).toBe('40')
   })
 
+  it('keeps the status words for screen readers only while reading, and shows them after', async () => {
+    await show()
+    expect(host.querySelector('[role="status"]')?.className).toContain('srOnly')
+    // The percentage shares a row with the bar.
+    expect(host.querySelector('[data-progress-text]')?.parentElement).toBe(host.querySelector('progress')?.parentElement)
+    await act(async () => finishScan?.())
+    expect(host.querySelector('[role="status"]')?.className).not.toContain('srOnly')
+  })
+
   it('reads the notes only once even when React starts the screen twice', async () => {
     await act(async () => {
       root.render(
@@ -169,9 +178,9 @@ describe('Video scan screen', () => {
     await show()
     await act(async () => button('Stop reading')!.click())
     expect(cancels).toBe(1)
-    scanReply = { ok: false, error: 'Stopped.' }
+    scanReply = { ok: false, error: 'Reading stopped. Press Try again to start over.' }
     await act(async () => finishScan?.())
-    expect(status()).toBe('Stopped.')
+    expect(status()).toBe('Reading stopped. Press Try again to start over.')
     expect(saved).toEqual([])
     expect(button('Try again')).toBeDefined()
     // The Stop button is gone, so focus goes to the first new action, not to the page start.

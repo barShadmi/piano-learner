@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+import numpy as np
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 HELPER = os.path.dirname(HERE)
 sys.path.insert(0, HELPER)
@@ -13,6 +15,7 @@ sys.path.insert(0, HERE)
 
 import main  # noqa: E402
 import synth  # noqa: E402
+import cancel  # noqa: E402
 from commands import scan  # noqa: E402
 from commands.probe import UserError  # noqa: E402
 
@@ -27,7 +30,7 @@ class ScanCase(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir, True)
-        patcher = mock.patch.object(scan, "stdin_closed", lambda fd=0: False)
+        patcher = mock.patch.object(cancel, "stdin_closed", lambda fd=0: False)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -377,7 +380,7 @@ class SpeedAndLimitTests(ScanCase):
             text = str(error.exception).lower()
             for word in banned:
                 self.assertNotIn(word, text)
-        self.assertEqual(scan.CANCELLED, "Reading stopped. Press Try again to start over.")
+        self.assertEqual(cancel.CANCELLED, "Reading stopped. Press Try again to start over.")
 
 
 class LimitTests(ScanCase):
@@ -439,22 +442,22 @@ class ProgressAndCancelTests(ScanCase):
             calls.append(1)
             return len(calls) > 2
 
-        with mock.patch.object(scan, "stdin_closed", closing):
+        with mock.patch.object(cancel, "stdin_closed", closing):
             with self.assertRaises(UserError) as caught:
                 scan.run({"path": path, "calibration": calibration}, noop)
-        self.assertIn("stopped", str(caught.exception))
+        self.assertEqual(str(caught.exception), "Reading stopped. Press Try again to start over.")
 
     def test_stdin_closed_sees_a_closed_pipe_but_not_an_open_one(self):
         r, w = os.pipe()
         try:
-            self.assertFalse(scan._stdin_closed(r))
+            self.assertFalse(cancel._stdin_closed(r))
             os.write(w, b"{}\n")
-            self.assertFalse(scan._stdin_closed(r))
+            self.assertFalse(cancel._stdin_closed(r))
             os.close(w)
             w = None
-            self.assertFalse(scan._stdin_closed(r))  # data still waiting
+            self.assertFalse(cancel._stdin_closed(r))  # data still waiting
             os.read(r, 100)
-            self.assertTrue(scan._stdin_closed(r))
+            self.assertTrue(cancel._stdin_closed(r))
         finally:
             os.close(r)
             if w is not None:
@@ -463,9 +466,49 @@ class ProgressAndCancelTests(ScanCase):
     def test_stdin_that_is_not_a_pipe_never_cancels(self):
         fd = os.open(os.devnull, os.O_RDONLY)
         try:
-            self.assertFalse(scan._stdin_closed(fd))
+            self.assertFalse(cancel._stdin_closed(fd))
         finally:
             os.close(fd)
+
+
+class NoteLengthTests(ScanCase):
+    """Starts and ends must both be right: a quarter note of 0.6 s must not come back 0.46 s."""
+
+    def check_lengths(self, fps, glow):
+        truth = [(60, 1.0, 1.48, "right"), (62, 1.0, 1.48, "left"), (64, 2.0, 2.6, "right"),
+                 (48, 2.0, 4.4, "left"), (67, 3.0, 3.72, "right"), (72, 4.0, 6.4, "right")]
+        found, _ = self.scan(truth, fps=fps, glow=glow, speed=300, name="len%d_%d.mp4" % (fps, glow))
+        self.assertMatches(truth, found, fps=fps, tolerance=1.01, label="exact lengths %d fps glow %d" % (fps, glow))
+
+    def test_30_fps_without_glow(self):
+        self.check_lengths(30, 0)
+
+    def test_30_fps_with_glow(self):
+        self.check_lengths(30, 8)
+
+    def test_60_fps_without_glow(self):
+        self.check_lengths(60, 0)
+
+    def test_60_fps_with_glow(self):
+        self.check_lengths(60, 8)
+
+    def test_the_demo_video_notes_have_their_drawn_lengths(self):
+        import json
+        import make_demo_video
+        path = os.path.join(self.dir, "demo.mp4")
+        with mock.patch.object(sys, "argv", ["make_demo_video.py", path]), \
+                mock.patch("builtins.print") as printed:
+            make_demo_video.main()
+        info = json.loads(printed.call_args[0][0])
+        result = scan.run({"path": path, "calibration": info["calibration"]}, noop)
+        truth = [(p, 1.0 + s * make_demo_video.BEAT, 1.0 + (s + n) * make_demo_video.BEAT - 0.12, h)
+                 for p, s, n, h in info["song"]]
+        self.assertMatches(truth, result["notes"], tolerance=1.01, label="demo video")
+        quarters = [round(n["endS"] - n["startS"], 3) for n in result["notes"]
+                    if n["pitch"] in (72, 74, 76, 77)]
+        print("demo quarter-note lengths (s): %r" % quarters, file=sys.stderr)
+        for length in quarters:
+            self.assertAlmostEqual(length, 0.48, delta=0.02)
 
 
 class ClassifyTests(unittest.TestCase):
@@ -474,6 +517,36 @@ class ClassifyTests(unittest.TestCase):
         near = scan.tolerance((255, 140, 40), (255, 185, 40))
         self.assertLess(near, far)
         self.assertGreater(near, 0)
+
+
+class TidyTests(unittest.TestCase):
+    def test_the_stop_check_lives_in_cancel_not_in_scan(self):
+        self.assertFalse(hasattr(scan, "stdin_closed"))
+        self.assertFalse(hasattr(scan, "CANCELLED"))
+
+    def test_a_scan_sentence_never_says_please(self):
+        info = {"width": 4096, "height": 2304, "fps": 30.0, "frameCount": 300, "durationS": 10.0}
+        long_info = dict(info, width=640, height=360, durationS=16 * 60.0)
+        for bad in (info, long_info):
+            with self.assertRaises(UserError) as caught:
+                scan.check_limits(bad)
+            self.assertNotIn("please", str(caught.exception).lower())
+
+    def test_row_to_seconds_adds_the_fall_time_of_the_rows_to_the_frame_time(self):
+        self.assertAlmostEqual(scan.row_to_seconds(10, 1 / 30.0, 30, 300.0), 10 / 30.0 + 0.1)
+        self.assertAlmostEqual(scan.row_to_seconds(0, 1 / 30.0, 0, 300.0), 0.0)
+
+    def test_a_look_has_named_fields(self):
+        near = np.zeros((8, 40), dtype=bool)
+        near[6:, 0:10] = True
+        c0, c1 = np.array([0, 20]), np.array([10, 30])
+        look = scan._look(near, c0, c1, (c1 - c0).astype(np.float32), (c0, c1))
+        self.assertIsInstance(look, scan.KeyLook)
+        self.assertEqual(look.timing.tolist(), [True, False])
+        self.assertEqual(scan.KeyLook._fields[0], "timing")
+        self.assertIn("top_row", scan.KeyLook._fields)
+        strip = scan.Strip(anywhere=None, low_row=None, top_row=None, rows=8, skip=2, speed=None)
+        self.assertEqual(strip.rows, 8)
 
 
 def tearDownModule():

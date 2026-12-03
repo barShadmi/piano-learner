@@ -38,10 +38,11 @@ const EDGE_LABEL: Record<Edge, string> = {
   top: 'Keyboard top edge',
   bottom: 'Keyboard bottom edge'
 }
+const EDGE_WORD: Record<Edge, string> = { left: 'Left', right: 'Right', top: 'Top', bottom: 'Bottom' }
 const EDGE_PLACE: Record<Edge, string> = { left: 'the left', right: 'the left', top: 'the top', bottom: 'the top' }
 
 const PICK_PROBLEM: Record<PickProblem, (other: string) => string> = {
-  background: () => 'That spot is the colour of the picture background, not a note.',
+  background: () => 'That spot is the empty background behind the notes, not a note.',
   white: () => 'That spot is white, like a white key or a light background.',
   black: () => 'That spot is black, like a black key or a dark background.',
   other: (other) => `That is nearly the same colour as the ${other} hand. The two hands need two different colours.`
@@ -209,6 +210,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
     if (box) {
       const edge = nearestEdge(box, at.x, at.y)
       nudge(edge, (edge === 'left' || edge === 'right' ? at.x : at.y) - box[edge])
+      setMessage(`${EDGE_WORD[edge]} edge moved to where you clicked.`)
     }
   }
 
@@ -315,7 +317,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
           Mark the keyboard
         </h1>
         <div className={styles.actions}>
-          <BackLink to="#/video">Back to Import video</BackLink>
+          <BackLink to="#/video">Back to the video choice</BackLink>
         </div>
       </div>
       {lost ? (
@@ -331,7 +333,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
         <div className={styles.layout}>
           <section className={styles.panel} aria-labelledby="calibrate-picture">
             <h2 className={styles.panelTitle} id="calibrate-picture">
-              1. Mark the keyboard
+              1. Put the box on the keys
             </h2>
             <p className={styles.hint}>
               Drag a handle, or click one and use the arrow keys. Or click the picture to move the nearest edge. The top line

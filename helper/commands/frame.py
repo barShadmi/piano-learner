@@ -18,7 +18,7 @@ def run(args, progress):
             or not math.isfinite(time_s) or time_s < 0:
         raise UserError("That time is not valid.")
     if not isinstance(out, str) or not out.lower().endswith(".jpg"):
-        raise UserError("The picture must be saved as a .jpg file.")
+        raise UserError("The picture could not be saved there.")
 
     cap = open_video(path)
     try:

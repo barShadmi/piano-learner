@@ -44,7 +44,8 @@ const style: MarkStyle = {
   fontFamily: 'Segoe',
   fontSize: 13,
   padSmall: 4,
-  padMedium: 8
+  padMedium: 8,
+  padLarge: 24
 }
 const frame = { width: 1000, height: 500 }
 const box = { left: 0, right: 1000, top: 400, bottom: 500 }
@@ -78,6 +79,18 @@ describe('drawMarks', () => {
       const half = (String(t.args[0]).length * 4) / 2
       expect(x - half).toBeGreaterThanOrEqual(box.left)
       expect(x + half).toBeLessThanOrEqual(box.right)
+    }
+  })
+
+  it('keeps every C name clear of the edge handles: half the name plus 24 CSS pixels from the box side', () => {
+    const { ctx, calls } = recorder()
+    drawMarks(ctx, frame, box, { first: 36, last: 84 }, { ...style, padLarge: 24 })
+    const clear = 24 * style.cssPx
+    for (const t of calls.filter((c) => c.name === 'fillText')) {
+      const x = t.args[1] as number
+      const half = (String(t.args[0]).length * 4) / 2
+      expect(x - half).toBeGreaterThanOrEqual(box.left + clear)
+      expect(x + half).toBeLessThanOrEqual(box.right - clear)
     }
   })
 

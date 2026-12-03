@@ -467,6 +467,16 @@ describe('one job at a time', () => {
 })
 
 describe('video:cancel', () => {
+  it('says "Download stopped." when a download is stopped', async () => {
+    let fail: (e: Error) => void = () => {}
+    request.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)))
+    const running = call('video:download', { url: 'https://youtu.be/abc123' })
+    await vi.waitFor(() => expect(request).toHaveBeenCalled())
+    stop.mockImplementationOnce(async () => fail(new Error('The video reader stopped before it finished. Try again.')))
+    expect(await call('video:cancel')).toEqual({ ok: true })
+    expect(await running).toEqual({ ok: false, error: 'Download stopped.' })
+  })
+
   it('stops the helper, ends the running job with a plain sentence, and lets the next job start', async () => {
     const id = await pickVideo()
     let fail: (e: Error) => void = () => {}
@@ -475,7 +485,7 @@ describe('video:cancel', () => {
     stop.mockImplementationOnce(async () => fail(new Error('The video reader stopped before it finished. Try again.')))
     expect(await call('video:cancel')).toEqual({ ok: true })
     expect(stop).toHaveBeenCalledTimes(1)
-    expect(await running).toEqual({ ok: false, error: 'Stopped.' })
+    expect(await running).toEqual({ ok: false, error: 'Reading stopped. Press Try again to start over.' })
     request.mockResolvedValueOnce({ notes: [] })
     expect((await call('video:scan', { videoId: id, calibration: CALIBRATION })).ok).toBe(true)
   })

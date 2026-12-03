@@ -182,7 +182,7 @@ describe('createHelper', () => {
     const ctl = new AbortController()
     const p = helper.request('long', {}, { signal: ctl.signal })
     const id = children[0].sent()[0].id
-    const rejected = expect(p).rejects.toThrow('Stopped')
+    const rejected = expect(p).rejects.toThrow('Reading stopped. Press Try again to start over.')
     ctl.abort()
     await rejected
     expect(() => children[0].reply({ id, ok: true, result: 1 })).not.toThrow()
@@ -192,7 +192,7 @@ describe('createHelper', () => {
     const { helper, children } = setup()
     const ctl = new AbortController()
     ctl.abort()
-    await expect(helper.request('x', {}, { signal: ctl.signal })).rejects.toThrow('Stopped')
+    await expect(helper.request('x', {}, { signal: ctl.signal })).rejects.toThrow('Reading stopped. Press Try again to start over.')
     expect(children).toHaveLength(0)
   })
 
@@ -324,7 +324,7 @@ describe('createHelper', () => {
   it('rejects the waiting request at once when a line goes over 1 MB, and keeps working', async () => {
     const { helper, children, log } = setup()
     const p = helper.request('a', {}, { timeoutMs: 3_600_000 })
-    const failed = expect(p).rejects.toThrow('too big')
+    const failed = expect(p).rejects.toThrow('That video has too many notes to read. Try a shorter video.')
     children[0].say('x'.repeat(600 * 1024))
     children[0].say('y'.repeat(600 * 1024))
     await failed
@@ -339,7 +339,7 @@ describe('createHelper', () => {
     const { helper, children, log } = setup()
     const p = helper.request('a', {}, { timeoutMs: 3_600_000 })
     const id = children[0].sent()[0].id
-    const failed = expect(p).rejects.toThrow('too big')
+    const failed = expect(p).rejects.toThrow('That video has too many notes to read. Try a shorter video.')
     children[0].say(JSON.stringify({ id, ok: true, result: 'q'.repeat(1024 * 1024 + 10) }) + '\n')
     await failed
     expect(log).toHaveBeenCalled()

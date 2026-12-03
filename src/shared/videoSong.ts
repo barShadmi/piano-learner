@@ -1,5 +1,5 @@
 // Turns the notes read from a falling-note video (in seconds) into a Song (in beats):
-// finds the tempo, lines the notes up on a grid, and builds 4/4 bars.
+// finds the tempo, lines the notes up on a grid, and builds 3/4 or 4/4 bars, with a pickup when the notes show one.
 // Pure TypeScript: no screen code and no Node APIs.
 import type { Hand, Measure, Note, Song, SongSource } from './song'
 import { HIGHEST_PITCH, LOWEST_PITCH, type VideoNote } from './video'
@@ -37,6 +37,13 @@ const USUAL_PREFERENCE = 0.003
 const SHOWN_LENGTH = 0.9
 /** Note lengths in beats: sixteenth up to two bars. */
 const DURATIONS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8]
+
+/** A note drawn at least this share of the time to the next note of its hand is written up to that note. */
+const LEGATO_SHARE = 0.6
+/** A note drawn much longer than that is held under the next notes of its hand, so its own length counts. */
+const HELD_SHARE = 1.25
+/** Note values that are dotted: in the doubt band the plain neighbour wins. */
+const DOTTED = [0.75, 1.5, 3, 6]
 
 /** A note is "unsure" when its start is more than this share of a sixteenth off the grid. */
 const UNSURE_OFF = 0.4
@@ -127,6 +134,15 @@ function lengthIsDoubtful(wanted: number): boolean {
     }
   }
   return false
+}
+
+/** The note value for a length in beats; in the doubt band between two values a plain one beats a dotted one. */
+function roundToValue(wanted: number): number {
+  const nearest = DURATIONS.reduce((best, d) => (Math.abs(d - wanted) < Math.abs(best - wanted) ? d : best))
+  if (!lengthIsDoubtful(wanted) || !DOTTED.includes(nearest)) return nearest
+  const i = DURATIONS.indexOf(nearest)
+  const neighbours = [DURATIONS[i - 1], DURATIONS[i + 1]].filter((d) => d !== undefined && !DOTTED.includes(d))
+  return neighbours.reduce((best, d) => (Math.abs(d - wanted) < Math.abs(best - wanted) ? d : best), neighbours[0])
 }
 
 /** How much a note says "a bar starts here": left hand and long notes count more. */
@@ -221,6 +237,8 @@ export function songFromVideoNotes(input: VideoNote[], options: VideoSongOptions
     pitch: number
     start: number
     length: number
+    /** Beats to the next start of the same hand; Infinity for the last one. */
+    gap: number
     hand: Hand
     /** How far the start was from the grid, as a share of a sixteenth */
     offShare: number
@@ -233,10 +251,21 @@ export function songFromVideoNotes(input: VideoNote[], options: VideoSongOptions
       placed.push({
         pitch: n.pitch,
         start,
-        length: (n.endS - c.time) / beatS / SHOWN_LENGTH,
+        length: (n.endS - c.time) / beatS,
+        gap: Infinity,
         hand: n.hand,
         offShare: off / stepS
       })
+    }
+  }
+
+  // Time to the next start of the same hand.
+  for (const hand of ['left', 'right'] as const) {
+    const starts = [...new Set(placed.filter((p) => p.hand === hand).map((p) => p.start))].sort((a, b) => a - b)
+    for (const p of placed) {
+      if (p.hand !== hand) continue
+      const next = starts.find((t) => t > p.start)
+      if (next !== undefined) p.gap = next - p.start
     }
   }
 
@@ -254,11 +283,18 @@ export function songFromVideoNotes(input: VideoNote[], options: VideoSongOptions
     const kept = list.filter((p, i) => i === 0 || p.start > list[i - 1].start)
     kept.forEach((p, i) => {
       const next = kept[i + 1]
-      const wanted = p.length
-      let duration = DURATIONS.reduce((best, d) =>
-        Math.abs(d - wanted) < Math.abs(best - wanted) ? d : best
-      )
-      const unsure = p.offShare > UNSURE_OFF || lengthIsDoubtful(wanted)
+      let duration: number
+      let lengthUnsure: boolean
+      if (p.gap !== Infinity && p.length >= LEGATO_SHARE * p.gap && p.length <= HELD_SHARE * p.gap) {
+        // The time to the next note decides: write the note up to it.
+        duration = p.gap
+        lengthUnsure = false
+      } else {
+        const wanted = p.length / SHOWN_LENGTH
+        duration = roundToValue(wanted)
+        lengthUnsure = lengthIsDoubtful(wanted)
+      }
+      const unsure = p.offShare > UNSURE_OFF || lengthUnsure
       if (next !== undefined) duration = Math.min(duration, next.start - p.start)
       finished.push({
         id: '',

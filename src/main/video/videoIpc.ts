@@ -45,7 +45,8 @@ export interface VideoIpcOptions {
 
 const MSG_WRONG_TYPE = 'Choose a video file (mp4, mkv, webm or mov).'
 const MSG_INSIDE_APP_FOLDER = 'That file is inside the PianoLearner video folders. Choose a video from another folder.'
-const MSG_CANCELLED = 'Stopped.'
+const MSG_CANCELLED = 'Reading stopped. Press Try again to start over.'
+const MSG_DOWNLOAD_STOPPED = 'Download stopped.'
 const MSG_BAD_ANSWER = 'The video reader gave an answer the app could not read. Try again.'
 const MSG_NO_PICTURE = 'The picture could not be read. Try another time in the video.'
 const MSG_NOT_SAVED = 'The notes could not be saved. Try reading the video again.'
@@ -124,14 +125,14 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
   }
 
   // Runs one helper job. Only one at a time. A cancel turns the helper's "stopped" error into a plain sentence.
-  async function job<T>(work: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
+  async function job<T>(work: () => Promise<T>, stoppedText = MSG_CANCELLED): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
     if (busy) return { ok: false, error: VIDEO_BUSY }
     busy = true
     cancelRequested = false
     try {
       return { ok: true, value: await work() }
     } catch (error) {
-      if (cancelRequested) return { ok: false, error: MSG_CANCELLED }
+      if (cancelRequested) return { ok: false, error: stoppedText }
       return { ok: false, error: error instanceof Error && error.message ? error.message : MSG_BAD_ANSWER }
     } finally {
       busy = false
@@ -186,11 +187,13 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
     if (!isRecord(input) || !isYoutubeUrl(input.url)) return { ok: false, error: VIDEO_BAD_URL }
     const url = input.url
     await ready
-    const done = await job(() =>
-      getHelper().request('download', { url, outDir: videosFolder }, {
-        timeoutMs: LONG_JOB_MS,
-        onProgress: sendProgress(undefined)
-      })
+    const done = await job(
+      () =>
+        getHelper().request('download', { url, outDir: videosFolder }, {
+          timeoutMs: LONG_JOB_MS,
+          onProgress: sendProgress(undefined)
+        }),
+      MSG_DOWNLOAD_STOPPED
     )
     if (!done.ok) return done
     const reply = done.value
