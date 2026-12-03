@@ -72,6 +72,8 @@ interface VideoBridge {
   scan(videoId: string, calibration: unknown): Promise<unknown>
   frameForScan(input: unknown): Promise<unknown>
   saveDraft(input: unknown): Promise<unknown>
+  details(scanId: string): Promise<unknown>
+  saveSettings(input: unknown): Promise<unknown>
   cancel(): Promise<unknown>
   onProgress(callback: (event: unknown) => void): () => void
 }
@@ -258,6 +260,13 @@ describe('video bridge', () => {
     const input = { videoId: VIDEO_ID, title: 'Tune', draft: { song: {} }, startS: 2.5 }
     await video.saveDraft(input)
     expect(bridge.invoke).toHaveBeenLastCalledWith('video:saveDraft', input)
+  })
+
+  it('asks for the kept details by scan id only, and sends only the four fields of the song settings', async () => {
+    await video.details(VIDEO_ID)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('video:details', { scanId: VIDEO_ID })
+    await video.saveSettings({ scanId: VIDEO_ID, settings: { bpm: 90 }, startS: 1, bpm: 90, path: '/etc/passwd' } as never)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('video:saveSettings', { scanId: VIDEO_ID, settings: { bpm: 90 }, startS: 1, bpm: 90 })
   })
 
   it('gives each progress event to the callback without the electron event, and returns an unsubscribe', () => {

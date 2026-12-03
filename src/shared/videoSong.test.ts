@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { validateSong } from './song/validate'
 import type { VideoNote } from './video'
-import { songFromVideoNotes } from './videoSong'
+import { songFromVideoNotes, tempoDoubtful } from './videoSong'
 
 const SOURCE = { kind: 'video' as const, fileName: 'tutorial.mp4' }
 const OPTIONS = { title: 'Test tune', source: SOURCE }
@@ -61,12 +61,14 @@ describe('songFromVideoNotes: tempo and bars', () => {
     expect(result.song.tempos).toEqual([{ start: 0, bpm }])
     // The chord runs into bar 5 but the tune ends at bar 8.
     expect(result.song.measures).toHaveLength(8)
-    expect(result.song.measures[1]).toEqual({ index: 1, start: 4, timeSignature: { beats: 4, beatUnit: 4 } })
+    expect(result.song.measures[1]).toEqual({
+      index: 1,
+      start: 4,
+      timeSignature: { beats: 4, beatUnit: 4 }
+    })
     expect(result.song.notes).toHaveLength(plan.length)
     for (const want of plan) {
-      const got = result.song.notes.find(
-        (n) => n.pitch === want.pitch && Math.abs(n.start - want.start) < 1e-9
-      )
+      const got = result.song.notes.find((n) => n.pitch === want.pitch && Math.abs(n.start - want.start) < 1e-9)
       expect(got, `pitch ${want.pitch} at beat ${want.start}`).toBeDefined()
       expect(got?.duration).toBeCloseTo(want.duration, 9)
       expect(got?.hand).toBe(want.hand)
@@ -109,7 +111,11 @@ describe('songFromVideoNotes: little or no input', () => {
   it('makes a valid song from one note, starting at beat 0', () => {
     const result = songFromVideoNotes([{ pitch: 60, startS: 4.2, endS: 4.9, hand: 'left' }], OPTIONS)
     expect(result.song.notes).toHaveLength(1)
-    expect(result.song.notes[0]).toMatchObject({ pitch: 60, start: 0, hand: 'left' })
+    expect(result.song.notes[0]).toMatchObject({
+      pitch: 60,
+      start: 0,
+      hand: 'left'
+    })
     expect(result.song.notes[0].duration).toBeGreaterThan(0)
     expect(result.quality).toBeLessThan(0.5)
     expect(validateSong(result.song).ok).toBe(true)
@@ -192,7 +198,10 @@ describe('songFromVideoNotes: the song it returns', () => {
     const checked = validateSong(result.song)
     expect(checked.ok).toBe(true)
     expect(result.song.title).toBe('My video')
-    expect(result.song.source).toEqual({ kind: 'video', url: 'https://youtu.be/abc' })
+    expect(result.song.source).toEqual({
+      kind: 'video',
+      url: 'https://youtu.be/abc'
+    })
     expect(result.song.formatVersion).toBe(1)
     expect(result.song.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
     expect(new Set(result.song.notes.map((n) => n.id)).size).toBe(result.song.notes.length)
@@ -225,7 +234,11 @@ describe('songFromVideoNotes: which notes need a check', () => {
     // At 100 bpm a sixteenth is 0.15 s. Move one note, start and end, by 0.45 of that.
     const notes = played(tune(), 100, 2.3, 0)
     const target = notes.findIndex((n) => n.pitch === 79)
-    notes[target] = { ...notes[target], startS: notes[target].startS + 0.0675, endS: notes[target].endS + 0.0675 }
+    notes[target] = {
+      ...notes[target],
+      startS: notes[target].startS + 0.0675,
+      endS: notes[target].endS + 0.0675
+    }
     const marked = unsure(notes)
     expect(marked).toHaveLength(1)
     expect(marked[0].pitch).toBe(79)
@@ -235,14 +248,24 @@ describe('songFromVideoNotes: which notes need a check', () => {
     const notes = played(tune(), 100, 2.3, 0)
     // A last note with 1.25 beats of true length: between a quarter and a dotted quarter.
     const start = 2.3 + 40 * 0.6
-    notes.push({ pitch: 84, startS: start, endS: start + 0.6 * 1.25 * 0.9, hand: 'right' })
+    notes.push({
+      pitch: 84,
+      startS: start,
+      endS: start + 0.6 * 1.25 * 0.9,
+      hand: 'right'
+    })
     expect(unsure(notes).map((n) => n.pitch)).toEqual([84])
   })
 
   it('prefers the plain value in the doubt band: 1.25 beats is a quarter, not a dotted quarter', () => {
     const notes = played([{ pitch: 72, start: 0, duration: 1, hand: 'right' }], 100, 2, 0)
     const start = 2 + 8 * 0.6
-    notes.push({ pitch: 84, startS: start, endS: start + 0.6 * 1.25 * 0.9, hand: 'right' })
+    notes.push({
+      pitch: 84,
+      startS: start,
+      endS: start + 0.6 * 1.25 * 0.9,
+      hand: 'right'
+    })
     const last = songFromVideoNotes(notes, OPTIONS).song.notes.find((n) => n.pitch === 84)
     expect(last?.duration).toBe(1)
   })
@@ -268,7 +291,12 @@ describe('songFromVideoNotes: length from the time to the next note of the same 
     const beat = 0.48
     const notes: VideoNote[] = []
     for (let i = 0; i < 9; i++) {
-      notes.push({ pitch: 72 + (i % 3), startS: 1 + i * beat, endS: 1 + i * beat + 0.463, hand: 'right' })
+      notes.push({
+        pitch: 72 + (i % 3),
+        startS: 1 + i * beat,
+        endS: 1 + i * beat + 0.463,
+        hand: 'right'
+      })
     }
     const result = songFromVideoNotes(notes, OPTIONS).song.notes
     for (const n of result.slice(0, 8)) {
@@ -279,7 +307,13 @@ describe('songFromVideoNotes: length from the time to the next note of the same 
 
   it('still writes a rest when a note is much shorter than the time to the next one', () => {
     const plan: Planned[] = []
-    for (let i = 0; i < 8; i++) plan.push({ pitch: 72 + (i % 3), start: i * 2, duration: 1, hand: 'right' })
+    for (let i = 0; i < 8; i++)
+      plan.push({
+        pitch: 72 + (i % 3),
+        start: i * 2,
+        duration: 1,
+        hand: 'right'
+      })
     const { notes } = songFromVideoNotes(played(plan, 100, 1, 0), OPTIONS).song
     for (const n of notes.slice(0, 7)) expect(n.duration).toBe(1)
   })
@@ -305,9 +339,15 @@ describe('songFromVideoNotes: legato, rests and held notes (never silently wrong
     }))
   /** Quarters, each drawn `lengthS`, from beat `from`. */
   const quarters = (count: number, from: number, lengthS: number): Seg[] =>
-    Array.from({ length: count }, (_, i) => ({ pitch: 70 + (i % 4), start: from + i, lengthS, want: 1 }))
+    Array.from({ length: count }, (_, i) => ({
+      pitch: 70 + (i % 4),
+      start: from + i,
+      lengthS,
+      want: 1
+    }))
   const read = (segs: Seg[], beat = BEAT) => songFromVideoNotes(toNotes(segs, beat), OPTIONS).song.notes
-  const at = (notes: ReturnType<typeof read>, pitch: number, start: number) => notes.find((n) => n.pitch === pitch && Math.abs(n.start - start) < 1e-9)
+  const at = (notes: ReturnType<typeof read>, pitch: number, start: number) =>
+    notes.find((n) => n.pitch === pitch && Math.abs(n.start - start) < 1e-9)
   /** Every note is right and sure; the last note of the hand only has to be right or marked. */
   const expectAllRight = (segs: Seg[], beat = BEAT): void => {
     const notes = read(segs, beat)
@@ -330,7 +370,8 @@ describe('songFromVideoNotes: legato, rests and held notes (never silently wrong
     for (const g of segs) {
       const n = notes.find((x) => x.pitch === g.pitch && Math.abs(x.start - g.start) < 1e-9)
       expect(n, `pitch ${g.pitch} at ${g.start}`).toBeDefined()
-      if (n?.duration !== g.want) expect(n?.confidence, `pitch ${g.pitch} at ${g.start} is ${n?.duration}, want ${g.want}`).toBeLessThan(1)
+      if (n?.duration !== g.want)
+        expect(n?.confidence, `pitch ${g.pitch} at ${g.start} is ${n?.duration}, want ${g.want}`).toBeLessThan(1)
     }
   }
 
@@ -352,7 +393,12 @@ describe('songFromVideoNotes: legato, rests and held notes (never silently wrong
     let b = 0
     for (let bar = 0; bar < 4; bar++) {
       for (const d of [1, 0.5, 0.5, 1, 1]) {
-        segs.push({ pitch: 70 + (segs.length % 5), start: b, lengthS: d * beat - 0.1, want: d })
+        segs.push({
+          pitch: 70 + (segs.length % 5),
+          start: b,
+          lengthS: d * beat - 0.1,
+          want: d
+        })
         b += d
       }
     }
@@ -361,7 +407,12 @@ describe('songFromVideoNotes: legato, rests and held notes (never silently wrong
 
   it.each([120, 140])('is right or unsure for a run of only eighths with a 0.1 s gap at %i bpm', (bpm) => {
     const beat = 60 / bpm
-    const segs: Seg[] = Array.from({ length: 16 }, (_, i) => ({ pitch: 70 + (i % 5), start: i * 0.5, lengthS: beat * 0.5 - 0.1, want: 0.5 }))
+    const segs: Seg[] = Array.from({ length: 16 }, (_, i) => ({
+      pitch: 70 + (i % 5),
+      start: i * 0.5,
+      lengthS: beat * 0.5 - 0.1,
+      want: 0.5
+    }))
     expectRightOrUnsure(segs, beat)
   })
 
@@ -369,7 +420,12 @@ describe('songFromVideoNotes: legato, rests and held notes (never silently wrong
     // Quarters, then one note of `want` beats followed by `rest` beats of silence, then quarters again.
     const segs = quarters(8, 0, BEAT * 0.9)
     segs.push({ pitch: 80, start: 8, lengthS: want * BEAT * 0.9, want })
-    segs.push(...quarters(8, 8 + want + rest, BEAT * 0.9).map((g) => ({ ...g, pitch: g.pitch + 10 })))
+    segs.push(
+      ...quarters(8, 8 + want + rest, BEAT * 0.9).map((g) => ({
+        ...g,
+        pitch: g.pitch + 10
+      }))
+    )
     return segs
   }
   it.each([
@@ -388,16 +444,41 @@ describe('songFromVideoNotes: legato, rests and held notes (never silently wrong
     const segs: Seg[] = quarters(8, 0, BEAT * 0.9)
     for (let bar = 0; bar < 3; bar++) {
       const b = 8 + bar * 2
-      segs.push({ pitch: 60 + bar, start: b, lengthS: 2 * BEAT * 0.9, want: 2 })
-      segs.push({ pitch: 72 + bar, start: b, lengthS: 1.5 * BEAT * 0.9, want: 1.5 })
-      segs.push({ pitch: 76 + bar, start: b + 1.5, lengthS: 0.5 * BEAT * 0.9, want: 0.5 })
+      segs.push({
+        pitch: 60 + bar,
+        start: b,
+        lengthS: 2 * BEAT * 0.9,
+        want: 2
+      })
+      segs.push({
+        pitch: 72 + bar,
+        start: b,
+        lengthS: 1.5 * BEAT * 0.9,
+        want: 1.5
+      })
+      segs.push({
+        pitch: 76 + bar,
+        start: b + 1.5,
+        lengthS: 0.5 * BEAT * 0.9,
+        want: 0.5
+      })
     }
-    segs.push(...quarters(2, 14, BEAT * 0.9).map((g) => ({ ...g, pitch: g.pitch + 20 })))
+    segs.push(
+      ...quarters(2, 14, BEAT * 0.9).map((g) => ({
+        ...g,
+        pitch: g.pitch + 20
+      }))
+    )
     expectAllRight(segs)
   })
 
   it('keeps repeated notes of one key right', () => {
-    const segs: Seg[] = Array.from({ length: 12 }, (_, i) => ({ pitch: 72, start: i, lengthS: BEAT * 0.7, want: 1 }))
+    const segs: Seg[] = Array.from({ length: 12 }, (_, i) => ({
+      pitch: 72,
+      start: i,
+      lengthS: BEAT * 0.7,
+      want: 1
+    }))
     expectAllRight(segs)
   })
 
@@ -436,12 +517,26 @@ describe('songFromVideoNotes: bars, pickup and key', () => {
   /** Left hand holds one long note per bar, the right hand plays eighth notes (they pin the tempo). */
   function waltzOrMarch(beats: number, bars: number, firstBeat: number, pickup: boolean): Planned[] {
     const out: Planned[] = []
-    if (pickup) out.push({ pitch: 72, start: 0, duration: 0.5, hand: 'right' }, { pitch: 74, start: 0.5, duration: 0.5, hand: 'right' })
+    if (pickup)
+      out.push(
+        { pitch: 72, start: 0, duration: 0.5, hand: 'right' },
+        { pitch: 74, start: 0.5, duration: 0.5, hand: 'right' }
+      )
     for (let bar = 0; bar < bars; bar++) {
       const b = firstBeat + bar * beats
-      out.push({ pitch: 48 + (bar % 3), start: b, duration: beats, hand: 'left' })
+      out.push({
+        pitch: 48 + (bar % 3),
+        start: b,
+        duration: beats,
+        hand: 'left'
+      })
       for (let i = 0; i < beats * 2; i++) {
-        out.push({ pitch: 72 + ((bar + i) % 5), start: b + i / 2, duration: 0.5, hand: 'right' })
+        out.push({
+          pitch: 72 + ((bar + i) % 5),
+          start: b + i / 2,
+          duration: 0.5,
+          hand: 'right'
+        })
       }
     }
     return out
@@ -466,7 +561,11 @@ describe('songFromVideoNotes: bars, pickup and key', () => {
   it('builds 3/4 bars for a waltz', () => {
     const song = songFromVideoNotes(played(waltzOrMarch(3, 8, 0, false), 100, 2), OPTIONS).song
     expect(song.measures).toHaveLength(8)
-    expect(song.measures[1]).toEqual({ index: 1, start: 3, timeSignature: { beats: 3, beatUnit: 4 } })
+    expect(song.measures[1]).toEqual({
+      index: 1,
+      start: 3,
+      timeSignature: { beats: 3, beatUnit: 4 }
+    })
     expect(validateSong(song).ok).toBe(true)
   })
 
@@ -487,7 +586,10 @@ describe('songFromVideoNotes: bars, pickup and key', () => {
   it('guesses D major (two sharps) and leaves a C major tune at 0', () => {
     const d = [62, 64, 66, 67, 69, 71, 73, 74]
     const plan: Planned[] = Array.from({ length: 24 }, (_, i) => ({
-      pitch: d[i % 8], start: i, duration: 1, hand: 'right' as const
+      pitch: d[i % 8],
+      start: i,
+      duration: 1,
+      hand: 'right' as const
     }))
     expect(songFromVideoNotes(played(plan, 100, 1), OPTIONS).song.keyFifths).toBe(2)
     expect(songFromVideoNotes(played(tune(), 100, 1), OPTIONS).song.keyFifths).toBe(0)
@@ -495,7 +597,10 @@ describe('songFromVideoNotes: bars, pickup and key', () => {
 
   it('keeps key 0 when only a few notes say nothing', () => {
     const song = songFromVideoNotes(
-      [{ pitch: 60, startS: 1, endS: 1.5, hand: 'right' }, { pitch: 62, startS: 1.6, endS: 2.1, hand: 'right' }],
+      [
+        { pitch: 60, startS: 1, endS: 1.5, hand: 'right' },
+        { pitch: 62, startS: 1.6, endS: 2.1, hand: 'right' }
+      ],
       OPTIONS
     ).song
     expect(song.keyFifths).toBe(0)
@@ -516,7 +621,13 @@ describe('songFromVideoNotes: where beat 0 is in the video', () => {
     for (let bar = 0; bar < 8; bar++) {
       const b = 1 + bar * 4
       plan.push({ pitch: 48 + (bar % 3), start: b, duration: 4, hand: 'left' })
-      for (let i = 0; i < 8; i++) plan.push({ pitch: 72 + ((bar + i) % 5), start: b + i / 2, duration: 0.5, hand: 'right' })
+      for (let i = 0; i < 8; i++)
+        plan.push({
+          pitch: 72 + ((bar + i) % 5),
+          start: b + i / 2,
+          duration: 0.5,
+          hand: 'right'
+        })
     }
     const result = songFromVideoNotes(played(plan, 100, 2), OPTIONS)
     const first = Math.min(...result.song.notes.map((n) => n.start))
@@ -536,7 +647,12 @@ describe('songFromVideoNotes: a long video', () => {
     const rnd = (): number => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
     for (let i = 0; i < count; i++) {
       const t = i * 0.3 + rnd() * 0.01
-      notes.push({ pitch: 40 + Math.floor(rnd() * 40), startS: t, endS: t + 0.15 + rnd() * 0.4, hand: i % 3 === 0 ? 'left' : 'right' })
+      notes.push({
+        pitch: 40 + Math.floor(rnd() * 40),
+        startS: t,
+        endS: t + 0.15 + rnd() * 0.4,
+        hand: i % 3 === 0 ? 'left' : 'right'
+      })
     }
     return notes
   }
@@ -551,9 +667,15 @@ describe('songFromVideoNotes: a long video', () => {
   }
 
   it('gives the same song as the first, slower version of the code for 15,000 notes', () => {
-    const result = songFromVideoNotes(make(15000), { ...OPTIONS, id: 'fixed-id-for-the-fingerprint' })
+    const result = songFromVideoNotes(make(15000), {
+      ...OPTIONS,
+      id: 'fixed-id-for-the-fingerprint'
+    })
     // Fingerprint of the result made by the first, slower version of the code.
-    expect(createHash('sha1').update(JSON.stringify(result)).digest('hex')).toBe('5aabf7b231585e71a4e2513bd28620226d138ac0')
+    const { song, bpm, quality, startS } = result
+    expect(createHash('sha1').update(JSON.stringify({ song, bpm, quality, startS })).digest('hex')).toBe(
+      '5aabf7b231585e71a4e2513bd28620226d138ac0'
+    )
   })
 
   it('takes about four times as long for four times the notes, not sixteen times', () => {
@@ -561,5 +683,141 @@ describe('songFromVideoNotes: a long video', () => {
     const large = best(make(15000))
     // Machines differ in speed, so the test compares two sizes on the same machine.
     expect(large / Math.max(small, 1)).toBeLessThan(9)
+  })
+})
+
+describe('songFromVideoNotes: spelling of black keys', () => {
+  it('returns a spelling for every black-key note and none for white keys', () => {
+    const plan: Planned[] = [60, 61, 62, 63, 64, 65, 66, 67].map((pitch, i) => ({
+      pitch,
+      start: i,
+      duration: 1,
+      hand: 'right' as const
+    }))
+    const result = songFromVideoNotes(played(plan, 100, 1), OPTIONS)
+    for (const n of result.song.notes) {
+      const black = [1, 3, 6, 8, 10].includes(n.pitch % 12)
+      expect(result.spelling[n.id] !== undefined, `pitch ${n.pitch}`).toBe(black)
+    }
+  })
+
+  it('spells with flats in a flat key (F major Bb)', () => {
+    const scale = [65, 67, 69, 70, 72, 74, 76, 77]
+    const plan: Planned[] = Array.from({ length: 24 }, (_, i) => ({
+      pitch: scale[i % 8],
+      start: i,
+      duration: 1,
+      hand: 'right' as const
+    }))
+    const result = songFromVideoNotes(played(plan, 100, 1), OPTIONS)
+    const bb = result.song.notes.find((n) => n.pitch === 70)
+    expect(result.spelling[bb?.id ?? '']).toBe('flat')
+  })
+})
+
+describe('songFromVideoNotes: tempoUnsure and guesses', () => {
+  it('is false for a clean tune at a usual tempo', () => {
+    expect(songFromVideoNotes(played(tune(), 100, 1), OPTIONS).tempoUnsure).toBe(false)
+  })
+
+  it('is true when there is nothing to go on', () => {
+    expect(songFromVideoNotes([], OPTIONS).tempoUnsure).toBe(true)
+  })
+
+  it('tempoDoubtful: low quality, slow with a plausible double, fast with a plausible half', () => {
+    expect(tempoDoubtful(100, 0.9)).toBe(false)
+    expect(tempoDoubtful(100, 0.1)).toBe(true)
+    expect(tempoDoubtful(55, 0.9)).toBe(true)
+    expect(tempoDoubtful(200, 0.9)).toBe(true)
+    expect(tempoDoubtful(60, 0.9)).toBe(false)
+    expect(tempoDoubtful(180, 0.9)).toBe(false)
+  })
+
+  it('reports the guessed meter, pickup (sixteenths) and key', () => {
+    const result = songFromVideoNotes(played(tune(), 100, 1), OPTIONS)
+    expect(result.guess).toEqual({
+      bpm: 100,
+      beatsPerBar: 4,
+      pickup: 0,
+      keyFifths: 0
+    })
+  })
+})
+
+describe('songFromVideoNotes: overrides for a re-run from the review', () => {
+  const base = (): VideoNote[] => played(tune(), 100, 2)
+  const at = (r: ReturnType<typeof songFromVideoNotes>, pitch: number, start: number) =>
+    r.song.notes.find((n) => n.pitch === pitch && Math.abs(n.start - start) < 1e-9)
+
+  it('bpm 50 (the video notes read as slower) halves every start and length in beats', () => {
+    const r = songFromVideoNotes(base(), OPTIONS, { bpm: 50 })
+    expect(r.bpm).toBe(50)
+    expect(r.song.tempos).toEqual([{ start: 0, bpm: 50 }])
+    expect(at(r, 48, 0)?.duration).toBe(1)
+    expect(at(r, 55, 1)?.duration).toBe(1)
+    expect(r.guess.bpm).toBe(100)
+    expect(r.tempoUnsure).toBe(false)
+  })
+
+  it('bpm 200 doubles every start and length in beats', () => {
+    const r = songFromVideoNotes(base(), OPTIONS, { bpm: 200 })
+    expect(r.bpm).toBe(200)
+    expect(at(r, 48, 0)?.duration).toBe(4)
+    expect(at(r, 55, 4)?.duration).toBe(4)
+  })
+
+  it('keeps the guess when no override is given, and ignores a bad bpm', () => {
+    expect(songFromVideoNotes(base(), OPTIONS, {}).bpm).toBe(100)
+    expect(songFromVideoNotes(base(), OPTIONS, { bpm: Number.NaN }).bpm).toBe(100)
+  })
+
+  it('meter: beatsPerBar 3 builds 3/4 bars', () => {
+    const r = songFromVideoNotes(base(), OPTIONS, { beatsPerBar: 3 })
+    expect(r.song.measures[0].timeSignature).toEqual({ beats: 3, beatUnit: 4 })
+    expect(r.song.measures[1].start).toBe(3)
+    expect(r.guess.beatsPerBar).toBe(4)
+  })
+
+  it('pickup: 4 sixteenths means the first note sits on beat 3 of a 4/4 bar', () => {
+    const r = songFromVideoNotes(base(), OPTIONS, { pickup: 4 })
+    expect(Math.min(...r.song.notes.map((n) => n.start))).toBe(3)
+    expect(r.startS).toBeCloseTo(2 - 3 * 0.6, 1)
+    expect(r.guess.pickup).toBe(0)
+  })
+
+  it('pickup: 6 sixteenths is a bar and a half-beat shift, 0 means none', () => {
+    const six = songFromVideoNotes(base(), OPTIONS, { pickup: 6 })
+    expect(Math.min(...six.song.notes.map((n) => n.start))).toBe(2.5)
+    const none = songFromVideoNotes(base(), OPTIONS, { pickup: 0 })
+    expect(Math.min(...none.song.notes.map((n) => n.start))).toBe(0)
+  })
+
+  it('key: keyFifths sets the key and the spelling follows it', () => {
+    const plan: Planned[] = [70, 71, 70, 69].map((pitch, i) => ({
+      pitch,
+      start: i,
+      duration: 1,
+      hand: 'right' as const
+    }))
+    const r = songFromVideoNotes(played(plan, 100, 1), OPTIONS, {
+      keyFifths: 3
+    })
+    expect(r.song.keyFifths).toBe(3)
+    expect(Object.values(r.spelling)).toEqual(['sharp', 'sharp'])
+    const f = songFromVideoNotes(played(plan, 100, 1), OPTIONS, {
+      keyFifths: -3
+    })
+    expect(Object.values(f.spelling)).toEqual(['flat', 'flat'])
+    expect(r.guess.keyFifths).toBe(f.guess.keyFifths)
+  })
+
+  it('the result is still a valid song with overrides', () => {
+    const r = songFromVideoNotes(base(), OPTIONS, {
+      bpm: 50,
+      beatsPerBar: 3,
+      pickup: 4,
+      keyFifths: -2
+    })
+    expect(validateSong(r.song).ok).toBe(true)
   })
 })

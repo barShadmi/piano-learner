@@ -24,7 +24,10 @@ import type {
   VideoProbeReply,
   VideoProgress,
   VideoSaveDraftReply,
-  VideoScanReply
+  VideoScanReply,
+  VideoDetailsReply,
+  VideoSettingsInput,
+  VideoSettingsReply
 } from '../shared/video'
 import type { LatencyClearReply, LatencyOpenReply, LatencyReply, LatencySaveReply } from '../shared/latency'
 import type { HistoryRun, RunInput, StorageSnapshot } from '../shared/history'
@@ -179,6 +182,10 @@ declare global {
         scan(videoId: string, calibration: Calibration): Promise<VideoScanReply>
         /** Puts the notes read from a video into a new scan, so the review screen can open it. The app knows where the video came from (its link or file name) from the id, and keeps the video (with startS, the video time of beat 0) for the review pictures until the song is saved or the scan removed. */
         saveDraft(input: VideoSaveDraftInput): Promise<VideoSaveDraftReply>
+        /** The scan notes, keyboard marks, timing and song settings kept for a video song, or null when nothing was kept. */
+        details(scanId: string): Promise<VideoDetailsReply>
+        /** Keeps the song settings Bar chose (and the start time and tempo that follow from them, which the pictures use). */
+        saveSettings(input: VideoSettingsInput): Promise<VideoSettingsReply>
         /** Stops the video job that is running. The next request starts the helper again. */
         cancel(): Promise<VideoCancelReply>
         /** Progress events for downloads and scans. Returns a function that stops the listening. */

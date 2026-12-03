@@ -97,5 +97,15 @@ class ColumnTests(unittest.TestCase):
             self.assertGreater(c1, c0)
 
 
+class SharedShiftTableTests(unittest.TestCase):
+    def test_black_shift_matches_the_shared_json_file(self):
+        import json
+
+        path = os.path.join(os.path.dirname(HELPER), "src", "shared", "blackKeyShifts.json")
+        with open(path, encoding="utf-8") as f:
+            shared = {int(k): float(v) for k, v in json.load(f)["shifts"].items()}
+        self.assertEqual(keys.BLACK_SHIFT, shared)
+
+
 if __name__ == "__main__":
     unittest.main()

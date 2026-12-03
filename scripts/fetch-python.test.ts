@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain .mjs script without type declarations
-import { sha256Hex, checkSha256, editPth, PYTHON_URL } from './fetch-python.mjs'
+import { sha256Hex, checkSha256, editPth, pipInstallArgs, PYTHON_URL } from './fetch-python.mjs'
 
 describe('fetch-python pure functions', () => {
   it('sha256Hex matches the node crypto hash of the same bytes', () => {
@@ -52,5 +54,30 @@ describe('fetch-python pure functions', () => {
 
   it('downloads the pinned 3.12.10 embeddable zip from python.org', () => {
     expect(PYTHON_URL).toBe('https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip')
+  })
+})
+
+describe('hash-pinned helper packages', () => {
+  const root = join(__dirname, '..')
+  const requirements = readFileSync(join(root, 'helper', 'requirements.txt'), 'utf8')
+
+  it('lists every package with ==version and at least one sha256 hash', () => {
+    const entries = requirements.replace(/\\\r?\n/g, ' ').split(/\r?\n/).filter((l) => l.trim() && !l.startsWith('#'))
+    expect(entries.length).toBeGreaterThanOrEqual(3)
+    for (const line of entries) {
+      expect(line).toMatch(/^[A-Za-z0-9_.-]+==[0-9][^\s]*(\s+--hash=sha256:[0-9a-f]{64})+\s*$/)
+    }
+  })
+
+  it('the bundling script installs with --require-hashes and binary wheels only', () => {
+    const args: string[] = pipInstallArgs('/r', '/t')
+    expect(args).toContain('--require-hashes')
+    expect(args).toContain('--only-binary=:all:')
+    expect(args.join(' ')).toContain('-r ' + join('/r', 'helper', 'requirements.txt'))
+  })
+
+  it('CI installs the helper packages with --require-hashes', () => {
+    const ci = readFileSync(join(root, '.github', 'workflows', 'ci.yml'), 'utf8')
+    expect(ci).toMatch(/pip install --require-hashes -r helper\/requirements\.txt/)
   })
 })

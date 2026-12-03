@@ -6,6 +6,7 @@ import type { BrowserWindow, Dialog, IpcMain } from 'electron'
 import type { Helper, RequestOptions } from '../helper/helperProcess'
 import { draftFromVideoSong } from '../../shared/videoDraft'
 import { songFromVideoNotes } from '../../shared/videoSong'
+import { scanNotes } from '../../shared/videoFixtures'
 import { readReviewDraft, readVideoSource, listUnfinishedScans } from '../scanStore'
 import { DEFAULT_VIDEO_TITLE, VIDEO_BAD_CALIBRATION, VIDEO_BAD_ID, VIDEO_BAD_TIME, VIDEO_BAD_URL, VIDEO_BUSY } from '../../shared/video'
 import { VIDEO_NOT_AVAILABLE } from '../../shared/video'
@@ -99,15 +100,17 @@ describe('registration', () => {
     expect(readdirSync(join(userData, 'videos'))).toEqual([])
   })
 
-  it('registers the eight channels and does not make the helper yet', () => {
+  it('registers the ten channels and does not make the helper yet', () => {
     expect([...handlers.keys()].sort()).toEqual([
       'video:cancel',
+      'video:details',
       'video:download',
       'video:frame',
       'video:frameForScan',
       'video:pick',
       'video:probe',
       'video:saveDraft',
+      'video:saveSettings',
       'video:scan'
     ])
     expect(helperMade).toBe(0)
@@ -620,6 +623,9 @@ describe('video:frameForScan (pictures on the review screen)', () => {
     const videoId = await pickVideo(path)
     const reply = await call('video:saveDraft', { videoId, title: 'T', draft: draftOf(), ...(startS === null ? {} : { startS }) })
     expect(reply.ok).toBe(true)
+    // The pictures kept in the background after a save are not what these tests are about.
+    await control.settled()
+    request.mockClear()
     return { scanId: reply.scanId as string, videoId }
   }
 
@@ -700,5 +706,242 @@ describe('video:frameForScan (pictures on the review screen)', () => {
     request.mockRejectedValueOnce(new Error('The picture could not be read. Try another time in the video.'))
     const reply = await call('video:frameForScan', { scanId, beat: 1 })
     expect(reply.ok).toBe(false)
+  })
+})
+
+describe('the notes, the song settings and the kept pictures of a video song', () => {
+  const scansFolder = (): string => join(userData, 'scans')
+  const NOTES = [
+    { pitch: 60, startS: 0, endS: 0.5, hand: 'right' as const },
+    { pitch: 48, startS: 0.6, endS: 1.1, hand: 'left' as const }
+  ]
+  const draftOf = () => draftFromVideoSong(songFromVideoNotes(NOTES, { title: 'T', source: { kind: 'video', fileName: 'a.mp4' } }).song)
+  const BPM = draftOf().song.tempos[0].bpm
+  const answerFrame = (): void => {
+    request.mockImplementation(async (cmd, args) => {
+      if (cmd === 'frame') {
+        writeFileSync(args.out as string, Buffer.from([0xff, 0xd8, 0xff]))
+        return { width: 640, height: 360, scale: 0.5 }
+      }
+      return {}
+    })
+  }
+  async function save(extra: Record<string, unknown> = {}): Promise<string> {
+    const videoId = await pickVideo(join(userData, 'clip.mp4'))
+    const reply = await call('video:saveDraft', { videoId, title: 'T', draft: draftOf(), startS: 2, notes: NOTES, calibration: CALIBRATION, ...extra })
+    expect(reply.ok).toBe(true)
+    await control.settled()
+    before = frameCalls()
+    return reply.scanId as string
+  }
+  const frameCalls = (): number => request.mock.calls.filter(([cmd]) => cmd === 'frame').length
+  // The pictures the background keeps right after a save are not what these tests count.
+  let before = 0
+
+  it('keeps the scan notes, the keyboard marks and the timing, and gives them back by scan id', async () => {
+    const scanId = await save()
+    expect(await call('video:details', { scanId })).toEqual({
+      ok: true,
+      details: { notes: NOTES, startS: 2, bpm: BPM, calibration: CALIBRATION, settings: {} }
+    })
+  })
+
+  it('gives no details for a scan that kept no notes, and refuses bad input', async () => {
+    const videoId = await pickVideo()
+    const plain = await call('video:saveDraft', { videoId, title: 'T', draft: draftOf() })
+    expect(await call('video:details', { scanId: plain.scanId })).toEqual({ ok: true, details: null })
+    expect((await call('video:details', { scanId: 'nope' })).ok).toBe(false)
+    expect((await call('video:details', undefined)).ok).toBe(false)
+    expect(await call('video:details', { scanId: UNKNOWN_ID })).toEqual({ ok: true, details: null })
+  })
+
+  it('refuses notes or keyboard marks that are not valid, and leaves no scan folder behind', async () => {
+    const videoId = await pickVideo()
+    const good = { videoId, title: 'T', draft: draftOf(), startS: 2, notes: NOTES }
+    const bad: unknown[] = [
+      { ...good, notes: 'x' },
+      { ...good, notes: [{ pitch: 5, startS: 0, endS: 1, hand: 'right' }] },
+      { ...good, notes: [{ pitch: 60, startS: 0, endS: 1, hand: 'middle' }] },
+      { ...good, calibration: { keyboard: {} } }
+    ]
+    for (const input of bad) expect((await call('video:saveDraft', input)).ok).toBe(false)
+    expect(existsSync(scansFolder()) ? readdirSync(scansFolder()) : []).toEqual([])
+  })
+
+  it('saves Bar\'s choices and uses the new start time and tempo for the pictures', async () => {
+    const scanId = await save()
+    answerFrame()
+    const settings = { bpm: BPM * 2 }
+    expect(await call('video:saveSettings', { scanId, settings, startS: 1, bpm: BPM * 2 })).toEqual({ ok: true })
+    expect(await call('video:details', { scanId })).toMatchObject({ details: { settings, startS: 1, bpm: BPM * 2, notes: NOTES } })
+    const reply = await call('video:frameForScan', { scanId, beat: 4 })
+    expect(reply.timeS).toBeCloseTo(1 + (4 * 60) / (BPM * 2), 9)
+  })
+
+  it('refuses choices that are not allowed, a scan that is not there, and nonsense timing', async () => {
+    const scanId = await save()
+    const good = { scanId, settings: { bpm: 90 }, startS: 1, bpm: 90 }
+    const bad: unknown[] = [
+      undefined,
+      'x',
+      { ...good, scanId: 'nope' },
+      { ...good, settings: { bpm: 5 } },
+      { ...good, settings: { beatsPerBar: 5 } },
+      { ...good, settings: 'x' },
+      { ...good, startS: NaN },
+      { ...good, startS: 1e9 },
+      { ...good, bpm: 0 },
+      { ...good, bpm: 1000 }
+    ]
+    for (const input of bad) expect((await call('video:saveSettings', input)).ok).toBe(false)
+    expect((await call('video:saveSettings', { ...good, scanId: UNKNOWN_ID })).ok).toBe(false)
+    expect(await call('video:details', { scanId })).toMatchObject({ details: { settings: {}, startS: 2 } })
+  })
+
+  it('keeps each picture that was shown, so asking again does not need the video', async () => {
+    const scanId = await save()
+    answerFrame()
+    const first = await call('video:frameForScan', { scanId, beat: 8 })
+    const second = await call('video:frameForScan', { scanId, beat: 8 })
+    expect(second).toEqual(first)
+    expect(frameCalls()).toBe(before + 1)
+  })
+
+  it('still shows a picture it kept after the app is started again, when the video is gone', async () => {
+    const scanId = await save()
+    answerFrame()
+    const first = await call('video:frameForScan', { scanId, beat: 8 })
+    register()
+    await control.ready
+    const again = await call('video:frameForScan', { scanId, beat: 8 })
+    expect(again).toEqual(first)
+    expect(frameCalls()).toBe(before + 1)
+    // A place that was never looked at has no picture: the video is not kept.
+    expect(await call('video:frameForScan', { scanId, beat: 9 })).toEqual({ ok: false, error: VIDEO_NOT_AVAILABLE })
+    expect(frameCalls()).toBe(before + 1)
+  })
+
+  it('keeps the new settings through a restart, with the timing the pictures need', async () => {
+    const scanId = await save()
+    await call('video:saveSettings', { scanId, settings: { bpm: 77 }, startS: 0.5, bpm: 77 })
+    answerFrame()
+    await call('video:frameForScan', { scanId, beat: 2 })
+    register()
+    await control.ready
+    expect(await call('video:details', { scanId })).toMatchObject({ details: { settings: { bpm: 77 }, startS: 0.5, bpm: 77 } })
+    const again = await call('video:frameForScan', { scanId, beat: 2 })
+    expect(again.ok).toBe(true)
+    expect(again.timeS).toBeCloseTo(0.5 + (2 * 60) / 77, 9)
+  })
+
+  it('deletes the notes and the kept pictures with the scan, and never serves them after', async () => {
+    const scanId = await save()
+    answerFrame()
+    await call('video:frameForScan', { scanId, beat: 8 })
+    expect(existsSync(join(scansFolder(), scanId, 'video-notes.json'))).toBe(true)
+    expect(existsSync(join(scansFolder(), scanId, 'video-frames'))).toBe(true)
+    // After a restart the id is not in memory: the files must still go.
+    register()
+    await control.ready
+    await control.scanGone(scanId)
+    expect(existsSync(join(scansFolder(), scanId, 'video-notes.json'))).toBe(false)
+    expect(existsSync(join(scansFolder(), scanId, 'video-frames'))).toBe(false)
+    expect(await call('video:frameForScan', { scanId, beat: 8 })).toEqual({ ok: false, error: VIDEO_NOT_AVAILABLE })
+    expect(await call('video:details', { scanId })).toEqual({ ok: true, details: null })
+  })
+
+  it('does not keep a picture when no start time was given', async () => {
+    const scanId = await save({ startS: undefined })
+    answerFrame()
+    expect(await call('video:frameForScan', { scanId, beat: 8 })).toEqual({ ok: false, error: VIDEO_NOT_AVAILABLE })
+    expect(frameCalls()).toBe(before)
+  })
+})
+
+describe('the pictures at the start of every line are kept in the background', () => {
+  const scansFolder = (): string => join(userData, 'scans')
+  const NOTES = scanNotes()
+  const run = songFromVideoNotes(NOTES, { title: 'T', source: { kind: 'video', fileName: 'a.mp4' } })
+  const draft = draftFromVideoSong(run.song)
+  const answerFrame = (): void => {
+    request.mockImplementation(async (cmd, args) => {
+      if (cmd === 'frame') {
+        writeFileSync(args.out as string, Buffer.from([0xff, 0xd8, 0xff]))
+        return { width: 640, height: 360, scale: 0.5 }
+      }
+      return {}
+    })
+  }
+  const frameTimes = (): number[] => request.mock.calls.filter(([cmd]) => cmd === 'frame').map(([, args]) => args.timeS as number)
+
+  it('has more than one line to keep a picture of', () => {
+    expect(draft.lines.length).toBeGreaterThan(1)
+  })
+
+  it('takes the picture at the start of each line once the draft is saved, and keeps them for after a restart', async () => {
+    answerFrame()
+    const videoId = await pickVideo(join(userData, 'clip.mp4'))
+    const saved = await call('video:saveDraft', { videoId, title: 'T', draft, startS: run.startS, notes: NOTES })
+    await control.settled()
+    const want = draft.lines.map((l) => Math.max(0, run.startS + (l.startBeat * 60) / run.bpm))
+    expect(frameTimes()).toEqual(want)
+    register()
+    await control.ready
+    for (const [i, line] of draft.lines.entries()) {
+      const reply = await call('video:frameForScan', { scanId: saved.scanId, beat: line.startBeat })
+      expect(reply, `line ${i + 1}`).toMatchObject({ ok: true, width: 640, height: 360 })
+    }
+    expect(frameTimes()).toEqual(want)
+  })
+
+  it('does nothing when no start time was given', async () => {
+    answerFrame()
+    const videoId = await pickVideo(join(userData, 'clip.mp4'))
+    await call('video:saveDraft', { videoId, title: 'T', draft, notes: NOTES })
+    await control.settled()
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('stops when a picture cannot be read twice in a row', async () => {
+    request.mockRejectedValue(new Error('no picture'))
+    const videoId = await pickVideo(join(userData, 'clip.mp4'))
+    await call('video:saveDraft', { videoId, title: 'T', draft, startS: 1 })
+    await control.settled()
+    expect(frameTimes()).toHaveLength(2)
+  })
+
+  it('stops when the scan is gone, and keeps nothing for it', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    request.mockImplementation(async (cmd, args) => {
+      await gate
+      if (cmd === 'frame') writeFileSync(args.out as string, Buffer.from([0xff, 0xd8, 0xff]))
+      return { width: 640, height: 360, scale: 0.5 }
+    })
+    const videoId = await pickVideo(join(userData, 'clip.mp4'))
+    const saved = await call('video:saveDraft', { videoId, title: 'T', draft, startS: 1 })
+    await control.scanGone(saved.scanId as string)
+    release()
+    await control.settled()
+    expect(frameTimes()).toHaveLength(1)
+    expect(existsSync(join(scansFolder(), saved.scanId as string, 'video-frames'))).toBe(false)
+  })
+
+  it('forgets the scan before it deletes anything, so a picture made at that moment is not kept', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    request.mockImplementation(async (cmd, args) => {
+      await gate
+      if (cmd === 'frame') writeFileSync(args.out as string, Buffer.from([0xff, 0xd8, 0xff]))
+      return { width: 640, height: 360, scale: 0.5 }
+    })
+    const videoId = await pickVideo(join(userData, 'clip.mp4'))
+    const saved = await call('video:saveDraft', { videoId, title: 'T', draft, startS: 1 })
+    const gone = control.scanGone(saved.scanId as string)
+    release()
+    await gone
+    await control.settled()
+    expect(existsSync(join(scansFolder(), saved.scanId as string, 'video-frames'))).toBe(false)
+    expect(await call('video:frameForScan', { scanId: saved.scanId, beat: 0 })).toEqual({ ok: false, error: VIDEO_NOT_AVAILABLE })
   })
 })

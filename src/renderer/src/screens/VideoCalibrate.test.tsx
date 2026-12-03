@@ -270,12 +270,14 @@ describe('Video calibration: undo a click-move of an edge', () => {
     await show()
     await clickPicture(250, 100)
     expect(top()).toBe('200')
+    expect(status()).toContain('Press Undo to put it back.')
     const undo = button('Undo')!
     expect(undo).toBeDefined()
     expect(undo.className).toContain('button-secondary')
     expect(host.querySelector('[role="status"]')?.parentElement?.contains(undo)).toBe(true)
     await act(async () => undo.click())
     expect(top()).toBe('400')
+    expect(status()).toContain('Top edge put back.')
     expect(document.activeElement).toBe(slider('Keyboard top edge'))
     expect(button('Undo')).toBeUndefined()
   })
@@ -299,6 +301,38 @@ describe('Video calibration: undo a click-move of an edge', () => {
   it('makes the Undo button at least 44 pixels to hit', async () => {
     const css = readFileSync(join(process.cwd(), 'src/renderer/src/screens/VideoCalibrate.module.css'), 'utf8')
     expect(css).toMatch(/\.undo \{[^}]*min-height:\s*44px/)
+  })
+})
+
+describe('Video calibration: zoom in on the keys', () => {
+  const zoomBox = (): HTMLInputElement => input('Zoom in on the keys')
+  const stageZoomed = (): string | null => host.querySelector('[data-stage]')?.getAttribute('data-zoomed') ?? null
+
+  it('has an unchecked toggle that magnifies the stage and back, from the keyboard', async () => {
+    await show()
+    expect(zoomBox().type).toBe('checkbox')
+    expect(zoomBox().checked).toBe(false)
+    expect(stageZoomed()).toBe('false')
+    await act(async () => zoomBox().click())
+    expect(stageZoomed()).toBe('true')
+    // The magnified picture scrolls inside a window that can take the keyboard focus.
+    const window_ = host.querySelector('[data-zoom-window]') as HTMLElement
+    expect(window_.tabIndex).toBe(0)
+    expect(window_.getAttribute('aria-label')).toBe('The keys, magnified. Scroll to move around.')
+    await act(async () => zoomBox().click())
+    expect(stageZoomed()).toBe('false')
+  })
+
+  it('keeps the edge handles and the picking working while zoomed', async () => {
+    await show()
+    await act(async () => zoomBox().click())
+    await key(slider('Keyboard top edge'), 'ArrowUp')
+    expect(slider('Keyboard top edge').getAttribute('aria-valuenow')).toBe('399')
+  })
+
+  it('uses tokens only and 44 pixels to hit', async () => {
+    const css = readFileSync(join(process.cwd(), 'src/renderer/src/screens/VideoCalibrate.module.css'), 'utf8')
+    expect(css).toMatch(/\.zoomToggle \{[^}]*min-height:\s*44px/)
   })
 })
 
@@ -341,7 +375,8 @@ describe('Video calibration: the hand colours', () => {
     expect(button('Pick the right hand colour')?.getAttribute('aria-pressed')).toBe('true')
     await clickPicture(100, 100)
     const swatch = host.querySelector('[data-hand="right"]') as HTMLElement
-    expect(swatch.textContent).toBe('Right hand. The app will show it in blue.')
+    expect(swatch.textContent).toBe('Right hand. This is the colour in the video.')
+    expect(text()).toContain('In the app the right hand is always blue and the left hand orange. The squares show the colours in the video.')
     expect(swatch.querySelector('span[style]')?.getAttribute('style')).toContain('rgb(200, 30, 30)')
     expect(button('Pick the right hand colour')?.getAttribute('aria-pressed')).toBe('false')
   })
@@ -392,6 +427,18 @@ describe('Video calibration: the words and the theme', () => {
     await act(async () => input('49 keys').click())
     expect(text()).toContain('That is 49 keys.')
     expect(text()).not.toContain('That is 88 keys.')
+  })
+
+  it('says in plain words when the video is small', async () => {
+    rememberVideo(ID, { title: 'Canon', source: { fileName: 'canon.mp4' }, info: { ...INFO, height: 480 } })
+    await show()
+    expect(text()).toContain('This video is small (480 pixels high), so the keys and notes may be hard to read.')
+  })
+
+  it('says nothing about size for a video of 720 pixels or more', async () => {
+    rememberVideo(ID, { title: 'Canon', source: { fileName: 'canon.mp4' }, info: { ...INFO, height: 720 } })
+    await show()
+    expect(text()).not.toContain('This video is small')
   })
 
   it('draws the marks again when the theme changes', async () => {
@@ -551,12 +598,12 @@ describe('Video calibration: a hand colour that cannot work', () => {
     expect(host.querySelector('[data-hand="right"] span[style]')?.getAttribute('style')).toContain('rgb(30, 160, 60)')
   })
 
-  it('tells the hand the colour will have in the app', async () => {
+  it('says the app colours are fixed and the squares are the video colours', async () => {
     await show()
-    expect(text()).not.toContain('In the app')
+    expect(text()).not.toContain('The app will show it')
     await pick2()
-    expect(text()).toContain('Right hand. The app will show it in blue.')
-    expect(text()).toContain('Left hand. The app will show it in orange.')
+    expect(text()).toContain('Right hand. This is the colour in the video.')
+    expect(text()).toContain('Left hand. This is the colour in the video.')
   })
 })
 
@@ -570,7 +617,7 @@ describe('Video calibration: the help and the words', () => {
     expect(text()).not.toContain('Count the keys')
   })
 
-  it('shows the key question as a visible legend and the check text always', async () => {
+  it('shows the key question as a visible legend and only the key count after it', async () => {
     await show()
     const legend = host.querySelector('legend') as HTMLElement
     expect(legend.textContent).toBe('How many keys does the video show?')
@@ -583,9 +630,7 @@ describe('Video calibration: the help and the words', () => {
     // Preset labels stay on one line, all four in one row.
     expect(rule('choice')).toContain('white-space: nowrap')
     expect(rule('presets')).toContain('repeat(4')
-    expect(text()).toContain(
-      'Check: each C label should sit on the white key just left of a pair of black keys, and the thin lines should match the key edges. If they drift apart, choose another number of keys or move the box.'
-    )
+    expect(text()).not.toContain('Check: each C label')
     // The two key fields are always on the screen, outside the closed help box.
     const details = host.querySelector('details') as HTMLDetailsElement
     expect(details.open).toBe(false)

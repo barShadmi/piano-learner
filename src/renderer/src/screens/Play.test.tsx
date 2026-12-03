@@ -2244,3 +2244,31 @@ describe('the other hand as a backing track', () => {
     expect(text()).not.toContain('could not start')
   })
 })
+
+describe('advice for a song read from a video', () => {
+  const ADVICE = 'Start with one hand, in Learn, at 60%.'
+  const openAs = async (source: Song['source']): Promise<void> => {
+    const song = { ...(JSON.parse(JSON.stringify(sampleJson)) as Song), source }
+    ;(window as unknown as { pianoLearner: { songs: unknown } }).pianoLearner.songs = { get: () => Promise.resolve({ ok: true, song }) }
+    await act(async () => {
+      root.render(<Play songId="some-song" />)
+    })
+  }
+
+  it('shows one line of advice for a song from a video, next to the hint about the modes', async () => {
+    await openAs({ kind: 'video', fileName: 'clip.mp4' })
+    expect(text()).toContain(ADVICE)
+    expect(text().split(ADVICE)).toHaveLength(2)
+    expect(host.querySelector('#play-hint-video')?.textContent).toBe(ADVICE)
+    expect(host.querySelector('#play-hint-video')?.closest('p')?.textContent).toContain('Learn: waits for you.')
+  })
+
+  it('shows no advice for a song from a sheet, a file or the sample', async () => {
+    await openAs({ kind: 'sheet', fileName: 'tune' })
+    expect(text()).not.toContain(ADVICE)
+    await openAs({ kind: 'musicxml', fileName: 'tune.musicxml' })
+    expect(text()).not.toContain(ADVICE)
+    await showPlay()
+    expect(text()).not.toContain(ADVICE)
+  })
+})

@@ -89,7 +89,10 @@ export default function VideoScan({ videoId }: { videoId: string }) {
         videoId,
         title: session.title,
         draft: draftFromVideoSong(result.song),
-        startS: result.startS
+        startS: result.startS,
+        // Kept with the draft, so the review can change the speed, bar length and key without reading the video again.
+        notes: reply.notes,
+        calibration
       })
       if (mine !== run.current || !mounted.current) return
       if (!saveReply.ok) {

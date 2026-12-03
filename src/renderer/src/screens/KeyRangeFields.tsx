@@ -18,8 +18,6 @@ interface Props {
 
 const HELP =
   'Most videos show all 88 keys. If the keyboard is cut off, type the lowest and highest key you can see, like C2 and C7.'
-const CHECK =
-  'Check: each C label should sit on the white key just left of a pair of black keys, and the thin lines should match the key edges. If they drift apart, choose another number of keys or move the box.'
 
 export default function KeyRangeFields({ firstText, lastText, first, last, rangeOk, onFirst, onLast, onPreset }: Props) {
   const describedBy = rangeOk ? undefined : PROBLEM_ID
@@ -41,6 +39,11 @@ export default function KeyRangeFields({ firstText, lastText, first, last, range
             </label>
           ))}
         </div>
+        {rangeOk ? null : (
+          <p className={styles.problem} id={PROBLEM_ID}>
+            {BAD_RANGE}
+          </p>
+        )}
         <div className={styles.names}>
           {(
             [
@@ -68,13 +71,7 @@ export default function KeyRangeFields({ firstText, lastText, first, last, range
             <p className={styles.help}>{HELP}</p>
           </details>
         </div>
-        {rangeOk ? null : (
-          <p className={styles.problem} id={PROBLEM_ID}>
-            {BAD_RANGE}
-          </p>
-        )}
       </fieldset>
-      <p className={styles.hint}>{CHECK}</p>
       {first !== undefined && last !== undefined && rangeOk ? <p className={styles.hint}>That is {last - first + 1} keys.</p> : null}
     </>
   )

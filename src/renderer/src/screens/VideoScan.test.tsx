@@ -34,7 +34,7 @@ let root: Root
 let host: HTMLElement
 let scans: Array<{ id: string; calibration: Calibration }>
 let cancels: number
-let saved: Array<{ videoId: string; title: string; draft: unknown; startS?: number }>
+let saved: Array<{ videoId: string; title: string; draft: unknown; startS?: number; notes?: VideoNote[]; calibration?: Calibration }>
 let unmounted: boolean
 let scanReply: VideoScanReply
 let saveReply: VideoSaveDraftReply
@@ -66,7 +66,7 @@ beforeEach(() => {
         cancels++
         return Promise.resolve({ ok: true })
       },
-      saveDraft: (input: { videoId: string; title: string; draft: unknown; startS?: number }) => {
+      saveDraft: (input: { videoId: string; title: string; draft: unknown; startS?: number; notes?: VideoNote[]; calibration?: Calibration }) => {
         saved.push(input)
         return Promise.resolve(saveReply)
       },
@@ -155,7 +155,10 @@ describe('Video scan screen', () => {
     expect(saved).toHaveLength(1)
     expect(saved[0].title).toBe('Canon in D')
     expect(saved[0].videoId).toBe(ID)
-    expect(Object.keys(saved[0]).sort()).toEqual(['draft', 'startS', 'title', 'videoId'])
+    expect(Object.keys(saved[0]).sort()).toEqual(['calibration', 'draft', 'notes', 'startS', 'title', 'videoId'])
+    // The notes the scan found and the keyboard marks are kept with the draft, so the review can change the song settings.
+    expect(saved[0].notes).toEqual(STEADY)
+    expect(saved[0].calibration).toEqual(CALIBRATION)
     // The video time of beat 0, so the review screen can ask for the picture of each line.
     expect(saved[0].startS).toBeCloseTo(1, 1)
     expect((saved[0].draft as { lines: unknown[] }).lines.length).toBeGreaterThan(0)

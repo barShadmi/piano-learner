@@ -40,6 +40,63 @@ export interface VideoNote {
   hand: 'left' | 'right'
 }
 
+/** Choices Bar made on the review screen that replace what the app guessed from the notes. Missing means "the app's guess". */
+export interface VideoSettings {
+  /** Quarter notes per minute. */
+  bpm?: number
+  beatsPerBar?: 3 | 4
+  /** Sixteenth notes of pickup before the first full bar. */
+  pickup?: number
+  keyFifths?: number
+}
+export const MIN_TEMPO_CHOICE = 20
+export const MAX_TEMPO_CHOICE = 300
+/** The longest pickup the screen may ask for: one 4/4 bar of sixteenths. */
+export const MAX_PICKUP = 16
+
+/** A clean copy of the settings, or undefined when any value is not allowed. */
+export function checkVideoSettings(value: unknown): VideoSettings | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const { bpm, beatsPerBar, pickup, keyFifths } = value as Record<string, unknown>
+  const out: VideoSettings = {}
+  if (bpm !== undefined) {
+    if (typeof bpm !== 'number' || !Number.isFinite(bpm) || bpm < MIN_TEMPO_CHOICE || bpm > MAX_TEMPO_CHOICE) return undefined
+    out.bpm = bpm
+  }
+  if (beatsPerBar !== undefined) {
+    if (beatsPerBar !== 3 && beatsPerBar !== 4) return undefined
+    out.beatsPerBar = beatsPerBar
+  }
+  if (pickup !== undefined) {
+    if (!Number.isInteger(pickup) || (pickup as number) < 0 || (pickup as number) > MAX_PICKUP) return undefined
+    out.pickup = pickup as number
+  }
+  if (keyFifths !== undefined) {
+    if (!Number.isInteger(keyFifths) || (keyFifths as number) < -7 || (keyFifths as number) > 7) return undefined
+    out.keyFifths = keyFifths as number
+  }
+  return out
+}
+
+/** The most notes a scan may report (the helper refuses more too, see helper/commands/scan.py). */
+export const MAX_VIDEO_NOTES = 15_000
+
+/** A clean copy of a list of scan notes, or undefined when it is too long or any note is not valid. */
+export function checkVideoNotes(list: unknown): VideoNote[] | undefined {
+  if (!Array.isArray(list) || list.length > MAX_VIDEO_NOTES) return undefined
+  const notes: VideoNote[] = []
+  for (const n of list as unknown[]) {
+    if (typeof n !== 'object' || n === null || Array.isArray(n)) return undefined
+    const { pitch, startS, endS, hand } = n as Record<string, unknown>
+    if (!Number.isInteger(pitch) || (pitch as number) < LOWEST_PITCH || (pitch as number) > HIGHEST_PITCH) return undefined
+    if (typeof startS !== 'number' || typeof endS !== 'number' || !Number.isFinite(startS) || !Number.isFinite(endS)) return undefined
+    if (startS < 0 || endS < startS) return undefined
+    if (hand !== 'left' && hand !== 'right') return undefined
+    notes.push({ pitch: pitch as number, startS, endS, hand })
+  }
+  return notes
+}
+
 export interface VideoProgress {
   videoId?: string
   progress: number
@@ -78,7 +135,30 @@ export interface VideoSaveDraftInput {
   draft: unknown
   /** Video time in seconds of beat 0 of the song. Without it the video is not kept. */
   startS?: number
+  /** The notes the scan found and the keyboard marks, kept with the draft so the review can change the song settings. */
+  notes?: VideoNote[]
+  calibration?: Calibration
 }
+/** What is kept next to a video song's draft so the review can read the notes again with other choices. */
+export interface VideoDetails {
+  /** The notes the scan found, in seconds. */
+  notes: VideoNote[]
+  /** Video time of beat 0 (for the pictures; missing when the video is not kept) and the tempo of the saved song. */
+  startS?: number
+  bpm: number
+  /** Where the keyboard is in the video picture, so the review can name the keys on it. Missing for an old scan. */
+  calibration?: Calibration
+  settings: VideoSettings
+}
+export type VideoDetailsReply = { ok: true; details: VideoDetails | null } | VideoError
+/** The settings Bar chose, with the video time of beat 0 and the tempo that result from them. */
+export interface VideoSettingsInput {
+  scanId: string
+  settings: VideoSettings
+  startS: number
+  bpm: number
+}
+export type VideoSettingsReply = { ok: true } | VideoError
 export type VideoSaveDraftReply = { ok: true; scanId: string } | VideoError
 
 /** A clean copy of the source (only url and fileName, as text), or undefined when it is not valid or has neither. */

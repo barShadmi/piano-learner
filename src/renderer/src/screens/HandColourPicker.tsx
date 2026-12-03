@@ -7,8 +7,6 @@ export type Hand = 'right' | 'left'
 
 const rgbText = (rgb: Rgb): string => `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`
 const HAND_WORD: Record<Hand, string> = { right: 'Right', left: 'Left' }
-// The colour each hand has in the app (the hand tokens), said in words as well.
-const APP_COLOUR: Record<Hand, string> = { right: 'blue', left: 'orange' }
 
 interface Props {
   hands: { right?: Rgb; left?: Rgb }
@@ -21,7 +19,7 @@ export default function HandColourPicker({ hands, picking, onStart, buttons }: P
   return (
     <>
       <p className={styles.hint}>
-        Press a button, then click a falling note of that hand. The hands need two different colours.
+        Press a button, then click a falling note of that hand. The hands need two different colours. In the app the right hand is always blue and the left hand orange. The squares show the colours in the video.
       </p>
       {(['right', 'left'] as const).map((hand) => {
         const colour = hands[hand]
@@ -42,7 +40,7 @@ export default function HandColourPicker({ hands, picking, onStart, buttons }: P
                 <>
                   <span className={styles.chip} style={{ background: rgbText(colour) }} />
                   <span>
-                    {word} hand. The app will show it in {APP_COLOUR[hand]}.
+                    {word} hand. This is the colour in the video.
                   </span>
                 </>
               ) : (

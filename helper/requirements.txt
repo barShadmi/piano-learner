@@ -1,3 +1,11 @@
-opencv-python-headless==4.12.0.88
-numpy==2.2.6
-yt-dlp==2026.11.23
+# Hash-pinned: pip refuses any file that is not listed here (--require-hashes).
+# Wheels for Python 3.12 on Windows x64 (the installer) and Linux x64 (CI).
+# Change a version: look up the new wheel hashes on PyPI and replace the whole block.
+opencv-python-headless==4.12.0.88 \
+    --hash=sha256:236c8df54a90f4d02076e6f9c1cc763d794542e886c576a6fee46ec8ff75a7a9 \
+    --hash=sha256:86b413bdd6c6bf497832e346cd5371995de148e579b9774f8eba686dee3f5528
+numpy==2.2.6 \
+    --hash=sha256:fd83c01228a688733f1ded5201c678f0c53ecc1006ffbc404db9f7a899ac6249 \
+    --hash=sha256:c1f9540be57940698ed329904db803cf7a402f3fc200bfe599334c9bd84a40b2
+yt-dlp==2026.11.23 \
+    --hash=sha256:e9188e0c559905f7ee05acc1ba0b6fb3f310e7565bf6dea5f62b5300e0775e35

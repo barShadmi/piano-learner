@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { launch } from './helpers'
 
 // The whole video import with the real Python helper: the demo video is drawn by helper/tests/make_demo_video.py,
@@ -76,13 +76,12 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
   const cal = demo.calibration
   expect(cal.keyboard).toEqual({ left: 20, right: 1260, top: 300, bottom: 360 })
 
-  const app = await launch(undefined, {
-    PIANO_LEARNER_E2E: '1',
-    PIANO_LEARNER_E2E_VIDEO: videoFile,
-    PIANOLEARNER_PYTHON: python as string
-  })
+  // The app is closed and opened again in the middle of the test, so both launches share one profile folder.
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-video-profile-'))
+  const env = { PIANO_LEARNER_E2E: '1', PIANO_LEARNER_E2E_VIDEO: videoFile, PIANOLEARNER_PYTHON: python as string }
+  let app = await launch(userData, env)
   try {
-    const window = await app.firstWindow()
+    let window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
 
@@ -115,6 +114,29 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     await window.keyboard.press('ArrowLeft')
     await expect(slider('Keyboard left edge')).toHaveAttribute('aria-valuenow', '0')
     await shoot(app, window, '2-handle-focus')
+
+    // The zoom on the keys: a keyboard toggle that makes the picture three times as wide inside a scrolling window,
+    // with the handles still working. It is switched off again before the box is marked.
+    const zoom = window.getByLabel('Zoom in on the keys')
+    await zoom.focus()
+    await window.keyboard.press('Space')
+    await expect(zoom).toBeChecked()
+    const zoomWindow = window.locator('[data-zoom-window]')
+    await expect(zoomWindow).toBeVisible()
+    const zoomedStage = (await window.locator('[data-stage]').boundingBox())!
+    const zoomedView = (await zoomWindow.boundingBox())!
+    expect(zoomedStage.width, 'the zoomed picture is wider than its window').toBeGreaterThan(zoomedView.width * 2)
+    expect(zoomedView.height, 'the zoom window is a strip of the picture').toBeLessThan(zoomedStage.height)
+    await shoot(app, window, '2-zoom')
+    await slider('Keyboard top edge').focus()
+    await window.keyboard.press('ArrowDown')
+    await expect(slider('Keyboard top edge')).toHaveAttribute('aria-valuenow', '289')
+    await window.keyboard.press('ArrowUp')
+    await expect(slider('Keyboard top edge')).toHaveAttribute('aria-valuenow', '288')
+    await zoom.focus()
+    await window.keyboard.press('Space')
+    await expect(zoom).not.toBeChecked()
+    await expect(zoomWindow).toHaveCount(0)
 
     // 3. Mark the box with the arrow keys (Shift moves 10 pixels): left 0 -> 20, right 1280 -> 1260, top 288 -> 300.
     const press = async (name: string, key: string, times: number): Promise<void> => {
@@ -178,7 +200,7 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     // A custom range (B1 to C7) goes in the always visible fields; the layout is then measured with it.
     await window.getByLabel('Lowest key').fill('B1')
     await expect(window.getByLabel('Lowest key')).toHaveValue('B1')
-    // The open help never covers the sentence about a wrong key range: it takes its own row and pushes the sentence down.
+    // The open help never covers the sentence about a wrong key range: the sentence comes first and the help flows below it.
     await window.getByLabel('Lowest key').fill('zz')
     const problem = window.getByText('Type the lowest and highest key like A0 and C8')
     await expect(problem).toBeVisible()
@@ -187,7 +209,8 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     await expect(help).toBeVisible()
     const helpBox = (await help.boundingBox())!
     const problemBox = (await problem.boundingBox())!
-    expect(helpBox.y + helpBox.height, 'the help ends above the problem sentence').toBeLessThanOrEqual(problemBox.y)
+    // The problem sentence comes first in the page; the open help flows below it and never covers it.
+    expect(problemBox.y + problemBox.height, 'the problem sentence ends above the help').toBeLessThanOrEqual(helpBox.y)
     await window.getByText('How to choose the keys').click()
     await window.getByLabel('Lowest key').fill('B1')
     await expect(problem).toHaveCount(0)
@@ -290,26 +313,98 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     await expect(window.getByRole('link', { name: 'Back to reading' })).toHaveCount(0)
     await expect(window.locator('[data-chip]')).toHaveCount(demo.song.length)
     await expect(window.getByLabel('Title')).toHaveValue('demo')
+    // The picture of the video, with the names of the C keys laid over it.
+    await expect(window.locator('img[alt^="The video at"]')).toBeVisible({ timeout: 30_000 })
+    await expect(window.locator('[data-key-label]').first()).toBeVisible()
+    const keyNames = await window.locator('[data-key-label]').allTextContents()
+    expect(keyNames, 'the demo keyboard goes from C2 to C7').toEqual(['C2', 'C3', 'C4', 'C5', 'C6', 'C7'])
+    // The names sit over the keyboard strip of the picture (the bottom of the picture), inside the picture.
+    const pictureBox = (await window.locator('img[alt^="The video at"]').boundingBox())!
+    const labelBox = (await window.locator('[data-key-label]').first().boundingBox())!
+    expect(labelBox.y, 'the key names are over the lower part of the picture').toBeGreaterThan(pictureBox.y + pictureBox.height * 0.6)
+    expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(pictureBox.x + pictureBox.width)
+    // Earlier and Later move the picture in time, and say so.
+    // A function, because the window is a new one after the app was opened again.
+    const statusLine = (): Locator => window.locator('main > p[role="status"]')
+    await window.getByRole('button', { name: 'Later' }).click()
+    await expect(statusLine()).toHaveText('The picture is now 1 beat later than the start of the line.')
+    await window.getByRole('button', { name: 'Back to the start of the line' }).click()
+    await expect(statusLine()).toHaveText('The picture is at the start of the line again.')
     await shoot(app, window, '5-review')
 
-    // 6. The library shows the unfinished video scan (the review is already saved as a draft).
+    // 6. The app is closed and opened again: the unfinished song is in the library, and its picture is still there
+    // (the picture is kept with the draft, the video is not needed).
     await window.getByRole('link', { name: 'Back to your songs' }).click()
     await expect(window.getByRole('heading', { name: 'Not finished yet' })).toBeVisible()
     await expect(window.getByRole('link', { name: /^Carry on with demo/ })).toBeVisible()
     await shoot(app, window, '6-library-unfinished')
-
-    // 7. Carry on, give it a name and save: the song is in the library and the unfinished scan is gone.
+    await app.close()
+    app = await launch(userData, env)
+    window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
     await window.getByRole('link', { name: /^Carry on with demo/ }).click()
     await expect(window.getByRole('heading', { name: 'Check the notes', level: 1 })).toBeVisible()
     await expect(window.locator('[data-chip]')).toHaveCount(demo.song.length)
+    await expect(window.locator('img[alt^="The video at"]'), 'the picture is kept after the app was closed').toBeVisible({ timeout: 30_000 })
+    await expect(window.locator('[data-key-label]')).toHaveCount(6)
+    await shoot(app, window, '6-review-after-restart')
+
+    // 7. Song settings: the app's guess, double speed, and the way back to the guess; undo; and the choice is kept.
+    const settings = window.locator('[aria-labelledby="song-settings-title"]')
+    await expect(settings.getByRole('heading', { name: 'Song settings' })).toBeVisible()
+    const speed = settings.getByRole('group', { name: 'Speed' }).locator('p')
+    const guessBpm = Number(/^(\d+) beats a minute/.exec((await speed.textContent()) ?? '')![1])
+    expect(guessBpm).toBeGreaterThanOrEqual(20)
+    await expect(settings.getByRole('button', { name: "Use the app's guess" })).toHaveAttribute('aria-disabled', 'true')
+    await shoot(app, window, '7-song-settings')
+    await settings.getByRole('button', { name: 'Double speed' }).click()
+    await expect(speed).toHaveText(new RegExp(`^${guessBpm * 2} beats a minute`))
+    await expect(statusLine()).toHaveText(`Speed is now ${guessBpm * 2} beats a minute.`)
+    // The bars are twice as long in beats, so the notes now fill more lines: the list shows one line at a time.
+    expect(await window.locator('[data-chip]').count()).toBeLessThan(demo.song.length)
+    await expect(window.getByRole('navigation', { name: 'Lines' }).getByRole('button')).not.toHaveCount(1)
+    await shoot(app, window, '7-song-settings-doubled')
+    await window.getByRole('button', { name: 'Undo', exact: true }).click()
+    await expect(speed).toHaveText(new RegExp(`^${guessBpm} beats a minute`))
+    await window.getByRole('button', { name: 'Redo', exact: true }).click()
+    await expect(speed).toHaveText(new RegExp(`^${guessBpm * 2} beats a minute`))
+    // Bar lengths and the key can be changed with the keyboard: a list is a native control.
+    await settings.getByRole('button', { name: '3/4' }).click()
+    await expect(settings.getByRole('button', { name: '3/4' })).toHaveAttribute('aria-pressed', 'true')
+    await settings.getByRole('button', { name: "Use the app's guess" }).click()
+    await expect(statusLine()).toHaveText("Using the app's guess again.")
+    await expect(speed).toHaveText(new RegExp(`^${guessBpm} beats a minute`))
+    await expect(settings.getByRole('button', { name: '4/4' })).toHaveAttribute('aria-pressed', 'true')
+    await settings.getByRole('button', { name: 'Double speed' }).click()
+    await expect(speed).toHaveText(new RegExp(`^${guessBpm * 2} beats a minute`))
+    // The choice is kept: leave the review and come back.
+    await window.getByRole('link', { name: 'Back to your songs' }).click()
+    await window.getByRole('link', { name: /^Carry on with demo/ }).click()
+    await expect(window.getByRole('heading', { name: 'Check the notes', level: 1 })).toBeVisible()
+    await expect(settings.getByRole('group', { name: 'Speed' }).locator('p')).toHaveText(new RegExp(`^${guessBpm * 2} beats a minute`))
+    await expect(settings.getByRole('button', { name: "Use the app's guess" })).not.toHaveAttribute('aria-disabled', 'true')
+
+    // 8. Give it a name and save: the song is in the library, the unfinished scan is gone, and its Play screen
+    // gives the advice for a song read from a video.
     await window.getByLabel('Title').fill('Video demo tune')
     await window.getByRole('button', { name: 'Save to my songs' }).click()
     await expect(window.getByRole('heading', { name: 'Your songs', level: 1 })).toBeVisible({ timeout: 20_000 })
     await expect(window.getByRole('link', { name: 'Play Video demo tune', exact: true })).toBeVisible()
     await expect(window.getByRole('heading', { name: 'Not finished yet' })).toHaveCount(0)
-    await shoot(app, window, '7-library-saved')
+    await shoot(app, window, '8-library-saved')
+    await window.getByRole('link', { name: 'Play Video demo tune', exact: true }).click()
+    await expect(window.getByText('Start with one hand, in Learn, at 60%.')).toBeVisible()
+    await shoot(app, window, '8-play-advice')
+    // Nothing of the draft is left on disk once the song is saved.
+    const scansDir = path.join(userData, 'scans')
+    for (const scan of fs.readdirSync(scansDir)) {
+      expect(fs.existsSync(path.join(scansDir, scan, 'video-notes.json')), 'the kept notes go with the draft').toBe(false)
+      expect(fs.existsSync(path.join(scansDir, scan, 'video-frames')), 'the kept pictures go with the draft').toBe(false)
+    }
   } finally {
     await app.close()
     fs.rmSync(work, { recursive: true, force: true })
+    fs.rmSync(userData, { recursive: true, force: true })
   }
 })

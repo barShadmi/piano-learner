@@ -138,6 +138,18 @@ class FrameTests(TempDirCase):
         self.assertEqual(str(cm.exception), "The picture could not be read. Try another time in the video.")
         self.assertNotIn(".jpg", str(cm.exception))
 
+    def test_a_picture_that_cannot_be_written_says_it_could_not_be_saved(self):
+        import cv2
+        from unittest import mock
+
+        p = self.path("a.mp4")
+        write_video(p)
+        with mock.patch.object(cv2, "imwrite", return_value=False):
+            with self.assertRaises(UserError) as cm:
+                frame.run({"path": p, "timeS": 1, "out": self.path("f.jpg")}, noop)
+        self.assertEqual(str(cm.exception),
+                         "The picture could not be saved. Check that the disk has room, then try again.")
+
     def test_missing_video_is_a_plain_sentence(self):
         with self.assertRaises(UserError) as cm:
             frame.run({"path": self.path("x.mp4"), "timeS": 0, "out": self.path("f.jpg")}, noop)

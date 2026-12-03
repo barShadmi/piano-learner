@@ -45,5 +45,5 @@ def run(args, progress):
     if folder:
         os.makedirs(folder, exist_ok=True)
     if not cv2.imwrite(out, image, [cv2.IMWRITE_JPEG_QUALITY, 90]):
-        raise UserError("The picture could not be read. Try another time in the video.")
+        raise UserError("The picture could not be saved. Check that the disk has room, then try again.")
     return {"width": width, "height": height, "scale": scale}

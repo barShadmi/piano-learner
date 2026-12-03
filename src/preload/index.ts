@@ -13,7 +13,10 @@ import type {
   VideoProbeReply,
   VideoProgress,
   VideoSaveDraftReply,
-  VideoScanReply
+  VideoScanReply,
+  VideoDetailsReply,
+  VideoSettingsInput,
+  VideoSettingsReply
 } from '../shared/video'
 import type { HistoryRun, RunInput, StorageSnapshot } from '../shared/history'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
@@ -205,6 +208,15 @@ const video = {
     ipcRenderer.invoke('video:frameForScan', { scanId: input.scanId, beat: input.beat }),
   saveDraft: (input: VideoSaveDraftInput): Promise<VideoSaveDraftReply> =>
     ipcRenderer.invoke('video:saveDraft', input),
+  // What was kept for a video song (its scan notes and song settings), and saving new song settings. Only ids and numbers.
+  details: (scanId: string): Promise<VideoDetailsReply> => ipcRenderer.invoke('video:details', { scanId }),
+  saveSettings: (input: VideoSettingsInput): Promise<VideoSettingsReply> =>
+    ipcRenderer.invoke('video:saveSettings', {
+      scanId: input.scanId,
+      settings: input.settings,
+      startS: input.startS,
+      bpm: input.bpm
+    }),
   cancel: (): Promise<VideoCancelReply> => ipcRenderer.invoke('video:cancel'),
   onProgress: (callback: (event: VideoProgress) => void): (() => void) => {
     const listener = (_event: unknown, progress: VideoProgress): void => callback(progress)

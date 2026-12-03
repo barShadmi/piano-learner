@@ -277,6 +277,13 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           <span id="play-hint-listen">Listen: hear the song.</span>{' '}
           <span id="play-hint-play-along">Play along: you play the song yourself.</span>{' '}
           <span id="play-hint-learn">Learn: waits for you.</span>
+          {/* A song read from a video can have small slips, so the first try is slow and with one hand. */}
+          {song.source.kind === 'video' ? (
+            <>
+              {' '}
+              <span id="play-hint-video">Start with one hand, in Learn, at 60%.</span>
+            </>
+          ) : null}
         </p>
         <p className={styles.compact}>
           <span role="status" title={connected ? undefined : pianoHelp(piano)}>

@@ -536,3 +536,16 @@ describe('songToMusicXml: barStarts', () => {
     expect([...xml.matchAll(/<measure number=/g)]).toHaveLength(barStarts.length)
   })
 })
+
+describe('songToMusicXml: flatPitches', () => {
+  const song = makeSong([note(70, 0, 1), note(61, 1, 1)])
+  it('spells only the listed pitches as flats in a key with no flats', () => {
+    const { xml } = songToMusicXml(song, { flatPitches: new Set([70]) })
+    expect(xml).toContain('<step>B</step><alter>-1</alter><octave>4</octave>')
+    expect(xml).toContain('<step>C</step><alter>1</alter><octave>4</octave>')
+  })
+  it('changes nothing without the option', () => {
+    const { xml } = songToMusicXml(song)
+    expect(xml).toContain('<step>A</step><alter>1</alter><octave>4</octave>')
+  })
+})

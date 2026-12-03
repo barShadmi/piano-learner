@@ -205,6 +205,7 @@ beforeEach(() => {
     },
     scanner: { result: () => Promise.resolve(resultReply) },
     video: {
+      details: () => Promise.resolve({ ok: true, details: null }),
       frameForScan: (input: { scanId: string; beat: number }) => {
         frameCalls.push(input)
         return Promise.resolve(frameReply)
@@ -869,9 +870,9 @@ describe('Review screen', () => {
       resultReply = { ok: true, result: null, running: false }
     })
 
-    it('says in plain words that the video picture is not kept, and does not ask for a sheet picture', async () => {
+    it('says in plain words that there is no video picture here, and does not ask for a sheet picture', async () => {
       await show()
-      expect(text()).toContain('The picture of the video is not kept after the app is closed.')
+      expect(text()).toContain('There is no picture here. The app keeps only the pictures you looked at before, not the whole video.')
       expect(text()).not.toContain('picture of the sheet')
       expect(host.querySelector('img')).toBeNull()
       expect(lineImages).toEqual([])
@@ -888,7 +889,7 @@ describe('Review screen', () => {
         answer({ ok: false, error: 'gone' })
       })
       expect(text()).not.toContain('Opening the picture…')
-      expect(text()).toContain('The picture of the video is not kept after the app is closed.')
+      expect(text()).toContain('There is no picture here. The app keeps only the pictures you looked at before, not the whole video.')
     })
 
     it('still lets Bar edit the notes and save the song', async () => {
@@ -940,7 +941,7 @@ describe('Review screen', () => {
         await show()
         expect(frameCalls).toHaveLength(1)
         expect(host.querySelector('img')).toBeNull()
-        expect(text()).toContain('The picture of the video is not kept after the app is closed.')
+        expect(text()).toContain('There is no picture here. The app keeps only the pictures you looked at before, not the whole video.')
         expect(text()).not.toContain('not available')
         expect(status()).toBe('')
       })

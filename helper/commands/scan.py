@@ -18,13 +18,13 @@ the distance of the strip from the keyboard, using the measured fall speed.
 """
 import math
 import os
-from typing import Any, NamedTuple
 
 import numpy as np
 
 import cancel
 import keys
 from commands.probe import UserError, check_path, open_video, read_info
+from commands.scan_notes import KeyLook, Strip, extract_notes, row_to_seconds
 
 NAME = "scan"
 
@@ -42,12 +42,7 @@ TOL_ABS = 0.30  # most a pixel may differ from the hand colour (HSV distance)
 TOL_REL = 0.45  # ...and at most this share of the distance between the two hands
 HUE_WEIGHT = 2.0
 MIN_VALUE = 0.55  # a note may be this share as bright as the picked colour
-GAP_FRAMES = 1  # a dropout this short inside a note is filled...
-FILL_SHARE = 0.3  # ...only when this share of the strip still shows the note colour
-MIN_FRAMES = 2
 MAIN_ROWS = 3  # rows of the whole strip that must show the note colour for the fallback
-COVER = 0.3  # share of a fallback run the timing rows must explain, or the fallback decides
-MIN_SECONDS = 0.04
 CANCEL_EVERY = 15  # analysed frames between looks at stdin
 PROGRESS_STEP = 2  # percent
 
@@ -129,148 +124,6 @@ def check_calibration(cal, info):
     return layout, box, hands
 
 
-class KeyLook(NamedTuple):
-    """What one frame shows for each key of one hand (arrays with one value per key)."""
-    timing: Any  # on in the timing rows
-    share: Any  # share of strip rows that are on
-    edge: Any  # row of the bottom edge of a note, or -1
-    gap_low: Any  # lowest row of a gap inside a note, or -1
-    gap_top: Any  # row of the note above that gap, or -1
-    left: Any  # the outer left edge of a black key is the note colour too
-    right: Any
-    anywhere: Any  # on in enough rows of the whole strip
-    low_row: Any  # lowest on row, or -1
-    top_row: Any  # highest on row, or -1
-
-
-class Strip(NamedTuple):
-    """The whole-strip evidence used when a wide glow covers the timing rows."""
-    anywhere: Any
-    low_row: Any
-    top_row: Any
-    rows: int  # rows in the strip
-    skip: int  # rows left out between the strip and the keyboard
-    speed: Any  # rows a second, or None
-
-
-def row_to_seconds(frame, step_seconds, rows, speed):
-    """Time of a frame plus the time a note takes to fall `rows` rows (the one timing rule)."""
-    return frame * step_seconds + rows / speed
-
-
-def _runs(series):
-    """(start, end) index pairs, end exclusive, of the True runs in a bool array."""
-    padded = np.concatenate(([False], series, [False]))
-    edges = np.flatnonzero(padded[1:] != padded[:-1])
-    return list(zip(edges[0::2], edges[1::2]))
-
-
-def _fill(runs, share):
-    """Join runs that are one frame apart when the key still shows the note colour."""
-    merged = []
-    for a, b in runs:
-        if merged and share is not None and a - merged[-1][1] <= GAP_FRAMES \
-                and float(share[merged[-1][1]:a].max()) >= FILL_SHARE:
-            merged[-1] = (merged[-1][0], b)
-        else:
-            merged.append((a, b))
-    return merged
-
-
-def _clusters(detections, step_seconds):
-    """Group (end1, start2) estimates that describe the same break."""
-    found = []
-    for end1, start2 in sorted(detections):
-        if found and abs(end1 - found[-1][-1][0]) <= 0.5 * step_seconds:
-            found[-1].append((end1, start2))
-        else:
-            found.append([(end1, start2)])
-    result = []
-    for group in found:
-        result.append((float(np.median([g[0] for g in group])), float(np.median([g[1] for g in group]))))
-    return result
-
-
-def _overlap(a, b, c, d):
-    return a < d and c < b
-
-
-def extract_notes(on, step_seconds, layout, share=None, breaks=None, shift=(0.0, 0.0), flanks=None,
-                  main=None):
-    """Turn on[frame, key, hand] (hand 0 right, 1 left) into note dicts.
-
-    share[frame, key, hand]: how much of the strip still shows the note colour
-    (a one-frame dropout is only filled when this is high). breaks[(key, hand)]:
-    (end of the lower note, start of the upper note) in seconds, seen as a band
-    of background between two stretches of colour. shift: seconds to add to a
-    start and to an end, for the distance between the strip and the keyboard.
-    flanks: (left, right) arrays like on; True when the outer edge of a black key
-    is the note colour too.
-    main: a Strip or None. anywhere is
-    on-like but looks at the whole strip (a black key only counts when a white key next to it
-    is not on for most of the stretch). Where the timing rows explain too little of a stretch
-    of it (a wide key glow covers them), that stretch is the note, timed from its edges.
-    """
-    on = on.copy()
-    # A black key between two white keys that are both on in the same hand colour
-    # is just the gap between two wide notes; drop it.
-    # A black key next to one white key that is on is only a real note when the
-    # colour goes on past the black key on the other side too; if not, it is the
-    # edge of the white note blurred into the black key's columns.
-    for k in range(1, len(layout) - 1):
-        if layout[k].black:
-            for h in (0, 1):
-                left, right = on[:, k - 1, h], on[:, k + 1, h]
-                drop = left & right
-                if flanks is not None:
-                    drop |= left & ~flanks[1][:, k, h]
-                    drop |= right & ~flanks[0][:, k, h]
-                on[:, k, h] &= ~drop
-    anywhere = None
-    if main is not None:
-        anywhere, low_row, top_row, strip_rows, skip, speed = main
-    breaks = breaks or {}
-    notes = []
-    for k, key in enumerate(layout):
-        for h, hand in enumerate(("right", "left")):
-            share_kh = None if share is None else share[:, k, h]
-            runs = [r for r in _fill(_runs(on[:, k, h]), share_kh)
-                    if r[1] - r[0] >= MIN_FRAMES and (r[1] - r[0]) * step_seconds >= MIN_SECONDS]
-            timed = [(a, b, a * step_seconds + shift[0], b * step_seconds + shift[1]) for a, b in runs]
-            if anywhere is not None:
-                for a, b in _fill(_runs(anywhere[:, k, h]), share_kh):
-                    if b - a < MIN_FRAMES or (b - a) * step_seconds < MIN_SECONDS:
-                        continue
-                    if key.black and 0 < k < len(layout) - 1:
-                        # the edge of a white key's note blurs into a black key's columns
-                        near = anywhere[a:b, k - 1, h] | anywhere[a:b, k + 1, h]
-                        if float(near.mean()) >= 0.5:
-                            continue
-                    explained = sum(min(b, rb) - max(a, ra) for ra, rb in runs if _overlap(a, b, ra, rb))
-                    if explained >= COVER * (b - a):
-                        continue
-                    t_start, t_end = a * step_seconds, (b - 1) * step_seconds
-                    if speed:
-                        # distance of the lower edge / upper edge from the keyboard, in rows
-                        t_start = row_to_seconds(a, step_seconds, strip_rows - 1 - int(low_row[a, k, h]) + skip, speed)
-                        t_end = row_to_seconds(b - 1, step_seconds, strip_rows - int(top_row[b - 1, k, h]) + skip, speed)
-                    timed = [t for t in timed if not _overlap(a, b, t[0], t[1])]
-                    timed.append((a, b, t_start, max(t_end, t_start)))
-            for a, b, start, end in sorted(timed):
-                begins, ends = [start], []
-                for end1, start2 in _clusters(breaks.get((k, h), []), step_seconds):
-                    if start < end1 < start2 < end:
-                        ends.append(end1)
-                        begins.append(start2)
-                ends.append(end)
-                for s0, e0 in zip(begins, ends):
-                    if e0 - s0 >= MIN_SECONDS:
-                        notes.append({"pitch": key.pitch, "startS": round(float(s0), 4),
-                                      "endS": round(float(e0), 4), "hand": hand})
-    notes.sort(key=lambda n: (n["startS"], n["pitch"], n["hand"]))
-    return notes
-
-
 def _strip_size(box, first, last):
     """(rows in the strip, rows skipped above the keyboard), from the key width."""
     white = (box["right"] - box["left"]) / max(1, keys.white_count(first, last))
@@ -312,11 +165,11 @@ def _look(near, c0, c1, sizes, flank):
     gap_low = np.full(count, -1, dtype=np.int16)
     gap_top = np.full(count, -1, dtype=np.int16)
     for k in np.flatnonzero(inside.any(axis=0)):
-        low = rows - 1 - int(np.argmax(inside[::-1, k]))
-        r = low
+        gap_bottom = rows - 1 - int(np.argmax(inside[::-1, k]))
+        r = gap_bottom
         while r >= 0 and not row_on[r, k]:
             r -= 1
-        gap_low[k], gap_top[k] = low, r
+        gap_low[k], gap_top[k] = gap_bottom, r
     left = _flank_on(near, flank[0], c0, TIMING_ROWS)
     right = _flank_on(near, c1, flank[1], TIMING_ROWS)
     anywhere = row_on.sum(axis=0) >= min(MAIN_ROWS, rows)

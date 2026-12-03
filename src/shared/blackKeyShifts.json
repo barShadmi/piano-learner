@@ -1,0 +1,4 @@
+{
+  "comment": "Sideways move of a black key from the line between its two white keys, in white key widths (negative is left). Keyed by pitch class. helper/keys.py and src/renderer/src/screens/videoCalibration.ts each keep a copy; a test on each side fails if a copy differs from this file.",
+  "shifts": { "1": -0.08, "3": 0.08, "6": -0.1, "8": 0, "10": 0.1 }
+}

@@ -6,9 +6,9 @@ import { MAX_SONG_TEXT, isScanId } from '../../shared/scans'
 import type { BrowserWindow, Dialog, IpcMain } from 'electron'
 import type { Helper, RequestOptions } from '../helper/helperProcess'
 import {
-  HIGHEST_PITCH,
-  LOWEST_PITCH,
   DEFAULT_VIDEO_TITLE,
+  MAX_TEMPO_CHOICE,
+  MIN_TEMPO_CHOICE,
   VIDEO_BAD_CALIBRATION,
   VIDEO_BAD_ID,
   VIDEO_BAD_TIME,
@@ -17,9 +17,12 @@ import {
   VIDEO_BUSY,
   VIDEO_EXTENSIONS,
   checkCalibration,
+  checkVideoNotes,
+  checkVideoSettings,
   isVideoId,
   isYoutubeUrl,
   type VideoCancelReply,
+  type VideoDetailsReply,
   type VideoDownloadReply,
   type VideoFrameReply,
   type VideoNote,
@@ -28,9 +31,11 @@ import {
   type VideoProgress,
   type VideoSaveDraftReply,
   type VideoScanFrameReply,
-  type VideoScanReply
+  type VideoScanReply,
+  type VideoSettingsReply
 } from '../../shared/video'
 import { checkReviewDraft, createScan, removeScan, saveReviewDraft, saveVideoMarker } from '../scanStore'
+import { createVideoKeep } from './videoKeep'
 import { cleanFolder, createVideoStore } from './videoStore'
 
 export interface VideoIpcOptions {
@@ -52,9 +57,8 @@ const MSG_NO_PICTURE = 'The picture could not be read. Try another time in the v
 const MSG_NOT_SAVED = 'The notes could not be saved. Try reading the video again.'
 const MSG_BAD_PATH_PICKED = 'That video file could not be found. Choose it again.'
 const MSG_BAD_PATH = 'The downloaded video could not be found. Try the link again.'
+const MSG_SETTINGS_NOT_SAVED = 'The song settings could not be saved.'
 const MAX_TIME_S = 24 * 60 * 60
-// The helper refuses more than this too (helper/commands/scan.py), so the two agree.
-const MAX_NOTES = 15_000
 const LONG_JOB_MS = 60 * 60 * 1000
 
 // Is the path inside this folder (or the folder itself)? Written so "videos-mine" is not inside "videos".
@@ -72,17 +76,7 @@ function finite(value: unknown): value is number {
 }
 
 function checkNotes(value: unknown): VideoNote[] | undefined {
-  if (!isRecord(value) || !Array.isArray(value.notes) || value.notes.length > MAX_NOTES) return undefined
-  const notes: VideoNote[] = []
-  for (const n of value.notes as unknown[]) {
-    if (!isRecord(n)) return undefined
-    const { pitch, startS, endS, hand } = n
-    if (!Number.isInteger(pitch) || (pitch as number) < LOWEST_PITCH || (pitch as number) > HIGHEST_PITCH) return undefined
-    if (!finite(startS) || !finite(endS) || startS < 0 || endS < startS) return undefined
-    if (hand !== 'left' && hand !== 'right') return undefined
-    notes.push({ pitch: pitch as number, startS, endS, hand })
-  }
-  return notes
+  return isRecord(value) ? checkVideoNotes(value.notes) : undefined
 }
 
 const MAX_BEAT = 100_000
@@ -95,6 +89,8 @@ export interface VideoControl {
   scanGone(scanId: unknown): Promise<void>
   /** Ends when the start-up clean of the video folders is done. */
   ready: Promise<void>
+  /** Ends when the pictures being taken in the background (the start of each line of a new draft) are done. Used by tests. */
+  settled(): Promise<void>
 }
 
 export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: VideoIpcOptions): VideoControl {
@@ -102,6 +98,7 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
   const tempFolder = join(options.userData, 'video-tmp')
   const scansFolder = join(options.userData, 'scans')
   const store = createVideoStore(videosFolder)
+  const keep = createVideoKeep(scansFolder)
   let helper: Helper | undefined
   let busy = false
   let cancelRequested = false
@@ -151,8 +148,46 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
   }
 
   // The videos kept for the review pictures, by scan id. In memory only: after a restart the old downloads are
-  // cleaned away above, so there is nothing to show and the review screen just has no picture.
+  // cleaned away above. The pictures Bar looked at (and the timing for them) are kept in the scan's folder (videoKeep),
+  // so after a restart those still show and any other place has no picture.
   const kept = new Map<string, { videoId: string; startS: number; bpm: number }>()
+
+  // Where beat 0 is in the video and the song's tempo: from memory, or from the scan's folder after a restart.
+  async function timingOf(scanId: string): Promise<{ startS: number; bpm: number } | undefined> {
+    const entry = kept.get(scanId)
+    if (entry) return entry
+    const info = await keep.read(scanId)
+    return info && info.startS !== undefined ? { startS: info.startS, bpm: info.bpm } : undefined
+  }
+
+  // The picture at the start of every line is taken once, in the background, while the video is still there, and kept
+  // with the draft. After a restart (the video is gone) those pictures still show. It stops when the scan is gone, when
+  // the timing was changed (the pictures would not fit any more) or when two pictures in a row cannot be read.
+  const prefetching = new Set<Promise<void>>()
+  function prefetch(scanId: string, videoId: string, beats: number[]): void {
+    const first = kept.get(scanId)
+    if (!first) return
+    const task: Promise<void> = (async () => {
+      let failures = 0
+      for (const beat of beats) {
+        const entry = kept.get(scanId)
+        const path = entry && entry.videoId === videoId ? store.get(videoId) : undefined
+        if (!entry || !path || entry.startS !== first.startS || entry.bpm !== first.bpm || failures >= 2) return
+        const timeS = Math.max(0, entry.startS + (beat * 60) / entry.bpm)
+        if (timeS > MAX_TIME_S || (await keep.readFrame(scanId, timeS))) continue
+        const reply = await readFrame(path, timeS)
+        if (!reply.ok) {
+          failures++
+          continue
+        }
+        // The scan may have gone while the picture was made.
+        if (kept.has(scanId)) await keep.cacheFrame(scanId, timeS, reply)
+      }
+    })()
+      .catch((error) => console.error('The video pictures could not be kept:', error))
+      .finally(() => prefetching.delete(task))
+    prefetching.add(task)
+  }
 
   function videoPath(input: unknown): string | undefined {
     return isRecord(input) && isVideoId(input.videoId) ? store.get(input.videoId) : undefined
@@ -261,13 +296,21 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
     if (!isRecord(input) || !isScanId(input.scanId) || !finite(input.beat) || input.beat < 0 || input.beat > MAX_BEAT) {
       return { ok: false, error: VIDEO_NOT_AVAILABLE }
     }
-    const entry = kept.get(input.scanId)
-    const path = entry ? store.get(entry.videoId) : undefined
-    if (!entry || !path) return { ok: false, error: VIDEO_NOT_AVAILABLE }
-    const timeS = Math.max(0, entry.startS + (input.beat * 60) / entry.bpm)
+    const scanId = input.scanId
+    const timing = await timingOf(scanId)
+    if (!timing) return { ok: false, error: VIDEO_NOT_AVAILABLE }
+    const timeS = Math.max(0, timing.startS + (input.beat * 60) / timing.bpm)
     if (timeS > MAX_TIME_S) return { ok: false, error: VIDEO_BAD_TIME }
+    // A picture that was shown before is kept with the draft, so it still shows when the video is gone.
+    const cached = await keep.readFrame(scanId, timeS)
+    if (cached) return { ok: true, ...cached, timeS }
+    const entry = kept.get(scanId)
+    const path = entry ? store.get(entry.videoId) : undefined
+    if (!path) return { ok: false, error: VIDEO_NOT_AVAILABLE }
     const reply = await readFrame(path, timeS)
-    return reply.ok ? { ...reply, timeS } : reply
+    if (!reply.ok) return reply
+    await keep.cacheFrame(scanId, timeS, reply)
+    return { ...reply, timeS }
   })
 
   ipcMain.handle('video:scan', async (_event, input: unknown): Promise<VideoScanReply> => {
@@ -289,7 +332,7 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
   // review screen opens it like a scan. The notes, title and source are all checked here. No helper is needed.
   ipcMain.handle('video:saveDraft', async (_event, input: unknown): Promise<VideoSaveDraftReply> => {
     if (!isRecord(input)) return { ok: false, error: MSG_NOT_SAVED }
-    const { videoId, title, draft, startS } = input
+    const { videoId, title, draft, startS, notes, calibration } = input
     if (!isVideoId(videoId) || typeof title !== 'string' || title.length > MAX_SONG_TEXT) return { ok: false, error: MSG_NOT_SAVED }
     // The source comes from what the app knows about this video, never from the screen.
     const checkedSource = store.sourceOf(videoId)
@@ -297,6 +340,12 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
     if (!checkedSource || !checkedDraft) return { ok: false, error: MSG_NOT_SAVED }
     // Where beat 0 is in the video. Without it the video is not kept and the review has no pictures.
     if (startS !== undefined && (!finite(startS) || startS < -MAX_START_S || startS > MAX_TIME_S)) {
+      return { ok: false, error: MSG_NOT_SAVED }
+    }
+    // The notes the scan found and the keyboard marks are kept with the draft, so the review can change the song settings.
+    const checkedNotes = notes === undefined ? undefined : checkVideoNotes(notes)
+    const checkedCalibration = calibration === undefined ? undefined : checkCalibration(calibration)
+    if ((notes !== undefined && !checkedNotes) || (calibration !== undefined && !checkedCalibration)) {
       return { ok: false, error: MSG_NOT_SAVED }
     }
     const named = {
@@ -315,7 +364,38 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
     const bpm = named.song.tempos[0]?.bpm
     if (startS !== undefined && finite(bpm) && bpm > 0) kept.set(scanId, { videoId, startS, bpm })
     else await store.discard(videoId)
+    // Failing to keep the notes only means no song settings later: the draft itself is saved.
+    if (finite(bpm) && bpm > 0 && (checkedNotes !== undefined || startS !== undefined)) {
+      await keep.saveInfo(scanId, {
+        ...(checkedNotes ? { notes: checkedNotes } : {}),
+        ...(startS === undefined ? {} : { startS }),
+        bpm,
+        ...(checkedCalibration ? { calibration: checkedCalibration } : {}),
+        settings: {}
+      })
+    }
+    if (kept.has(scanId)) prefetch(scanId, videoId, checkedDraft.lines.map((line) => line.startBeat))
     return { ok: true, scanId }
+  })
+
+  // What was kept for a video song: the scan notes, the keyboard marks, the timing and Bar's song settings.
+  ipcMain.handle('video:details', async (_event, input: unknown): Promise<VideoDetailsReply> => {
+    if (!isRecord(input) || !isScanId(input.scanId)) return { ok: false, error: VIDEO_NOT_AVAILABLE }
+    return { ok: true, details: await keep.read(input.scanId) }
+  })
+
+  // Bar changed the song settings: they are kept, with the start time and tempo that follow, which the pictures use.
+  ipcMain.handle('video:saveSettings', async (_event, input: unknown): Promise<VideoSettingsReply> => {
+    if (!isRecord(input) || !isScanId(input.scanId)) return { ok: false, error: MSG_SETTINGS_NOT_SAVED }
+    const settings = checkVideoSettings(input.settings)
+    const { startS, bpm } = input
+    if (!settings || !finite(startS) || startS < -MAX_START_S || startS > MAX_TIME_S) return { ok: false, error: MSG_SETTINGS_NOT_SAVED }
+    if (!finite(bpm) || bpm < MIN_TEMPO_CHOICE || bpm > MAX_TEMPO_CHOICE) return { ok: false, error: MSG_SETTINGS_NOT_SAVED }
+    const saved = await keep.saveSettings(input.scanId, { settings, startS, bpm })
+    if (!saved) return { ok: false, error: MSG_SETTINGS_NOT_SAVED }
+    const entry = kept.get(input.scanId)
+    if (entry) kept.set(input.scanId, { ...entry, startS, bpm })
+    return { ok: true }
   })
 
   ipcMain.handle('video:cancel', async (): Promise<VideoCancelReply> => {
@@ -327,11 +407,17 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
 
   return {
     ready,
+    async settled() {
+      while (prefetching.size > 0) await Promise.all([...prefetching])
+    },
     async scanGone(scanId) {
       if (!isScanId(scanId)) return
+      // The notes and kept pictures go with the draft, also after a restart (when nothing is in memory).
+      // Forgotten first, so nothing that is still being made is kept for it.
       const entry = kept.get(scanId)
-      if (!entry) return
       kept.delete(scanId)
+      await keep.discard(scanId)
+      if (!entry) return
       await store.discard(entry.videoId)
     }
   }

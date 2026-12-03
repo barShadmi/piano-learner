@@ -369,7 +369,7 @@ function tupletMarks(list: (Entry | Shift)[], barStart: number): Map<Entry, Tupl
   return marks
 }
 
-function entryXml(e: Entry, hand: Hand, voice: number, flats: boolean, mark?: TupletMark): string {
+function entryXml(e: Entry, hand: Hand, voice: number, flats: boolean, mark?: TupletMark, flatPitches?: ReadonlySet<number>): string {
   const staff = STAFF[hand]
   const dots = '<dot/>'.repeat(e.value.dots)
   const triplet = e.value.triplet
@@ -391,7 +391,7 @@ function entryXml(e: Entry, hand: Hand, voice: number, flats: boolean, mark?: Tu
       const own = i === 0 ? tuplet : ''
       const notations = tied || finger || own ? `<notations>${tied}${own}${finger}</notations>` : ''
       return (
-        `<note>${i > 0 ? '<chord/>' : ''}${pitchXml(n.pitch, flats)}${common}${ties}` +
+        `<note>${i > 0 ? '<chord/>' : ''}${pitchXml(n.pitch, flats || flatPitches?.has(n.pitch) === true)}${common}${ties}` +
         `<voice>${voice}</voice>${shape}<staff>${staff}</staff>${notations}</note>`
       )
     })
@@ -418,6 +418,8 @@ export interface MusicXmlOptions {
   firstBarNumber?: number
   /** Leave the tempo marks out. */
   hideTempo?: boolean
+  /** Pitches written as flats even in a key without flats (the spelling a video song's black keys were given). */
+  flatPitches?: ReadonlySet<number>
 }
 
 export function songToMusicXml(song: Song, options: MusicXmlOptions = {}): MusicXmlResult {
@@ -515,7 +517,7 @@ export function songToMusicXml(song: Song, options: MusicXmlOptions = {}): Music
           if (isTempoVoice) {
             for (const t of tempos) if (t.tick === e.start) body += tempoXml(t.bpm)
           }
-          body += entryXml(e, hand, voice, flats, marks.get(e))
+          body += entryXml(e, hand, voice, flats, marks.get(e), options.flatPitches)
           starts.add(e.start)
         }
       }

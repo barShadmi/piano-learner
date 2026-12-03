@@ -64,9 +64,11 @@ interface Props {
   selectedId?: string
   /** The song beat of the note that sounds now (the newest start), or undefined. */
   soundingStart?: number
+  /** Pitches written as flats even in a key without flats (the spelling of a video song's black keys). */
+  flatPitches?: readonly number[]
 }
 
-export default function LineStaff({ draft, lineIndex, selectedId, soundingStart }: Props) {
+export default function LineStaff({ draft, lineIndex, selectedId, soundingStart, flatPitches }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<Status>('drawing')
@@ -80,6 +82,7 @@ export default function LineStaff({ draft, lineIndex, selectedId, soundingStart 
     line: lineIndex,
     firstBar
   })
+  const flatKey = (flatPitches ?? []).join(',')
   const onsets = useRef<number[]>([])
   const cursors = useRef<Cursor[]>([])
   // The drawing that is on the screen: how many were finished (so the marks are put on again after each) and which
@@ -168,7 +171,8 @@ export default function LineStaff({ draft, lineIndex, selectedId, soundingStart 
         // The bars keep their numbers in the whole song, as in the "Bar N" boxes, and no tempo mark is drawn.
         const { xml, onsets: found } = songToMusicXml(lineSongNow, {
           firstBarNumber: firstBar,
-          hideTempo: true
+          hideTempo: true,
+          flatPitches: flatKey === '' ? undefined : new Set(flatKey.split(',').map(Number))
         })
         const stage = document.createElement('div')
         stage.style.cssText = 'position:absolute;top:0;left:0;width:100%;visibility:hidden'
@@ -236,7 +240,7 @@ export default function LineStaff({ draft, lineIndex, selectedId, soundingStart 
         pending.stage.remove()
       }
     }
-  }, [drawn, width])
+  }, [drawn, width, flatKey])
 
   // Leaving the screen removes the drawing.
   useEffect(() => {
