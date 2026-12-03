@@ -22,3 +22,6 @@ No Blocking item is left (round 1: 14, round 2: 2, round 3: 0).
 
 ## Left on purpose
 See `later.md`. Nothing has been run on Bar's two real videos: the build container cannot reach YouTube. Real-video tuning is part of Bar's gate check.
+
+## Extra rounds 4 to 7 (Bar asked for 10/10 everywhere)
+Built what was parked in later.md: strip zoom, note-length controls with prompts (named "Note lengths", not speed), Song settings (bar length, pickup, key) with undo and a closed disclosure, key names and Earlier/Later on the review picture, kept pictures after restart, flat/sharp spelling saved in the song, drawn-share note-length measurement, hash-pinned wheels, one shared black-key table, one Stop sentence, a job queue so imports are never blocked by background pictures, and file splits. All eight reviewers ended at 10/10. Still untested on Bar's two real videos (no YouTube in the build container); see later.md.
