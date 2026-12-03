@@ -20,6 +20,8 @@ interface Props {
   /** How many beats the picture is moved from the start of the line (a video song). */
   shift: number
   onShift: (change: -1 | 0 | 1) => void
+  /** What the buttons said about the move (shown right under them). */
+  said: string
   selectedId: string | undefined
   soundingStart: number | undefined
   /** Pitches to write as flats on the staff, as in the list of notes. */
@@ -47,6 +49,7 @@ export default function ReviewPicture({
   calibration,
   shift,
   onShift,
+  said,
   selectedId,
   soundingStart,
   flatPitches
@@ -113,6 +116,11 @@ export default function ReviewPicture({
             </button>
           ) : null}
         </div>
+      ) : null}
+      {isVideo ? (
+        <p className={styles.pictureSaid} role="status">
+          {said}
+        </p>
       ) : null}
       <h2 className={styles.heading}>{isVideo ? 'The notes the app read from the video' : 'What Claude Code read'}</h2>
       <LineStaff draft={draft} lineIndex={lineIndex} selectedId={selectedId} soundingStart={soundingStart} flatPitches={flatPitches} />

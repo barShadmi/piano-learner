@@ -90,7 +90,7 @@ export default function SongSettings({
     <section className={styles.songSettings} aria-labelledby="song-settings-title">
       <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className={styles.settingsSummary} id="song-settings-title" ref={summary}>
-          {`Song settings: ${bpm} beats a minute, ${beatsPerBar}/4, ${pickupText}, ${keyWords(keyFifths)}`}
+          {`Song settings: quarter note ${(Math.round((60 / bpm) * 10) / 10).toString()} s, ${beatsPerBar} beats a bar, ${pickupText}, ${keyWords(keyFifths)}`}
         </summary>
         <div className={styles.settingsBody}>
           <p className={styles.note}>
@@ -111,6 +111,7 @@ export default function SongSettings({
                     type="button"
                     className="button"
                     onClick={() => {
+                      setKeptAt(double)
                       onChange({ bpm: double })
                       answered()
                     }}
@@ -123,6 +124,7 @@ export default function SongSettings({
                     type="button"
                     className="button"
                     onClick={() => {
+                      setKeptAt(half)
                       onChange({ bpm: half })
                       answered()
                     }}
@@ -163,7 +165,12 @@ export default function SongSettings({
                   type="button"
                   className="button button-secondary"
                   aria-disabled={half === undefined}
-                  onClick={() => half !== undefined && onChange({ bpm: half })}
+                  onClick={() => {
+                    if (half === undefined) return
+                    // Bar's own choice is an answer: the question does not come back for it.
+                    setKeptAt(half)
+                    onChange({ bpm: half })
+                  }}
                 >
                   Make notes half as long
                 </button>
@@ -172,7 +179,11 @@ export default function SongSettings({
                   className="button button-secondary"
                   ref={longerButton}
                   aria-disabled={double === undefined}
-                  onClick={() => double !== undefined && onChange({ bpm: double })}
+                  onClick={() => {
+                    if (double === undefined) return
+                    setKeptAt(double)
+                    onChange({ bpm: double })
+                  }}
                 >
                   Make notes twice as long
                 </button>

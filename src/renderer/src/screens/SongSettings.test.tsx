@@ -53,10 +53,10 @@ describe('SongSettings', () => {
     await show()
     const details = host.querySelector('details')!
     expect(details.open).toBe(false)
-    expect(host.querySelector('summary')?.textContent).toBe('Song settings: 100 beats a minute, 4/4, no pickup, C major or A minor, no sharps or flats')
+    expect(host.querySelector('summary')?.textContent).toBe('Song settings: quarter note 0.6 s, 4 beats a bar, no pickup, C major or A minor, no sharps or flats')
     expect(host.querySelector('section')?.getAttribute('aria-labelledby')).toBe(host.querySelector('summary')?.id)
     await show({ bpm: 90, beatsPerBar: 3, pickup: 4, keyFifths: -1 })
-    expect(host.querySelector('summary')?.textContent).toBe('Song settings: 90 beats a minute, 3/4, 1 beat pickup, F major or D minor, 1 flat')
+    expect(host.querySelector('summary')?.textContent).toBe('Song settings: quarter note 0.7 s, 3 beats a bar, 1 beat pickup, F major or D minor, 1 flat')
   })
 
   it('says in plain words that this changes how notes are written, not how the song sounds', async () => {
@@ -218,6 +218,23 @@ describe('SongSettings', () => {
       await show({ bpm: 55, tempoKept: true })
       expect(button('Keep them')).toBeUndefined()
       expect(host.querySelector('details')?.open).toBe(false)
+    })
+
+    const question = (): Element | null => host.querySelector('[role="group"][aria-label="Are the notes too short or too long?"]')
+
+    it('does not ask right after Bar made the notes half or twice as long himself', async () => {
+      await show({ bpm: 200, tempoUnsure: true })
+      expect(question()).not.toBeNull()
+      handlers.onChange.mockImplementation(() => {})
+      await click('Make notes half as long')
+      // The screen answers with the new number of beats a minute.
+      await show({ bpm: 100, tempoUnsure: true })
+      expect(question()).toBeNull()
+      await show({ bpm: 55, tempoUnsure: true })
+      expect(question()).not.toBeNull()
+      await click('Make notes twice as long')
+      await show({ bpm: 110, tempoUnsure: true })
+      expect(question()).toBeNull()
     })
 
     it('hides the question after Keep them, and puts focus on Make notes twice as long', async () => {

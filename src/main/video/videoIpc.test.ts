@@ -360,15 +360,20 @@ describe('video:frame queue', () => {
     expect(request.mock.calls.map((c) => c[0])).toEqual(['scan', 'frame', 'frame'])
   })
 
-  it('still turns a second scan away while a frame is being read', async () => {
+  it('makes a scan wait for a picture that is being read, and runs it after, not busy', async () => {
     const id = await pickVideo()
     let finish: (v: unknown) => void = () => {}
     request.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
     const frame = call('video:frame', { videoId: id, timeS: 1 })
     await new Promise((r) => setTimeout(r, 20))
-    expect(await call('video:scan', { videoId: id, calibration: CALIBRATION })).toEqual({ ok: false, error: VIDEO_BUSY })
+    request.mockResolvedValueOnce({ notes: [] })
+    const scan = call('video:scan', { videoId: id, calibration: CALIBRATION })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(request.mock.calls.map((c) => c[0])).toEqual(['frame'])
     finish({ width: 1, height: 1, scale: 1 })
     await frame
+    expect(await scan).toEqual({ ok: true, notes: [] })
+    expect(request.mock.calls.map((c) => c[0])).toEqual(['frame', 'scan'])
   })
 })
 

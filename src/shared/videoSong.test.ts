@@ -711,6 +711,25 @@ describe('songFromVideoNotes: the usual drawn share of the video', () => {
   })
 })
 
+describe('songFromVideoNotes: a video that cuts every note a fixed time short', () => {
+  it('reads quarters and a last whole note in both hands, all drawn 0.12 s short, as sure', () => {
+    const beat = 0.6
+    const notes: VideoNote[] = []
+    for (let i = 0; i < 12; i++) {
+      notes.push({ pitch: 72 + (i % 3), startS: 1 + i * beat, endS: 1 + (i + 1) * beat - 0.12, hand: 'right' })
+      if (i % 4 === 0 && i < 8) notes.push({ pitch: 48, startS: 1 + i * beat, endS: 1 + (i + 4) * beat - 0.12, hand: 'left' })
+    }
+    notes.push({ pitch: 72, startS: 1 + 12 * beat, endS: 1 + 16 * beat - 0.12, hand: 'right' })
+    notes.push({ pitch: 48, startS: 1 + 12 * beat, endS: 1 + 16 * beat - 0.12, hand: 'left' })
+    const result = songFromVideoNotes(notes, OPTIONS).song.notes.filter((n) => n.start === 12)
+    expect(result).toHaveLength(2)
+    for (const n of result) {
+      expect(n.duration).toBe(4)
+      expect(n.confidence).toBe(1)
+    }
+  })
+})
+
 describe('songFromVideoNotes: spelling of black keys', () => {
   it('saves the spelling on every black-key note of the song and not on white keys', () => {
     const plan: Planned[] = [69, 70, 69, 62, 63, 62, 60, 61, 62].map((pitch, i) => ({

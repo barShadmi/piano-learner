@@ -84,6 +84,17 @@ function usualShown(notes: LengthInput[]): number {
   return m === undefined ? SHOWN_LENGTH : Math.min(SHOWN_MAX, Math.max(SHOWN_MIN, m))
 }
 
+/**
+ * True when the video cuts every note a fixed time short (rather than a share of its length): the fixed cut then
+ * predicts the time to the next note better than the usual share does, over the notes whose next start is a named value.
+ */
+function cutIsFixedTime(notes: LengthInput[], cutBeats: number, shown: number): boolean {
+  const own = notes.filter((n) => n.gap !== Infinity && namedValue(n.gap) !== undefined)
+  const byShare = median(own.map((n) => Math.abs(n.length / shown - n.gap) / n.gap))
+  const byCut = median(own.map((n) => Math.abs(n.length + cutBeats - n.gap) / n.gap))
+  return byShare !== undefined && byCut !== undefined && byCut < byShare
+}
+
 /** The old reading of a drawn length: the note shows about `shown` of its value. */
 function drawnReading(length: number, shown: number): { duration: number; unsure: boolean } {
   const wanted = length / shown
@@ -181,17 +192,18 @@ export function assignLengths(placed: LengthNote[], beatS: number): void {
     p.duration = got.duration
     p.lengthUnsure = got.unsure
   }
+  const fixedCut = cut !== undefined && cut.firm && cutIsFixedTime(placed, cut.value / beatS, shown)
   for (const hand of ['left', 'right'] as const) {
     const used = new Set(placed.filter((p) => p.hand === hand && p.gap !== Infinity).map((p) => p.duration))
     for (const p of placed) {
       if (p.hand !== hand || p.gap !== Infinity) continue
-      const got = drawnReading(p.length, shown)
+      // When the video cuts a fixed time off every note the note is read as drawn plus that cut.
+      const wanted = fixedCut ? p.length + (cut?.value ?? 0) / beatS : p.length / shown
+      const got = { duration: roundToValue(wanted), unsure: lengthIsDoubtful(wanted) }
       p.duration = got.duration
       // A dotted value that no other note of the hand uses is more likely a short plain note.
       const dottedAlone = DOTTED.includes(got.duration) && !used.has(got.duration)
-      // Drawn up to a next note with the usual cut, it would be another value: then the video does not say which.
-      const other = cut === undefined ? got.duration : roundToValue(p.length + cut.value / beatS)
-      p.lengthUnsure = got.unsure || dottedAlone || other !== got.duration
+      p.lengthUnsure = got.unsure || dottedAlone
     }
   }
 }

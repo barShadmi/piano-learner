@@ -10,7 +10,6 @@ import {
   VIDEO_BAD_ID,
   VIDEO_BAD_TIME,
   VIDEO_BAD_URL,
-  VIDEO_BUSY,
   VIDEO_EXTENSIONS,
   checkCalibration,
   checkVideoNotes,
@@ -25,6 +24,7 @@ import {
   type VideoProgress,
   type VideoScanReply
 } from '../../shared/video'
+import { createJobQueue } from './jobQueue'
 import { registerVideoDraftIpc } from './videoDraftIpc'
 import { createVideoKeep } from './videoKeep'
 import { MAX_TIME_S, finite, isRecord, registerVideoReviewIpc, type FrameResult, type KeptVideos } from './videoReviewIpc'
@@ -42,7 +42,6 @@ export interface VideoIpcOptions {
 
 const MSG_WRONG_TYPE = 'Choose a video file (mp4, mkv, webm or mov).'
 const MSG_INSIDE_APP_FOLDER = 'That file is inside the PianoLearner video folders. Choose a video from another folder.'
-const MSG_CANCELLED = 'Reading stopped. Press Try again to start over.'
 const MSG_DOWNLOAD_STOPPED = 'Download stopped.'
 const MSG_BAD_ANSWER = 'The video reader gave an answer the app could not read. Try again.'
 const MSG_NO_PICTURE = 'The picture could not be read. Try another time in the video.'
@@ -77,16 +76,7 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
   const store = createVideoStore(videosFolder)
   const keep = createVideoKeep(scansFolder)
   let helper: Helper | undefined
-  let busy = false
-  // True while the running job is a background picture, which a person's job may wait for.
-  let busyIsBackground = false
-  // Person's jobs (download, probe, scan) that are waiting or running: background pictures give way to them.
-  let userActive = 0
-  let cancelRequested = false
-  // Counts every Stop, so a person's job that was waiting for a background picture can tell it was stopped.
-  let stopCount = 0
-  // Frame requests that came in while a job runs. They wait here, one at a time, and never get VIDEO_BUSY.
-  let frameWaiters: Array<() => void> = []
+  const queue = createJobQueue()
   // Old downloads and half-made pictures from a run that did not finish. Nothing is read or written until this is done.
   const ready = Promise.all([cleanFolder(videosFolder), cleanFolder(tempFolder)]).then(() => undefined)
 
@@ -103,50 +93,6 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
       if (videoId !== undefined) payload.videoId = videoId
       if (note !== undefined) payload.note = note
       win.webContents.send('video:progress', payload)
-    }
-  }
-
-  // Runs one helper job. Only one at a time. A cancel turns the helper's "stopped" error into a plain sentence.
-  async function job<T>(work: () => Promise<T>, stoppedText = MSG_CANCELLED, background = false): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
-    if (busy) return { ok: false, error: VIDEO_BUSY }
-    busy = true
-    busyIsBackground = background
-    cancelRequested = false
-    try {
-      return { ok: true, value: await work() }
-    } catch (error) {
-      if (cancelRequested) return { ok: false, error: stoppedText }
-      return { ok: false, error: error instanceof Error && error.message ? error.message : MSG_BAD_ANSWER }
-    } finally {
-      busy = false
-      busyIsBackground = false
-      const waiting = frameWaiters
-      frameWaiters = []
-      for (const wake of waiting) wake()
-    }
-  }
-
-  // Like job, but waits for a running job instead of being turned away. A background picture lets a person's job
-  // go first.
-  async function queuedJob<T>(work: () => Promise<T>, background = false): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
-    while (busy || (background && userActive > 0)) await new Promise<void>((resolve) => frameWaiters.push(resolve))
-    return job(work, MSG_CANCELLED, background)
-  }
-
-  // A person's job: it waits for the one background picture that may be running, but is turned away when another
-  // person's job runs.
-  async function userJob<T>(work: () => Promise<T>, stoppedText = MSG_CANCELLED, stopsBefore = stopCount): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
-    userActive++
-    try {
-      while (busy && busyIsBackground && stopCount === stopsBefore) await new Promise<void>((resolve) => frameWaiters.push(resolve))
-      if (stopCount !== stopsBefore) return { ok: false, error: stoppedText }
-      return await job(work, stoppedText)
-    } finally {
-      userActive--
-      // A background picture that was waiting for this job can go on.
-      const waiting = frameWaiters
-      frameWaiters = []
-      for (const wake of waiting) wake()
     }
   }
 
@@ -189,14 +135,11 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
   ipcMain.handle('video:download', async (_event, input: unknown): Promise<VideoDownloadReply> => {
     if (!isRecord(input) || !isYoutubeUrl(input.url)) return { ok: false, error: VIDEO_BAD_URL }
     const url = input.url
-    const stopsBefore = stopCount
+    const stopsBefore = queue.stopMark()
     await ready
-    const done = await userJob(
-      () =>
-        getHelper().request('download', { url, outDir: videosFolder }, {
-          timeoutMs: LONG_JOB_MS,
-          onProgress: sendProgress(undefined)
-        }),
+    const done = await queue.run(
+      'user',
+      () => getHelper().request('download', { url, outDir: videosFolder }, { timeoutMs: LONG_JOB_MS, onProgress: sendProgress(undefined) }),
       MSG_DOWNLOAD_STOPPED,
       stopsBefore
     )
@@ -211,7 +154,7 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
   ipcMain.handle('video:probe', async (_event, input: unknown): Promise<VideoProbeReply> => {
     const path = videoPath(input)
     if (!path) return { ok: false, error: VIDEO_BAD_ID }
-    const done = await userJob(() => getHelper().request('probe', { path }))
+    const done = await queue.run('user', () => getHelper().request('probe', { path }))
     if (!done.ok) return done
     const r = done.value
     if (!isRecord(r) || !finite(r.width) || !finite(r.height) || !finite(r.fps) || !finite(r.frameCount) || !finite(r.durationS)) {
@@ -224,7 +167,7 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
   async function readFrame(path: string, timeS: number, background = false): Promise<FrameResult> {
     const out = join(tempFolder, `${randomUUID()}.jpg`)
     await ready
-    const done = await queuedJob(async () => {
+    const done = await queue.run(background ? 'background' : 'frame', async () => {
       try {
         await mkdir(tempFolder, { recursive: true })
         const answer = await getHelper().request('frame', { path, timeS, out })
@@ -238,7 +181,7 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
       } finally {
         await rm(out, { force: true })
       }
-    }, background)
+    })
     if (!done.ok) return done
     const { answer, data } = done.value
     if (!isRecord(answer) || !finite(answer.width) || !finite(answer.height) || !finite(answer.scale)) {
@@ -247,7 +190,7 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
     return { ok: true, data: new Uint8Array(data), width: answer.width, height: answer.height, scale: answer.scale }
   }
 
-  const review = registerVideoReviewIpc(ipcMain, { readFrame, store, keep, kept, shouldStop: () => userActive > 0 })
+  const review = registerVideoReviewIpc(ipcMain, { readFrame, store, keep, kept, shouldStop: () => queue.userActive() })
 
   ipcMain.handle('video:frame', async (_event, input: unknown): Promise<VideoFrameReply> => {
     const path = videoPath(input)
@@ -263,7 +206,7 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
     const calibration = checkCalibration((input as Record<string, unknown>).calibration)
     if (!calibration) return { ok: false, error: VIDEO_BAD_CALIBRATION }
     const videoId = (input as { videoId: string }).videoId
-    const done = await userJob(() =>
+    const done = await queue.run('user', () =>
       getHelper().request('scan', { path, calibration }, { timeoutMs: LONG_JOB_MS, onProgress: sendProgress(videoId) })
     )
     if (!done.ok) return done
@@ -275,12 +218,7 @@ export function registerVideoIpc(ipcMain: Pick<IpcMain, 'handle'>, options: Vide
   registerVideoDraftIpc(ipcMain, { store, keep, kept, scansFolder, prefetch: review.prefetch })
 
   ipcMain.handle('video:cancel', async (): Promise<VideoCancelReply> => {
-    stopCount++
-    if (busy) cancelRequested = true
-    // A person's job waiting for a background picture ends now.
-    const waiting = frameWaiters
-    frameWaiters = []
-    for (const wake of waiting) wake()
+    queue.stopAll()
     // Nothing to stop when the helper was never made.
     await helper?.stop()
     return { ok: true }

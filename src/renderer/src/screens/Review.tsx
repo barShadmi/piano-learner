@@ -46,6 +46,8 @@ export default function Review({ scanId }: { scanId: string }) {
   // The draft as it was opened (a video song's settings start from it), and how far the video picture is moved, in beats.
   const [root, setRoot] = useState<Draft | undefined>(undefined)
   const [shift, setShift] = useState(0)
+  // What the picture buttons said, shown right under them.
+  const [pictureSaid, setPictureSaid] = useState('')
 
   const alive = useRef(true)
   const urls = useRef(new Set<string>())
@@ -263,7 +265,7 @@ export default function Review({ scanId }: { scanId: string }) {
     const next = change === 0 ? 0 : shift + change
     setShift(next)
     const beats = `${Math.abs(next)} ${Math.abs(next) === 1 ? 'beat' : 'beats'}`
-    setMessage(next === 0 ? 'The picture is at the start of the line again.' : `The picture is now ${beats} ${next < 0 ? 'earlier' : 'later'} than the start of the line.`)
+    setPictureSaid(next === 0 ? 'The picture is at the start of the line again.' : `The picture is now ${beats} ${next < 0 ? 'earlier' : 'later'} than the start of the line.`)
   }
 
   const waiting = selected !== undefined && waitingFor === selected.id
@@ -393,6 +395,7 @@ export default function Review({ scanId }: { scanId: string }) {
               calibration={video.calibration}
               shift={shift}
               onShift={shiftPicture}
+              said={pictureSaid}
               selectedId={selectedId}
               soundingStart={shown?.newestStart}
               flatPitches={flatPitches}

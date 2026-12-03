@@ -347,7 +347,7 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(pictureBox.x + pictureBox.width)
     // Picture a bit earlier and later move the picture in time, and say so.
     // A function, because the window is a new one after the app was opened again.
-    const statusLine = (): Locator => window.locator('main > p[role="status"]')
+    const statusLine = (): Locator => window.getByRole('group', { name: 'Move the picture in time' }).locator('+ p[role="status"]')
     await window.getByRole('button', { name: 'Picture a bit later' }).click()
     await expect(statusLine()).toHaveText('The picture is now 1 beat later than the start of the line.')
     await window.getByRole('button', { name: 'Back to the start of the line' }).click()

@@ -181,6 +181,9 @@ const click = (name: string) =>
 const chips = (): string[] => [...host.querySelectorAll('button[data-chip]')].map(nameOf)
 const chip = (start: string): HTMLButtonElement | undefined =>
   [...host.querySelectorAll<HTMLButtonElement>('button[data-chip]')].find((b) => nameOf(b).startsWith(start))
+// What the picture buttons said, in the status line right under them.
+const pictureSaid = (): string =>
+  host.querySelector('[aria-label="Move the picture in time"] + p[role="status"]')?.textContent ?? ''
 const status = (): string => host.querySelector('p[role="status"]')?.textContent ?? ''
 const select = (label: string): HTMLSelectElement =>
   [...host.querySelectorAll('label')].find((l) => l.querySelector('span')?.textContent === label)!.querySelector('select')!
@@ -206,7 +209,7 @@ describe('Song settings in the review of a video song', () => {
   it('shows the settings the app found, with labelled controls', async () => {
     await show()
     expect(settingsBox()).not.toBeNull()
-    expect(host.querySelector('#song-settings-title')?.textContent).toBe('Song settings: 100 beats a minute, 4/4, no pickup, F major or D minor, 1 flat')
+    expect(host.querySelector('#song-settings-title')?.textContent).toBe('Song settings: quarter note 0.6 s, 4 beats a bar, no pickup, F major or D minor, 1 flat')
     expect(speedText()).toBe('100 beats a minute')
     expect(button('4 beats (4/4)')?.getAttribute('aria-pressed')).toBe('true')
     expect(select('Notes before bar 1 (pickup)').value).toBe('0')
@@ -554,15 +557,15 @@ describe('Song settings in the review of a video song', () => {
       expect(frameCalls.at(-1)).toEqual({ scanId: SCAN, beat: start })
       await click('Picture a bit later')
       expect(frameCalls.at(-1)).toEqual({ scanId: SCAN, beat: start + 1 })
-      expect(status()).toBe('The picture is now 1 beat later than the start of the line.')
+      expect(pictureSaid()).toBe('The picture is now 1 beat later than the start of the line.')
       await click('Picture a bit later')
       expect(frameCalls.at(-1)).toEqual({ scanId: SCAN, beat: start + 2 })
-      expect(status()).toBe('The picture is now 2 beats later than the start of the line.')
+      expect(pictureSaid()).toBe('The picture is now 2 beats later than the start of the line.')
       await click('Picture a bit earlier')
       await click('Picture a bit earlier')
       await click('Picture a bit earlier')
       expect(frameCalls.at(-1)?.beat).toBe(Math.max(0, start - 1))
-      expect(status()).toBe('The picture is now 1 beat earlier than the start of the line.')
+      expect(pictureSaid()).toBe('The picture is now 1 beat earlier than the start of the line.')
     })
 
     it('has a way back to the start of the line only after the picture was moved', async () => {
@@ -572,7 +575,8 @@ describe('Song settings in the review of a video song', () => {
       expect(text()).toContain('This is the video 1 beat later than the start of this line.')
       await click('Back to the start of the line')
       expect(text()).toContain('This is the video at the start of this line.')
-      expect(status()).toBe('The picture is at the start of the line again.')
+      expect(pictureSaid()).toBe('The picture is at the start of the line again.')
+      expect(status()).toBe('')
       expect(button('Back to the start of the line')).toBeUndefined()
       expect(document.activeElement).toBe(button('Picture a bit earlier'))
     })

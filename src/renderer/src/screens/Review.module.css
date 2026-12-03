@@ -483,3 +483,10 @@
   border-radius: var(--radius-1);
   pointer-events: none;
 }
+
+/* Under the picture buttons: the room is kept, so nothing moves when the words come. */
+.pictureSaid {
+  margin: 0;
+  min-height: var(--space-6);
+  font-size: var(--text-sm);
+}
