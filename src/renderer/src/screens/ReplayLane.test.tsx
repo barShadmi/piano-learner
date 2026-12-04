@@ -41,6 +41,81 @@ const show = async (): Promise<void> => {
   })
 }
 
+// A picture that jsdom can "draw": every method does nothing, and measureText has a width.
+const fakeContext = new Proxy(
+  {},
+  {
+    get: (_t, key) => (key === 'measureText' ? () => ({ width: 10 }) : () => undefined),
+    set: () => true
+  }
+)
+
+describe('ReplayLane drawing', () => {
+  const sizeReads = { count: 0 }
+  const original = { w: Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')!, h: Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight')! }
+  beforeEach(() => {
+    sizeReads.count = 0
+    Object.defineProperty(Element.prototype, 'clientWidth', { configurable: true, get: () => (sizeReads.count++, 100) })
+    Object.defineProperty(Element.prototype, 'clientHeight', { configurable: true, get: () => (sizeReads.count++, 300) })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => fakeContext) as unknown as HTMLCanvasElement['getContext'])
+  })
+  afterEach(() => {
+    Object.defineProperty(Element.prototype, 'clientWidth', original.w)
+    Object.defineProperty(Element.prototype, 'clientHeight', original.h)
+    vi.restoreAllMocks()
+  })
+
+  it('draws again at the same size without writing a style or an attribute, or reading the size of the page', async () => {
+    const time = { current: { nowS: 0, listeners: new Set(), scrollers: new Set() } as ReplayTime }
+    await act(async () => {
+      root.render(<ReplayLane kind="song" notes={[]} span={{ low: 60, high: 71 }} time={time} label="The song: 0 notes" />)
+    })
+    const lane = host.querySelector('[data-lane]') as HTMLElement
+    const canvas = host.querySelector('canvas') as HTMLCanvasElement
+    // The first draw found that 100 px is too narrow for the keys: the lane scrolls and is a tab stop.
+    expect(lane.getAttribute('tabindex')).toBe('0')
+    expect(canvas.style.minWidth).toBe('112px')
+
+    const writes: string[] = []
+    const styleOf = canvas.style
+    Object.defineProperty(canvas, 'style', {
+      value: new Proxy(styleOf, {
+        get: (target, key) => {
+          const value = Reflect.get(target, key)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+        set: (target, key, value) => (writes.push(`style.${String(key)}`), Reflect.set(target, key, value))
+      })
+    })
+    for (const el of [lane, canvas]) {
+      for (const name of ['setAttribute', 'removeAttribute'] as const) {
+        const real = el[name].bind(el) as (...args: string[]) => void
+        ;(el as unknown as Record<string, unknown>)[name] = (...args: string[]) => (writes.push(`${name} ${args[0]}`), real(...args))
+      }
+    }
+    sizeReads.count = 0
+    expect(time.current.listeners.size).toBe(1)
+    time.current.nowS = 0.5
+    for (const draw of time.current.listeners) draw()
+    time.current.nowS = 1
+    for (const draw of time.current.listeners) draw()
+    expect(writes).toEqual([])
+    expect(sizeReads.count).toBe(0)
+  })
+
+  it('works out the fit again when the lane is resized', async () => {
+    const time = { current: { nowS: 0, listeners: new Set(), scrollers: new Set() } as ReplayTime }
+    await act(async () => {
+      root.render(<ReplayLane kind="song" notes={[]} span={{ low: 60, high: 71 }} time={time} label="The song: 0 notes" />)
+    })
+    const lane = host.querySelector('[data-lane]') as HTMLElement
+    expect(lane.getAttribute('tabindex')).toBe('0')
+    Object.defineProperty(Element.prototype, 'clientWidth', { configurable: true, get: () => 400 })
+    for (const callback of observed) callback()
+    expect(lane.hasAttribute('tabindex')).toBe(false)
+  })
+})
+
 describe('ReplayLane markup', () => {
   it('is a named region that scrolls, with a canvas that screen readers skip', async () => {
     await show()

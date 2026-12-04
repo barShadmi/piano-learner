@@ -21,3 +21,13 @@ export function sendUpdateStatus(getWindow: () => BrowserWindow | null): (status
     win.webContents.send('updates:onStatus', status)
   }
 }
+
+/** When the page reloads or its process is gone, no run is playing any more: the screen cannot say so itself. */
+export function resetBusyOnReload(
+  webContents: Pick<NodeJS.EventEmitter, 'on'>,
+  getUpdater: () => Pick<Updater, 'setBusy'> | undefined
+): void {
+  const reset = (): void => getUpdater()?.setBusy(false)
+  webContents.on('did-start-loading', reset)
+  webContents.on('render-process-gone', reset)
+}

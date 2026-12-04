@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import { MARK_WORDS, type LaneNote, type Mark } from '../../../shared/replay'
 import { isBlack } from '../../../shared/pianoKeys'
 import { keyboardLayout, type KeyLayout } from '../keyboard/layout'
-import { fitSpan, noteBox, noteColumn, noteLabel, placeChip, syncScroll, whiteKeyCount, windowOf, type Box } from './replayView'
+import { fitSpan, noteBox, noteColumn, noteLabel, overlaps, placeChip, syncScroll, whiteKeyCount, windowOf, type Box } from './replayView'
 import styles from './Replay.module.css'
 
 /** The replay's clock, shared by both lanes: the time now, and the lanes to redraw each frame while it moves. */
@@ -86,6 +86,14 @@ function readTheme(): Theme {
   }
 }
 
+/** The size of the lane and the keys it shows, kept between frames: `fit` is undefined while the lane has no width. */
+interface View {
+  w: number
+  h: number
+  dpr: number
+  fit: ReturnType<typeof fitSpan> | undefined
+}
+
 interface Picture {
   notes: Prepared
   ghosts: Prepared
@@ -119,9 +127,12 @@ export default function ReplayLane({ kind, notes, ghosts, marks, span, fadedHand
   const preparedGhosts = useMemo(() => prepare(ghosts ?? []), [ghosts])
   const latest = useRef<Picture>({ notes: preparedNotes, ghosts: preparedGhosts, marks: marks ?? [], span, fadedHand })
   const draw = useRef<() => void>(() => undefined)
+  // The fit of the keys to the lane, found again when the lane changes size or the keys of the picture change (never per frame).
+  const layout = useRef<() => void>(() => undefined)
   // New notes or marks: draw them at once.
   useEffect(() => {
     latest.current = { notes: preparedNotes, ghosts: preparedGhosts, marks: marks ?? [], span, fadedHand }
+    layout.current()
     draw.current()
   })
 
@@ -132,14 +143,46 @@ export default function ReplayLane({ kind, notes, ghosts, marks, span, fadedHand
     let theme = readTheme()
     // The widths of words, kept while the type stays the same.
     const widths = new Map<string, number>()
-    const redraw = (): void => drawLane(el, scroller, latest.current, time.current.nowS, theme, widths)
+    // What the size of the lane allows, worked out when it changes and kept for the frames.
+    const view: View = { w: 0, h: 0, dpr: 1, fit: undefined }
+    let laidFor = ''
+    const measureLane = (): void => {
+      const span = latest.current.span
+      laidFor = `${span.low}-${span.high}`
+      const room = scroller.clientWidth
+      if (room === 0) {
+        view.fit = undefined
+        return
+      }
+      // The keys that fit: an octave more each side when there is room. Only when even 16 px for a white key does not fit does the lane scroll.
+      const fit = fitSpan(span, room)
+      el.style.minWidth = fit.minWidthPx === undefined ? '' : `${fit.minWidthPx}px`
+      // A lane is a tab stop only while it has a sideways scroll to use from the keyboard.
+      if (fit.minWidthPx === undefined) scroller.removeAttribute('tabindex')
+      else scroller.setAttribute('tabindex', '0')
+      view.fit = fit
+      view.w = el.clientWidth
+      view.h = el.clientHeight
+      view.dpr = window.devicePixelRatio || 1
+      if (view.w > 0 && view.h > 0 && (el.width !== Math.round(view.w * view.dpr) || el.height !== Math.round(view.h * view.dpr))) {
+        el.width = Math.round(view.w * view.dpr)
+        el.height = Math.round(view.h * view.dpr)
+      }
+    }
+    layout.current = () => {
+      if (laidFor !== `${latest.current.span.low}-${latest.current.span.high}`) measureLane()
+    }
+    const redraw = (): void => drawLane(el, latest.current, time.current.nowS, theme, widths, view)
     draw.current = redraw
     const t = time.current
     t.listeners.add(redraw)
     const onScroll = (): void => syncScroll(scroller, t.scrollers)
     t.scrollers.add(scroller)
     scroller.addEventListener('scroll', onScroll)
-    const resize = new ResizeObserver(redraw)
+    const resize = new ResizeObserver(() => {
+      measureLane()
+      redraw()
+    })
     resize.observe(el)
     resize.observe(scroller)
     // A change of theme changes the token colours: read them again and draw.
@@ -149,6 +192,7 @@ export default function ReplayLane({ kind, notes, ghosts, marks, span, fadedHand
       redraw()
     })
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    measureLane()
     redraw()
     return () => {
       t.listeners.delete(redraw)
@@ -157,6 +201,7 @@ export default function ReplayLane({ kind, notes, ghosts, marks, span, fadedHand
       resize.disconnect()
       observer.disconnect()
       draw.current = () => undefined
+      layout.current = () => undefined
     }
   }, [time])
 
@@ -167,25 +212,11 @@ export default function ReplayLane({ kind, notes, ghosts, marks, span, fadedHand
   )
 }
 
-function drawLane(el: HTMLCanvasElement, scroller: HTMLElement, pic: Picture, nowS: number, theme: Theme, widths: Map<string, number>): void {
+function drawLane(el: HTMLCanvasElement, pic: Picture, nowS: number, theme: Theme, widths: Map<string, number>, view: View): void {
   const ctx = el.getContext('2d')
   if (!ctx) return
-  // The keys that fit: an octave more each side when there is room. Only when even 16 px for a white key does not fit does the lane scroll.
-  const room = scroller.clientWidth
-  if (room === 0) return
-  const fit = fitSpan(pic.span, room)
-  el.style.minWidth = fit.minWidthPx === undefined ? '' : `${fit.minWidthPx}px`
-  // A lane is a tab stop only while it has a sideways scroll to use from the keyboard.
-  if (fit.minWidthPx === undefined) scroller.removeAttribute('tabindex')
-  else scroller.setAttribute('tabindex', '0')
-  const w = el.clientWidth
-  const h = el.clientHeight
-  if (w === 0 || h === 0) return
-  const dpr = window.devicePixelRatio || 1
-  if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) {
-    el.width = Math.round(w * dpr)
-    el.height = Math.round(h * dpr)
-  }
+  const { fit, w, h, dpr } = view
+  if (fit === undefined || w === 0 || h === 0) return
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   const measure = (text: string): number => {
     const id = `${ctx.font}|${text}`
@@ -322,12 +353,16 @@ function drawLane(el: HTMLCanvasElement, scroller: HTMLElement, pic: Picture, no
     const col = noteColumn(key, cw)
     const base = Math.min(y, hitY)
     if (m.kind === 'early' || m.kind === 'late') {
-      // A triangle that points the way it was played: left for early, right for late.
+      // A triangle that points the way it was played: left for early, right for late. It stands outside the note's column
+      // with a gap, and never over a note, a dashed box, a word or another arrow: it moves one step further out, else is left out.
       const left = m.kind === 'early'
-      const tip = left ? col.x - 1 : col.x + col.width + 1
-      const back = left ? tip + arrow : tip - arrow
       const mid = Math.max(arrow, base - arrow)
-      if (Math.min(tip, back) >= 0 && Math.max(tip, back) <= w) {
+      for (const step of [0, arrow + STEP_1]) {
+        // The tip points away from the note: left of the column for early, right of it for late.
+        const tip = left ? col.x - STEP_1 - arrow - step : col.x + col.width + STEP_1 + arrow + step
+        const back = left ? tip + arrow : tip - arrow
+        const box = { x: Math.min(tip, back), y: mid - arrow * 0.75, w: arrow, h: arrow * 1.5 }
+        if (box.x < 0 || box.x + box.w > w || taken.some((other) => overlaps(box, other))) continue
         ctx.fillStyle = theme.wrong
         ctx.beginPath()
         ctx.moveTo(tip, mid)
@@ -335,7 +370,8 @@ function drawLane(el: HTMLCanvasElement, scroller: HTMLElement, pic: Picture, no
         ctx.lineTo(back, mid + arrow * 0.75)
         ctx.closePath()
         ctx.fill()
-        taken.push({ x: Math.min(tip, back), y: mid - arrow * 0.75, w: arrow, h: arrow * 1.5 })
+        taken.push(box)
+        break
       }
     }
     const word = MARK_WORDS[m.kind]

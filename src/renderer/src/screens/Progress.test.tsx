@@ -197,8 +197,67 @@ describe('Progress screen', () => {
       ['60%', '1', '68%', 'Not measured'],
       ['100%', '2', '80%', '90%']
     ])
+    const learnHeads = [...sections.find((s) => s.querySelector('h3')?.textContent === 'Learn, both hands')!.querySelectorAll('thead th')].map((th) => th.textContent)
+    expect(learnHeads).toEqual(['Day', 'Speed', 'Runs', 'Most notes right'])
     const learn = sections.find((s) => s.querySelector('h3')?.textContent === 'Learn, both hands')!
-    expect([...learn.querySelectorAll('tbody td')].map((td) => td.textContent)).toEqual(['100%', '1', '100%', 'Learn has no timing'])
+    expect([...learn.querySelectorAll('tbody td')].map((td) => td.textContent)).toEqual(['100%', '1', '100%'])
+  })
+
+  it('says once under the trend line that Learn has no timing, and never in a Play along setup', async () => {
+    rows = [row(1, 70, undefined, { mode: 'learn' }), row(0, 80, undefined, { mode: 'learn' }), row(0, 80, 90)]
+    await show()
+    const sections = [...host.querySelectorAll('li section')]
+    const learn = sections.find((s) => s.querySelector('h3')?.textContent === 'Learn, both hands')!
+    expect(learn.textContent!.split('Learn has no timing.')).toHaveLength(2)
+    const paragraphs = [...learn.querySelectorAll('p')].map((p) => p.textContent)
+    expect(paragraphs.indexOf('Learn has no timing.')).toBe(1 + paragraphs.findIndex((t) => /points|same|trend/.test(t ?? '')))
+    const play = sections.find((s) => s.querySelector('h3')?.textContent === 'Play along, both hands')!
+    expect(play.textContent).not.toContain('Learn has no timing')
+  })
+
+  it('has a visible caption above each chart', async () => {
+    rows = [row(1, 70, 60), row(0, 80, 70)]
+    await show()
+    const section = host.querySelector('li section') as HTMLElement
+    const caption = [...section.querySelectorAll('p')].find((p) => p.textContent === 'Most notes right each day')!
+    expect(caption).toBeDefined()
+    expect(caption.closest('svg')).toBeNull()
+    const svg = section.querySelector('svg')!
+    expect(caption.compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('places each day by its real day number, so a gap of days shows as a gap', async () => {
+    rows = [row(10, 60, undefined), row(9, 65, undefined), row(0, 80, undefined)]
+    await show()
+    const cx = [...host.querySelectorAll('li section svg circle')].map((c) => Number(c.getAttribute('cx')))
+    expect(cx).toHaveLength(3)
+    expect((cx[1] - cx[0]) / (cx[2] - cx[1])).toBeCloseTo(1 / 9, 5)
+  })
+
+  it('breaks the line where the speed changes, uses a different dot shape for each speed and names them in a key', async () => {
+    rows = [
+      row(5, 60, undefined, { tempoOfBest: 60 }),
+      row(4, 65, undefined, { tempoOfBest: 60 }),
+      row(3, 70, undefined, { tempoOfBest: 80 }),
+      row(2, 75, undefined, { tempoOfBest: 80 }),
+      row(1, 80, undefined, { tempoOfBest: 100 })
+    ]
+    await show()
+    const svg = host.querySelector('li section svg')!
+    expect(svg.querySelectorAll('polyline')).toHaveLength(2)
+    expect(svg.querySelectorAll('circle')).toHaveLength(2)
+    expect(svg.querySelectorAll('rect[data-dot]')).toHaveLength(2)
+    expect(svg.querySelectorAll('polygon[data-dot]')).toHaveLength(1)
+    const key = host.querySelector('li section [data-key]')!
+    expect(key.textContent).toContain('60% speed')
+    expect(key.textContent).toContain('80% speed')
+    expect(key.textContent).toContain('100% speed')
+  })
+
+  it('shows no key when every day is at the same speed', async () => {
+    rows = [row(1, 70, undefined), row(0, 80, undefined)]
+    await show()
+    expect(host.querySelector('[data-key]')).toBeNull()
   })
 
   it('says not enough days for a setup played on one day', async () => {

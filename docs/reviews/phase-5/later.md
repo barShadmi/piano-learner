@@ -11,3 +11,6 @@
 - Replay: an early/late press takes its hand from pitch (below C4 = left), not from the song note it matches.
 - Day buckets in the Progress SQL use one time-zone offset for all days (an hour off around a daylight-saving change).
 - Release hardening: pin third-party actions by commit SHA; check the ASIO SDK zip against a SHA-256 (neither could be done from this sandbox).
+- Replay: a key pressed just after a hit note ended is called "late" (should be "played again"); a second late press of an already merged missed note adds a second late mark.
+- Updates: "Checked a moment ago." stays until the next status change; Progress dot shapes are per setup, not one fixed shape per speed (the key under each chart tells which).
+- Progress/replay counts: the Play result card counts early/late presses as wrong keys, the replay lists them as early/late (matcher should decide once).

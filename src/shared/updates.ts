@@ -3,6 +3,8 @@
 export interface UpdateStatus {
   state: 'notChecked' | 'idle' | 'checking' | 'downloading' | 'ready' | 'error'
   version?: string
+  /** A press of Check for updates was ignored because a check had just been made. */
+  checkedJustNow?: boolean
 }
 
 /** The status, and whether this is the installed app (only the installed app looks for updates). */
@@ -19,7 +21,7 @@ export function updateWords(status: UpdateStatus): string {
   if (state === 'downloading') return version ? `Downloading version ${version}…` : 'Downloading the new version…'
   if (state === 'ready') return version ? `Version ${version} is ready. Restart to use it.` : 'The new version is ready. Restart to use it.'
   if (state === 'error') return 'Could not check for updates. Check the internet connection, then press Check for updates.'
-  return 'You have the newest version.'
+  return status.checkedJustNow ? 'Checked a moment ago.' : 'You have the newest version.'
 }
 
 /** Said instead of the status sentence when the app is not the installed one (dev, tests). */

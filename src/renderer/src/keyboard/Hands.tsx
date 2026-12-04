@@ -12,6 +12,7 @@ import { boardOf } from './range'
 // fingertips can use the text tokens as they are.
 // Used before the strip has been measured (and where there is no layout, as in tests).
 const FALLBACK_UNIT_PX = 20
+const FALLBACK_GAP_PX = 4
 
 const PALM_WIDTH = 3.4
 // The palm is a short pill under the fingers, above the bottom of the keys, below the key letters (the R2, L3 on a lit key), so those stay readable.
@@ -96,10 +97,10 @@ function Part({ className, left, top, width, height, x, children, ...data }: { c
   )
 }
 
-function HandView({ pose, unit, x0, faded }: { pose: HandPose; unit: number; x0: number; faded: boolean }) {
+function HandView({ pose, unit, gapPx, x0, faded }: { pose: HandPose; unit: number; gapPx: number; x0: number; faded: boolean }) {
   const centres = pose.fingers.map((f) => keyCentre(f.pitch) - x0)
   // Fingers close together (a black key beside a white one, two on one key) are fanned sideways so no tip covers another.
-  const placed = fanTips(centres, FINGER_WIDTH)
+  const placed = fanTips(centres, FINGER_WIDTH, gapPx / unit)
   const palmX = placed.reduce((sum, x) => sum + x, 0) / placed.length
   const px = (units: number): number => units * unit
   const side = pose.hand === 'right' ? styles.right : styles.left
@@ -148,12 +149,16 @@ export default function Hands({ notes, clock, active = true, fadedHand, range }:
   const reduced = usePrefersReducedMotion()
   const box = useRef<HTMLDivElement>(null)
   const [unit, setUnit] = useState(FALLBACK_UNIT_PX)
+  // The least space between two fingertips is the --space-1 token (4 px when the style is not there, as in tests).
+  const [gapPx, setGapPx] = useState(FALLBACK_GAP_PX)
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
     const measure = (): void => {
       const width = el.getBoundingClientRect().width
       if (width > 0) setUnit(width / whites)
+      const gap = parseFloat(getComputedStyle(el).getPropertyValue('--space-1'))
+      setGapPx(gap > 0 ? gap : FALLBACK_GAP_PX)
     }
     measure()
     if (typeof ResizeObserver !== 'function') return
@@ -163,7 +168,7 @@ export default function Hands({ notes, clock, active = true, fadedHand, range }:
   }, [whites])
   return (
     <div ref={box} className={styles.hands} data-hands data-glide={!reduced} aria-hidden="true">
-      {(['left', 'right'] as const).map((hand) => (poses[hand] ? <HandView key={hand} pose={poses[hand]} unit={unit} x0={x0} faded={fadedHand === hand} /> : null))}
+      {(['left', 'right'] as const).map((hand) => (poses[hand] ? <HandView key={hand} pose={poses[hand]} unit={unit} gapPx={gapPx} x0={x0} faded={fadedHand === hand} /> : null))}
     </div>
   )
 }

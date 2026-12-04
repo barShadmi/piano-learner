@@ -151,7 +151,7 @@ describe('trendWords', () => {
 
   it('does not compare a slower latest speed with a faster start', () => {
     const days = [day('2025-03-10', 70, 100), day('2025-03-11', 90, 50)]
-    expect(trendWords(days)).toBe('Lately at 50% speed, slower than 100% before, so there is no trend to compare.')
+    expect(trendWords(days)).toBe("You've been playing slower lately (50%, before 100%), so there is no trend yet.")
   })
 
   it('compares the best of the last 3 days with the best of the first 3', () => {

@@ -72,40 +72,70 @@ const secondsWords = (s: number): string => {
   return `${value} ${value === 1 ? 'second' : 'seconds'}`
 }
 
-/** What Bar's wrong key was, from the song's notes (in song seconds): early or late for a note of that pitch, else wrong. */
-function wrongKeyMark(timed: readonly { pitch: number; hand: Hand; startS: number; endS: number }[], pitch: number, t: number): { kind: Mark['kind']; words: string } {
+interface TimedNote {
+  id: string
+  pitch: number
+  hand: Hand
+  startS: number
+  endS: number
+}
+
+/** What a key that was not a hit was, and the hand to draw it on. `late` is the song note it came too late for. */
+interface PressSaid {
+  kind: Mark['kind']
+  words: string
+  hand: Hand
+  late?: TimedNote
+}
+
+/**
+ * What Bar's extra key was, from the song's notes (in song seconds): before the song started, still sounding, early or
+ * late for a note of that pitch, else a wrong key. `status` is how each note of the song went; `real` turns song
+ * seconds into the seconds of the run, which is what the words say.
+ */
+function wrongKeyMark(timed: readonly TimedNote[], status: ReadonlyMap<string, string>, pitch: number, t: number, real: (songS: number) => number): PressSaid {
   const name = noteName(pitch)
-  let early = false
-  let late = false
+  const split: Hand = pitch < 60 ? 'left' : 'right'
+  let early: TimedNote | undefined
+  let late: TimedNote | undefined
+  let sounding: TimedNote | undefined
+  let same: TimedNote | undefined
   for (const n of timed) {
     if (n.pitch !== pitch) continue
-    if (n.startS > t && n.startS - t <= EARLY_S) early = true
-    else if (n.startS <= t && t - n.endS <= LATE_S) late = true
+    if (same === undefined || n.startS < same.startS) same = n
+    if (n.startS > t) {
+      if (n.startS - t <= EARLY_S && (early === undefined || n.startS < early.startS)) early = n
+    } else if (t < n.endS && status.get(n.id) === 'hit') {
+      sounding = n
+    } else if (t - n.endS <= LATE_S && (late === undefined || n.endS > late.endS)) {
+      late = n
+    }
   }
-  if (t < 0) return { kind: early ? 'early' : 'wrong', words: `You played ${name} before the song started.` }
-  if (early) return { kind: 'early', words: `You played ${name} too early.` }
-  if (late) return { kind: 'late', words: `You played ${name} too late.` }
-  const hand: Hand = pitch < 60 ? 'left' : 'right'
-  let wanted: { pitch: number } | undefined
+  if (t < 0) return { kind: 'early', words: `You played ${name} before the song started.`, hand: (early ?? same)?.hand ?? split }
+  if (sounding) return { kind: 'wrong', words: `You played ${name} again while it was still sounding.`, hand: sounding.hand }
+  if (early) return { kind: 'early', words: `You played ${name} ${secondsWords(real(early.startS - t))} too early.`, hand: early.hand }
+  if (late) return { kind: 'late', words: `You played ${name} ${secondsWords(real(t - late.startS))} too late.`, hand: late.hand, late }
+  let wanted: TimedNote | undefined
   let nearest = NEAR_S
   for (const n of timed) {
-    if (n.hand !== hand) continue
     const gap = t < n.startS ? n.startS - t : t > n.endS ? t - n.endS : 0
-    if (gap <= nearest) {
-      nearest = gap
-      wanted = n
-    }
+    if (gap > NEAR_S) continue
+    // The nearest in time; for the same time, the nearest in pitch.
+    if (wanted !== undefined && (gap > nearest || (gap === nearest && Math.abs(n.pitch - pitch) >= Math.abs(wanted.pitch - pitch)))) continue
+    nearest = gap
+    wanted = n
   }
   return {
     kind: 'wrong',
-    words: wanted === undefined ? `You played ${name} where the song has a rest.` : `You played ${name}; the song wanted ${noteName(wanted.pitch)} here.`
+    words: wanted === undefined ? `You played ${name} where the song has no note.` : `You played ${name}; the song wanted ${noteName(wanted.pitch)} here.`,
+    hand: wanted?.hand ?? split
   }
 }
 
 /**
  * The two lanes of a replay and the mistakes between them. Times are in real seconds at the run's tempo (the song's
  * seconds divided by the speed), so the replay moves the way the run did. Whether a hit was early or late is judged on
- * the song's own seconds, the way the run was scored. A wrong key has no hand: it is drawn on the side of the piano it was played on.
+ * the song's own seconds, the way the run was scored. A key that is not a song note is drawn on the hand of the note it matches (or the one the song wanted), else on the side of the piano it was played on.
  * A detail that is missing or damaged gives lanes without played notes and no marks; this never throws.
  */
 export function buildReplay(song: Song, detail: RunDetail | undefined, tempoPercent: number): Replay {
@@ -122,6 +152,8 @@ export function buildReplay(song: Song, detail: RunDetail | undefined, tempoPerc
   const marks: Mark[] = []
   const notes = detail !== undefined && Array.isArray(detail.notes) ? detail.notes : []
   const wrong = detail !== undefined && Array.isArray(detail.wrong) ? detail.wrong : []
+  const status = new Map<string, string>()
+  for (const entry of notes) if (typeof entry === 'object' && entry !== null) status.set(entry.id, entry.s)
 
   for (const entry of notes) {
     const target = typeof entry === 'object' && entry !== null ? byId.get(entry.id) : undefined
@@ -150,10 +182,18 @@ export function buildReplay(song: Song, detail: RunDetail | undefined, tempoPerc
   wrong.forEach((w, i) => {
     if (typeof w !== 'object' || w === null || !isNumber(w.p) || !isNumber(w.t)) return
     const startS = at(w.t)
-    const said = wrongKeyMark(timed, w.p, w.t)
-    const press: LaneNote = { id: `wrong-${i}`, pitch: w.p, hand: w.p < 60 ? 'left' : 'right', startS, endS: startS + WRONG_NOTE_S, press: said.kind }
+    const said = wrongKeyMark(timed, status, w.p, w.t, at)
+    const press: LaneNote = { id: `wrong-${i}`, pitch: w.p, hand: said.hand, startS, endS: startS + WRONG_NOTE_S, press: said.kind }
     if (said.kind === 'wrong') press.wrong = true
     played.push(press)
+    // A press too late for a note that was missed is that note's one mark: late, and not also missed.
+    const target = said.late
+    const missedAt = target !== undefined && status.get(target.id) === 'missed' ? marks.findIndex((m) => m.kind === 'missed' && m.noteId === target.id) : -1
+    if (target !== undefined && missedAt >= 0) {
+      marks.splice(missedAt, 1)
+      marks.push({ kind: 'late', atS: startS, pitch: w.p, noteId: target.id, words: `${noteName(w.p)} was ${secondsWords(at(w.t - target.startS))} late, too late to count.` })
+      return
+    }
     marks.push({ kind: said.kind, atS: startS, pitch: w.p, words: said.words })
   })
 

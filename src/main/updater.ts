@@ -71,7 +71,10 @@ export function createUpdater({ autoUpdater, isPackaged, send }: UpdaterOptions)
     // Pressing the button again, or the timer, within a minute of the last check does nothing. After an error it
     // does: "press Check for updates" has to work again at once.
     const now = Date.now()
-    if (status.state !== 'error' && now - lastCheckAt < MIN_GAP_MS) return
+    if (status.state !== 'error' && now - lastCheckAt < MIN_GAP_MS) {
+      if (status.state === 'idle' && !status.checkedJustNow) set({ ...status, checkedJustNow: true })
+      return
+    }
     lastCheckAt = now
     try {
       await autoUpdater.checkForUpdates()

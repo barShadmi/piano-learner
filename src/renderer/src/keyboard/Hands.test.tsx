@@ -157,6 +157,18 @@ describe('Hands', () => {
     }
   })
 
+  it('leaves at least the space-1 gap (4 px) between neighbouring fingertips', async () => {
+    now = 1
+    await show([note('right', 61, 1, 1, 2), note('right', 62, 2, 1, 2), note('right', 64, 3, 1, 2)])
+    await frame()
+    const spans = [...hand('right')!.querySelectorAll<SVGElement>('[data-finger]')].map((f) => {
+      const left = Number(/translate\(([-\d.]+)px/.exec(f.style.transform)![1]) + parseFloat(f.style.left)
+      return [left, left + Number(f.querySelector('rect')!.getAttribute('width'))] as const
+    })
+    spans.sort((a, b) => a[0] - b[0])
+    for (let i = 1; i < spans.length; i++) expect(spans[i][0] - spans[i - 1][1], `gap ${i}`).toBeGreaterThanOrEqual(4 - 1e-6)
+  })
+
   it('keeps the pressed fingertip above the letter of the lit key', async () => {
     now = 1.2
     await show()

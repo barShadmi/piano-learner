@@ -22,7 +22,7 @@ import {
 } from './ipc'
 import { autoUpdater } from 'electron-updater'
 import { createUpdater, type Updater } from './updater'
-import { registerUpdatesIpc, sendUpdateStatus } from './updatesIpc'
+import { registerUpdatesIpc, resetBusyOnReload, sendUpdateStatus } from './updatesIpc'
 import { openHistoryDb, type HistoryDb } from './historyDb'
 import { runImportInWorker } from './import/runInWorker'
 import { loadSettings } from './settingsStore'
@@ -171,6 +171,7 @@ function createWindow(): void {
     audio.stop()
   })
 
+  resetBusyOnReload(win.webContents, () => updater)
   win.webContents.on('render-process-gone', (_event, details) => {
     console.error('The screen process stopped:', details.reason)
   })

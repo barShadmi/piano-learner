@@ -80,7 +80,7 @@ export function trendWords(days: SetupDay[]): string {
   const first = bestOf(days.slice(0, count))
   const last = bestOf(days.slice(-count))
   if (last.tempo > first.tempo) return `Up from ${first.tempo}% to ${last.tempo}% speed.`
-  if (last.tempo < first.tempo) return `Lately at ${last.tempo}% speed, slower than ${first.tempo}% before, so there is no trend to compare.`
+  if (last.tempo < first.tempo) return `You've been playing slower lately (${last.tempo}%, before ${first.tempo}%), so there is no trend yet.`
   const change = last.bestPitch - first.bestPitch
   if (Math.abs(change) <= SAME_POINTS) {
     return `About the same at ${last.tempo}% speed since your first days.`

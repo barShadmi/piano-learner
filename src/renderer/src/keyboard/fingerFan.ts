@@ -11,16 +11,17 @@ export const FINGER_HEIGHT = 0.7
 export const LETTER_TOP = 4.2
 
 /**
- * Where to draw fingertips whose keys are at `centres`: no two tips closer than `width`, in the same left-to-right order.
+ * Where to draw fingertips whose keys are at `centres`: no two tips closer than `width` plus `gap`, in the same left-to-right order.
  * Tips already apart stay on their key; a crowd (a black key beside a white one, two fingers on one key) is spread sideways
  * about its own middle.
  */
-export function fanTips(centres: readonly number[], width: number): number[] {
+export function fanTips(centres: readonly number[], width: number, gap = 0): number[] {
+  const step = width + gap
   const order = centres.map((x, i) => i).sort((a, b) => centres[a] - centres[b] || a - b)
   const placed = new Array<number>(centres.length)
   let previous = -Infinity
   for (const i of order) {
-    previous = Math.max(centres[i], previous + width)
+    previous = Math.max(centres[i], previous + step)
     placed[i] = previous
   }
   // Pushing only moves tips to the right, so shift all back by the average push to stay over the keys.

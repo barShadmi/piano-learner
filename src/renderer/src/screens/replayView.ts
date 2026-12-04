@@ -151,7 +151,7 @@ export interface Box {
 }
 
 const CHIP_GAP = 4
-const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+export const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
 /**
  * Where a word chip goes beside a note: to its right, else to its left, else above it. Never over a box in `avoid`, never

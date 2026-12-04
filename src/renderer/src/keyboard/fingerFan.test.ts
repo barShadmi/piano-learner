@@ -32,4 +32,14 @@ describe('fanTips', () => {
     const mean = out.reduce((a, b) => a + b, 0) / out.length
     expect(mean).toBeCloseTo(10.5, 6)
   })
+
+  it('keeps a gap between tips when asked: tips one width apart are pushed to width plus gap', () => {
+    const out = fanTips([10.5, 11.3, 12.1], W, 0.2)
+    for (const g of gaps(out).slice(1)) expect(g).toBeGreaterThanOrEqual(W + 0.2 - 1e-9)
+    expect(out[1] - out[0]).toBeCloseTo(1.0, 6)
+  })
+
+  it('has no gap by default', () => {
+    expect(fanTips([10.5, 11.3], W)).toEqual([10.5, 11.3])
+  })
 })

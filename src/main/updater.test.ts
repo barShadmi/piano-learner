@@ -204,6 +204,25 @@ describe('createUpdater', () => {
     expect(au.checks).toBe(2)
   })
 
+  it('sends a "checked a moment ago" status when a press is ignored for being too soon, and not after an error', async () => {
+    const au = fakeAutoUpdater()
+    const send = vi.fn()
+    const updater = createUpdater({ autoUpdater: au as unknown as AutoUpdaterLike, isPackaged: true, send })
+    updater.start()
+    await updater.check()
+    au.emit('update-not-available')
+    send.mockClear()
+    await vi.advanceTimersByTimeAsync(1_000)
+    await updater.check()
+    expect(au.checks).toBe(1)
+    expect(send).toHaveBeenLastCalledWith({ state: 'idle', checkedJustNow: true })
+    expect(updater.getStatus().status).toEqual({ state: 'idle', checkedJustNow: true })
+    au.emit('error', new Error('bad'))
+    send.mockClear()
+    await updater.check()
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ checkedJustNow: true }))
+  })
+
   it('lets a press of Check for updates through right after a check that failed', async () => {
     const au = fakeAutoUpdater()
     const updater = createUpdater({ autoUpdater: au as unknown as AutoUpdaterLike, isPackaged: true, send: vi.fn() })

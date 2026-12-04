@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { registerUpdatesIpc } from './updatesIpc'
+import { EventEmitter } from 'node:events'
+import { registerUpdatesIpc, resetBusyOnReload } from './updatesIpc'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 
@@ -40,5 +41,24 @@ describe('updates ipc', () => {
     expect(updater.setBusy).toHaveBeenLastCalledWith(false)
     await handlers.get('updates:practising')!({}, 'yes')
     expect(updater.setBusy).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('resetBusyOnReload', () => {
+  it('says no run is playing when the page starts loading again or its process is gone', () => {
+    const wc = new EventEmitter()
+    const setBusy = vi.fn()
+    resetBusyOnReload(wc, () => ({ setBusy }))
+    wc.emit('did-start-loading')
+    expect(setBusy).toHaveBeenLastCalledWith(false)
+    setBusy.mockClear()
+    wc.emit('render-process-gone', {}, { reason: 'crashed' })
+    expect(setBusy).toHaveBeenCalledTimes(1)
+    expect(setBusy).toHaveBeenLastCalledWith(false)
+  })
+  it('does nothing when there is no updater yet', () => {
+    const wc = new EventEmitter()
+    resetBusyOnReload(wc, () => undefined)
+    expect(() => wc.emit('did-start-loading')).not.toThrow()
   })
 })

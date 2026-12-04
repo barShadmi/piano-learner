@@ -206,7 +206,8 @@ describe('Replay: a saved run', () => {
     await show()
     expect(host.querySelector('p[role="status"]')?.textContent).toBe('')
     expect(host.querySelectorAll('p[role="status"]')).toHaveLength(1)
-    expect(host.querySelector('h1 + p[role="status"]')).not.toBeNull()
+    // It is for a screen reader only while the replay is showing: no empty gap on the page.
+    expect(host.querySelector('p[role="status"]')?.className).toContain('visuallyHidden')
     await act(async () => markButtons()[0]!.click())
     expect(host.querySelector('p[role="status"]')?.textContent).toMatch(/^Moved to 0:0\d of \d+:\d\d$/)
     // Moving the slider by hand makes that sentence old: it goes.
@@ -270,6 +271,27 @@ describe('Replay: a saved run', () => {
   })
 })
 
+describe('Replay: the header and the list', () => {
+  it('puts the title row first: the title, then Back to your songs and Practise this song', async () => {
+    await show()
+    const row = host.querySelector('main')!.firstElementChild!
+    expect(row.querySelector('h1')?.textContent).toBe(`Replay: ${SONG.title}`)
+    expect([...row.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Back to your songs', 'Practise this song'])
+    expect(row.firstElementChild?.tagName).toBe('H1')
+  })
+
+  it('counts the mistakes in the heading of the list', async () => {
+    await show()
+    expect([...host.querySelectorAll('h2')].map((h) => h.textContent)).toContain('Mistakes (4)')
+  })
+
+  it('keeps a message that Bar must read visible: loading, a problem, no replay', async () => {
+    run = makeRun(undefined)
+    await show()
+    expect(host.querySelector('p[role="status"]')?.className).not.toContain('visuallyHidden')
+  })
+})
+
 describe('Replay: when there is nothing to show', () => {
   it('says an old run was saved before replays existed, with a way back, and no lanes', async () => {
     run = makeRun(undefined)
@@ -312,7 +334,7 @@ describe('Replay: when there is nothing to show', () => {
     run = makeRun(MIXED, { songId: '11111111-1111-4111-8111-111111111111' })
     songReply = { ok: false, error: 'No such song.' }
     await show()
-    expect(text()).toContain("This song is no longer in your songs, so it can't be replayed.")
+    expect(text()).toContain("This song was deleted, so this run can't be replayed.")
     expect(host.querySelector('a[href="#/"]')).not.toBeNull()
   })
 

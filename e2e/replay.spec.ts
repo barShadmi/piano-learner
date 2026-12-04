@@ -102,7 +102,7 @@ test('a saved run opens as two lanes, a list of mistakes and a slider', async ()
     // Screenshots in both themes, at the small and the large window, when asked for.
     const shots = process.env['REPLAY_SHOTS']
     if (shots) {
-      for (const [width, height, suffix] of [[1280, 800, ''], [1920, 1080, '-1920x1080']] as const) {
+      for (const [width, height, suffix] of [[1280, 800, ''], [1920, 1080, '-1920x1080'], [1024, 640, '-1024x640']] as const) {
         await window.setViewportSize({ width, height })
         await window.getByRole('slider', { name: 'Replay time' }).focus()
         for (const theme of ['light', 'dark'] as const) {

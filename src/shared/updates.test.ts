@@ -24,4 +24,11 @@ describe('updateWords', () => {
     expect(updateWords({ state: 'downloading' })).toBe('Downloading the new version…')
     expect(updateWords({ state: 'ready' })).toBe('The new version is ready. Restart to use it.')
   })
+  it('says it checked a moment ago when a press was ignored for being too soon', () => {
+    expect(updateWords({ state: 'idle', checkedJustNow: true })).toBe('Checked a moment ago.')
+  })
+  it('does not say that for any other state', () => {
+    expect(updateWords({ state: 'checking', checkedJustNow: true })).toBe('Checking for updates…')
+    expect(updateWords({ state: 'error', checkedJustNow: true })).toBe(updateWords({ state: 'error' }))
+  })
 })

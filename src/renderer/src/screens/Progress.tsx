@@ -12,7 +12,6 @@ const LEFT = 48
 const RIGHT = 32
 const TOP = 16
 const BOTTOM = 56
-const MAX_DAY_LABELS = 6
 
 // The bundled sample is not in the songs folder, so the song list never has it (the Library adds it the same way).
 const SAMPLE = { id: sampleJson.id, title: sampleJson.title }
@@ -44,40 +43,81 @@ const LOADING_TEXT = 'Loading your progress…'
 const RUNS_PROBLEM = 'Your progress could not be read. Press Try again.'
 const SONGS_PROBLEM = 'Your song names could not be read. Press Try again.'
 
+const DAY_MS = 24 * 60 * 60 * 1000
+const MIN_LABEL_GAP = 64
+const DOT = 4
+// The whole day count of "2025-03-10", so days are placed by the real calendar and a gap of days is a gap on the chart.
+const dayNumber = (day: string): number => {
+  const [year, month, date] = day.split('-').map(Number)
+  return Math.round(Date.UTC(year, month - 1, date) / DAY_MS)
+}
+
+type Shape = 'circle' | 'square' | 'triangle'
+const SHAPES: Shape[] = ['circle', 'square', 'triangle']
+const SHAPE_GLYPHS: Record<Shape, string> = { circle: '\u25CF', square: '\u25A0', triangle: '\u25B2' }
+
+function Dot({ shape, cx, cy }: { shape: Shape; cx: number; cy: number }) {
+  if (shape === 'circle') return <circle className={styles.dot} cx={cx} cy={cy} r={DOT} />
+  if (shape === 'square') return <rect className={styles.dot} data-dot x={cx - DOT} y={cy - DOT} width={DOT * 2} height={DOT * 2} />
+  return <polygon className={styles.dot} data-dot points={`${cx},${cy - DOT - 1} ${cx + DOT + 1},${cy + DOT} ${cx - DOT - 1},${cy + DOT}`} />
+}
+
 // The chart has a short name; the numbers are in the table under it.
 function Chart({ label, days }: { label: string; days: SetupDay[] }) {
-  const x = (index: number): number =>
-    days.length === 1 ? (LEFT + WIDTH - RIGHT) / 2 : LEFT + (index * (WIDTH - LEFT - RIGHT)) / (days.length - 1)
+  const first = dayNumber(days[0].day)
+  const span = dayNumber(days[days.length - 1].day) - first
+  const x = (day: string): number => (span === 0 ? (LEFT + WIDTH - RIGHT) / 2 : LEFT + ((dayNumber(day) - first) * (WIDTH - LEFT - RIGHT)) / span)
   const y = (percent: number): number => TOP + ((100 - percent) * (HEIGHT - TOP - BOTTOM)) / 100
-  const step = Math.ceil(days.length / MAX_DAY_LABELS)
-  const points = days.map((day, index) => `${x(index)},${y(day.bestPitch)}`).join(' ')
+  const speeds = [...new Set(days.map((d) => d.tempo))].sort((p, q) => p - q)
+  const shapeOf = (tempo: number): Shape => SHAPES[speeds.indexOf(tempo) % SHAPES.length]
+  // One line for each stretch of days at the same speed: it never joins two speeds.
+  const stretches: SetupDay[][] = []
+  for (const day of days) {
+    const last = stretches[stretches.length - 1]
+    if (last && last[0].tempo === day.tempo) last.push(day)
+    else stretches.push([day])
+  }
+  const labelled = days.reduce<SetupDay[]>((kept, day) => (kept.length > 0 && x(day.day) - x(kept[kept.length - 1].day) < MIN_LABEL_GAP ? kept : [...kept, day]), [])
   return (
-    <svg className={styles.chart} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`Most notes right per day: ${label}.`}>
-      {[0, 50, 100].map((percent) => (
-        <g key={percent}>
-          <line className={styles.grid} x1={LEFT} x2={WIDTH - RIGHT} y1={y(percent)} y2={y(percent)} />
-          <text className={styles.label} x={LEFT - 8} y={y(percent)} textAnchor="end" dominantBaseline="middle">
-            {`${percent}%`}
-          </text>
-        </g>
-      ))}
-      {days.length > 1 ? <polyline className={styles.line} points={points} fill="none" /> : null}
-      {days.map((day, index) => (
-        <circle key={day.day} className={styles.dot} cx={x(index)} cy={y(day.bestPitch)} r={4} />
-      ))}
-      {days.map((day, index) =>
-        index % step === 0 ? (
+    <>
+      <p className={styles.caption}>Most notes right each day</p>
+      <svg className={styles.chart} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`Most notes right per day: ${label}.`}>
+        {[0, 50, 100].map((percent) => (
+          <g key={percent}>
+            <line className={styles.grid} x1={LEFT} x2={WIDTH - RIGHT} y1={y(percent)} y2={y(percent)} />
+            <text className={styles.label} x={LEFT - 8} y={y(percent)} textAnchor="end" dominantBaseline="middle">
+              {`${percent}%`}
+            </text>
+          </g>
+        ))}
+        {stretches.map((stretch) =>
+          stretch.length > 1 ? <polyline key={stretch[0].day} className={styles.line} points={stretch.map((d) => `${x(d.day)},${y(d.bestPitch)}`).join(' ')} fill="none" /> : null
+        )}
+        {days.map((day) => (
+          <Dot key={day.day} shape={shapeOf(day.tempo)} cx={x(day.day)} cy={y(day.bestPitch)} />
+        ))}
+        {labelled.map((day) => (
           <g key={day.day}>
-            <text className={styles.label} x={x(index)} y={HEIGHT - 32} textAnchor="middle">
+            <text className={styles.label} x={x(day.day)} y={HEIGHT - 32} textAnchor="middle">
               {dayLabel(day.day)}
             </text>
-            <text className={styles.label} x={x(index)} y={HEIGHT - 12} textAnchor="middle">
+            <text className={styles.label} x={x(day.day)} y={HEIGHT - 12} textAnchor="middle">
               {`at ${day.tempo}%`}
             </text>
           </g>
-        ) : null
-      )}
-    </svg>
+        ))}
+      </svg>
+      {speeds.length > 1 ? (
+        <ul className={styles.key} data-key aria-label="Dot shapes by speed">
+          {speeds.map((tempo) => (
+            <li key={tempo}>
+              <span aria-hidden="true">{SHAPE_GLYPHS[shapeOf(tempo)]}</span>
+              {` ${tempo}% speed`}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
   )
 }
 
@@ -92,7 +132,7 @@ function Numbers({ label, setup }: { label: string; setup: SetupProgress }) {
             <th scope="col">Speed</th>
             <th scope="col">Runs</th>
             <th scope="col">Most notes right</th>
-            <th scope="col">Most on time</th>
+            {setup.mode === 'learn' ? null : <th scope="col">Most on time</th>}
           </tr>
         </thead>
         <tbody>
@@ -102,7 +142,7 @@ function Numbers({ label, setup }: { label: string; setup: SetupProgress }) {
               <td>{`${day.tempo}%`}</td>
               <td>{day.runs}</td>
               <td>{`${day.bestPitch}%`}</td>
-              <td>{day.bestTiming !== undefined ? `${day.bestTiming}%` : setup.mode === 'learn' ? 'Learn has no timing' : 'Not measured'}</td>
+              {setup.mode === 'learn' ? null : <td>{day.bestTiming !== undefined ? `${day.bestTiming}%` : 'Not measured'}</td>}
             </tr>
           ))}
         </tbody>
@@ -120,6 +160,7 @@ function Setup({ songTitle, setup }: { songTitle: string; setup: SetupProgress }
         {setup.title}
       </h3>
       <p className={styles.trend}>{setup.trend}</p>
+      {setup.mode === 'learn' ? <p className={styles.trend}>Learn has no timing.</p> : null}
       <p className={styles.best}>{`Most notes right: ${setup.bestPitch}% at ${setup.bestTempo}% speed`}</p>
       <Chart label={label} days={setup.days} />
       <Numbers label={label} setup={setup} />
@@ -132,9 +173,11 @@ function Card({ song }: { song: SongProgress }) {
     <li className={styles.card}>
       <h2 className={styles.songTitle}>{song.title}</h2>
       <p className={styles.first}>{`First practised ${dayLabel(song.firstDay)}.`}</p>
-      {song.setups.map((setup) => (
-        <Setup key={`${setup.mode}/${setup.hands}`} songTitle={song.title} setup={setup} />
-      ))}
+      <div className={styles.setups}>
+        {song.setups.map((setup) => (
+          <Setup key={`${setup.mode}/${setup.hands}`} songTitle={song.title} setup={setup} />
+        ))}
+      </div>
     </li>
   )
 }

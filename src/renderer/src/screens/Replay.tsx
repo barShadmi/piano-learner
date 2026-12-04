@@ -10,6 +10,7 @@ import { validateSong, type Song } from '../../../shared/song'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import ReplayLane, { type ReplayTime } from './ReplayLane'
 import { clockText, jumpTimeFor, keyStepFor, movedText, pitchSpan, runLine, sliderText } from './replayView'
+import a11yStyles from '../styles/a11y.module.css'
 import styles from './Replay.module.css'
 
 // The bundled sample song is not in the library, so a run of it takes the song from here.
@@ -24,7 +25,7 @@ type Loaded =
 const BAD_LINK = 'This replay link is not valid.'
 const NO_RUN = 'That run could not be found.'
 const NO_DETAIL = 'This run has no replay. Its notes were too many, or damaged, to save.'
-const NO_SONG = "This song is no longer in your songs, so it can't be replayed."
+const NO_SONG = "This song was deleted, so this run can't be replayed."
 const LOADING = 'Loading the replay…'
 
 export default function Replay({ runId }: { runId: number | undefined }) {
@@ -62,6 +63,8 @@ export default function Replay({ runId }: { runId: number | undefined }) {
   const [moved, setMoved] = useState<string | undefined>(undefined)
   const title = loaded.kind === 'ready' ? `Replay: ${loaded.song.title}` : 'Replay'
   const noReplay = loaded.kind === 'ready' && loaded.run.detail === undefined
+  // While the replay shows, the line is only for a screen reader (where a jump went); a message Bar must read stays on the page.
+  const showing = loaded.kind === 'ready' && !noReplay
   const status =
     loaded.kind === 'loading'
       ? LOADING
@@ -75,17 +78,19 @@ export default function Replay({ runId }: { runId: number | undefined }) {
   return (
     <main className={styles.screen}>
       <div className={styles.titleLine}>
-        <a href="#/" className={`button button-secondary ${styles.back}`}>
-          Back to your songs
-        </a>
-        {loaded.kind === 'ready' ? (
-          <a href={playHref(loaded.run.songId)} className={`button ${styles.back}`}>
-            Practise this song
+        <h1 className={styles.title}>{title}</h1>
+        <div className={styles.actions}>
+          <a href="#/" className={`button button-secondary ${styles.back}`}>
+            Back to your songs
           </a>
-        ) : null}
+          {loaded.kind === 'ready' ? (
+            <a href={playHref(loaded.run.songId)} className={`button ${styles.back}`}>
+              Practise this song
+            </a>
+          ) : null}
+        </div>
       </div>
-      <h1 className={styles.title}>{title}</h1>
-      <p className={styles.status} role="status">
+      <p className={showing ? a11yStyles.visuallyHidden : styles.status} role="status">
         {status}
       </p>
       {loaded.kind === 'ready' ? <ReplayRun run={loaded.run} song={loaded.song} onMoved={setMoved} /> : null}
@@ -277,7 +282,7 @@ function ReplayRun({ run, song, onMoved }: { run: HistoryRunDetail; song: Song; 
         {MARK_GLYPH.early} Left arrow = early · {MARK_GLYPH.late} Right arrow = late
       </p>
 
-      <h2 className={styles.listTitle}>Mistakes</h2>
+      <h2 className={styles.listTitle}>Mistakes ({replay.marks.length})</h2>
       {replay.marks.length === 0 ? <p className={styles.status}>No mistakes in this run.</p> : <MarkList marks={replay.marks} total={total} onJump={jump} />}
     </>
   )
