@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AudioState, MidiEvent, MidiStatusReply } from '../../../shared/audio'
 import styles from './Sound.module.css'
 import SoundSettings from './SoundSettings'
+import UpdatesBox from './UpdatesBox'
 import {
   fallbackLine,
   lastKeyLine,
@@ -211,6 +212,8 @@ export default function Sound() {
       </section>
 
       <SoundSettings settingsNote={state.settingsNote} onState={setState} />
+
+      <UpdatesBox />
 
       <section className={styles.panel} aria-labelledby="piano-title">
         <h2 className={styles.sectionTitle} id="piano-title">

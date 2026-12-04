@@ -11,6 +11,8 @@ import { createSimplifyRunner } from './claude/simplifyRunner'
 import {
   registerAudioIpc,
   registerHistoryIpc,
+  registerUpdatesIpc,
+  sendUpdateStatus,
   registerScannerIpc,
   registerScansIpc,
   registerSettingsIpc,
@@ -20,6 +22,8 @@ import {
   sendScanProgress,
   sendSimplifyProgress
 } from './ipc'
+import { autoUpdater } from 'electron-updater'
+import { createUpdater, type Updater } from './updater'
 import { openHistoryDb, type HistoryDb } from './historyDb'
 import { runImportInWorker } from './import/runInWorker'
 import { loadSettings } from './settingsStore'
@@ -104,6 +108,7 @@ function getVideoHelper(): Helper {
 
 // Bar's settings and run history (built when the app is ready, closed when it quits).
 let historyDb: HistoryDb | undefined
+let updater: Updater | undefined
 // Stops the look at the sound output's health (set when the app is ready).
 let stopWatchingHealth: (() => void) | undefined
 
@@ -262,6 +267,10 @@ if (!app.requestSingleInstanceLock()) {
       // The history database (settings and finished runs). A broken file is moved aside inside openHistoryDb.
       historyDb = openHistoryDb(join(settingsFolder, 'pianolearner.db'))
       registerHistoryIpc(historyDb)
+      // Updates of the installed app: a quiet check in the background, never in dev or tests.
+      updater = createUpdater({ autoUpdater, isPackaged: app.isPackaged, send: sendUpdateStatus(() => mainWindow) })
+      registerUpdatesIpc(updater)
+      updater.start()
       // The video of a video song is kept for the review pictures until its song is saved or its scan removed.
       const videoKept: { control?: VideoControl } = {}
       const scanGone = async (scanId: string): Promise<void> => videoKept.control?.scanGone(scanId)
@@ -334,6 +343,7 @@ app.on('before-quit', () => {
   audio.stopSong()
   audio.stopMidi()
   audio.stop()
+  updater?.stop()
   historyDb?.close()
   historyDb = undefined
 })

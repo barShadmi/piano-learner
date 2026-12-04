@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest'
+import { updateWords } from './updates'
+
+describe('updateWords', () => {
+  it('says the newest version is installed when idle', () => {
+    expect(updateWords({ state: 'idle' })).toBe('You have the newest version.')
+  })
+  it('says it is checking', () => {
+    expect(updateWords({ state: 'checking' })).toBe('Checking for updates…')
+  })
+  it('names the version being downloaded', () => {
+    expect(updateWords({ state: 'downloading', version: '0.2.0' })).toBe('Downloading version 0.2.0…')
+  })
+  it('asks for a restart when the update is ready', () => {
+    expect(updateWords({ state: 'ready', version: '0.2.0' })).toBe('Version 0.2.0 is ready. Restart to use it.')
+  })
+  it('says plainly when the check failed', () => {
+    expect(updateWords({ state: 'error' })).toBe('Could not check for updates.')
+  })
+  it('does not print "undefined" when the version is missing', () => {
+    expect(updateWords({ state: 'downloading' })).toBe('Downloading the new version…')
+    expect(updateWords({ state: 'ready' })).toBe('The new version is ready. Restart to use it.')
+  })
+})

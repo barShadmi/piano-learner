@@ -90,6 +90,14 @@ interface HistoryBridge {
   getRun(id: number): Promise<unknown>
 }
 
+interface UpdatesBridge {
+  status(): Promise<unknown>
+  check(): Promise<unknown>
+  install(): Promise<unknown>
+  onStatus(callback: (status: unknown) => void): () => void
+}
+
+let updates: UpdatesBridge
 let storage: StorageBridge
 let history: HistoryBridge
 let scans: ScansBridge
@@ -101,6 +109,7 @@ let video: VideoBridge
 beforeAll(async () => {
   await import('./index')
   storage = (bridge.api as { storage: StorageBridge }).storage
+  updates = (bridge.api as { updates: UpdatesBridge }).updates
   history = (bridge.api as { history: HistoryBridge }).history
   scans = (bridge.api as { scans: ScansBridge }).scans
   scanner = (bridge.api as { scanner: ScannerBridge }).scanner
@@ -317,5 +326,26 @@ describe('history bridge', () => {
   it('asks for one run with its detail by id', async () => {
     await history.getRun(7)
     expect(bridge.invoke).toHaveBeenLastCalledWith('history:get', 7)
+  })
+})
+
+describe('updates bridge', () => {
+  it('asks for the status, a check and the install on their channels', async () => {
+    await updates.status()
+    expect(bridge.invoke).toHaveBeenLastCalledWith('updates:status', undefined)
+    await updates.check()
+    expect(bridge.invoke).toHaveBeenLastCalledWith('updates:check', undefined)
+    await updates.install()
+    expect(bridge.invoke).toHaveBeenLastCalledWith('updates:install', undefined)
+  })
+
+  it('passes each status event to the callback and stops listening when told', () => {
+    const seen: unknown[] = []
+    const stop = updates.onStatus((s) => seen.push(s))
+    const call = bridge.on.mock.calls.find((c) => c[0] === 'updates:onStatus')!
+    call[1]({}, { state: 'ready', version: '0.2.0' })
+    expect(seen).toEqual([{ state: 'ready', version: '0.2.0' }])
+    stop()
+    expect(bridge.removeListener).toHaveBeenLastCalledWith('updates:onStatus', call[1])
   })
 })

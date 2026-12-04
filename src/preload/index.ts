@@ -18,6 +18,7 @@ import type {
   VideoSettingsInput,
   VideoSettingsReply
 } from '../shared/video'
+import type { UpdateStatus, UpdatesInfo } from '../shared/updates'
 import type { HistoryRun, HistoryRunDetail, RunInput, StorageSnapshot } from '../shared/history'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
 import type {
@@ -118,6 +119,20 @@ const history = {
   listRuns: (songId?: string, limit?: number): Promise<HistoryRun[]> =>
     ipcRenderer.invoke('history:list', { songId, limit }),
   getRun: (id: number): Promise<HistoryRunDetail | undefined> => ipcRenderer.invoke('history:get', id)
+}
+
+// Updates of the installed app. The main process does the checking; the screen asks and listens.
+const updates = {
+  status: (): Promise<UpdatesInfo> => ipcRenderer.invoke('updates:status'),
+  check: (): Promise<void> => ipcRenderer.invoke('updates:check'),
+  install: (): Promise<void> => ipcRenderer.invoke('updates:install'),
+  onStatus: (callback: (status: UpdateStatus) => void): (() => void) => {
+    const listener = (_event: unknown, status: UpdateStatus): void => callback(status)
+    ipcRenderer.on('updates:onStatus', listener)
+    return () => {
+      ipcRenderer.removeListener('updates:onStatus', listener)
+    }
+  }
 }
 
 // The song library. The screens only ask for the list, one song by id, or an import (the file dialog is in the main process).
@@ -228,7 +243,7 @@ const video = {
   }
 }
 
-// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, storage, history, song, songs, scans, scanner, simplify and video.
+// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, storage, history, updates, song, songs, scans, scanner, simplify and video.
 const api = {
   version: '0.0.1',
   audio,
@@ -237,6 +252,7 @@ const api = {
   settings,
   storage,
   history,
+  updates,
   song,
   songs,
   scans,

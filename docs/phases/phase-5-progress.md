@@ -7,7 +7,7 @@ Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to buil
 - [x] Progress charts per song and per day (B)
 - [x] Side-by-side replay: correct notes beside yours, mistakes marked (B+)
 - [x] 2D animated hands following the fingering (B+) [animate]
-- [ ] Final polish and automatic updates of the installed app (B)
+- [x] Final polish and automatic updates of the installed app (B)
 
 ## Gate
 - [ ] Review board passed (no Blocking item left)
