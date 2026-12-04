@@ -288,7 +288,7 @@ test('unfinished scans are listed, carried on, kept or removed, and a saved song
       await window.waitForLoadState('domcontentloaded')
       await window.setViewportSize({ width: 1280, height: 800 })
 
-      const section = window.getByRole('region', { name: 'Unfinished scans' })
+      const section = window.getByRole('region', { name: 'Not finished yet' })
       await expect(section).toBeVisible()
       const items = section.getByRole('listitem')
       await expect(items).toHaveCount(2)

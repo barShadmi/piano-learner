@@ -43,6 +43,7 @@ import {
   type ScanStep,
   type UnfinishedScan
 } from '../shared/scans'
+import { DEFAULT_VIDEO_TITLE, MAX_VIDEO_SOURCE_TEXT, checkVideoSource, type VideoSource } from '../shared/video'
 import type { Draft, LineSpan } from '../shared/review'
 import { draftFromSong } from '../shared/review'
 import { validateSong, type Song } from '../shared/song'
@@ -525,7 +526,7 @@ function onlyKnownFields(song: Song): Song {
     })),
     tempos: song.tempos.map((t) => pick(t, ['start', 'bpm'])),
     notes: song.notes.map((n) =>
-      pick(n, ['id', 'pitch', 'start', 'duration', 'hand', 'finger', 'fingerSource', 'velocity', 'confidence'])
+      pick(n, ['id', 'pitch', 'start', 'duration', 'hand', 'finger', 'fingerSource', 'velocity', 'confidence', 'spelling'])
     ),
     source: pick(song.source, ['kind', 'fileName', 'url'])
   } as unknown as Song
@@ -598,10 +599,47 @@ export function readReviewDraft(folder: string, scanId: string): Promise<ReviewR
       const info = await lstat(file)
       if (!info.isFile() || info.size > MAX_REVIEW_BYTES) return { ok: true, draft: null }
       const draft = checkReviewDraft(JSON.parse(await readFile(file, 'utf8')))
-      return { ok: true, draft: draft ?? null }
+      const video = draft ? (await readVideoSourceNow(join(folder, scanId))) !== undefined : false
+      return { ok: true, draft: draft ?? null, ...(video ? { video: true as const } : {}) }
     } catch {
       return { ok: true, draft: null }
     }
+  })
+}
+
+// A scan read from a video has no pages. A small file video.json, { source }, says so and keeps where the video came from.
+const VIDEO_FILE = 'video.json'
+
+async function readVideoSourceNow(dir: string): Promise<VideoSource | undefined> {
+  try {
+    const info = await lstat(join(dir, VIDEO_FILE))
+    if (!info.isFile() || info.size > 4 * MAX_VIDEO_SOURCE_TEXT) return undefined
+    return checkVideoSource((JSON.parse(await readFile(join(dir, VIDEO_FILE), 'utf8')) as { source?: unknown }).source)
+  } catch {
+    return undefined
+  }
+}
+
+// The source saved in the video marker of a scan, or undefined when the scan is not from a video (or the marker is bad).
+export function readVideoSource(folder: string, scanId: string): Promise<VideoSource | undefined> {
+  if (!isScanId(scanId)) return Promise.resolve(undefined)
+  return inOrder(scanId, () => readVideoSourceNow(join(folder, scanId)))
+}
+
+// Marks a scan as read from a video. The source is checked first (text up to 500 characters), so a bad one writes nothing.
+export function saveVideoMarker(folder: string, scanId: string, source: unknown): Promise<ReviewSaveReply> {
+  if (!isScanId(scanId)) return Promise.resolve({ ok: false, error: SCAN_NOT_FOUND })
+  return inOrder<ReviewSaveReply>(scanId, async () => {
+    if (!(await scanExists(folder, scanId))) return { ok: false, error: SCAN_NOT_FOUND }
+    const checked = checkVideoSource(source)
+    if (!checked) return { ok: false, error: REVIEW_NOT_SAVED }
+    try {
+      await writeFileAtomic(join(folder, scanId, VIDEO_FILE), JSON.stringify({ source: checked }))
+    } catch (error) {
+      console.error('The video marker could not be saved:', error)
+      return { ok: false, error: REVIEW_NOT_SAVED }
+    }
+    return { ok: true }
   })
 }
 
@@ -611,7 +649,7 @@ export function readReviewDraft(folder: string, scanId: string): Promise<ReviewR
 const FINISHED_FILE = 'finished'
 const RESULT_FILE = 'scan-result.json'
 // A reading or a draft with one of these titles has no real title of its own.
-const PLACEHOLDER_TITLES = new Set(['Untitled', DEFAULT_SCAN_TITLE])
+const PLACEHOLDER_TITLES = new Set(['Untitled', DEFAULT_SCAN_TITLE, DEFAULT_VIDEO_TITLE])
 
 async function fileExists(path: string): Promise<boolean> {
   try {
@@ -636,7 +674,9 @@ async function describeScan(folder: string, scanId: string): Promise<UnfinishedS
   const dir = join(folder, scanId)
   if (await fileExists(join(dir, FINISHED_FILE))) return undefined
   const pageCount = (await listPages(folder, scanId)).length
-  if (pageCount === 0) return undefined
+  const video = (await readVideoSourceNow(dir)) !== undefined
+  // A video scan has no pages, so it only counts once its draft is saved.
+  if (pageCount === 0 && !video) return undefined
   let step: ScanStep = 'pages'
   let title: string | undefined
   let partial: Pick<UnfinishedScan, 'linesRead' | 'linesTotal'> = {}
@@ -650,6 +690,7 @@ async function describeScan(folder: string, scanId: string): Promise<UnfinishedS
     if (read !== undefined && read < total) partial = { linesRead: read, linesTotal: total }
   }
   const draft = await readReviewDraft(folder, scanId)
+  if (video && !(draft.ok && draft.draft)) return undefined
   if (draft.ok && draft.draft) {
     step = 'check'
     const named = draft.draft.song.title.trim()
@@ -662,7 +703,7 @@ async function describeScan(folder: string, scanId: string): Promise<UnfinishedS
   } catch {
     // The folder went away while it was looked at: the date stays "now".
   }
-  return { id: scanId, ...(title ? { title } : {}), createdAt, pageCount, step, ...(step === 'read' ? partial : {}) }
+  return { id: scanId, ...(title ? { title } : {}), createdAt, pageCount, step, ...(step === 'read' ? partial : {}), ...(video ? { video: true as const } : {}) }
 }
 
 // The scans that were started and have no saved song, newest first. Only folders named by a UUID count, and a

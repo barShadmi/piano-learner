@@ -12,9 +12,33 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from commands import ping  # noqa: E402
+import importlib  # noqa: E402
+import pkgutil  # noqa: E402
+
+import commands  # noqa: E402
 
 MAX_LINE = 1024 * 1024
+
+LINE_TOO_LONG = "Something inside the app failed. Close PianoLearner, open it again and try once more."
+UNREADABLE = "Something inside the app failed. Close PianoLearner, open it again and try once more."
+UNKNOWN = "Something inside the app failed. Close PianoLearner, open it again and try once more."
+FAILED = "Something inside the app failed. Close PianoLearner, open it again and try once more."
+TOO_MUCH = "That video has too many notes to read. Try a shorter video."
+
+
+def lower_priority():
+    """Run below normal priority so the audio engine and the screens are never starved."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            below_normal = 0x00004000
+            kernel32 = ctypes.windll.kernel32
+            kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), below_normal)
+        else:
+            os.nice(5)
+    except Exception:
+        pass
 
 
 def _version(args, progress):
@@ -22,9 +46,23 @@ def _version(args, progress):
 
 
 COMMANDS = {
-    "ping": ping.run,
     "version": _version,
 }
+
+
+def _load_commands():
+    """Every module in commands/ that has NAME and run(args, progress) is a command."""
+    for info in pkgutil.iter_modules(commands.__path__):
+        if info.name.startswith("_"):
+            continue
+        module = importlib.import_module("commands." + info.name)
+        name = getattr(module, "NAME", None)
+        run = getattr(module, "run", None)
+        if isinstance(name, str) and callable(run):
+            COMMANDS[name] = run
+
+
+_load_commands()
 
 
 def _send(out, obj):
@@ -84,7 +122,7 @@ def run(stdin, out, guard_stdout=False):
         while True:
             line, too_long = _read_line(stdin)
             if too_long:
-                _fail(out, None, "That request line is too long.")
+                _fail(out, None, LINE_TOO_LONG)
                 continue
             if line == "":
                 return
@@ -93,10 +131,10 @@ def run(stdin, out, guard_stdout=False):
             try:
                 request = json.loads(line)
             except Exception:
-                _fail(out, None, "That request was not valid JSON.")
+                _fail(out, None, UNREADABLE)
                 continue
             if not isinstance(request, dict):
-                _fail(out, None, "A request must be a JSON object.")
+                _fail(out, None, UNREADABLE)
                 continue
             req_id = _clean_id(request.get("id"))
             cmd = request.get("cmd")
@@ -108,7 +146,7 @@ def run(stdin, out, guard_stdout=False):
                 return
             handler = COMMANDS.get(cmd) if isinstance(cmd, str) else None
             if handler is None:
-                _fail(out, req_id, "Unknown command.")
+                _fail(out, req_id, UNKNOWN)
                 continue
 
             def progress(value, note="", _id=req_id):
@@ -116,10 +154,19 @@ def run(stdin, out, guard_stdout=False):
 
             try:
                 result = handler(args, progress)
-                _send(out, {"id": req_id, "ok": True, "result": result})
-            except Exception:
-                traceback.print_exc(file=sys.stderr)
-                _fail(out, req_id, "That command failed.")
+                line = json.dumps({"id": req_id, "ok": True, "result": result}, separators=(",", ":"))
+                if len(line.encode("utf-8")) + 1 > MAX_LINE:
+                    _fail(out, req_id, TOO_MUCH)
+                else:
+                    out.write(line + "\n")
+                    out.flush()
+            except Exception as error:
+                # A UserError carries a plain sentence for Bar; anything else stays generic (the details go to stderr).
+                if type(error).__name__ == "UserError" and isinstance(str(error), str) and 0 < len(str(error)) < 300:
+                    _fail(out, req_id, str(error))
+                else:
+                    traceback.print_exc(file=sys.stderr)
+                    _fail(out, req_id, FAILED)
     finally:
         sys.stdout = real_stdout
 
@@ -127,6 +174,7 @@ def run(stdin, out, guard_stdout=False):
 def main():
     stdin = getattr(sys.stdin, "buffer", sys.stdin)
     out = protect_stdout()
+    lower_priority()
     try:
         run(stdin, out, guard_stdout=True)
     finally:

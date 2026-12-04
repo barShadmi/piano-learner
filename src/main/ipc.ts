@@ -74,6 +74,7 @@ import {
   listPages,
   listUnfinishedScans,
   markScanFinished,
+  readVideoSource,
   readCleanChoice,
   readLineImage,
   readLines,
@@ -89,6 +90,7 @@ import {
   scanExists
 } from './scanStore'
 import { saveSettings } from './settingsStore'
+import { DEFAULT_VIDEO_TITLE } from '../shared/video'
 
 export interface SongsIpcOptions {
   /** The songs folder in the user data folder. */
@@ -99,11 +101,13 @@ export interface SongsIpcOptions {
   chooseFile: () => Promise<string | undefined>
   /** Imports one file (in a worker thread). */
   importFile: (path: string) => Promise<ImportResult>
+  /** Called after a song was saved from a scan, so what is kept for the scan (like its video) can go. */
+  onScanGone?: (scanId: string) => void | Promise<void>
 }
 
 // The song library questions. The renderer never gives a path: the import dialog is opened here,
 // and a song is only read by its id (checked to be a UUID).
-export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile }: SongsIpcOptions): void {
+export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile, onScanGone }: SongsIpcOptions): void {
   ipcMain.handle('songs:list', async (): Promise<SongSummary[]> => listSongs(folder))
   ipcMain.handle('songs:get', (_event, id: unknown): SongGetReply => {
     const song = isSongId(id) ? getSong(folder, id) : undefined
@@ -130,7 +134,9 @@ export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile }
     const saved = await readReviewDraft(scansFolder, checked.scanId)
     if (!saved.ok) return saved
     if (!saved.draft) return { ok: false, error: REVIEW_NOT_FOUND }
-    const title = checked.title || DEFAULT_SCAN_TITLE
+    // A scan read from a video has its marker, and its song comes from a video, not a sheet.
+    const videoSource = await readVideoSource(scansFolder, checked.scanId)
+    const title = checked.title || (videoSource ? DEFAULT_VIDEO_TITLE : DEFAULT_SCAN_TITLE)
     // The composer Bar typed replaces the draft's; a blank one leaves it out (an undefined key is not saved).
     // A draft never joins a family: only the main process sets groupId (and level, when it makes a simpler version).
     const song = {
@@ -139,12 +145,14 @@ export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile }
       level: undefined,
       title,
       composer: checked.composer,
-      source: { kind: 'sheet' as const, fileName: title }
+      source: videoSource ? { kind: 'video' as const, ...videoSource } : { kind: 'sheet' as const, fileName: title }
     }
     try {
       const saved = saveSong(folder, song)
       // The scan has a song now, so it leaves the "Unfinished scans" list (its folder is kept).
       await markScanFinished(scansFolder, checked.scanId)
+      // Anything kept for the scan (like its video, for the review pictures) is not needed any more.
+      await onScanGone?.(checked.scanId)
       return { ok: true, song: saved }
     } catch (error) {
       console.error('The reviewed song could not be saved:', error)
@@ -222,6 +230,8 @@ export interface ScansIpcOptions {
   chooseFiles: () => Promise<string[] | undefined>
   /** The scan Claude Code is reading now, if any. Such a scan cannot be removed. */
   activeScanId?: () => string | undefined
+  /** Called after a scan folder was removed, so what is kept for it (like a video) can go too. */
+  onScanGone?: (scanId: string) => void | Promise<void>
 }
 
 type ReadScanFile = { ok: true; file: ScanFile } | { ok: false; error: string }
@@ -243,7 +253,7 @@ async function readScanFile(path: string): Promise<ReadScanFile> {
 // The scan questions for "Scan sheet music". The renderer never gives a path: the file dialog is opened here.
 // `scan:choose` takes an optional scan id to add files to a scan that is already open; without one it makes
 // a new scan. Only a checked id is ever joined into a path.
-export function registerScansIpc({ folder, chooseFiles, activeScanId }: ScansIpcOptions): void {
+export function registerScansIpc({ folder, chooseFiles, activeScanId, onScanGone }: ScansIpcOptions): void {
   ipcMain.handle('scan:choose', async (_event, scanId: unknown): Promise<ScanChooseReply> => {
     if (scanId !== undefined && !(isScanId(scanId) && (await scanExists(folder, scanId)))) {
       return { ok: false, error: SCAN_NOT_FOUND }
@@ -274,7 +284,9 @@ export function registerScansIpc({ folder, chooseFiles, activeScanId }: ScansIpc
     const checked = checkScanRef(input)
     if (!checked.ok) return checked
     if (activeScanId?.() === checked.scanId) return { ok: false, error: SCAN_BEING_READ }
-    return removeScan(folder, checked.scanId)
+    const removed = await removeScan(folder, checked.scanId)
+    if (removed.ok) await onScanGone?.(checked.scanId)
+    return removed
   })
   ipcMain.handle('scan:save-pages', async (_event, input: unknown): Promise<ScanPagesReply> => {
     const checked = checkSavePages(input)

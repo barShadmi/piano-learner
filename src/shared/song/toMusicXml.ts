@@ -161,6 +161,7 @@ interface Bar {
 interface ChordNote {
   pitch: number
   finger?: Finger
+  spelling?: 'sharp' | 'flat'
 }
 
 interface Chord {
@@ -215,6 +216,7 @@ interface Tick {
   start: number
   end: number
   finger?: Finger
+  spelling?: 'sharp' | 'flat'
 }
 
 /** Groups equal start and end into chords, drops the shortest when more than 4 overlap, assigns voices. */
@@ -227,7 +229,7 @@ function buildChords(ticks: Tick[], hand: Hand): { chords: Chord[]; dropped: num
       chord = { start: t.start, end: t.end, notes: [], voice: 0 }
       groups.set(key, chord)
     }
-    if (!chord.notes.some((n) => n.pitch === t.pitch)) chord.notes.push({ pitch: t.pitch, finger: t.finger })
+    if (!chord.notes.some((n) => n.pitch === t.pitch)) chord.notes.push({ pitch: t.pitch, finger: t.finger, spelling: t.spelling })
   }
   const sorted = [...groups.values()].sort((a, b) => a.start - b.start || b.end - a.end)
 
@@ -369,7 +371,7 @@ function tupletMarks(list: (Entry | Shift)[], barStart: number): Map<Entry, Tupl
   return marks
 }
 
-function entryXml(e: Entry, hand: Hand, voice: number, flats: boolean, mark?: TupletMark): string {
+function entryXml(e: Entry, hand: Hand, voice: number, flats: boolean, mark?: TupletMark, flatPitches?: ReadonlySet<number>): string {
   const staff = STAFF[hand]
   const dots = '<dot/>'.repeat(e.value.dots)
   const triplet = e.value.triplet
@@ -391,7 +393,7 @@ function entryXml(e: Entry, hand: Hand, voice: number, flats: boolean, mark?: Tu
       const own = i === 0 ? tuplet : ''
       const notations = tied || finger || own ? `<notations>${tied}${own}${finger}</notations>` : ''
       return (
-        `<note>${i > 0 ? '<chord/>' : ''}${pitchXml(n.pitch, flats)}${common}${ties}` +
+        `<note>${i > 0 ? '<chord/>' : ''}${pitchXml(n.pitch, n.spelling ? n.spelling === 'flat' : flats || flatPitches?.has(n.pitch) === true)}${common}${ties}` +
         `<voice>${voice}</voice>${shape}<staff>${staff}</staff>${notations}</note>`
       )
     })
@@ -418,6 +420,8 @@ export interface MusicXmlOptions {
   firstBarNumber?: number
   /** Leave the tempo marks out. */
   hideTempo?: boolean
+  /** Pitches written as flats even in a key without flats (the spelling a video song's black keys were given). */
+  flatPitches?: ReadonlySet<number>
 }
 
 export function songToMusicXml(song: Song, options: MusicXmlOptions = {}): MusicXmlResult {
@@ -430,7 +434,7 @@ export function songToMusicXml(song: Song, options: MusicXmlOptions = {}): Music
     const start = Math.max(0, Math.round(n.start * DIVISIONS))
     const end = start + Math.max(1, Math.round(n.duration * DIVISIONS))
     maxEnd = Math.max(maxEnd, end)
-    perHand[n.hand === 'left' ? 'left' : 'right'].push({ pitch: Math.round(n.pitch), start, end, finger: n.finger })
+    perHand[n.hand === 'left' ? 'left' : 'right'].push({ pitch: Math.round(n.pitch), start, end, finger: n.finger, spelling: n.spelling })
   }
 
   const bars = buildBars(song, maxEnd)
@@ -515,7 +519,7 @@ export function songToMusicXml(song: Song, options: MusicXmlOptions = {}): Music
           if (isTempoVoice) {
             for (const t of tempos) if (t.tick === e.start) body += tempoXml(t.bpm)
           }
-          body += entryXml(e, hand, voice, flats, marks.get(e))
+          body += entryXml(e, hand, voice, flats, marks.get(e), options.flatPitches)
           starts.add(e.start)
         }
       }

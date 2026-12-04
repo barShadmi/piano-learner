@@ -18,6 +18,7 @@ class FakeChild extends EventEmitter {
     },
     on: (): void => {}
   }
+  pid = 4321
   kill(signal?: string): boolean {
     this.killed.push(signal ?? 'SIGTERM')
     return true
@@ -119,6 +120,13 @@ describe('createHelper', () => {
     await expect(p).rejects.toThrow('Unknown command.')
   })
 
+  it('uses a plain sentence without the word helper when the error has no text', async () => {
+    const { helper, children } = setup()
+    const p = helper.request('nope', {})
+    children[0].reply({ id: children[0].sent()[0].id, ok: false })
+    await expect(p).rejects.toThrow('Reading the video stopped. Close PianoLearner, open it again and try once more.')
+  })
+
   it('passes progress lines to onProgress and keeps waiting', async () => {
     const { helper, children } = setup()
     const seen: Array<[number, string | undefined]> = []
@@ -152,17 +160,21 @@ describe('createHelper', () => {
     await expect(p).resolves.toBe('mine')
   })
 
-  it('times out only the request that is late', async () => {
+  it('times out the late request and stops the helper without writing quit', async () => {
     const { helper, children } = setup()
     const slow = helper.request('slow', {}, { timeoutMs: 1000 })
-    const fast = helper.request('fast', {}, { timeoutMs: 60000 })
+    const other = helper.request('other', {}, { timeoutMs: 60000 })
     const slowResult = expect(slow).rejects.toThrow('took too long')
-    const [, f] = children[0].sent()
+    const otherResult = expect(other).rejects.toThrow()
     await vi.advanceTimersByTimeAsync(1001)
     await slowResult
-    children[0].reply({ id: f.id, ok: true, result: 'fine' })
-    await expect(fast).resolves.toBe('fine')
-    expect(helper.isRunning()).toBe(true)
+    expect(children[0].ended).toBe(true)
+    expect(children[0].sent().map((m) => m.cmd)).not.toContain('quit')
+    await vi.advanceTimersByTimeAsync(2001)
+    expect(children[0].killed).toEqual(['SIGKILL'])
+    children[0].die(null as unknown as number)
+    await otherResult
+    expect(helper.isRunning()).toBe(false)
   })
 
   it('rejects when the abort signal fires and drops a late reply', async () => {
@@ -170,7 +182,7 @@ describe('createHelper', () => {
     const ctl = new AbortController()
     const p = helper.request('long', {}, { signal: ctl.signal })
     const id = children[0].sent()[0].id
-    const rejected = expect(p).rejects.toThrow('cancelled')
+    const rejected = expect(p).rejects.toThrow('Reading stopped. Press Try again to start over.')
     ctl.abort()
     await rejected
     expect(() => children[0].reply({ id, ok: true, result: 1 })).not.toThrow()
@@ -180,7 +192,7 @@ describe('createHelper', () => {
     const { helper, children } = setup()
     const ctl = new AbortController()
     ctl.abort()
-    await expect(helper.request('x', {}, { signal: ctl.signal })).rejects.toThrow('cancelled')
+    await expect(helper.request('x', {}, { signal: ctl.signal })).rejects.toThrow('Reading stopped. Press Try again to start over.')
     expect(children).toHaveLength(0)
   })
 
@@ -231,11 +243,47 @@ describe('createHelper', () => {
       await r
     }
     expect(children).toHaveLength(4)
-    await expect(helper.request('x', {})).rejects.toThrow('The video helper keeps stopping.')
+    await expect(helper.request('x', {})).rejects.toThrow('The video reader keeps stopping. Close PianoLearner and open it again.')
     expect(children).toHaveLength(4)
     await vi.advanceTimersByTimeAsync(61_000)
     void helper.request('x', {}).catch(() => {})
     expect(children).toHaveLength(5)
+  })
+
+  it('does not count starts that follow Stop, a timeout or the idle stop as crashes', async () => {
+    const { helper, children } = setup()
+    // Stop (while working) then try again, six times over.
+    for (let i = 0; i < 6; i++) {
+      const p = helper.request('x', {})
+      const r = expect(p).rejects.toThrow()
+      const stopped = helper.stop()
+      children[i].die(0)
+      await stopped
+      await r
+    }
+    expect(children).toHaveLength(6)
+    // A timeout ends the helper too; asking again right after is not a crash.
+    const slow = helper.request('slow', {}, { timeoutMs: 1000 })
+    const slowResult = expect(slow).rejects.toThrow('took too long')
+    await vi.advanceTimersByTimeAsync(1001)
+    await slowResult
+    children[6].die(0)
+    await vi.advanceTimersByTimeAsync(0)
+    const again = helper.request('y', {})
+    expect(children).toHaveLength(8)
+    children[7].reply({ id: children[7].sent()[0].id, ok: true, result: 'fine' })
+    await expect(again).resolves.toBe('fine')
+  })
+
+  it('still counts a crash that nobody asked for', async () => {
+    const { helper, children } = setup()
+    for (let i = 0; i < 4; i++) {
+      const p = helper.request('x', {})
+      const r = expect(p).rejects.toThrow()
+      children[i].die(1)
+      await r
+    }
+    await expect(helper.request('x', {})).rejects.toThrow('keeps stopping')
   })
 
   it('handles a reply split over several chunks and several replies in one chunk', async () => {
@@ -273,27 +321,28 @@ describe('createHelper', () => {
     await expect(p).resolves.toBe('ok')
   })
 
-  it('drops a line over 1 MB (even without a newline yet) and keeps working', async () => {
+  it('rejects the waiting request at once when a line goes over 1 MB, and keeps working', async () => {
     const { helper, children, log } = setup()
-    const p = helper.request('a', {})
-    const id = children[0].sent()[0].id
+    const p = helper.request('a', {}, { timeoutMs: 3_600_000 })
+    const failed = expect(p).rejects.toThrow('That video has too many notes to read. Try a shorter video.')
     children[0].say('x'.repeat(600 * 1024))
     children[0].say('y'.repeat(600 * 1024))
-    children[0].say('z'.repeat(1000) + '\n')
+    await failed
     expect(log).toHaveBeenCalled()
-    children[0].reply({ id, ok: true, result: 'after' })
-    await expect(p).resolves.toBe('after')
+    children[0].say('z'.repeat(1000) + '\n')
+    const q = helper.request('b', {})
+    children[0].reply({ id: children[0].sent()[1].id, ok: true, result: 'after' })
+    await expect(q).resolves.toBe('after')
   })
 
-  it('drops a complete line over 1 MB that arrives in one chunk', async () => {
+  it('rejects at once for a complete line over 1 MB that arrives in one chunk', async () => {
     const { helper, children, log } = setup()
-    const p = helper.request('a', {})
+    const p = helper.request('a', {}, { timeoutMs: 3_600_000 })
     const id = children[0].sent()[0].id
-    const big = JSON.stringify({ id, ok: true, result: 'q'.repeat(1024 * 1024 + 10) })
-    children[0].say(big + '\n')
+    const failed = expect(p).rejects.toThrow('That video has too many notes to read. Try a shorter video.')
+    children[0].say(JSON.stringify({ id, ok: true, result: 'q'.repeat(1024 * 1024 + 10) }) + '\n')
+    await failed
     expect(log).toHaveBeenCalled()
-    children[0].reply({ id, ok: true, result: 'small' })
-    await expect(p).resolves.toBe('small')
   })
 
   it('does not crash on stderr output', () => {
@@ -302,18 +351,70 @@ describe('createHelper', () => {
     expect(() => children[0].stderr.emit('data', Buffer.from('trace\n'))).not.toThrow()
   })
 
-  it('stop sends quit, closes stdin and resolves when the process exits', async () => {
+  it('stop with nothing running asks the program to quit, closes stdin and resolves on exit', async () => {
     const { helper, children } = setup()
     const p = helper.request('a', {})
-    const rejected = expect(p).rejects.toThrow()
+    children[0].reply({ id: children[0].sent()[0].id, ok: true, result: 1 })
+    await p
     const stopped = helper.stop()
     expect(children[0].sent().map((m) => m.cmd)).toContain('quit')
     expect(children[0].ended).toBe(true)
     children[0].die(0)
     await stopped
-    await rejected
     expect(children[0].killed).toEqual([])
     expect(helper.isRunning()).toBe(false)
+  })
+
+  it('stop during a request ends stdin without quit, so the program sees the end and the request fails', async () => {
+    const { helper, children } = setup()
+    const p = helper.request('a', {})
+    const rejected = expect(p).rejects.toThrow()
+    const stopped = helper.stop()
+    expect(children[0].sent().map((m) => m.cmd)).toEqual(['a'])
+    expect(children[0].ended).toBe(true)
+    children[0].die(0)
+    await stopped
+    await rejected
+  })
+
+  it('stop immediately kills at once', async () => {
+    const { helper, children } = setup()
+    void helper.request('a', {}).catch(() => {})
+    const stopped = helper.stop({ immediately: true })
+    expect(children[0].killed).toEqual(['SIGKILL'])
+    children[0].die(null as unknown as number)
+    await stopped
+  })
+
+  it('stops itself after 2 minutes with nothing to do, but not while a request runs', async () => {
+    const { helper, children } = setup()
+    const p = helper.request('a', {}, { timeoutMs: 600_000 })
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(children[0].ended).toBe(false)
+    children[0].reply({ id: children[0].sent()[0].id, ok: true, result: 1 })
+    await p
+    await vi.advanceTimersByTimeAsync(119_000)
+    expect(children[0].ended).toBe(false)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(children[0].ended).toBe(true)
+    expect(children[0].sent().map((m) => m.cmd)).toContain('quit')
+    children[0].die(0)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(helper.isRunning()).toBe(false)
+  })
+
+  it('lowers the helper priority after it starts, and carries on if that fails', () => {
+    const setPriority = vi.fn()
+    const first = setup({ setPriority })
+    void first.helper.request('a', {})
+    expect(setPriority).toHaveBeenCalledWith(4321)
+    const broken = setup({
+      setPriority: () => {
+        throw new Error('no')
+      }
+    })
+    expect(() => void broken.helper.request('a', {})).not.toThrow()
+    expect(broken.children).toHaveLength(1)
   })
 
   it('stop kills the process after 2 seconds if it does not exit', async () => {

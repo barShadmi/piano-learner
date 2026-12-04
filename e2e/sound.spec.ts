@@ -12,7 +12,8 @@ test('the Sound screen opens from the library, says sound state, and goes back',
 
     await expect(window.getByRole('button', { name: 'Import file' })).toBeVisible()
     await expect.poll(() => window.evaluate(() => document.hasFocus())).toBe(true)
-    // Import file stays first in the Tab order; Scan sheet music is next, then the Sound link.
+    // Import file stays first in the Tab order; Scan sheet music and Import video are next, then the Sound link.
+    await window.keyboard.press('Tab')
     await window.keyboard.press('Tab')
     await window.keyboard.press('Tab')
     await window.keyboard.press('Tab')

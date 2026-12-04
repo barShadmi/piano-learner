@@ -16,3 +16,5 @@ screens-out
 native/audio-engine/target/
 *.node
 build/python/
+__pycache__/
+*.pyc

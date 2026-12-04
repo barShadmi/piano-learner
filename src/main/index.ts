@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, Menu, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron'
 import { delimiter, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isAppUrl } from './appUrl'
@@ -23,6 +23,9 @@ import {
 import { openHistoryDb, type HistoryDb } from './historyDb'
 import { runImportInWorker } from './import/runInWorker'
 import { loadSettings } from './settingsStore'
+import { createHelper, type Helper } from './helper/helperProcess'
+import { helperPaths } from './helper/helperPaths'
+import { registerVideoIpc, type VideoControl } from './video/videoIpc'
 
 // These three are for development and the screenshot script only.
 // A packaged app ignores them, so nobody can steer an installed app with them.
@@ -63,6 +66,10 @@ const e2eScanFiles =
 // app ignores it, so an installed app can only ever start the real one.
 const e2eClaude =
   !app.isPackaged && process.env['PIANO_LEARNER_E2E'] === '1' ? process.env['PIANO_LEARNER_E2E_CLAUDE'] : undefined
+// Used by the video tests only: a video file for "Choose a video file" instead of showing the dialog. A packaged
+// app ignores it, so the dialog is always shown there.
+const e2eVideo =
+  !app.isPackaged && process.env['PIANO_LEARNER_E2E'] === '1' ? process.env['PIANO_LEARNER_E2E_VIDEO'] : undefined
 const claudeTools = e2eClaude ? fakeClaudeTools(e2eClaude) : undefined
 
 let mainWindow: BrowserWindow | null = null
@@ -79,6 +86,22 @@ function stopReading(): void {
   simplifyRunner?.stop()
   simplifyRunner?.cleanupNow()
 }
+// The Python helper that reads videos (made on the first video request, stopped when the app quits).
+let videoHelper: Helper | undefined
+
+function getVideoHelper(): Helper {
+  videoHelper ??= createHelper(
+    helperPaths({
+      packaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath(),
+      platform: process.platform,
+      env: process.env
+    })
+  )
+  return videoHelper
+}
+
 // Bar's settings and run history (built when the app is ready, closed when it quits).
 let historyDb: HistoryDb | undefined
 // Stops the look at the sound output's health (set when the app is ready).
@@ -138,6 +161,7 @@ function createWindow(): void {
   // Windows shutdown or log off skips before-quit, so give the piano its speakers back here too.
   win.on('session-end', () => {
     stopReading()
+    void videoHelper?.stop({ immediately: true })
     audio.stopSong()
     audio.stopMidi()
     audio.stop()
@@ -238,18 +262,23 @@ if (!app.requestSingleInstanceLock()) {
       // The history database (settings and finished runs). A broken file is moved aside inside openHistoryDb.
       historyDb = openHistoryDb(join(settingsFolder, 'pianolearner.db'))
       registerHistoryIpc(historyDb)
+      // The video of a video song is kept for the review pictures until its song is saved or its scan removed.
+      const videoKept: { control?: VideoControl } = {}
+      const scanGone = async (scanId: string): Promise<void> => videoKept.control?.scanGone(scanId)
       // The song library. Each import runs in a worker thread (built next to this file).
       registerSongsIpc({
         folder: join(settingsFolder, 'songs'),
         scansFolder: join(settingsFolder, 'scans'),
         chooseFile: chooseSongFile,
-        importFile: (path) => runImportInWorker(path, { workerFile: join(__dirname, 'importWorker.js') })
+        importFile: (path) => runImportInWorker(path, { workerFile: join(__dirname, 'importWorker.js') }),
+        onScanGone: scanGone
       })
       // The scans of sheet music pictures, kept in a folder of their own.
       registerScansIpc({
         folder: join(settingsFolder, 'scans'),
         chooseFiles: chooseScanFiles,
-        activeScanId: () => scanRunner?.activeScanId()
+        activeScanId: () => scanRunner?.activeScanId(),
+        onScanGone: scanGone
       })
       // Claude Code reads each line picture (through Bar's own Claude account, never an API key).
       const runner = createScanRunner({
@@ -274,6 +303,14 @@ if (!app.requestSingleInstanceLock()) {
       })
       simplifyRunner = simplifier
       registerSimplifyIpc({ runner: simplifier })
+      // Video import: the file dialog, the download, still pictures and the note reading. The helper starts on first use.
+      videoKept.control = registerVideoIpc(ipcMain, {
+        dialog,
+        getWindow: () => mainWindow,
+        helper: getVideoHelper,
+        userData: settingsFolder,
+        ...(e2eVideo ? { e2eFile: e2eVideo } : {})
+      })
       createWindow()
       // Load the piano sound, then open the sound output (after the window exists, so it never
       // delays the window). The output opens with the piano already there, so the first sound is
@@ -292,6 +329,7 @@ if (!app.requestSingleInstanceLock()) {
 
 app.on('before-quit', () => {
   stopReading()
+  void videoHelper?.stop({ immediately: true })
   stopWatchingHealth?.()
   audio.stopSong()
   audio.stopMidi()

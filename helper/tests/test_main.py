@@ -24,6 +24,20 @@ def req(i, cmd, args=None):
 
 
 class LoopTests(unittest.TestCase):
+    def test_a_user_error_sentence_reaches_the_reply(self):
+        class UserError(Exception):
+            pass
+
+        def boom(args, progress):
+            raise UserError("That link is not a YouTube video.")
+
+        main.COMMANDS["boom"] = boom
+        try:
+            replies, _ = run_lines(req(1, "boom"))
+        finally:
+            del main.COMMANDS["boom"]
+        self.assertEqual(replies[0]["error"], "That link is not a YouTube video.")
+
     def test_ping_reports_versions(self):
         replies, _ = run_lines(req(1, "ping"))
         self.assertEqual(len(replies), 1)
@@ -44,7 +58,7 @@ class LoopTests(unittest.TestCase):
         replies, _ = run_lines(req(3, "nope") + req(4, "version"))
         self.assertEqual([r["id"] for r in replies], [3, 4])
         self.assertFalse(replies[0]["ok"])
-        self.assertIsInstance(replies[0]["error"], str)
+        self.assertEqual(replies[0]["error"], main.FAILED)
         self.assertTrue(replies[1]["ok"])
 
     def test_bad_json_fails_and_loop_goes_on(self):
@@ -64,7 +78,7 @@ class LoopTests(unittest.TestCase):
         replies, _ = run_lines(big + req(7, "version"))
         self.assertEqual(len(replies), 2)
         self.assertFalse(replies[0]["ok"])
-        self.assertIn("too long", replies[0]["error"])
+        self.assertEqual(replies[0]["error"], "Something inside the app failed. Close PianoLearner, open it again and try once more.")
         self.assertEqual(replies[1]["id"], 7)
         self.assertTrue(replies[1]["ok"])
 
@@ -144,7 +158,7 @@ class LoopTests(unittest.TestCase):
         main.run(io.BytesIO(big + req(22, "version").encode()), out)
         replies = [json.loads(line) for line in out.getvalue().splitlines()]
         self.assertEqual(len(replies), 2)
-        self.assertIn("too long", replies[0]["error"])
+        self.assertEqual(replies[0]["error"], "Something inside the app failed. Close PianoLearner, open it again and try once more.")
         self.assertEqual(replies[1]["id"], 22)
 
     def test_normal_lines_work_on_a_binary_stdin(self):
@@ -233,6 +247,72 @@ class SubprocessTests(unittest.TestCase):
         self.assertEqual(len(lines), 2)
         for line in lines:
             json.loads(line)
+
+
+
+class PlainWordsTests(unittest.TestCase):
+    def test_every_error_sentence_is_plain_and_has_a_next_step(self):
+        replies, _ = run_lines("{bad\n[1]\n" + "x" * (main.MAX_LINE + 5) + "\n" + req(1, "nope"))
+        self.assertEqual(len(replies), 4)
+        for reply in replies:
+            text = reply["error"].lower()
+            for word in ("helper", "job", "json", "request", "4k", "command", "answer", "result", "message",
+                         ".jpg", "please"):
+                self.assertNotIn(word, text)
+            self.assertTrue("try again" in text or "try once more" in text, text)
+
+    def test_a_crash_inside_a_command_says_try_again(self):
+        def boom(args, progress):
+            raise RuntimeError("secret internals")
+
+        main.COMMANDS["boom"] = boom
+        real_err = sys.stderr
+        sys.stderr = io.StringIO()
+        try:
+            replies, _ = run_lines(req(8, "boom"))
+        finally:
+            sys.stderr = real_err
+            del main.COMMANDS["boom"]
+        self.assertEqual(replies[0]["error"], main.FAILED)
+        self.assertNotIn("command", main.FAILED.lower())
+        self.assertEqual(main.FAILED, "Something inside the app failed. Close PianoLearner, open it again and try once more.")
+        self.assertEqual(main.TOO_MUCH, "That video has too many notes to read. Try a shorter video.")
+
+
+class BigReplyTests(unittest.TestCase):
+    def test_a_reply_over_one_megabyte_becomes_a_plain_error_at_once(self):
+        def huge(args, progress):
+            return {"notes": [{"pitch": 60, "startS": 1.0, "endS": 2.0, "hand": "right"}] * 25000}
+
+        main.COMMANDS["huge"] = huge
+        try:
+            replies, raw = run_lines(req(30, "huge") + req(31, "version"))
+        finally:
+            del main.COMMANDS["huge"]
+        self.assertEqual([r["id"] for r in replies], [30, 31])
+        self.assertFalse(replies[0]["ok"])
+        self.assertEqual(replies[0]["error"], main.TOO_MUCH)
+        self.assertTrue(replies[1]["ok"])
+        self.assertLess(len(raw), main.MAX_LINE)
+
+
+class PriorityAndIdleTests(unittest.TestCase):
+    def test_posix_priority_is_lowered_with_nice(self):
+        from unittest import mock
+        with mock.patch.object(sys, "platform", "linux"), mock.patch.object(os, "nice", create=True) as nice:
+            main.lower_priority()
+        nice.assert_called_once_with(5)
+
+    def test_a_failure_to_lower_priority_is_ignored(self):
+        from unittest import mock
+        with mock.patch.object(sys, "platform", "linux"), \
+                mock.patch.object(os, "nice", create=True, side_effect=OSError("no")):
+            main.lower_priority()
+
+    def test_the_helper_has_no_idle_watchdog_of_its_own(self):
+        # the app stops the helper after two idle minutes; one place decides
+        for name in ("Activity", "_watch_idle", "IDLE_SECONDS"):
+            self.assertFalse(hasattr(main, name), name)
 
 
 if __name__ == "__main__":

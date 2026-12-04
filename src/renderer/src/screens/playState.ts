@@ -146,6 +146,12 @@ export const EARLY_LINE = 'A bit early: wait until the note reaches the keys.'
 /** The one-liner for a song that has no saved setting and has not run yet. It takes the status line, so no room is added. */
 export const FIRST_TIME_LINE = 'New? Choose Hands: Right, then press Learn.'
 
+/** The one line of advice for a song read from a video: it can have small slips, so the first try is slow and with one hand. */
+export function videoAdvice(percent: number): string {
+  const start = 'New song from a video: choose Hands: Right, then press Learn.'
+  return percent <= 60 ? `${start} It starts slow, at ${percent}%.` : `${start} The speed is ${percent}%. Try 60% or less first.`
+}
+
 /** Shown while the song has no saved tempo or hands setting and Bar has not started a run yet. */
 export function firstTimeShown(state: { savedSetting: boolean; started: boolean }): boolean {
   return !state.savedSetting && !state.started

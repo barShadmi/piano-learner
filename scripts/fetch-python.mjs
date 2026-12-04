@@ -37,6 +37,21 @@ export function editPth(text) {
   return out.join(eol) + eol
 }
 
+// The pip arguments that install the helper's packages. Every package in helper/requirements.txt is hash-pinned,
+// and --require-hashes makes pip refuse any file whose SHA-256 is not listed there.
+export function pipInstallArgs(root, target) {
+  return [
+    '-m', 'pip', 'install',
+    '--no-cache-dir',
+    '--require-hashes',
+    '--only-binary=:all:',
+    '--python-version', '3.12',
+    '--platform', 'win_amd64',
+    '--target', join(target, 'Lib', 'site-packages'),
+    '-r', join(root, 'helper', 'requirements.txt')
+  ]
+}
+
 async function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
   const target = join(root, 'build', 'python')
@@ -72,19 +87,7 @@ async function main() {
 
   // Install with the runner's own Python, aimed at the Windows 3.12 layout.
   const python = process.platform === 'win32' ? 'python' : 'python3'
-  const pip = spawnSync(
-    python,
-    [
-      '-m', 'pip', 'install',
-      '--no-cache-dir',
-      '--only-binary=:all:',
-      '--python-version', '3.12',
-      '--platform', 'win_amd64',
-      '--target', join(target, 'Lib', 'site-packages'),
-      '-r', join(root, 'helper', 'requirements.txt')
-    ],
-    { stdio: 'inherit' }
-  )
+  const pip = spawnSync(python, pipInstallArgs(root, target), { stdio: 'inherit' })
   if (pip.status !== 0) throw new Error('pip install failed.')
   console.log(`Python is ready in ${target}`)
 }

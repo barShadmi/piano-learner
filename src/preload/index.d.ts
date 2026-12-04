@@ -13,6 +13,22 @@ import type {
   ToneArgs,
   VolumeReply
 } from '../shared/audio'
+import type {
+  Calibration,
+  VideoCancelReply,
+  VideoDownloadReply,
+  VideoFrameReply,
+  VideoSaveDraftInput,
+  VideoScanFrameReply,
+  VideoPickReply,
+  VideoProbeReply,
+  VideoProgress,
+  VideoSaveDraftReply,
+  VideoScanReply,
+  VideoDetailsReply,
+  VideoSettingsInput,
+  VideoSettingsReply
+} from '../shared/video'
 import type { LatencyClearReply, LatencyOpenReply, LatencyReply, LatencySaveReply } from '../shared/latency'
 import type { HistoryRun, RunInput, StorageSnapshot } from '../shared/history'
 import type { SettingsSetReply, SoundSettings } from '../shared/settings'
@@ -150,6 +166,30 @@ declare global {
         status(): Promise<SimplifyStatusReply>
         /** Progress events while Claude works. Returns a function that stops the listening. */
         onProgress(callback: (event: SimplifyProgress) => void): () => void
+      }
+      video: {
+        /** Opens the file dialog (mp4, mkv, webm, mov). Answers with an id, never a path. */
+        pick(): Promise<VideoPickReply>
+        /** Downloads a YouTube link into the app's own video folder. */
+        download(url: string): Promise<VideoDownloadReply>
+        /** Size, speed and length of a picked or downloaded video. */
+        probe(videoId: string): Promise<VideoProbeReply>
+        /** One still picture (JPEG bytes) at a time in seconds, with its size and the scale from the video. */
+        frame(videoId: string, timeS: number): Promise<VideoFrameReply>
+        /** The picture of a video song at a beat of its song, for the review screen. Says "not available" when the video is gone (after the app was closed, or once the song is saved). */
+        frameForScan(input: { scanId: string; beat: number }): Promise<VideoScanFrameReply>
+        /** Reads the falling notes using the marks. Progress arrives through onProgress. */
+        scan(videoId: string, calibration: Calibration): Promise<VideoScanReply>
+        /** Puts the notes read from a video into a new scan, so the review screen can open it. The app knows where the video came from (its link or file name) from the id, and keeps the video (with startS, the video time of beat 0) for the review pictures until the song is saved or the scan removed. */
+        saveDraft(input: VideoSaveDraftInput): Promise<VideoSaveDraftReply>
+        /** The scan notes, keyboard marks, timing and song settings kept for a video song, or null when nothing was kept. */
+        details(scanId: string): Promise<VideoDetailsReply>
+        /** Keeps the song settings Bar chose (and the start time and tempo that follow from them, which the pictures use). */
+        saveSettings(input: VideoSettingsInput): Promise<VideoSettingsReply>
+        /** Stops the video job that is running. The next request starts the helper again. */
+        cancel(): Promise<VideoCancelReply>
+        /** Progress events for downloads and scans. Returns a function that stops the listening. */
+        onProgress(callback: (event: VideoProgress) => void): () => void
       }
       midi: {
         status(): Promise<MidiStatusReply>

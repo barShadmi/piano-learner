@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { documentTitle, lessonIdFor, playStartFor, scanIdFor, screenFor, songIdFor } from './routes'
+import { documentTitle, lessonIdFor, playStartFor, scanIdFor, screenFor, songIdFor, videoIdFor } from './routes'
 
 describe('documentTitle', () => {
   it('names the screen and the app for each screen', () => {
@@ -14,6 +14,9 @@ describe('documentTitle', () => {
     expect(documentTitle('review')).toBe('Check the notes · PianoLearner')
     expect(documentTitle('lessons')).toBe('Beginner lessons · PianoLearner')
     expect(documentTitle('lesson')).toBe('Lesson · PianoLearner')
+    expect(documentTitle('video')).toBe('Import video · PianoLearner')
+    expect(documentTitle('video-calibrate')).toBe('Mark the keyboard · PianoLearner')
+    expect(documentTitle('video-scan')).toBe('Read the video · PianoLearner')
     expect(documentTitle('not-found')).toBe('Screen not found · PianoLearner')
   })
 })
@@ -194,5 +197,31 @@ describe('the Play route with a start flag', () => {
     expect(playStartFor('#/play')).toBeUndefined()
     expect(playStartFor('#/play?mode=nope')).toBeUndefined()
     expect(playStartFor('#/sound?hands=right')).toBeUndefined()
+  })
+})
+
+describe('screenFor video', () => {
+  const videoId = '0a1b2c3d-0000-4000-8000-0123456789ab'
+
+  it('shows the start screen for #/video', () => {
+    expect(screenFor('#/video')).toBe('video')
+    expect(screenFor('#/videos')).toBe('not-found')
+    expect(videoIdFor('#/video')).toBeUndefined()
+  })
+
+  it('shows the marking screen for #/video/<video id> and the reading screen for /scan', () => {
+    expect(screenFor(`#/video/${videoId}`)).toBe('video-calibrate')
+    expect(screenFor(`#/video/${videoId}/scan`)).toBe('video-scan')
+    expect(videoIdFor(`#/video/${videoId}`)).toBe(videoId)
+    expect(videoIdFor(`#/video/${videoId}/scan`)).toBe(videoId)
+  })
+
+  it('does not take an id that is not a UUID, or look-alikes', () => {
+    expect(screenFor('#/video/x')).toBe('not-found')
+    expect(screenFor('#/video/../scan')).toBe('not-found')
+    expect(screenFor(`#/video/${videoId}/scanx`)).toBe('not-found')
+    expect(screenFor(`#/video/${videoId}/scan/x`)).toBe('not-found')
+    expect(screenFor(`#/video/${videoId}/`)).toBe('not-found')
+    expect(videoIdFor('#/video/x')).toBeUndefined()
   })
 })
