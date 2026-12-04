@@ -1,28 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import type { HistoryRun } from './history'
-import { dayOf, perDay, perSong, trendWords, weekSummary } from './progress'
+import type { ProgressData, ProgressRow } from './history'
+import { dayOf, handsLabel, modeLabel, perSong, trendWords, weekSummary, type SetupDay } from './progress'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
 // 2025-03-10 12:00 UTC
 const NOON = Date.UTC(2025, 2, 10, 12, 0, 0)
 
-function run(at: number, pitch: number, timing?: number, songId = 's1', id = at): HistoryRun {
-  const score: Record<string, unknown> = {
-    pitchPercent: pitch,
-    total: 10,
-    hit: Math.round(pitch / 10)
-  }
-  if (timing !== undefined) score.timingPercent = timing
-  return {
-    id,
-    songId,
-    mode: 'watch',
-    hands: 'both',
-    tempoPercent: 100,
-    at,
-    score
-  }
+function row(day: string, bestPitch: number, extra: Partial<ProgressRow> = {}): ProgressRow {
+  return { songId: 's1', day, mode: 'watch', hands: 'both', runs: 1, bestPitch, tempoOfBest: 100, ...extra }
+}
+
+function day(date: string, bestPitch: number, tempo = 100): SetupDay {
+  return { day: date, runs: 1, bestPitch, tempo }
+}
+
+function data(rows: ProgressRow[], firstDays?: ProgressData['firstDays']): ProgressData {
+  const firsts = new Map<string, string>()
+  for (const r of rows) if (!firsts.has(r.songId) || r.day < firsts.get(r.songId)!) firsts.set(r.songId, r.day)
+  return { rows, firstDays: firstDays ?? [...firsts].map(([songId, d]) => ({ songId, day: d })) }
 }
 
 describe('dayOf', () => {
@@ -41,27 +37,13 @@ describe('dayOf', () => {
   })
 })
 
-describe('perDay', () => {
-  it('groups runs by day, oldest first, with the best scores', () => {
-    const days = perDay([run(NOON + DAY, 90, 80), run(NOON + 1000, 40, 50), run(NOON + 2000, 70)])
-    expect(days).toEqual([
-      { day: dayOf(NOON), runs: 2, bestPitch: 70, bestTiming: 50 },
-      { day: dayOf(NOON + DAY), runs: 1, bestPitch: 90, bestTiming: 80 }
-    ])
-  })
-
-  it('leaves bestTiming out when no run of the day has timing', () => {
-    expect(perDay([run(NOON, 60)])).toEqual([{ day: dayOf(NOON), runs: 1, bestPitch: 60 }])
-  })
-
-  it('skips runs whose score has an unknown shape', () => {
-    const bad: HistoryRun[] = [
-      { ...run(NOON, 50), score: null },
-      { ...run(NOON, 50), score: 'x' },
-      { ...run(NOON, 50), score: { pitchPercent: '50', total: 10, hit: 5 } },
-      { ...run(NOON, 50), score: { pitchPercent: 50, total: 10 } }
-    ]
-    expect(perDay([...bad, run(NOON, 30)])).toEqual([{ day: dayOf(NOON), runs: 1, bestPitch: 30 }])
+describe('labels', () => {
+  it('names the modes and hands in plain words', () => {
+    expect(modeLabel('watch')).toBe('Play along')
+    expect(modeLabel('learn')).toBe('Learn')
+    expect(handsLabel('both')).toBe('both hands')
+    expect(handsLabel('right')).toBe('right hand')
+    expect(handsLabel('left')).toBe('left hand')
   })
 })
 
@@ -71,78 +53,123 @@ describe('perSong', () => {
     { id: 's2', title: 'Ode' }
   ]
 
-  it('orders songs by most recent run first and measures the change from first to latest day', () => {
-    const runs = [run(NOON, 40, undefined, 's1'), run(NOON + DAY, 70, undefined, 's1'), run(NOON + 2 * DAY, 20, undefined, 's2')]
-    const out = perSong(runs, songs)
+  it('gives one setup per mode and hands, so Learn and Play along are never mixed', () => {
+    const out = perSong(
+      data([
+        row('2025-03-10', 40),
+        row('2025-03-10', 100, { mode: 'learn' }),
+        row('2025-03-11', 70),
+        row('2025-03-11', 50, { hands: 'right' })
+      ]),
+      songs
+    )
+    expect(out).toHaveLength(1)
+    const titles = out[0].setups.map((s) => s.title)
+    expect(titles).toEqual(expect.arrayContaining(['Play along, both hands', 'Learn, both hands', 'Play along, right hand']))
+    expect(titles).toHaveLength(3)
+    const playAlong = out[0].setups.find((s) => s.title === 'Play along, both hands')!
+    expect(playAlong.days.map((d) => d.bestPitch)).toEqual([40, 70])
+    expect(playAlong.bestPitch).toBe(70)
+    expect(out[0].runs).toBe(4)
+  })
+
+  it('keeps the speed of each day and the speed of the best day', () => {
+    const out = perSong(data([row('2025-03-10', 90, { tempoOfBest: 60, runs: 3 }), row('2025-03-11', 70, { tempoOfBest: 80, bestTiming: 55 })]), songs)
+    const setup = out[0].setups[0]
+    expect(setup.days).toEqual([
+      { day: '2025-03-10', runs: 3, bestPitch: 90, tempo: 60 },
+      { day: '2025-03-11', runs: 1, bestPitch: 70, bestTiming: 55, tempo: 80 }
+    ])
+    expect(setup.bestPitch).toBe(90)
+    expect(setup.bestTempo).toBe(60)
+  })
+
+  it('orders songs by the most recent day, and keeps the true first day it was given', () => {
+    const out = perSong(
+      data([row('2025-03-10', 40), row('2025-03-12', 20, { songId: 's2' })], [
+        { songId: 's1', day: '2024-12-01' },
+        { songId: 's2', day: '2025-03-12' }
+      ]),
+      songs
+    )
     expect(out.map((s) => s.songId)).toEqual(['s2', 's1'])
-    expect(out[1]).toMatchObject({
-      title: 'Canon',
-      runs: 2,
-      firstPitch: 40,
-      latestPitch: 70,
-      bestPitch: 70,
-      change: 30
-    })
-    expect(out[1].days).toHaveLength(2)
+    expect(out[1].firstDay).toBe('2024-12-01')
   })
 
-  it('works with runs given newest first, as the database lists them', () => {
-    const out = perSong([run(NOON + DAY, 70), run(NOON, 40)], songs)
-    expect(out[0]).toMatchObject({
-      firstPitch: 40,
-      latestPitch: 70,
-      change: 30
-    })
+  it('falls back to the first day of its rows when no first day was given', () => {
+    const out = perSong({ rows: [row('2025-03-11', 40), row('2025-03-10', 20)], firstDays: [] }, songs)
+    expect(out[0].firstDay).toBe('2025-03-10')
+    expect(out[0].setups[0].days.map((d) => d.day)).toEqual(['2025-03-10', '2025-03-11'])
   })
 
-  it('uses the best run of a day for the first and the latest day', () => {
-    const out = perSong([run(NOON, 10), run(NOON + 1000, 50), run(NOON + DAY, 30), run(NOON + DAY + 1000, 20)], songs)
-    expect(out[0]).toMatchObject({
-      firstPitch: 50,
-      latestPitch: 30,
-      bestPitch: 50,
-      change: -20
-    })
+  it('names a song that is no longer in the library "A deleted song"', () => {
+    expect(perSong(data([row('2025-03-10', 50, { songId: 'missing' })]), songs)[0].title).toBe('A deleted song')
   })
 
-  it('keeps runs of a song that is gone under a plain title', () => {
-    const out = perSong([run(NOON, 50, undefined, 'missing')], songs)
-    expect(out[0].title).toBe('A song that is gone')
-  })
-
-  it('gives nothing for no runs, and ignores runs with a bad score', () => {
-    expect(perSong([], songs)).toEqual([])
-    expect(perSong([{ ...run(NOON, 5), score: null }], songs)).toEqual([])
+  it('gives nothing for no rows', () => {
+    expect(perSong({ rows: [], firstDays: [] }, songs)).toEqual([])
   })
 })
 
 describe('weekSummary', () => {
   it('counts practice days and runs in the last 7 days', () => {
     const now = NOON + 6 * DAY
-    const runs = [run(NOON - DAY, 50), run(NOON, 50), run(NOON + 1000, 60), run(NOON + 3 * DAY, 70), run(now, 80)]
-    expect(weekSummary(runs, now, 0)).toEqual({ days: 3, runs: 4 })
+    const rows = [
+      row('2025-03-09', 50),
+      row('2025-03-10', 50, { runs: 2 }),
+      row('2025-03-10', 90, { mode: 'learn' }),
+      row('2025-03-13', 70),
+      row('2025-03-16', 80, { runs: 3 })
+    ]
+    // The 7 days are 2025-03-10 to 2025-03-16: the 9th is out.
+    expect(weekSummary(rows, now, 0)).toEqual({ days: 3, runs: 7 })
   })
 
-  it('does not count the future or runs with a bad score', () => {
-    expect(weekSummary([run(NOON + DAY, 50), { ...run(NOON, 1), score: 3 }], NOON, 0)).toEqual({ days: 0, runs: 0 })
+  it('does not count the future', () => {
+    expect(weekSummary([row('2025-03-11', 50)], NOON, 0)).toEqual({ days: 0, runs: 0 })
   })
 })
 
 describe('trendWords', () => {
   it('asks for more days under 2', () => {
-    expect(trendWords(30, 1)).toBe('Not enough days yet to see a trend.')
-    expect(trendWords(0, 0)).toBe('Not enough days yet to see a trend.')
+    expect(trendWords([])).toBe('Not enough days yet to see a trend.')
+    expect(trendWords([day('2025-03-10', 50)])).toBe('Not enough days yet to see a trend.')
   })
 
-  it('says up, down or about the same in plain words', () => {
-    expect(trendWords(12, 3)).toBe('Up 12 points since your first day.')
-    expect(trendWords(-5, 3)).toBe('Down 5 points since your first day.')
-    expect(trendWords(2, 2)).toBe('About the same since your first day.')
-    expect(trendWords(-2, 2)).toBe('About the same since your first day.')
-    expect(trendWords(3, 2)).toBe('Up 3 points since your first day.')
+  it('says up, down or about the same at the same speed', () => {
+    expect(trendWords([day('2025-03-10', 50), day('2025-03-11', 62)])).toBe('Up 12 points at 100% speed since your first days.')
+    expect(trendWords([day('2025-03-10', 80), day('2025-03-11', 75)])).toBe('Down 5 points at 100% speed since your first days.')
+    expect(trendWords([day('2025-03-10', 80), day('2025-03-11', 82)])).toBe('About the same at 100% speed since your first days.')
+    expect(trendWords([day('2025-03-10', 80), day('2025-03-11', 78)])).toBe('About the same at 100% speed since your first days.')
+    expect(trendWords([day('2025-03-10', 80), day('2025-03-11', 81)])).toBe('About the same at 100% speed since your first days.')
   })
 
-  it('calls a change of 1 point about the same', () => {
-    expect(trendWords(1, 5)).toBe('About the same since your first day.')
+  it('never says Down when the speed went up: it says the speed went up', () => {
+    const days = [day('2025-03-10', 90, 60), day('2025-03-11', 92, 60), day('2025-03-12', 70, 80), day('2025-03-13', 75, 80)]
+    expect(trendWords(days)).toBe('Up from 60% to 80% speed.')
+  })
+
+  it('does not compare a slower latest speed with a faster start', () => {
+    const days = [day('2025-03-10', 70, 100), day('2025-03-11', 90, 50)]
+    expect(trendWords(days)).toBe('Lately at 50% speed, slower than 100% before, so there is no trend to compare.')
+  })
+
+  it('compares the best of the last 3 days with the best of the first 3', () => {
+    const days = [
+      day('2025-03-01', 30),
+      day('2025-03-02', 50),
+      day('2025-03-03', 40),
+      day('2025-03-04', 60),
+      day('2025-03-05', 70),
+      day('2025-03-06', 90),
+      day('2025-03-07', 85)
+    ]
+    // first 3 best 50, last 3 best 90
+    expect(trendWords(days)).toBe('Up 40 points at 100% speed since your first days.')
+  })
+
+  it('calls a change of 1 point about the same, and of 3 points up', () => {
+    expect(trendWords([day('2025-03-10', 50), day('2025-03-11', 53)])).toBe('Up 3 points at 100% speed since your first days.')
+    expect(trendWords([day('2025-03-10', 50), day('2025-03-11', 51)])).toBe('About the same at 100% speed since your first days.')
   })
 })

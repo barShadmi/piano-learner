@@ -1,9 +1,11 @@
 // One lane of the replay: notes falling to a hit line over a small keyboard. A plain 2D canvas, drawn only here and only
-// from the numbers it is given. It makes no sound. The colours are the tokens, read from the page each time it draws, so
-// light and dark need nothing more. The canvas is a picture; the list of mistakes under the lanes says the same in words.
-import { useEffect, useRef, type MutableRefObject } from 'react'
-import type { LaneNote, Mark } from '../../../shared/replay'
-import { laneMinWidth, noteBox, noteColumn, syncScroll } from './replayView'
+// from the numbers it is given. It makes no sound. The colours are the tokens, read from the page once and again when the
+// theme changes. The canvas is a picture (hidden from screen readers); the list of mistakes under the lanes says the same in words.
+import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
+import { MARK_WORDS, type LaneNote, type Mark } from '../../../shared/replay'
+import { isBlack } from '../../../shared/pianoKeys'
+import { keyboardLayout, type KeyLayout } from '../keyboard/layout'
+import { fitSpan, noteBox, noteColumn, noteLabel, placeChip, syncScroll, whiteKeyCount, windowOf, type Box } from './replayView'
 import styles from './Replay.module.css'
 
 /** The replay's clock, shared by both lanes: the time now, and the lanes to redraw each frame while it moves. */
@@ -17,9 +19,10 @@ export interface ReplayTime {
 export interface ReplayLaneProps {
   kind: 'song' | 'played'
   notes: readonly LaneNote[]
-  /** Missed notes of the song, drawn as hollow outlines in the played lane. */
+  /** Missed notes of the song, drawn as hollow dashed boxes in the played lane. */
   ghosts?: readonly LaneNote[]
   marks?: readonly Mark[]
+  /** The keys of the run, whole octaves (see pitchSpan). The lane adds an octave each side when there is room. */
   span: { low: number; high: number }
   /** The hand that was not asked for in this run: its notes are drawn dim and without a label. */
   fadedHand?: LaneNote['hand']
@@ -32,72 +35,149 @@ export const LOOKAHEAD_S = 3
 const STEP_1 = 4
 const STEP_2 = 8
 const STEP_3 = 12
-const BLACK_KEYS = new Set([1, 3, 6, 8, 10])
-const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+
+/** The notes of a lane in start order, with the longest one: enough to find the notes in view by halving. */
+interface Prepared {
+  sorted: LaneNote[]
+  longest: number
+}
+const prepare = (notes: readonly LaneNote[]): Prepared => {
+  const sorted = [...notes].sort((a, b) => a.startS - b.startS)
+  let longest = 0
+  for (const n of sorted) longest = Math.max(longest, n.endS - n.startS)
+  return { sorted, longest }
+}
+
+/** The colours and the type of the page's tokens. Read again only when the theme changes. */
+interface Theme {
+  font: string
+  boldFont: string
+  textPx: number
+  surface: string
+  border: string
+  text: string
+  handRight: string
+  handLeft: string
+  wrong: string
+  wrongSoft: string
+  keyWhite: string
+  keyBlack: string
+  keyBorder: string
+}
+function readTheme(): Theme {
+  const css = getComputedStyle(document.documentElement)
+  const token = (name: string): string => css.getPropertyValue(name).trim()
+  const textPx = Number.parseFloat(token('--text-sm')) || STEP_3
+  const font = `${textPx}px ${token('--font-sans')}`
+  return {
+    font,
+    boldFont: `600 ${font}`,
+    textPx,
+    surface: token('--surface'),
+    border: token('--border'),
+    text: token('--text'),
+    handRight: token('--hand-right'),
+    handLeft: token('--hand-left'),
+    wrong: token('--wrong'),
+    wrongSoft: token('--wrong-soft'),
+    keyWhite: token('--key-white'),
+    keyBlack: token('--key-black'),
+    keyBorder: token('--key-border')
+  }
+}
+
+interface Picture {
+  notes: Prepared
+  ghosts: Prepared
+  marks: readonly Mark[]
+  span: { low: number; high: number }
+  fadedHand?: LaneNote['hand']
+}
+
+// The key layout of a span, found once for each span.
+interface Keys {
+  list: KeyLayout[]
+  byNote: Map<number, KeyLayout>
+  whites: number
+}
+const keyCache = new Map<string, Keys>()
+function keysOf(low: number, high: number): Keys {
+  const id = `${low}-${high}`
+  let keys = keyCache.get(id)
+  if (!keys) {
+    const list = keyboardLayout(low, high)
+    keys = { list, byNote: new Map(list.map((k) => [k.note, k])), whites: whiteKeyCount(low, high) }
+    keyCache.set(id, keys)
+  }
+  return keys
+}
 
 export default function ReplayLane({ kind, notes, ghosts, marks, span, fadedHand, time, label }: ReplayLaneProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const box = useRef<HTMLDivElement>(null)
-  const latest = useRef({ notes, ghosts, marks, span, fadedHand })
+  const preparedNotes = useMemo(() => prepare(notes), [notes])
+  const preparedGhosts = useMemo(() => prepare(ghosts ?? []), [ghosts])
+  const latest = useRef<Picture>({ notes: preparedNotes, ghosts: preparedGhosts, marks: marks ?? [], span, fadedHand })
   const draw = useRef<() => void>(() => undefined)
   // New notes or marks: draw them at once.
   useEffect(() => {
-    latest.current = { notes, ghosts, marks, span, fadedHand }
+    latest.current = { notes: preparedNotes, ghosts: preparedGhosts, marks: marks ?? [], span, fadedHand }
     draw.current()
   })
 
   useEffect(() => {
     const el = canvas.current
-    if (!el) return
-    const redraw = (): void => drawLane(el, latest.current, time.current.nowS)
+    const scroller = box.current
+    if (!el || !scroller) return
+    let theme = readTheme()
+    // The widths of words, kept while the type stays the same.
+    const widths = new Map<string, number>()
+    const redraw = (): void => drawLane(el, scroller, latest.current, time.current.nowS, theme, widths)
     draw.current = redraw
     const t = time.current
     t.listeners.add(redraw)
-    const scroller = box.current
-    const onScroll = (): void => syncScroll(scroller!, t.scrollers)
-    if (scroller) {
-      t.scrollers.add(scroller)
-      scroller.addEventListener('scroll', onScroll)
-    }
+    const onScroll = (): void => syncScroll(scroller, t.scrollers)
+    t.scrollers.add(scroller)
+    scroller.addEventListener('scroll', onScroll)
     const resize = new ResizeObserver(redraw)
     resize.observe(el)
-    // A change of theme changes the token colours: draw again.
-    const theme = new MutationObserver(redraw)
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    resize.observe(scroller)
+    // A change of theme changes the token colours: read them again and draw.
+    const observer = new MutationObserver(() => {
+      theme = readTheme()
+      widths.clear()
+      redraw()
+    })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     redraw()
     return () => {
       t.listeners.delete(redraw)
-      if (scroller) {
-        t.scrollers.delete(scroller)
-        scroller.removeEventListener('scroll', onScroll)
-      }
+      t.scrollers.delete(scroller)
+      scroller.removeEventListener('scroll', onScroll)
       resize.disconnect()
-      theme.disconnect()
+      observer.disconnect()
       draw.current = () => undefined
     }
   }, [time])
 
   return (
-    <div ref={box} className={styles.lane} role="img" aria-label={label} data-lane={kind} tabIndex={0}>
-      {/* A column is never narrower than a label needs: a wide span makes the lane scroll sideways instead of squeezing the notes. */}
-      <canvas ref={canvas} className={styles.canvas} style={{ minWidth: laneMinWidth(span.high - span.low + 1) }} />
+    <div ref={box} className={styles.lane} role="region" aria-label={label} data-lane={kind}>
+      <canvas ref={canvas} className={styles.canvas} aria-hidden="true" />
     </div>
   )
 }
 
-interface Picture {
-  notes: readonly LaneNote[]
-  ghosts?: readonly LaneNote[]
-  marks?: readonly Mark[]
-  span: { low: number; high: number }
-  fadedHand?: LaneNote['hand']
-}
-
-const MARK_WORDS: Record<Mark['kind'], string> = { missed: 'Missed', early: 'Early', late: 'Late', wrong: 'Wrong key' }
-
-function drawLane(el: HTMLCanvasElement, pic: Picture, nowS: number): void {
+function drawLane(el: HTMLCanvasElement, scroller: HTMLElement, pic: Picture, nowS: number, theme: Theme, widths: Map<string, number>): void {
   const ctx = el.getContext('2d')
   if (!ctx) return
+  // The keys that fit: an octave more each side when there is room. Only when even 16 px for a white key does not fit does the lane scroll.
+  const room = scroller.clientWidth
+  if (room === 0) return
+  const fit = fitSpan(pic.span, room)
+  el.style.minWidth = fit.minWidthPx === undefined ? '' : `${fit.minWidthPx}px`
+  // A lane is a tab stop only while it has a sideways scroll to use from the keyboard.
+  if (fit.minWidthPx === undefined) scroller.removeAttribute('tabindex')
+  else scroller.setAttribute('tabindex', '0')
   const w = el.clientWidth
   const h = el.clientHeight
   if (w === 0 || h === 0) return
@@ -107,59 +187,71 @@ function drawLane(el: HTMLCanvasElement, pic: Picture, nowS: number): void {
     el.height = Math.round(h * dpr)
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  const css = getComputedStyle(document.documentElement)
-  const colour = (name: string): string => css.getPropertyValue(name).trim()
-  // One text size for everything drawn here: the small size token.
-  const textPx = Number.parseFloat(colour('--text-sm')) || STEP_3
-  const font = `${textPx}px ${colour('--font-sans')}`
-  const handColour = { right: colour('--hand-right'), left: colour('--hand-left') }
-  const wrong = colour('--wrong')
+  const measure = (text: string): number => {
+    const id = `${ctx.font}|${text}`
+    let width = widths.get(id)
+    if (width === undefined) {
+      width = ctx.measureText(text).width
+      widths.set(id, width)
+    }
+    return width
+  }
+  const handColour = { right: theme.handRight, left: theme.handLeft }
 
   ctx.clearRect(0, 0, w, h)
-  ctx.fillStyle = colour('--surface')
+  ctx.fillStyle = theme.surface
   ctx.fillRect(0, 0, w, h)
 
-  const { low, high } = pic.span
-  const cols = high - low + 1
-  const cw = w / cols
+  const keys = keysOf(fit.low, fit.high)
+  const cw = w / keys.whites
   const keyH = Math.min(STEP_3 * 5, Math.max(STEP_3 * 3, h * 0.18))
   const hitY = h - keyH
   const pxPerS = hitY / LOOKAHEAD_S
-  const xOf = (pitch: number): number => (pitch - low) * cw
+  // Boxes that a word chip must not cover: the notes, the dashed boxes and the arrows drawn so far.
+  const taken: Box[] = []
+  // Hand labels that do not fit in their note, placed after all the notes are known.
+  const beside: { text: string; w: number; anchor: Box }[] = []
+  const chipTextH = theme.textPx + STEP_1
 
   // A faint line before each C, so Bar can find his place.
-  ctx.strokeStyle = colour('--border')
+  ctx.strokeStyle = theme.border
   ctx.lineWidth = 1
-  for (let p = low; p <= high; p++) {
-    if (p % 12 !== 0) continue
+  for (const k of keys.list) {
+    if (k.note % 12 !== 0) continue
+    const x = Math.round(k.x * cw) + 0.5
     ctx.beginPath()
-    ctx.moveTo(Math.round(xOf(p)) + 0.5, 0)
-    ctx.lineTo(Math.round(xOf(p)) + 0.5, hitY)
+    ctx.moveTo(x, 0)
+    ctx.lineTo(x, hitY)
     ctx.stroke()
   }
 
   // The keys sounding now: the notes that are on the hit line.
   const sounding = new Map<number, string>()
-  const noteColour = (n: LaneNote): string => (n.wrong ? wrong : handColour[n.hand])
+  const noteColour = (n: LaneNote): string => (n.wrong ? theme.wrong : handColour[n.hand])
 
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.font = font
-  for (const n of pic.notes) {
+  ctx.font = theme.font
+  // Only the notes that can be in view: found by halving in the notes sorted by start.
+  const [from, to] = windowOf(pic.notes.sorted, nowS - pic.notes.longest, nowS + LOOKAHEAD_S)
+  for (let i = from; i < to; i++) {
+    const n = pic.notes.sorted[i]!
     if (n.startS <= nowS && nowS < n.endS) sounding.set(n.pitch, noteColour(n))
-    const box = noteBox(n.startS, n.endS, nowS, hitY, pxPerS)
-    if (!box) continue
-    const { x, width } = noteColumn(n.pitch, low, cw)
-    const height = box.bottom - box.top
+    const key = keys.byNote.get(n.pitch)
+    const rect = noteBox(n.startS, n.endS, nowS, hitY, pxPerS)
+    if (!rect || !key) continue
+    const { x, width } = noteColumn(key, cw)
+    const height = rect.bottom - rect.top
+    taken.push({ x, y: rect.top, w: width, h: height })
     if (n.wrong) {
       // A wrong key: a pale block with a strong outline and a cross, so it is not told by colour alone.
-      ctx.fillStyle = colour('--wrong-soft')
-      ctx.fillRect(x, box.top, width, height)
-      ctx.strokeStyle = wrong
+      ctx.fillStyle = theme.wrongSoft
+      ctx.fillRect(x, rect.top, width, height)
+      ctx.strokeStyle = theme.wrong
       ctx.lineWidth = 2
-      ctx.strokeRect(x + 1, box.top + 1, width - 2, height - 2)
+      ctx.strokeRect(x + 1, rect.top + 1, width - 2, height - 2)
       const cx = x + width / 2
-      const cy = box.bottom - Math.min(height, STEP_3 + STEP_2) / 2
+      const cy = rect.bottom - Math.min(height, STEP_3 + STEP_2) / 2
       const r = Math.min(width / 2 - STEP_1 / 2, STEP_2)
       if (r > 1) {
         ctx.beginPath()
@@ -174,89 +266,121 @@ function drawLane(el: HTMLCanvasElement, pic: Picture, nowS: number): void {
     const faded = n.hand === pic.fadedHand
     ctx.globalAlpha = faded ? 0.3 : 1
     ctx.fillStyle = handColour[n.hand]
-    ctx.fillRect(x, box.top, width, height)
+    ctx.fillRect(x, rect.top, width, height)
     ctx.globalAlpha = 1
     // The hand letter and the finger sit at the bottom of the note, where it lands: R2, L3. The hands differ by this
-    // letter as well as by colour. A note of the hand that was not asked for has none.
-    const hand = n.hand === 'right' ? 'R' : 'L'
-    // The hand and finger (R2) when they fit in the column, else the hand letter alone.
-    const tag = [`${hand}${n.finger ?? ''}`, hand].find((t) => ctx.measureText(t).width <= width)
-    if (!faded && height >= STEP_3 + STEP_2 && tag !== undefined) {
-      ctx.fillStyle = colour('--surface')
-      ctx.fillText(tag, x + width / 2, box.bottom - (STEP_3 + STEP_1) / 2)
+    // letter as well as by colour. A note too short or too narrow for it gets it beside the note (drawn below, once every
+    // note is placed). A note of the hand that was not asked for has none.
+    if (faded) continue
+    const label = noteLabel(measure, width, height, n.hand, n.finger)
+    if (label.where === 'inside') {
+      ctx.fillStyle = theme.surface
+      ctx.fillText(label.text, x + width / 2, rect.bottom - (STEP_3 + STEP_1) / 2)
+    } else {
+      beside.push({ text: label.text, w: measure(label.text), anchor: { x, y: rect.bottom - chipTextH, w: width, h: chipTextH } })
     }
   }
 
-  // Missed notes: a hollow dashed outline where the note should have been.
+  // Missed notes: a dashed box where the note should have been.
   ctx.lineWidth = 2
   ctx.setLineDash([STEP_1, STEP_1])
-  ctx.strokeStyle = wrong
-  for (const g of pic.ghosts ?? []) {
-    const box = noteBox(g.startS, g.endS, nowS, hitY, pxPerS)
-    if (box) {
-      const col = noteColumn(g.pitch, low, cw)
-      ctx.strokeRect(col.x + 1, box.top + 1, Math.max(2, col.width - 2), box.bottom - box.top - 2)
-    }
+  ctx.strokeStyle = theme.wrong
+  const [ghostFrom, ghostTo] = windowOf(pic.ghosts.sorted, nowS - pic.ghosts.longest, nowS + LOOKAHEAD_S)
+  for (let i = ghostFrom; i < ghostTo; i++) {
+    const g = pic.ghosts.sorted[i]!
+    const rect = noteBox(g.startS, g.endS, nowS, hitY, pxPerS)
+    const key = keys.byNote.get(g.pitch)
+    if (!rect || !key) continue
+    const col = noteColumn(key, cw)
+    const height = rect.bottom - rect.top
+    ctx.strokeRect(col.x + 1, rect.top + 1, Math.max(2, col.width - 2), height - 2)
+    taken.push({ x: col.x, y: rect.top, w: col.width, h: height })
   }
   ctx.setLineDash([])
 
-  // The marks: a short word in a small box at the note, and a tick across it for a note played early or late.
-  ctx.font = `600 ${font}`
+  // The labels that did not fit in their notes: just beside the note on a free side, or left out when there is none.
+  ctx.fillStyle = theme.text
   ctx.textAlign = 'left'
-  for (const m of pic.marks ?? []) {
+  for (const item of beside) {
+    const at = placeChip({ w: item.w, h: chipTextH }, item.anchor, { width: w, top: STEP_1, bottom: hitY }, taken)
+    if (!at) continue
+    taken.push({ x: at.x, y: at.y, w: item.w, h: chipTextH })
+    ctx.fillText(item.text, at.x, at.y + chipTextH / 2)
+  }
+  ctx.textAlign = 'center'
+
+  // The marks: a small arrow beside a note played early (left) or late (right), and a word in a small box beside the note.
+  ctx.font = theme.boldFont
+  ctx.textAlign = 'left'
+  const chipH = theme.textPx + STEP_2
+  const arrow = STEP_2
+  for (const m of pic.marks) {
     const y = hitY - (m.atS - nowS) * pxPerS
     if (y < STEP_3 || y > hitY + STEP_3) continue
-    const x = xOf(m.pitch)
+    const key = keys.byNote.get(m.pitch)
+    if (!key) continue
+    const col = noteColumn(key, cw)
+    const base = Math.min(y, hitY)
     if (m.kind === 'early' || m.kind === 'late') {
-      ctx.strokeStyle = wrong
-      ctx.lineWidth = 3
-      ctx.beginPath()
-      ctx.moveTo(x - STEP_1, Math.min(y, hitY))
-      ctx.lineTo(x + cw + STEP_1, Math.min(y, hitY))
-      ctx.stroke()
+      // A triangle that points the way it was played: left for early, right for late.
+      const left = m.kind === 'early'
+      const tip = left ? col.x - 1 : col.x + col.width + 1
+      const back = left ? tip + arrow : tip - arrow
+      const mid = Math.max(arrow, base - arrow)
+      if (Math.min(tip, back) >= 0 && Math.max(tip, back) <= w) {
+        ctx.fillStyle = theme.wrong
+        ctx.beginPath()
+        ctx.moveTo(tip, mid)
+        ctx.lineTo(back, mid - arrow * 0.75)
+        ctx.lineTo(back, mid + arrow * 0.75)
+        ctx.closePath()
+        ctx.fill()
+        taken.push({ x: Math.min(tip, back), y: mid - arrow * 0.75, w: arrow, h: arrow * 1.5 })
+      }
     }
     const word = MARK_WORDS[m.kind]
-    const chipW = ctx.measureText(word).width + STEP_2 * 2
-    const chipH = textPx + STEP_2
-    // The word sits beside the note (to its right, or to its left at the edge), so it does not hide the note.
-    const cx = x + cw + STEP_1 + chipW <= w ? x + cw + STEP_1 : Math.max(STEP_1, x - chipW - STEP_1)
-    const cy = Math.min(y, hitY) - chipH - STEP_1
-    ctx.fillStyle = colour('--surface')
-    ctx.fillRect(cx, cy, chipW, chipH)
-    ctx.strokeStyle = wrong
+    const chip = { w: measure(word) + STEP_2 * 2, h: chipH }
+    const at = placeChip(chip, { x: col.x, y: base - chipH - STEP_1, w: col.width, h: chipH }, { width: w, top: STEP_1, bottom: hitY }, taken)
+    if (!at) continue
+    taken.push({ x: at.x, y: at.y, w: chip.w, h: chip.h })
+    ctx.fillStyle = theme.surface
+    ctx.fillRect(at.x, at.y, chip.w, chip.h)
+    ctx.strokeStyle = theme.wrong
     ctx.lineWidth = 2
-    ctx.strokeRect(cx, cy, chipW, chipH)
-    ctx.fillStyle = colour('--text')
-    ctx.fillText(word, cx + STEP_2, cy + chipH / 2)
+    ctx.strokeRect(at.x, at.y, chip.w, chip.h)
+    ctx.fillStyle = theme.text
+    ctx.fillText(word, at.x + STEP_2, at.y + chip.h / 2)
   }
 
   // The hit line.
-  ctx.fillStyle = colour('--text')
+  ctx.fillStyle = theme.text
   ctx.fillRect(0, hitY - 1, w, 2)
 
-  // The keys, one cell for each semitone: white cells with a short dark cell for the black keys.
-  ctx.font = font
+  // The keys: white keys one column each, the black keys shorter and narrower on the lines between them.
+  ctx.font = theme.font
   ctx.textAlign = 'center'
-  for (let p = low; p <= high; p++) {
-    const x = xOf(p)
-    const black = BLACK_KEYS.has(p % 12)
-    const lit = sounding.get(p)
-    ctx.fillStyle = colour('--key-white')
-    ctx.fillRect(x, hitY, cw, keyH)
-    if (black) {
-      ctx.fillStyle = colour('--key-black')
-      ctx.fillRect(x, hitY, cw, keyH * 0.6)
-    }
-    if (lit !== undefined) {
-      ctx.fillStyle = lit
-      ctx.fillRect(x, hitY, cw, black ? keyH * 0.6 : keyH)
-    }
-    ctx.strokeStyle = colour('--key-border')
-    ctx.lineWidth = 1
-    ctx.strokeRect(Math.round(x) + 0.5, hitY + 0.5, Math.max(1, cw - 1), keyH - 1)
-    if (p % 12 === 0 && ctx.measureText(`C${Math.floor(p / 12) - 1}`).width <= cw) {
-      ctx.fillStyle = colour('--key-black')
-      ctx.fillText(`${NAMES[0]}${Math.floor(p / 12) - 1}`, x + cw / 2, h - STEP_2)
+  ctx.lineWidth = 1
+  for (const pass of ['white', 'black'] as const) {
+    for (const k of keys.list) {
+      const black = isBlack(k.note)
+      if (black !== (pass === 'black')) continue
+      const x = k.x * cw
+      const width = k.width * cw
+      const height = black ? keyH * 0.6 : keyH
+      ctx.fillStyle = black ? theme.keyBlack : theme.keyWhite
+      ctx.fillRect(x, hitY, width, height)
+      const lit = sounding.get(k.note)
+      if (lit !== undefined) {
+        ctx.fillStyle = lit
+        ctx.fillRect(x, hitY, width, height)
+      }
+      ctx.strokeStyle = theme.keyBorder
+      ctx.strokeRect(Math.round(x) + 0.5, hitY + 0.5, Math.max(1, width - 1), height - 1)
+      const name = `C${Math.floor(k.note / 12) - 1}`
+      if (k.note % 12 === 0 && measure(name) <= width) {
+        ctx.fillStyle = theme.keyBlack
+        ctx.fillText(name, x + width / 2, h - STEP_2)
+      }
     }
   }
 }

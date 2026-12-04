@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { HistoryRun } from '../../../shared/history'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ProgressData, ProgressRow } from '../../../shared/history'
+import { dayOf } from '../../../shared/progress'
 import type { SongSummary } from '../../../shared/songs'
 import Progress from './Progress'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -10,31 +11,29 @@ import Progress from './Progress'
 const DAY = 24 * 60 * 60 * 1000
 // Local noon today, so "the last 7 days" holds in any time zone the tests run in.
 const TODAY = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate(), 12).getTime()
+const dayAgo = (n: number): string => dayOf(TODAY - n * DAY)
 
 let root: Root
 let host: HTMLElement
-let runs: HistoryRun[]
+let rows: ProgressRow[]
+let firstDays: ProgressData['firstDays'] | undefined
 let songs: SongSummary[]
-let runsFail: boolean
+let progressFail: boolean
 let songsFail: boolean
-let listCalls: unknown[][]
+let progressCalls: unknown[][]
+let listRunsCalls: number
 
-function run(daysAgo: number, pitch: number, timing: number | undefined, songId = 's1'): HistoryRun {
-  const score: Record<string, unknown> = {
-    pitchPercent: pitch,
-    total: 10,
-    hit: pitch / 10
-  }
-  if (timing !== undefined) score.timingPercent = timing
-  const at = TODAY - daysAgo * DAY
+function row(daysAgo: number, pitch: number, timing: number | undefined, extra: Partial<ProgressRow> = {}): ProgressRow {
   return {
-    id: at + pitch,
-    songId,
+    songId: 's1',
+    day: dayAgo(daysAgo),
     mode: 'watch',
     hands: 'both',
-    tempoPercent: 100,
-    at,
-    score
+    runs: 1,
+    bestPitch: pitch,
+    tempoOfBest: 100,
+    ...(timing === undefined ? {} : { bestTiming: timing }),
+    ...extra
   }
 }
 
@@ -42,17 +41,29 @@ function song(id: string, title: string): SongSummary {
   return { id, title, noteCount: 10, level: 'full', groupId: id, kind: 'midi' }
 }
 
+function data(): ProgressData {
+  const firsts = new Map<string, string>()
+  for (const r of rows) if (!firsts.has(r.songId) || r.day < firsts.get(r.songId)!) firsts.set(r.songId, r.day)
+  return { rows, firstDays: firstDays ?? [...firsts].map(([songId, day]) => ({ songId, day })) }
+}
+
 beforeEach(() => {
-  runs = []
+  rows = []
+  firstDays = undefined
   songs = [song('s1', 'Canon')]
-  runsFail = false
+  progressFail = false
   songsFail = false
-  listCalls = []
+  progressCalls = []
+  listRunsCalls = 0
   ;(window as unknown as { pianoLearner: unknown }).pianoLearner = {
     history: {
-      listRuns: (...args: unknown[]) => {
-        listCalls.push(args)
-        return runsFail ? Promise.reject(new Error('no')) : Promise.resolve(runs)
+      progress: (...args: unknown[]) => {
+        progressCalls.push(args)
+        return progressFail ? Promise.reject(new Error('no')) : Promise.resolve(data())
+      },
+      listRuns: () => {
+        listRunsCalls += 1
+        return Promise.resolve([])
       }
     },
     songs: {
@@ -78,104 +89,190 @@ async function show(): Promise<void> {
 const text = (): string => host.textContent ?? ''
 const button = (name: string): HTMLButtonElement | undefined =>
   [...host.querySelectorAll('button')].find((b) => (b.textContent ?? '') === name)
+const statuses = (): Element[] => [...host.querySelectorAll('[role="status"]')]
 
 describe('Progress screen', () => {
-  it('asks for the 500 latest runs of all songs', async () => {
+  it('asks the database for the counts with this computer\'s time zone offset, not for a capped list of runs', async () => {
     await show()
-    expect(listCalls).toEqual([[undefined, 500]])
+    expect(progressCalls).toEqual([[new Date().getTimezoneOffset()]])
+    expect(listRunsCalls).toBe(0)
   })
 
-  it('shows the plain empty message with a link to the library when there are no runs', async () => {
+  it('has exactly one status line in the page from the first render, while loading and after', async () => {
+    let finish: (value: ProgressData) => void = () => undefined
+    ;(window as unknown as { pianoLearner: { history: { progress: () => Promise<ProgressData> } } }).pianoLearner.history.progress = () =>
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    await act(async () => {
+      root.render(<Progress />)
+    })
+    expect(statuses()).toHaveLength(1)
+    expect(statuses()[0].textContent).toBe('Loading your progress…')
+    rows = [row(0, 80, 90)]
+    const status = statuses()[0]
+    await act(async () => finish(data()))
+    expect(statuses()).toHaveLength(1)
+    expect(statuses()[0]).toBe(status)
+    expect(statuses()[0].textContent).toBe('You practised on 1 of the last 7 days: 1 run.')
+  })
+
+  it('shows the plain empty message and no second button to the songs', async () => {
     await show()
     expect(host.querySelector('h1')?.textContent).toBe('Your progress')
-    expect(text()).toContain('No runs yet. Play a song in Play along or Learn and your runs show up here.')
-    expect(host.querySelector('main a[href="#/"]')).not.toBeNull()
+    expect(statuses()[0].textContent).toBe('No runs yet. Play a song to the end in Play along or Learn and it shows up here.')
+    const links = host.querySelectorAll('main a, main button')
+    expect(links).toHaveLength(1)
+    expect(links[0].textContent).toBe('Back to your songs')
     expect(host.querySelector('svg')).toBeNull()
   })
 
-  it('shows the week line and one card per song with the trend, the best and a chart', async () => {
-    runs = [run(0, 80, 90), run(0, 60, 50), run(2, 68, 70), run(10, 10, 20)]
+  it('shows the week line and one card per song with a section, a trend, the best with its speed and a short-labelled chart', async () => {
+    rows = [row(0, 80, 90, { runs: 2 }), row(2, 68, 70), row(10, 10, 20)]
+    firstDays = [{ songId: 's1', day: dayAgo(40) }]
     await show()
-    expect(text()).toContain('You practised on 2 of the last 7 days: 3 runs.')
+    // Days 0 and 2 are in the week (3 runs); the row 10 days ago is not.
+    expect(statuses()[0].textContent).toBe('You practised on 2 of the last 7 days: 3 runs.')
     const cards = host.querySelectorAll('li')
     expect(cards).toHaveLength(1)
     expect(cards[0].querySelector('h2')?.textContent).toBe('Canon')
-    expect(cards[0].textContent).toContain('Up 70 points since your first day.')
-    expect(cards[0].textContent).toContain('Best: 80% right')
-    const svg = cards[0].querySelector('svg') as SVGElement
+    // The true first day of the song, even when it is older than every row shown.
+    expect(cards[0].textContent).toContain('First practised')
+    const section = cards[0].querySelector('section') as HTMLElement
+    expect(section.querySelector('h3')?.textContent).toBe('Play along, both hands')
+    expect(section.getAttribute('aria-labelledby')).toBe(section.querySelector('h3')?.id)
+    expect(section.textContent).toContain('Up 70 points at 100% speed since your first days.')
+    expect(section.textContent).toContain('Most notes right: 80% at 100% speed')
+    const svg = section.querySelector('svg') as SVGElement
     expect(svg.getAttribute('role')).toBe('img')
-    expect(svg.getAttribute('aria-label')).toContain('Canon')
+    expect(svg.getAttribute('aria-label')).toBe('Most notes right per day: Canon, Play along, both hands.')
     expect(svg.querySelectorAll('circle')).toHaveLength(3)
     const labels = [...svg.querySelectorAll('text')].map((t) => t.textContent)
     expect(labels).toEqual(expect.arrayContaining(['0%', '50%', '100%']))
   })
 
-  it('has the numbers in a real table inside a details that starts closed', async () => {
-    runs = [run(0, 80, 90), run(0, 60, 50), run(2, 68, undefined)]
+  it('keeps Learn and Play along, and each hands choice, in their own sections', async () => {
+    rows = [
+      row(1, 70, 60),
+      row(0, 80, 70),
+      row(1, 90, undefined, { mode: 'learn' }),
+      row(0, 100, undefined, { mode: 'learn' }),
+      row(0, 50, 40, { hands: 'right' })
+    ]
     await show()
-    const details = host.querySelector('details') as HTMLDetailsElement
-    expect(details.open).toBe(false)
-    expect(details.querySelector('summary')?.textContent).toBe('Show the numbers')
-    const heads = [...details.querySelectorAll('thead th')].map((th) => th.textContent)
-    expect(heads).toEqual(['Day', 'Runs', 'Best right', 'Best on time'])
-    const rows = [...details.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent))
-    expect(rows).toHaveLength(2)
-    expect(rows[0]).toEqual(['1', '68%', 'Not measured'])
-    expect(rows[1]).toEqual(['2', '80%', '90%'])
+    const titles = [...host.querySelectorAll('li section h3')].map((h) => h.textContent)
+    expect(titles).toHaveLength(3)
+    expect(titles).toEqual(expect.arrayContaining(['Play along, both hands', 'Learn, both hands', 'Play along, right hand']))
+    expect(host.querySelectorAll('li section svg')).toHaveLength(3)
+    const learn = [...host.querySelectorAll('li section')].find((s) => s.querySelector('h3')?.textContent === 'Learn, both hands')!
+    expect(learn.textContent).toContain('Most notes right: 100% at 100% speed')
+    expect(learn.textContent).not.toContain('Play along')
   })
 
-  it('says not enough days for a song played on one day', async () => {
-    runs = [run(1, 50, undefined)]
+  it('does not say Down when the speed went up', async () => {
+    rows = [
+      row(3, 90, 80, { tempoOfBest: 60 }),
+      row(2, 92, 80, { tempoOfBest: 60 }),
+      row(1, 70, 60, { tempoOfBest: 80 }),
+      row(0, 75, 60, { tempoOfBest: 80 })
+    ]
+    await show()
+    expect(text()).toContain('Up from 60% to 80% speed.')
+    expect(text()).not.toContain('Down')
+  })
+
+  it('has the numbers in a real table inside a details that starts closed, with the speed of each day', async () => {
+    rows = [row(2, 68, undefined, { runs: 1, tempoOfBest: 60 }), row(0, 80, 90, { runs: 2 }), row(1, 100, undefined, { mode: 'learn' })]
+    await show()
+    const sections = [...host.querySelectorAll('li section')]
+    const play = sections.find((s) => s.querySelector('h3')?.textContent === 'Play along, both hands')!
+    const details = play.querySelector('details') as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    expect(details.querySelector('summary')?.textContent).toBe('Show the numbers')
+    expect(details.querySelector('table')?.getAttribute('aria-label')).toBe('Numbers for Canon, Play along, both hands')
+    const heads = [...details.querySelectorAll('thead th')].map((th) => th.textContent)
+    expect(heads).toEqual(['Day', 'Speed', 'Runs', 'Most notes right', 'Most on time'])
+    const cells = [...details.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent))
+    expect(cells).toEqual([
+      ['60%', '1', '68%', 'Not measured'],
+      ['100%', '2', '80%', '90%']
+    ])
+    const learn = sections.find((s) => s.querySelector('h3')?.textContent === 'Learn, both hands')!
+    expect([...learn.querySelectorAll('tbody td')].map((td) => td.textContent)).toEqual(['100%', '1', '100%', 'Learn has no timing'])
+  })
+
+  it('says not enough days for a setup played on one day', async () => {
+    rows = [row(1, 50, undefined)]
     await show()
     expect(text()).toContain('Not enough days yet to see a trend.')
   })
 
   it('keeps the runs of a song that is no longer in the library', async () => {
-    runs = [run(0, 40, undefined, 'gone')]
+    rows = [row(0, 40, undefined, { songId: 'gone' })]
     await show()
-    expect(host.querySelector('li h2')?.textContent).toBe('A song that is gone')
+    expect(host.querySelector('li h2')?.textContent).toBe('A deleted song')
   })
 
   it('names the bundled sample, which the song list does not include', async () => {
-    runs = [run(0, 40, undefined, 'canon-opening')]
+    rows = [row(0, 40, undefined, { songId: 'canon-opening' })]
     await show()
     expect(host.querySelector('li h2')?.textContent).toBe('Canon in D (opening)')
   })
 
-  it('tells several gone songs apart with a number', async () => {
-    runs = [run(0, 40, undefined, 'gone-a'), run(1, 40, undefined, 'gone-b')]
+  it('tells several deleted songs apart with a number', async () => {
+    rows = [row(0, 40, undefined, { songId: 'gone-a' }), row(1, 40, undefined, { songId: 'gone-b' })]
     await show()
-    expect([...host.querySelectorAll('li h2')].map((h) => h.textContent)).toEqual(['A song that is gone (1)', 'A song that is gone (2)'])
+    expect([...host.querySelectorAll('li h2')].map((h) => h.textContent)).toEqual(['A deleted song (1)', 'A deleted song (2)'])
   })
 
-  it('lists the song of the most recent run first', async () => {
+  it('lists the song practised most recently first', async () => {
     songs = [song('s1', 'Canon'), song('s2', 'Ode')]
-    runs = [run(3, 50, undefined, 's1'), run(1, 50, undefined, 's2')]
+    rows = [row(3, 50, undefined, { songId: 's1' }), row(1, 50, undefined, { songId: 's2' })]
     await show()
     expect([...host.querySelectorAll('li h2')].map((h) => h.textContent)).toEqual(['Ode', 'Canon'])
   })
 
-  it('says what went wrong and tries again when the runs cannot be read', async () => {
-    runsFail = true
+  it('says what went wrong with the next step and tries again when the progress cannot be read', async () => {
+    progressFail = true
     await show()
-    expect(text()).toContain('Your runs could not be read.')
+    expect(statuses()).toHaveLength(1)
+    expect(statuses()[0].textContent).toBe('Your progress could not be read. Press Try again.')
     expect(button('Try again')).toBeDefined()
-    runsFail = false
-    runs = [run(0, 40, undefined)]
+    progressFail = false
+    rows = [row(0, 40, undefined)]
     await act(async () => button('Try again')!.click())
     expect(text()).not.toContain('could not be read')
+    expect(button('Try again')).toBeUndefined()
     expect(host.querySelector('li h2')?.textContent).toBe('Canon')
   })
 
-  it('says what went wrong when the songs cannot be read', async () => {
+  it('says what went wrong with the next step when the song names cannot be read', async () => {
     songsFail = true
     await show()
-    expect(text()).toContain('Your songs could not be read.')
+    expect(statuses()[0].textContent).toBe('Your song names could not be read. Press Try again.')
     expect(button('Try again')).toBeDefined()
   })
 
+  it('sets nothing when the screen is gone before the answer comes', async () => {
+    const complaint = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    let finish: (value: ProgressData) => void = () => undefined
+    ;(window as unknown as { pianoLearner: { history: { progress: () => Promise<ProgressData> } } }).pianoLearner.history.progress = () =>
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    await act(async () => {
+      root.render(<Progress />)
+    })
+    await act(async () => root.render(<div />))
+    rows = [row(0, 40, undefined)]
+    await act(async () => finish(data()))
+    expect(complaint).not.toHaveBeenCalled()
+    expect(host.querySelector('li')).toBeNull()
+    complaint.mockRestore()
+  })
+
   it('reaches every control by keyboard with no tabindex tricks, and each is a real link, button or summary', async () => {
-    runs = [run(0, 80, 90), run(2, 68, 70)]
+    rows = [row(0, 80, 90), row(2, 68, 70)]
     await show()
     const controls = host.querySelectorAll('a, button, summary')
     expect(controls.length).toBeGreaterThanOrEqual(2)

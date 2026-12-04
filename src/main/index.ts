@@ -11,8 +11,6 @@ import { createSimplifyRunner } from './claude/simplifyRunner'
 import {
   registerAudioIpc,
   registerHistoryIpc,
-  registerUpdatesIpc,
-  sendUpdateStatus,
   registerScannerIpc,
   registerScansIpc,
   registerSettingsIpc,
@@ -24,6 +22,7 @@ import {
 } from './ipc'
 import { autoUpdater } from 'electron-updater'
 import { createUpdater, type Updater } from './updater'
+import { registerUpdatesIpc, sendUpdateStatus } from './updatesIpc'
 import { openHistoryDb, type HistoryDb } from './historyDb'
 import { runImportInWorker } from './import/runInWorker'
 import { loadSettings } from './settingsStore'

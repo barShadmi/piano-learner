@@ -6,3 +6,8 @@
 - Perf: record 10 s of Play along frame times with hands on; move addRun off the main thread if it ever shows up.
 - Words: the Updates box lives on the screen called "Sound"; consider renaming it "Sound and settings".
 - Stopped runs are not saved (Play now says so); saving part-way runs is a possible later change.
+- TODO (release): pin every third-party action in `.github/workflows/release.yml` and `ci.yml` to a full commit SHA with the tag in a comment (`gh api repos/<owner>/<repo>/git/ref/tags/<tag> --jq .object.sha`, dereference annotated tags via `git/tags/<sha>`). Not done: no GitHub API access in the session that fixed group D.
+- TODO (release): add `sha256sum -c` of the Steinberg ASIO SDK zip in `ci.yml` and `release.yml` once its SHA-256 is known (download it on a PC with internet access and run `sha256sum asiosdk.zip`). Not done: the proxy blocked www.steinberg.net.
+- Replay: an early/late press takes its hand from pitch (below C4 = left), not from the song note it matches.
+- Day buckets in the Progress SQL use one time-zone offset for all days (an hour off around a daylight-saving change).
+- Release hardening: pin third-party actions by commit SHA; check the ASIO SDK zip against a SHA-256 (neither could be done from this sandbox).

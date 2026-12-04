@@ -30,6 +30,29 @@ export interface HistoryRun {
 /** `detailDropped` is true when a detail was sent but could not be kept (too big or damaged); a run saved before replays has neither. */
 export type HistoryRunDetail = HistoryRun & { detail?: RunDetail; detailDropped?: true }
 
+/**
+ * What the Progress screen reads: one row per song, local day, mode and hands, worked out by the database over every saved run
+ * (no cap). `bestTiming` is missing when no run of the row has timing (Learn has none). `tempoOfBest` is the speed, in percent,
+ * of the run with the most notes right (the faster one when two tie).
+ */
+export interface ProgressRow {
+  songId: string
+  /** YYYY-MM-DD in the local time zone of the offset that was asked for. */
+  day: string
+  mode: string
+  hands: string
+  runs: number
+  bestPitch: number
+  bestTiming?: number
+  tempoOfBest: number
+}
+
+/** `firstDays` holds each song's first practice day over all its saved runs, whatever the mode. */
+export interface ProgressData {
+  rows: ProgressRow[]
+  firstDays: { songId: string; day: string }[]
+}
+
 /** Every saved setting, key to text. */
 export type StorageSnapshot = Record<string, string>
 

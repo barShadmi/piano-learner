@@ -190,3 +190,79 @@ describe('handPoses: no notes', () => {
     expect(handPoses([...a].reverse(), 1)).toEqual(handPoses(a, 1))
   })
 })
+
+describe('handPoses: in-between fingers never share a key when a free key exists', () => {
+  // The teacher saw fingers 4 and 3 on the same key near A2 with no crossing.
+  const cases: [string, NoteTiming[]][] = [
+    ['left hand, 5 on A2 and 2 on D3', [note('left', 45, 5, 1, 2), note('left', 50, 2, 1, 2)]],
+    ['left hand, 5 on E2 and 3 on A2', [note('left', 40, 5, 1, 2), note('left', 45, 3, 1, 2)]],
+    ['left hand, 5 on A2 and 1 on E3', [note('left', 45, 5, 1, 2), note('left', 52, 1, 1, 2)]],
+    ['right hand, a known finger lies beyond the gap', [note('right', 60, 1, 1, 2), note('right', 65, 4, 1, 2), note('right', 64, 5, 1, 2)]],
+    ['right hand, thumb and finger 5 only a third apart', [note('right', 60, 1, 1, 2), note('right', 64, 5, 1, 2)]]
+  ]
+  for (const [name, notes] of cases) {
+    it(name, () => {
+      const hand = notes[0].hand
+      const p = pitchesOf(handPoses(notes, 1)[hand])
+      expect(new Set(p).size).toBe(5)
+    })
+  }
+
+  it('holds for many random fingerings: an in-between finger has its own key when the gap has room', () => {
+    let seed = 7
+    const rnd = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return seed % n
+    }
+    for (let round = 0; round < 400; round++) {
+      const hand: Hand = rnd(2) === 0 ? 'right' : 'left'
+      const known = new Map<Finger, number>()
+      const count = 2 + rnd(3)
+      while (known.size < count) known.set((1 + rnd(5)) as Finger, 40 + rnd(24))
+      const taken = new Set(known.values())
+      if (taken.size < known.size) continue
+      const notes = [...known].map(([f, pitch]) => note(hand, pitch, f, 1, 2))
+      const got = handPoses(notes, 1)[hand]!
+      const ks = [...known.keys()].sort((x, y) => x - y)
+      for (let i = 0; i + 1 < ks.length; i++) {
+        const [a, b] = [ks[i], ks[i + 1]]
+        if (b - a < 2) continue
+        const [pa, pb] = [known.get(a as Finger)!, known.get(b as Finger)!]
+        const [lo, hi] = pa < pb ? [pa, pb] : [pb, pa]
+        let free = 0
+        for (let k = lo + 1; k < hi; k++) if (!taken.has(k)) free++
+        if (free < b - a - 1) continue
+        const mine = got.fingers.filter((f) => f.finger > a && f.finger < b).map((f) => f.pitch)
+        const all = got.fingers.map((f) => f.pitch)
+        expect(new Set(mine).size, `${hand} ${JSON.stringify([...known])}`).toBe(mine.length)
+        for (const m of mine) expect(all.filter((x) => x === m).length, `${hand} ${JSON.stringify([...known])}`).toBe(1)
+      }
+    }
+  })
+})
+
+describe('handPoses: only the window of a long song is looked at', () => {
+  it('reads a handful of notes, not the whole song, once the song has been seen', () => {
+    const song: NoteTiming[] = []
+    for (let i = 0; i < 20000; i++) song.push(note(i % 2 ? 'left' : 'right', 48 + (i % 24), ((i % 5) + 1) as Finger, i * 0.25, i * 0.25 + 0.5))
+    let reads = 0
+    const watched = new Proxy(song, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads++
+        return Reflect.get(target, key, receiver)
+      }
+    })
+    const first = handPoses(watched, 2500)
+    reads = 0
+    const again = handPoses(watched, 2500.1)
+    expect(again.right).toBeDefined()
+    expect(first.right).toBeDefined()
+    expect(reads).toBeLessThan(200)
+  })
+
+  it('still finds a long note that began a long time ago', () => {
+    const notes = [note('right', 60, 1, 0, 100), ...Array.from({ length: 50 }, (_, i) => note('left', 48, 5, 10 + i, 10.5 + i))]
+    expect(handPoses(notes, 60).right?.fingers[0].pitch).toBe(60)
+    expect(handPoses(notes, 60).right?.resting).toBe(false)
+  })
+})

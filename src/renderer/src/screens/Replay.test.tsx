@@ -5,7 +5,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HistoryRunDetail, RunDetail } from '../../../shared/history'
-import { OLD_RUN_WORDS } from '../../../shared/replay'
+import { MARK_GLYPH, OLD_RUN_WORDS } from '../../../shared/replay'
 import type { Song } from '../../../shared/song'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import { songNotesInSeconds } from '../../../shared/songTime'
@@ -141,9 +141,10 @@ describe('Replay: a saved run', () => {
     await show()
     const items = markButtons().map((b) => b.textContent ?? '')
     expect(items.some((t) => t.includes('You did not play'))).toBe(true)
-    expect(items.some((t) => /was late by 0\.3 s\./.test(t))).toBe(true)
-    expect(items.some((t) => /was early by 0\.25 s\./.test(t))).toBe(true)
-    expect(items.some((t) => t.includes('You played D4, the song had no D4 here.'))).toBe(true)
+    expect(items.some((t) => /was late by 0\.3 seconds\./.test(t))).toBe(true)
+    expect(items.some((t) => /was early by 0\.25 seconds\./.test(t))).toBe(true)
+    expect(items.some((t) => /You played D4(;| where| too| before)/.test(t))).toBe(true)
+    expect(items.some((t) => t.includes('the song had no'))).toBe(false)
     expect(items).toHaveLength(4)
     expect(text()).toContain('1 note missed, 1 early, 1 late, 1 wrong key.')
   })
@@ -166,7 +167,51 @@ describe('Replay: a saved run', () => {
   it('starts at 0:00 and the slider says the time as words', async () => {
     await show()
     expect(slider().getAttribute('aria-valuetext')).toMatch(/^0:00 of \d+:\d\d$/)
-    expect(slider().getAttribute('aria-label')).toBe('Time')
+    expect(slider().getAttribute('aria-label')).toBe('Replay time')
+  })
+
+  it('uses the same shapes in the list as in the lanes: a dashed box, arrows and a cross', async () => {
+    await show()
+    const glyph = (kind: string): Element | null => host.querySelector(`[data-mark-list] [data-glyph="${kind}"]`)
+    expect(glyph('missed')).not.toBeNull()
+    expect(glyph('early')?.textContent).toBe(MARK_GLYPH.early)
+    expect(glyph('late')?.textContent).toBe(MARK_GLYPH.late)
+    expect(glyph('wrong')?.textContent).toBe(MARK_GLYPH.wrong)
+  })
+
+  it('names every shape in the legend, in words, and no longer says "Bar"', async () => {
+    await show()
+    const legend = host.querySelector('[data-legend]')?.textContent ?? ''
+    for (const word of ['Dashed box', 'missed', 'wrong key', 'early', 'late', 'Number = finger']) expect(legend).toContain(word)
+    expect(legend).toContain(MARK_GLYPH.early)
+    expect(legend).toContain(MARK_GLYPH.late)
+    expect(legend).not.toContain('Bar =')
+  })
+
+  it('has a visible "Replay speed" label and the buttons "Normal" and "Half speed"', async () => {
+    await show()
+    const labelId = host.querySelector('[role="group"]')?.getAttribute('aria-labelledby')
+    expect(labelId).toBeTruthy()
+    expect(document.getElementById(labelId!)?.textContent).toBe('Replay speed')
+    expect(button('Normal').getAttribute('aria-pressed')).toBe('true')
+    expect(button('Half speed').getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('makes the Back link a secondary button', async () => {
+    await show()
+    expect(host.querySelector('a[href="#/"]')?.className).toContain('button-secondary')
+  })
+
+  it('says a jump to a mistake in the status line, and has one status line from the first moment', async () => {
+    await show()
+    expect(host.querySelector('p[role="status"]')?.textContent).toBe('')
+    expect(host.querySelectorAll('p[role="status"]')).toHaveLength(1)
+    expect(host.querySelector('h1 + p[role="status"]')).not.toBeNull()
+    await act(async () => markButtons()[0]!.click())
+    expect(host.querySelector('p[role="status"]')?.textContent).toMatch(/^Moved to 0:0\d of \d+:\d\d$/)
+    // Moving the slider by hand makes that sentence old: it goes.
+    await press('ArrowRight')
+    expect(host.querySelector('p[role="status"]')?.textContent).toBe('')
   })
 
   it('the slider moves with the arrow keys, Page keys, Home and End', async () => {
@@ -184,7 +229,7 @@ describe('Replay: a saved run', () => {
     expect(slider().getAttribute('aria-valuetext')).toMatch(/^0:00 of /)
   })
 
-  it('Play moves the time on, Pause stops it, and 50% moves it half as fast', async () => {
+  it('Play moves the time on, Pause stops it, and Half speed moves it half as fast', async () => {
     await show()
     expect(button('Play').getAttribute('aria-pressed')).toBeNull()
     await act(async () => button('Play').click())
@@ -201,9 +246,9 @@ describe('Replay: a saved run', () => {
     expect(slider().value).toBe(at)
 
     await press('Home')
-    await act(async () => button('50%').click())
-    expect(button('50%').getAttribute('aria-pressed')).toBe('true')
-    expect(button('100%').getAttribute('aria-pressed')).toBe('false')
+    await act(async () => button('Half speed').click())
+    expect(button('Half speed').getAttribute('aria-pressed')).toBe('true')
+    expect(button('Normal').getAttribute('aria-pressed')).toBe('false')
     await act(async () => button('Play').click())
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000)
@@ -238,7 +283,7 @@ describe('Replay: when there is nothing to show', () => {
   it('says a run whose detail could not be kept has no replay, and not that it is old', async () => {
     run = makeRun(undefined, { detailDropped: true })
     await show()
-    expect(text()).toContain('The details of this run could not be kept, so there is no replay.')
+    expect(text()).toContain('This run has no replay. Its notes were too many, or damaged, to save.')
     expect(text()).not.toContain(OLD_RUN_WORDS)
     expect(lanes.props).toHaveLength(0)
   })
@@ -267,7 +312,7 @@ describe('Replay: when there is nothing to show', () => {
     run = makeRun(MIXED, { songId: '11111111-1111-4111-8111-111111111111' })
     songReply = { ok: false, error: 'No such song.' }
     await show()
-    expect(text()).toContain('The song of this run is no longer in your library.')
+    expect(text()).toContain("This song is no longer in your songs, so it can't be replayed.")
     expect(host.querySelector('a[href="#/"]')).not.toBeNull()
   })
 

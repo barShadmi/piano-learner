@@ -157,3 +157,21 @@
   text-align: left;
   border-bottom: 1px solid var(--border);
 }
+
+.first {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-md);
+  color: var(--text-muted);
+}
+
+.setup {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.setupTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+  color: var(--text);
+}

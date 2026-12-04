@@ -51,8 +51,8 @@ let midiListeners: Array<(events: MidiEvent[]) => void>
 let playCalls: Array<[unknown, number, { startMs: number; endMs: number } | undefined]>
 let stopCalls: number
 let addRunCalls: Array<{ songId: string; mode: string; detail?: { notes: Array<{ id: string; s: string }>; wrong: Array<{ p: number; t: number }> } }>
-let addRunReply: boolean
-let savedRuns: Array<{ id: number }>
+let addRunReply: number | undefined
+let listRunsCalls: number
 
 beforeEach(async () => {
   vi.useFakeTimers()
@@ -61,15 +61,18 @@ beforeEach(async () => {
   playCalls = []
   stopCalls = 0
   addRunCalls = []
-  addRunReply = true
-  savedRuns = [{ id: 7 }]
+  addRunReply = 7
+  listRunsCalls = 0
   ;(window as unknown as { pianoLearner: unknown }).pianoLearner = {
     history: {
       addRun: (run: (typeof addRunCalls)[number]) => {
         addRunCalls.push(run)
         return Promise.resolve(addRunReply)
       },
-      listRuns: () => Promise.resolve(savedRuns)
+      listRuns: () => {
+        listRunsCalls++
+        return Promise.resolve([{ id: 99 }])
+      }
     },
     midi: {
       status: () => Promise.resolve({ ok: true, status: { connected: true, portName: 'Yamaha P-121' } }),
@@ -713,6 +716,8 @@ describe('Play: the score at the end of a run', () => {
     await endAfterWrongKey()
     const link = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Replay this run')
     expect(link?.getAttribute('href')).toBe('#/replay/7')
+    // The id comes from the save itself, not from asking the history for the newest run.
+    expect(listRunsCalls).toBe(0)
   })
 
   it('in the sheet layouts the replay link is beside the title, not in the narrow result row', async () => {
@@ -727,7 +732,7 @@ describe('Play: the score at the end of a run', () => {
   })
 
   it('offers no replay link when the run was not saved', async () => {
-    addRunReply = false
+    addRunReply = undefined
     await showPlay()
     await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
@@ -1406,6 +1411,50 @@ describe('Play: the score at the end of a run', () => {
     expect(text()).not.toContain('Best run')
     await click(buttonNamed(/^Learn/))
     expect(text()).not.toContain('Best Play along run')
+  })
+})
+
+describe('Play: Restart song in the middle of a run', () => {
+  const NOT_SAVED = 'This run was not finished, so it is not saved.'
+  const statusText = (): string => [...host.querySelectorAll('[role="status"]')].map((el) => el.textContent).join(' | ')
+
+  it('says in the status line that a run stopped part-way is not saved', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await press(100)
+    await click(buttonNamed('Restart song'))
+    expect(statusText()).toContain(NOT_SAVED)
+  })
+
+  it('says it for Learn too, and clears when a new run starts', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await click(buttonNamed('Restart song'))
+    expect(statusText()).toContain(NOT_SAVED)
+    await click(buttonNamed(/Play along$/))
+    expect(statusText()).not.toContain(NOT_SAVED)
+  })
+
+  it('says it after Pause too, because the run is still part-way', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await click(buttonNamed('Pause'))
+    await click(buttonNamed('Restart song'))
+    expect(statusText()).toContain(NOT_SAVED)
+  })
+
+  it('says nothing when no run was going: not started, Listen, or a run that already finished', async () => {
+    await showPlay()
+    await click(buttonNamed('Restart song'))
+    expect(statusText()).not.toContain(NOT_SAVED)
+    await click(buttonNamed('Listen'))
+    await click(buttonNamed('Restart song'))
+    expect(statusText()).not.toContain(NOT_SAVED)
+    await click(buttonNamed(/Play along$/))
+    await press(100)
+    await act(async () => falling.props!.onEnd())
+    await click(buttonNamed('Restart song'))
+    expect(statusText()).not.toContain(NOT_SAVED)
   })
 })
 

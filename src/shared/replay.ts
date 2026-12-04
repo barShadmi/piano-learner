@@ -28,7 +28,10 @@ export interface LaneNote {
   startS: number
   endS: number
   finger?: Finger
+  /** True for a real wrong key: the lane draws it with a cross. */
   wrong?: boolean
+  /** For a key that is not one of the song's notes: what it was (wrong key, or a key of a note that came early or late). */
+  press?: Mark['kind']
 }
 
 /** One mistake, placed in time, with a sentence for Bar. */
@@ -50,11 +53,54 @@ export interface Replay {
 export const OLD_RUN_WORDS = 'This run was saved before replays existed.'
 
 const WRONG_NOTE_S = 0.2
+// A wrong key of a pitch the song plays within this many seconds after it came early; within LATE_S after the note ended, late.
+const EARLY_S = 1
+const LATE_S = 0.5
+// A wrong key names the note the song wanted when one of the same hand is this near (seconds).
+const NEAR_S = 0.5
+
+/** The word for each kind of mark, in the lanes, the list and the legend. */
+export const MARK_WORDS: Record<Mark['kind'], string> = { missed: 'Missed', early: 'Early', late: 'Late', wrong: 'Wrong key' }
+/** The one shape for each kind: a dashed box (missed, drawn as a box and so not a character), a left arrow (early), a right arrow (late), a cross (wrong key). */
+export const MARK_GLYPH: Record<Exclude<Mark['kind'], 'missed'>, string> = { early: '◂', late: '▸', wrong: '✕' }
 
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
-// A time as short words: 0.15 s, 0.2 s.
-const secondsWords = (s: number): string => `${Number(Math.abs(s).toFixed(2))} s`
+// A time in words: 0.15 seconds, 1 second.
+const secondsWords = (s: number): string => {
+  const value = Number(Math.abs(s).toFixed(2))
+  return `${value} ${value === 1 ? 'second' : 'seconds'}`
+}
+
+/** What Bar's wrong key was, from the song's notes (in song seconds): early or late for a note of that pitch, else wrong. */
+function wrongKeyMark(timed: readonly { pitch: number; hand: Hand; startS: number; endS: number }[], pitch: number, t: number): { kind: Mark['kind']; words: string } {
+  const name = noteName(pitch)
+  let early = false
+  let late = false
+  for (const n of timed) {
+    if (n.pitch !== pitch) continue
+    if (n.startS > t && n.startS - t <= EARLY_S) early = true
+    else if (n.startS <= t && t - n.endS <= LATE_S) late = true
+  }
+  if (t < 0) return { kind: early ? 'early' : 'wrong', words: `You played ${name} before the song started.` }
+  if (early) return { kind: 'early', words: `You played ${name} too early.` }
+  if (late) return { kind: 'late', words: `You played ${name} too late.` }
+  const hand: Hand = pitch < 60 ? 'left' : 'right'
+  let wanted: { pitch: number } | undefined
+  let nearest = NEAR_S
+  for (const n of timed) {
+    if (n.hand !== hand) continue
+    const gap = t < n.startS ? n.startS - t : t > n.endS ? t - n.endS : 0
+    if (gap <= nearest) {
+      nearest = gap
+      wanted = n
+    }
+  }
+  return {
+    kind: 'wrong',
+    words: wanted === undefined ? `You played ${name} where the song has a rest.` : `You played ${name}; the song wanted ${noteName(wanted.pitch)} here.`
+  }
+}
 
 /**
  * The two lanes of a replay and the mistakes between them. Times are in real seconds at the run's tempo (the song's
@@ -104,9 +150,11 @@ export function buildReplay(song: Song, detail: RunDetail | undefined, tempoPerc
   wrong.forEach((w, i) => {
     if (typeof w !== 'object' || w === null || !isNumber(w.p) || !isNumber(w.t)) return
     const startS = at(w.t)
-    played.push({ id: `wrong-${i}`, pitch: w.p, hand: w.p < 60 ? 'left' : 'right', startS, endS: startS + WRONG_NOTE_S, wrong: true })
-    const name = noteName(w.p)
-    marks.push({ kind: 'wrong', atS: startS, pitch: w.p, words: `You played ${name}, the song had no ${name} here.` })
+    const said = wrongKeyMark(timed, w.p, w.t)
+    const press: LaneNote = { id: `wrong-${i}`, pitch: w.p, hand: w.p < 60 ? 'left' : 'right', startS, endS: startS + WRONG_NOTE_S, press: said.kind }
+    if (said.kind === 'wrong') press.wrong = true
+    played.push(press)
+    marks.push({ kind: said.kind, atS: startS, pitch: w.p, words: said.words })
   })
 
   played.sort((a, b) => a.startS - b.startS || a.pitch - b.pitch)

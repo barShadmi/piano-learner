@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RunDetail } from './history'
 import type { NoteResult, WrongPress } from './matching'
-import { buildReplay, detailFromMatcher, OLD_RUN_WORDS, summaryWords, type Mark } from './replay'
+import { buildReplay, detailFromMatcher, MARK_GLYPH, MARK_WORDS, OLD_RUN_WORDS, summaryWords, type Mark } from './replay'
 import type { Note, Song } from './song/types'
 
 describe('detailFromMatcher', () => {
@@ -80,14 +80,14 @@ describe('buildReplay', () => {
   })
 
   it('makes each wrong press a short 0.2 s played note marked wrong', () => {
-    const { lanes } = buildReplay(song, { notes: [], wrong: [{ p: 62, t: 1.25 }] }, 100)
+    const { lanes } = buildReplay(song, { notes: [], wrong: [{ p: 65, t: 1.25 }] }, 100)
     expect(lanes.played).toHaveLength(1)
-    expect(lanes.played[0]).toMatchObject({ pitch: 62, startS: 1.25, wrong: true })
+    expect(lanes.played[0]).toMatchObject({ pitch: 65, startS: 1.25, wrong: true, press: 'wrong' })
     expect(lanes.played[0].endS).toBeCloseTo(1.45, 6)
   })
 
   it('stretches every time to the run tempo: half speed doubles the seconds', () => {
-    const detail: RunDetail = { notes: [{ id: 'a', s: 'hit', d: 0.2 }], wrong: [{ p: 62, t: 1 }] }
+    const detail: RunDetail = { notes: [{ id: 'a', s: 'hit', d: 0.2 }], wrong: [{ p: 65, t: 1 }] }
     const { lanes, durationS } = buildReplay(song, detail, 50)
     expect(lanes.correct[1]).toMatchObject({ startS: 1, endS: 2 })
     expect(lanes.played.find((n) => n.id === 'a')).toMatchObject({ startS: 0.4, endS: 1.4 })
@@ -109,14 +109,14 @@ describe('buildReplay', () => {
         { id: 'c', s: 'missed' },
         { id: 'd', s: 'hit', d: 0.05 }
       ],
-      wrong: [{ p: 62, t: 1.2 }]
+      wrong: [{ p: 65, t: 1.2 }]
     }
     const { marks } = buildReplay(song, detail, 100)
     expect(marks).toEqual([
-      { kind: 'early', atS: 0, pitch: 64, noteId: 'a', words: 'E4 was early by 0.15 s.' },
-      { kind: 'late', atS: 0.5, pitch: 62, noteId: 'b', words: 'D4 was late by 0.2 s.' },
+      { kind: 'early', atS: 0, pitch: 64, noteId: 'a', words: 'E4 was early by 0.15 seconds.' },
+      { kind: 'late', atS: 0.5, pitch: 62, noteId: 'b', words: 'D4 was late by 0.2 seconds.' },
       { kind: 'missed', atS: 1, pitch: 60, noteId: 'c', words: 'You did not play C4 here.' },
-      { kind: 'wrong', atS: 1.2, pitch: 62, words: 'You played D4, the song had no D4 here.' }
+      { kind: 'wrong', atS: 1.2, pitch: 65, words: 'You played F4; the song wanted D4 here.' }
     ])
   })
 
@@ -144,6 +144,63 @@ describe('buildReplay', () => {
     const bad = { notes: [null, { id: 5 }, { id: 'a', s: 'hit', d: 'x' }], wrong: [null, { p: 'x', t: 1 }] } as unknown as RunDetail
     expect(() => buildReplay(song, bad, 100)).not.toThrow()
     expect(() => buildReplay(song, { notes: 3, wrong: 4 } as unknown as RunDetail, 100)).not.toThrow()
+  })
+})
+
+describe('buildReplay: words for a wrong key', () => {
+  const wrongMark = (p: number, t: number, tempo = 100) => buildReplay(song, { notes: [], wrong: [{ p, t }] }, tempo).marks[0]!
+  it('says a key of a note that comes within a second was too early, not wrong', () => {
+    // D4 (62) is in the song from 0.5 s: a press of it at 0.2 s came early.
+    expect(wrongMark(62, 0.2)).toMatchObject({ kind: 'early', words: 'You played D4 too early.' })
+    expect(wrongMark(62, -0.3)).toMatchObject({ kind: 'early', words: 'You played D4 before the song started.' })
+  })
+  it('says a key of a note that has only just gone by was too late', () => {
+    expect(wrongMark(62, 1.3)).toMatchObject({ kind: 'late', words: 'You played D4 too late.' })
+  })
+  it('says before the song started for any key at a time under 0, and 0:00 is not the only clue', () => {
+    expect(wrongMark(65, -0.5)).toMatchObject({ kind: 'wrong', words: 'You played F4 before the song started.' })
+  })
+  it('names the note the song wanted when it is the same hand within half a second', () => {
+    expect(wrongMark(65, 0.1).words).toBe('You played F4; the song wanted E4 here.')
+    expect(wrongMark(59, 1.2).words).toBe('You played B3; the song wanted C4 here.')
+  })
+  it('says a rest when no note of that hand is near', () => {
+    expect(wrongMark(70, 5)).toMatchObject({ kind: 'wrong', words: 'You played A♯4 where the song has a rest.' })
+  })
+  it('judges in the song seconds, so half speed finds the same note', () => {
+    expect(wrongMark(62, 0.4, 50)).toMatchObject({ kind: 'early', words: 'You played D4 too early.' })
+  })
+  it('writes seconds in full and one second in the singular', () => {
+    const detail: RunDetail = { notes: [{ id: 'a', s: 'hit', d: 1 }, { id: 'b', s: 'hit', d: -0.3 }], wrong: [] }
+    expect(buildReplay(song, detail, 100).marks.map((m) => m.words)).toEqual(['E4 was late by 1 second.', 'D4 was early by 0.3 seconds.'])
+  })
+})
+
+describe('buildReplay: an early or late press is a played note, not a wrong key', () => {
+  const played = (p: number, t: number) => buildReplay(song, { notes: [], wrong: [{ p, t }] }, 100).lanes.played[0]!
+  it('draws an early press as a normal played note carrying the early kind, with no cross', () => {
+    expect(played(62, 0.2)).toMatchObject({ pitch: 62, press: 'early' })
+    expect(played(62, 0.2).wrong).toBeUndefined()
+  })
+  it('draws a late press the same way with the late kind', () => {
+    expect(played(62, 1.3)).toMatchObject({ press: 'late' })
+    expect(played(62, 1.3).wrong).toBeUndefined()
+  })
+  it('keeps the cross for a real wrong key only', () => {
+    expect(played(70, 5)).toMatchObject({ press: 'wrong', wrong: true })
+  })
+  it('agrees with the mark of the same press', () => {
+    for (const [p, t] of [[62, 0.2], [62, 1.3], [70, 5]] as const) {
+      const r = buildReplay(song, { notes: [], wrong: [{ p, t }] }, 100)
+      expect(r.lanes.played[0]!.press).toBe(r.marks[0]!.kind)
+    }
+  })
+})
+
+describe('the shapes of the marks', () => {
+  it('has one word and one glyph for each kind, the same everywhere', () => {
+    expect(MARK_WORDS).toEqual({ missed: 'Missed', early: 'Early', late: 'Late', wrong: 'Wrong key' })
+    expect(MARK_GLYPH).toEqual({ early: '◂', late: '▸', wrong: '✕' })
   })
 })
 

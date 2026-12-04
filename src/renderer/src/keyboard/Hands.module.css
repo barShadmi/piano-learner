@@ -5,27 +5,34 @@
   inset: 0;
   z-index: 2;
   pointer-events: none;
+  /* A drawn range shows only some keys: a hand beside it is cut off at the board's edge. */
+  overflow: hidden;
 }
 
-.svg {
-  display: block;
-  width: 100%;
-  height: 100%;
+/* A hand is a box over the whole strip; its palm and fingertips are small svgs placed at their own corner. */
+.hand {
+  position: absolute;
+  inset: 0;
+}
+
+.part {
+  position: absolute;
   overflow: visible;
+  will-change: transform;
 }
 
-/* Hands move with transform and opacity only. Without the glide (reduced motion) they jump to the next place. */
+/* Hands move with transform and opacity only, each part on its own element. Without the glide (reduced motion) they jump to the next place. */
 .part,
 .hand {
   transition: none;
 }
 
 .hands[data-glide='true'] .part {
-  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition: transform var(--dur-fast) var(--ease);
 }
 
 .hands[data-glide='true'] .hand {
-  transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition: opacity var(--dur-fast) var(--ease);
 }
 
 /* A resting hand, and the hand that is not practised, are dim. Both keep their R or L letter. */
@@ -36,10 +43,12 @@
 
 .right {
   --hand: var(--hand-right);
+  --hand-soft: var(--hand-right-soft);
 }
 
 .left {
   --hand: var(--hand-left);
+  --hand-soft: var(--hand-left-soft);
 }
 
 /* Mostly outline, with a light fill, so a lit key and its letter show through. The hand colour is the wide outline;
@@ -49,7 +58,14 @@
   fill: var(--hand);
   fill-opacity: 0.2;
   stroke: var(--hand);
-  stroke-width: 3px;
+  stroke-width: 2px;
+}
+
+/* The dark theme's hand colours are light, like its keys, so the outline there takes the dark soft colour (3:1 on the keys);
+   the hand colour stays as the fill. */
+:global([data-theme='dark']) .palm,
+:global([data-theme='dark']) .tip {
+  stroke: var(--hand-soft);
 }
 
 .edge {
@@ -58,9 +74,14 @@
   stroke-width: 1px;
 }
 
-/* The finger that plays is drawn lower (set in the transform) and with a thicker, dark outline. The keys are light in both themes, so the dark key colour contrasts in both. */
+/* The finger that plays has a thicker, dark outline and a stronger fill. It does not drop: it would cover the letter of the lit key.
+   The keys are light in both themes, so the dark key colour contrasts in both. */
 .finger[data-pressed='true'] .edge {
-  stroke-width: var(--space-1);
+  stroke-width: 4px;
+}
+
+.finger[data-pressed='true'] .tip {
+  fill-opacity: 0.6;
 }
 
 /* The numbers and letters sit on the white keys, so they use the dark key colour in both themes. */

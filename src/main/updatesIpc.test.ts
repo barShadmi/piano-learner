@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { registerUpdatesIpc } from './ipc'
+import { registerUpdatesIpc } from './updatesIpc'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 
@@ -13,7 +13,8 @@ describe('updates ipc', () => {
   const updater = {
     getStatus: vi.fn(() => ({ status: { state: 'idle' as const }, packaged: false })),
     check: vi.fn(() => Promise.resolve()),
-    install: vi.fn()
+    install: vi.fn(),
+    setBusy: vi.fn()
   }
   beforeEach(() => {
     handlers.clear()
@@ -31,5 +32,13 @@ describe('updates ipc', () => {
   it('updates:install restarts into the update', async () => {
     await handlers.get('updates:install')!({})
     expect(updater.install).toHaveBeenCalledTimes(1)
+  })
+  it('updates:practising tells the updater whether a run is playing, and ignores anything else', async () => {
+    await handlers.get('updates:practising')!({}, true)
+    expect(updater.setBusy).toHaveBeenLastCalledWith(true)
+    await handlers.get('updates:practising')!({}, false)
+    expect(updater.setBusy).toHaveBeenLastCalledWith(false)
+    await handlers.get('updates:practising')!({}, 'yes')
+    expect(updater.setBusy).toHaveBeenCalledTimes(2)
   })
 })

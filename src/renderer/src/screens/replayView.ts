@@ -22,27 +22,65 @@ export function keyStepFor(key: string, nowS: number, totalS: number): number | 
   return by === undefined ? undefined : clamp(nowS + by, 0, totalS)
 }
 
+/** What the status line says after a jump to a time: "Moved to 0:02 of 0:19". */
+export function movedText(nowS: number, totalS: number): string {
+  return `Moved to ${sliderText(nowS, totalS)}`
+}
+
 /** The time to go to for a mark: one second before it, so Bar sees the note coming. */
 export function jumpTimeFor(markS: number, totalS: number): number {
   return clamp(markS - 1, 0, totalS)
 }
 
-/** The lowest and highest key the lanes show: every note, one key to spare, and at least an octave wide. Around middle C for no notes. */
+const LOWEST_KEY = 21
+const HIGHEST_KEY = 108
+
+/** The keys a lane shows: whole octaves, from the C at or under the lowest note to the B at or over the highest. Around middle C for no notes. */
 export function pitchSpan(notes: readonly { pitch: number }[]): { low: number; high: number } {
-  if (notes.length === 0) return { low: 53, high: 72 }
-  let low = 127
-  let high = 0
+  if (notes.length === 0) return { low: 48, high: 71 }
+  let low = HIGHEST_KEY
+  let high = LOWEST_KEY
   for (const n of notes) {
     low = Math.min(low, n.pitch)
     high = Math.max(high, n.pitch)
   }
-  low = Math.max(0, low - 1)
-  high = Math.min(127, high + 1)
-  while (high - low < 12) {
-    if (low > 0) low--
-    if (high - low < 12 && high < 127) high++
+  return { low: Math.max(LOWEST_KEY, Math.floor(low / 12) * 12), high: Math.min(HIGHEST_KEY, Math.floor(high / 12) * 12 + 11) }
+}
+
+const isWhite = (pitch: number): boolean => ![1, 3, 6, 8, 10].includes(pitch % 12)
+
+/** How many white keys are from `low` to `high`. A lane has one column for each, and a black key sits narrower on the line between two. */
+export function whiteKeyCount(low: number, high: number): number {
+  let count = 0
+  for (let p = low; p <= high; p++) if (isWhite(p)) count++
+  return count
+}
+
+/**
+ * The keys to draw in a lane `widthPx` wide: the span with one octave more each side (kept on the 88 keys) when every white
+ * key still gets 16 px, else the span as it is. `minWidthPx` is set only when even that cannot give 16 px: the lane then scrolls.
+ */
+export function fitSpan(span: { low: number; high: number }, widthPx: number): { low: number; high: number; minWidthPx: number | undefined } {
+  const padded = { low: Math.max(LOWEST_KEY, span.low - 12), high: Math.min(HIGHEST_KEY, span.high + 12) }
+  if (whiteKeyCount(padded.low, padded.high) * MIN_COLUMN_PX <= widthPx) return { ...padded, minWidthPx: undefined }
+  const need = whiteKeyCount(span.low, span.high) * MIN_COLUMN_PX
+  return { ...span, minWidthPx: need > widthPx ? need : undefined }
+}
+
+/** The index range [from, to) of the notes (sorted by start) that start from `fromS` up to `toS`, found by halving. */
+export function windowOf(notes: readonly { startS: number }[], fromS: number, toS: number): [number, number] {
+  const firstAfter = (limit: number, inclusive: boolean): number => {
+    let lo = 0
+    let hi = notes.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      const start = notes[mid]!.startS
+      if (inclusive ? start <= limit : start < limit) lo = mid + 1
+      else hi = mid
+    }
+    return lo
   }
-  return { low, high }
+  return [firstAfter(fromS, false), firstAfter(toS, true)]
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -63,7 +101,8 @@ export function runLine(run: { at: number; mode: string; hands: string; tempoPer
   return parts.join(' · ')
 }
 
-const MIN_NOTE_PX = 16
+/** The shortest a note is drawn, in pixels: tall enough for its label. */
+export const MIN_NOTE_PX = 16
 
 /**
  * Where a note is in a lane, top and bottom in pixels: its start is `pxPerS` above the hit line for each second still to
@@ -76,17 +115,61 @@ export function noteBox(startS: number, endS: number, nowS: number, hitY: number
   return bottom - top < MIN_NOTE_PX ? { top: Math.max(0, bottom - MIN_NOTE_PX), bottom } : { top, bottom }
 }
 
-/** The narrowest a key column of a lane may be, in pixels: wide enough for a hand letter. A wider span makes the lane scroll. */
+/** The narrowest a white key column of a lane may be, in pixels: wide enough for a hand letter. A wider span makes the lane scroll. */
 export const MIN_COLUMN_PX = 16
 
-/** The least width of a lane with `columns` keys. */
-export function laneMinWidth(columns: number): number {
-  return columns * MIN_COLUMN_PX
+/** Where a note is across the lane: exactly its key (white keys one column, black keys narrower), less a pixel at each side. */
+export function noteColumn(key: { x: number; width: number }, whitePx: number): { x: number; width: number } {
+  return { x: key.x * whitePx + 1, width: Math.max(2, key.width * whitePx - 2) }
 }
 
-/** Where a note is across the lane: exactly its key's column, less a pixel at each side. */
-export function noteColumn(pitch: number, lowPitch: number, columnPx: number): { x: number; width: number } {
-  return { x: (pitch - lowPitch) * columnPx + 1, width: Math.max(2, columnPx - 2) }
+/**
+ * The hand letter and finger of a note ("R2", "L"): inside the note when it is tall enough (16 px) and wide enough, the letter
+ * alone when only that fits, else beside the note so the hand is never told by colour alone. `widthOf` measures a text.
+ */
+export function noteLabel(
+  widthOf: (text: string) => number,
+  noteWidth: number,
+  noteHeight: number,
+  hand: 'left' | 'right',
+  finger: number | undefined
+): { where: 'inside' | 'beside'; text: string } {
+  const letter = hand === 'right' ? 'R' : 'L'
+  const full = `${letter}${finger ?? ''}`
+  if (noteHeight >= MIN_NOTE_PX) {
+    const fits = [full, letter].find((text) => widthOf(text) <= noteWidth)
+    if (fits !== undefined) return { where: 'inside', text: fits }
+  }
+  return { where: 'beside', text: full }
+}
+
+export interface Box {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+const CHIP_GAP = 4
+const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+/**
+ * Where a word chip goes beside a note: to its right, else to its left, else above it. Never over a box in `avoid`, never
+ * outside the lane and never higher than 4 px from its top. Undefined (no chip) when none of the three is free.
+ */
+export function placeChip(size: { w: number; h: number }, anchor: Box, bounds: { width: number; top: number; bottom: number }, avoid: readonly Box[]): { x: number; y: number } | undefined {
+  const sideY = Math.max(bounds.top, Math.min(anchor.y, bounds.bottom - size.h))
+  const tries = [
+    { x: anchor.x + anchor.w + CHIP_GAP, y: sideY },
+    { x: anchor.x - CHIP_GAP - size.w, y: sideY },
+    { x: anchor.x, y: anchor.y - size.h - CHIP_GAP }
+  ]
+  for (const at of tries) {
+    if (at.x < 0 || at.x + size.w > bounds.width || at.y < bounds.top || at.y + size.h > bounds.bottom) continue
+    const box = { x: at.x, y: at.y, w: size.w, h: size.h }
+    if (!avoid.some((other) => overlaps(box, other))) return at
+  }
+  return undefined
 }
 
 /** Puts every other lane at the scrolled lane's sideways place. A lane already there is not written, so the scroll events this causes end at once. */

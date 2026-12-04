@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { updateWords } from './updates'
 
 describe('updateWords', () => {
+  it('says nothing has been checked yet, and when the check happens', () => {
+    expect(updateWords({ state: 'notChecked' })).toBe('Not checked yet. The app looks for updates a few seconds after it starts.')
+  })
   it('says the newest version is installed when idle', () => {
     expect(updateWords({ state: 'idle' })).toBe('You have the newest version.')
   })
@@ -15,7 +18,7 @@ describe('updateWords', () => {
     expect(updateWords({ state: 'ready', version: '0.2.0' })).toBe('Version 0.2.0 is ready. Restart to use it.')
   })
   it('says plainly when the check failed', () => {
-    expect(updateWords({ state: 'error' })).toBe('Could not check for updates.')
+    expect(updateWords({ state: 'error' })).toBe('Could not check for updates. Check the internet connection, then press Check for updates.')
   })
   it('does not print "undefined" when the version is missing', () => {
     expect(updateWords({ state: 'downloading' })).toBe('Downloading the new version…')

@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { STORAGE_KEY_PREFIXES, type RunDetail } from '../shared/history'
 import { openHistoryDb, type HistoryDb } from './historyDb'
 
@@ -43,6 +43,15 @@ describe('historyDb', () => {
     expect(db.kvAll()).toEqual({ 'pianoLearner.a': 'x', 'pianoLearner.b': '2' })
     expect(db.kvRemove('pianoLearner.a')).toBe(true)
     expect(db.kvAll()).toEqual({ 'pianoLearner.b': '2' })
+  })
+
+  it('addRun answers the id of the new run, one more each time, and the id opens that run', () => {
+    db = openHistoryDb(file)
+    const first = db.addRun(good)
+    const second = db.addRun({ ...good, songId: 'other' })
+    expect(first).toBeGreaterThan(0)
+    expect(second).toBe((first as number) + 1)
+    expect(db.getRun(second as number)?.songId).toBe('other')
   })
 
   it('keeps values after closing and opening again', () => {
@@ -100,9 +109,9 @@ describe('historyDb', () => {
 
   it('lists runs newest first, filters by song and respects the limit', () => {
     db = openHistoryDb(file)
-    expect(db.addRun({ ...good, songId: 'a', tempoPercent: 50 })).toBe(true)
-    expect(db.addRun({ ...good, songId: 'b' })).toBe(true)
-    expect(db.addRun({ ...good, songId: 'a', tempoPercent: 75, score: { stars: 1 } })).toBe(true)
+    expect(db.addRun({ ...good, songId: 'a', tempoPercent: 50 })).toBeGreaterThan(0)
+    expect(db.addRun({ ...good, songId: 'b' })).toBeGreaterThan(0)
+    expect(db.addRun({ ...good, songId: 'a', tempoPercent: 75, score: { stars: 1 } })).toBeGreaterThan(0)
     const all = db.listRuns(undefined, 100)
     expect(all.map((r) => r.tempoPercent)).toEqual([75, 100, 50])
     const a = db.listRuns('a', 100)
@@ -140,10 +149,10 @@ describe('historyDb', () => {
       { ...good, score: 'x'.repeat(20000) },
       { ...good, score: undefined }
     ]
-    for (const run of bad) expect(db.addRun(run)).toBe(false)
+    for (const run of bad) expect(db.addRun(run)).toBeUndefined()
     expect(db.listRuns(undefined, 100)).toEqual([])
-    expect(db.addRun({ ...good, tempoPercent: 0 })).toBe(true)
-    expect(db.addRun({ ...good, tempoPercent: 400 })).toBe(true)
+    expect(db.addRun({ ...good, tempoPercent: 0 })).toBeGreaterThan(0)
+    expect(db.addRun({ ...good, tempoPercent: 400 })).toBeGreaterThan(0)
   })
 
   it('moves an unreadable file aside and starts a new database', () => {
@@ -198,7 +207,7 @@ describe('historyDb', () => {
     db = openHistoryDb(join(dir, 'no-such-folder', 'x.db'))
     expect(db.kvSet('pianoLearner.a', '1')).toBe(false)
     expect(db.kvAll()).toEqual({})
-    expect(db.addRun(good)).toBe(false)
+    expect(db.addRun(good)).toBeUndefined()
     expect(db.listRuns(undefined, 10)).toEqual([])
     expect(() => db?.close()).not.toThrow()
   })
@@ -216,7 +225,7 @@ describe('historyDb', () => {
 
     it('saves a run with its detail and gives it back with getRun, while listRuns stays small', () => {
       db = openHistoryDb(file)
-      expect(db.addRun({ ...good, detail })).toBe(true)
+      expect(db.addRun({ ...good, detail })).toBeGreaterThan(0)
       const id = db.listRuns(undefined, 1)[0].id
       expect(db.listRuns(undefined, 1)[0]).not.toHaveProperty('detail')
       expect(db.getRun(id)).toMatchObject({ id, songId: 'song-1', score: { stars: 3 }, detail })
@@ -254,7 +263,7 @@ describe('historyDb', () => {
       expect(old).toHaveLength(1)
       expect(old[0]).toMatchObject({ songId: 'old-song', score: { stars: 2 } })
       expect(db.getRun(old[0].id)?.detail).toBeUndefined()
-      expect(db.addRun({ ...good, detail })).toBe(true)
+      expect(db.addRun({ ...good, detail })).toBeGreaterThan(0)
       expect(db.getRun(db.listRuns(undefined, 1)[0].id)?.detail).toEqual(detail)
       db.close()
       db = undefined
@@ -284,7 +293,7 @@ describe('historyDb', () => {
         { notes: Array.from({ length: 5000 }, (_, i) => ({ id: `${i}`.padEnd(50, '漢'), s: 'missed' })), wrong: [] }
       ]
       for (const one of bad) {
-        expect(db.addRun({ ...good, detail: one })).toBe(true)
+        expect(db.addRun({ ...good, detail: one })).toBeGreaterThan(0)
         expect(db.getRun(db.listRuns(undefined, 1)[0].id)?.detail).toBeUndefined()
       }
       expect(db.listRuns(undefined, 100)).toHaveLength(bad.length)
@@ -306,7 +315,7 @@ describe('historyDb', () => {
       db = openHistoryDb(file)
       const loop: Record<string, unknown> = {}
       loop.self = loop
-      expect(db.addRun({ ...good, detail: loop })).toBe(true)
+      expect(db.addRun({ ...good, detail: loop })).toBeGreaterThan(0)
       expect(db.getRun(db.listRuns(undefined, 1)[0].id)?.detail).toBeUndefined()
     })
 
@@ -338,6 +347,105 @@ describe('historyDb', () => {
       db = openHistoryDb(file)
       db.close()
       expect(db.getRun(1)).toBeUndefined()
+    })
+  })
+
+  describe('progress', () => {
+    const HOUR = 3_600_000
+    const NOON = Date.UTC(2025, 2, 10, 12, 0, 0)
+    const score = (pitchPercent: number, timingPercent?: number): Record<string, unknown> => ({
+      mode: 'watch',
+      total: 10,
+      hit: pitchPercent / 10,
+      pitchPercent,
+      ...(timingPercent === undefined ? {} : { timingPercent })
+    })
+    const save = (at: number, extra: Record<string, unknown>, pitch: number, timing?: number): void => {
+      vi.setSystemTime(at)
+      expect(db!.addRun({ songId: 's1', mode: 'watch', hands: 'both', tempoPercent: 100, score: score(pitch, timing), ...extra })).toBeGreaterThan(0)
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('is empty for an empty database', () => {
+      db = openHistoryDb(file)
+      expect(db.progress(0)).toEqual({ rows: [], firstDays: [] })
+    })
+
+    it('gives one row per song, day, mode and hands with the run count, the best score and the speed of the best run', () => {
+      db = openHistoryDb(file)
+      save(NOON, { tempoPercent: 60 }, 90, 50)
+      save(NOON + HOUR, { tempoPercent: 80 }, 70, 80)
+      save(NOON + 2 * HOUR, { mode: 'learn', tempoPercent: 100 }, 100)
+      save(NOON + 3 * HOUR, { hands: 'right', tempoPercent: 100 }, 40, 30)
+      const { rows } = db.progress(0)
+      expect(rows).toEqual([
+        { songId: 's1', day: '2025-03-10', mode: 'learn', hands: 'both', runs: 1, bestPitch: 100, tempoOfBest: 100 },
+        { songId: 's1', day: '2025-03-10', mode: 'watch', hands: 'both', runs: 2, bestPitch: 90, bestTiming: 80, tempoOfBest: 60 },
+        { songId: 's1', day: '2025-03-10', mode: 'watch', hands: 'right', runs: 1, bestPitch: 40, bestTiming: 30, tempoOfBest: 100 }
+      ])
+    })
+
+    it('breaks a tie of the best score with the faster run', () => {
+      db = openHistoryDb(file)
+      save(NOON, { tempoPercent: 60 }, 80)
+      save(NOON + HOUR, { tempoPercent: 90 }, 80)
+      expect(db.progress(0).rows[0]).toMatchObject({ runs: 2, bestPitch: 80, tempoOfBest: 90 })
+    })
+
+    it('puts a run on the local day for the offset, in the same convention as getTimezoneOffset', () => {
+      db = openHistoryDb(file)
+      save(Date.UTC(2025, 2, 10, 23, 30), {}, 50)
+      expect(db.progress(0).rows[0].day).toBe('2025-03-10')
+      expect(db.progress(-120).rows[0].day).toBe('2025-03-11')
+      expect(db.progress(300).rows[0].day).toBe('2025-03-10')
+      expect(db.progress(0).firstDays).toEqual([{ songId: 's1', day: '2025-03-10' }])
+      expect(db.progress(-120).firstDays).toEqual([{ songId: 's1', day: '2025-03-11' }])
+    })
+
+    it('skips runs whose score has an unknown shape, and keeps going', () => {
+      db = openHistoryDb(file)
+      vi.setSystemTime(NOON)
+      db.addRun({ ...good, score: null })
+      db.addRun({ ...good, score: 'x' })
+      db.addRun({ ...good, score: { pitchPercent: '50', total: 10, hit: 5 } })
+      db.addRun({ ...good, score: { pitchPercent: 50, total: 10 } })
+      save(NOON, {}, 30)
+      expect(db.progress(0).rows).toHaveLength(1)
+      expect(db.progress(0).rows[0]).toMatchObject({ runs: 1, bestPitch: 30 })
+    })
+
+    it('counts every run past 500 and keeps the true first day of the song', () => {
+      db = openHistoryDb(file)
+      const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
+      db.close()
+      const raw = new DatabaseSync(file)
+      raw.exec('BEGIN')
+      const insert = raw.prepare('INSERT INTO runs (song_id, mode, hands, tempo_percent, at, score_json) VALUES (?, ?, ?, ?, ?, ?)')
+      // One run on the very first day, then 600 more over the next 30 days.
+      insert.run('s1', 'watch', 'both', 100, NOON, JSON.stringify(score(10)))
+      for (let i = 0; i < 600; i += 1) {
+        insert.run('s1', 'watch', 'both', 100, NOON + (1 + (i % 30)) * 24 * HOUR, JSON.stringify(score(50)))
+      }
+      raw.exec('COMMIT')
+      raw.close()
+      db = openHistoryDb(file)
+      const { rows, firstDays } = db.progress(0)
+      expect(rows.reduce((sum, row) => sum + row.runs, 0)).toBe(601)
+      expect(rows).toHaveLength(31)
+      expect(rows[0]).toMatchObject({ day: '2025-03-10', runs: 1, bestPitch: 10 })
+      expect(firstDays).toEqual([{ songId: 's1', day: '2025-03-10' }])
+    })
+
+    it('answers nothing after close', () => {
+      db = openHistoryDb(file)
+      db.close()
+      expect(db.progress(0)).toEqual({ rows: [], firstDays: [] })
     })
   })
 })

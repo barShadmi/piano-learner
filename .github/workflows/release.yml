@@ -1,21 +1,71 @@
 name: Release
 
-# Runs only when a version tag like v0.2.0 is pushed. It builds the installer the same way CI does and
-# puts it on a GitHub Release, which is where the installed app looks for updates.
+# Runs only when a version tag like v0.2.0 is pushed. The check job (Linux) runs lint, typecheck and the tests like CI; the build job (read-only) then builds the
+# installer the same way CI does. The publish job (the only one that can write) puts it on a DRAFT GitHub Release;
+# Bar installs the draft, then presses Publish, and only then do installed apps see it.
+# TODO: pin every third-party action to a full commit SHA (with the tag in a comment). It could not be done
+# in the session that wrote this file (no GitHub API access); see docs/reviews/phase-5/later.md.
 on:
   push:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    runs-on: windows-latest
+  # The checks run on Linux, the same way CI does (the video tests need the helper's Python, set up the same way as in ci.yml).
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/audio-engine
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: npm ci
+      # The Python helper: its own tests, and PIANOLEARNER_PYTHON makes the video end-to-end test run with it.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r helper/requirements.txt
+      - run: python -m unittest discover -s helper/tests
+      - run: echo "PIANOLEARNER_PYTHON=$(which python)" >> "$GITHUB_ENV"
+      # The real-helper video tests must run here, not skip: the helper's Python must load OpenCV.
+      - run: '"$PIANOLEARNER_PYTHON" -I -c "import cv2, numpy"'
+      # The same checks CI runs, so a tag cannot ship code that fails them.
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+  build:
+    needs: check
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check the tagged commit is on main
+        shell: bash
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "The tagged commit $GITHUB_SHA is not on main. Tag a commit that is merged to main."
+            exit 1
+          fi
       - name: Check the tag matches the app version
         shell: bash
         run: |
@@ -76,7 +126,28 @@ jobs:
           out=$(echo '{"id":1,"cmd":"ping","args":{}}' | release/win-unpacked/resources/python/python.exe -I -B release/win-unpacked/resources/helper/main.py)
           echo "$out"
           echo "$out" | grep -q '"ok": *true'
-      - name: Publish the GitHub Release for this tag
+      - name: Keep the installer files for the publish job
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          if-no-files-found: error
+          path: |
+            release/PianoLearner-Setup-*.exe
+            release/PianoLearner-Setup-*.exe.blockmap
+            release/latest.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Get the installer files
+        uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: release
+      - name: Make a draft GitHub Release for this tag
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -88,4 +159,6 @@ jobs:
             release/latest.yml \
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
-            --generate-notes
+            --generate-notes \
+            --verify-tag \
+            --draft

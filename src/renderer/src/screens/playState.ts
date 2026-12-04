@@ -140,6 +140,9 @@ export function waitingText(pitches: readonly number[], notes: readonly NoteTimi
   return `Waiting for you: ${list}.`
 }
 
+/** Said after Restart song stopped a Play along or Learn run part-way. */
+export const NOT_SAVED_LINE = 'This run was not finished, so it is not saved.'
+
 /** The status line when a right key came before its note reached the keys. */
 export const EARLY_LINE = 'A bit early: wait until the note reaches the keys.'
 

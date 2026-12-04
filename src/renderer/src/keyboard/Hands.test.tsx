@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Finger, Hand } from '../../../shared/song/types'
 import type { NoteTiming } from '../../../shared/timedNotes'
 import Hands from './Hands'
+import { FINGER_WIDTH, LETTER_TOP } from './fingerFan'
+import { boardOf } from './range'
 import { keyCentre } from './layout'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -98,15 +100,12 @@ describe('Hands', () => {
     expect(finger('right', 3).style.transform).not.toBe(before)
   })
 
-  it('marks the finger whose note is sounding, with a shape change as well as a flag', async () => {
+  it('marks the finger whose note is sounding, with a flag the style turns into a thicker outline', async () => {
     now = 1.2
     await show()
     await frame()
     expect(finger('right', 1).getAttribute('data-pressed')).toBe('true')
     expect(finger('right', 2).getAttribute('data-pressed')).toBe('false')
-    // The pressed finger is drawn lower than a finger that is up.
-    const y = (el: HTMLElement): number => Number(/,\s*([-\d.]+)px/.exec(el.style.transform)?.[1] ?? 0)
-    expect(y(finger('right', 1))).toBeGreaterThan(y(finger('right', 2)))
   })
 
   it('dims a hand that rests and labels it R or L', async () => {
@@ -130,26 +129,84 @@ describe('Hands', () => {
     expect(hand('right')!.getAttribute('data-faded')).toBe('false')
   })
 
-  it('fills the strip over the 88 keys: the viewBox is the keyboard board, 52 by 5.5 white keys', async () => {
+  it('moves each hand part with a transform on its own svg element, not on a group inside a shared svg', async () => {
     now = 1
     await show()
     await frame()
-    const box = host.querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number)
-    expect(box[2] / box[3]).toBeCloseTo(52 / 5.5, 3)
+    const parts = host.querySelectorAll<SVGElement>('[data-hands] [data-part]')
+    expect(parts.length).toBeGreaterThanOrEqual(6)
+    for (const part of parts) {
+      expect(part.tagName.toLowerCase()).toBe('svg')
+      expect(part.style.transform).toMatch(/^translate\(/)
+    }
+    expect(host.querySelector('[data-hands] g[style*="transform"]')).toBeNull()
   })
 
-  it('keeps every fingertip and palm below the black keys, inside the board', async () => {
+  it('never lets two fingertips overlap, even on a black key beside a white one', async () => {
+    // The thumb on C#4: its neighbours are D4, F4, ... and C#4's centre is only 0.6 white keys from D4's.
+    now = 1
+    await show([note('right', 61, 1, 1, 2), note('right', 62, 2, 1, 2), note('left', 60, 1, 1, 2), note('left', 60, 2, 1, 2)])
+    await frame()
+    for (const name of ['right', 'left'] as const) {
+      const spans = [...hand(name)!.querySelectorAll<SVGElement>('[data-finger]')].map((f) => {
+        const left = Number(/translate\(([-\d.]+)px/.exec(f.style.transform)![1]) + parseFloat(f.style.left)
+        return [left, left + Number(f.querySelector('rect')!.getAttribute('width'))] as const
+      })
+      spans.sort((a, b) => a[0] - b[0])
+      for (let i = 1; i < spans.length; i++) expect(spans[i][0], `${name} ${i}`).toBeGreaterThanOrEqual(spans[i - 1][1] - 1e-6)
+    }
+  })
+
+  it('keeps the pressed fingertip above the letter of the lit key', async () => {
+    now = 1.2
+    await show()
+    await frame()
+    const pressed = finger('right', 1)
+    const tip = pressed.querySelector('rect')!
+    const bottom = (parseFloat(pressed.style.top) + Number(tip.getAttribute('height'))) / UNIT
+    const drop = Number(/,\s*([-\d.]+)px/.exec(pressed.style.transform)?.[1] ?? 0) / UNIT
+    expect(bottom + drop).toBeLessThanOrEqual(LETTER_TOP)
+    expect(Number(tip.getAttribute('width')) / UNIT).toBeCloseTo(FINGER_WIDTH, 5)
+  })
+
+  it('draws every tip and palm inside the board, below the black keys', async () => {
     now = 1
     await show()
     await frame()
-    const unit = 20
-    for (const f of host.querySelectorAll<SVGGElement>('[data-finger]')) {
-      const tip = f.querySelector('rect')!
-      const top = Number(tip.getAttribute('y')) / unit
-      const bottom = top + Number(tip.getAttribute('height')) / unit
+    for (const f of host.querySelectorAll<SVGElement>('[data-finger]')) {
+      const top = parseFloat(f.style.top) / UNIT
       expect(top).toBeGreaterThanOrEqual(5.5 * 0.62)
-      expect(bottom + 0.3).toBeLessThanOrEqual(5.5)
+      expect(top + Number(f.querySelector('rect')!.getAttribute('height')) / UNIT).toBeLessThanOrEqual(5.5)
     }
+  })
+
+  it('works with a keyboard range: places the thumb from the range\'s first white key', async () => {
+    now = 1
+    const shown = boardOf([60, 71])
+    await act(async () => {
+      root.render(<Hands notes={[note('right', 60, 1, 1, 2)]} clock={clock} range={[60, 71]} />)
+    })
+    await frame()
+    expect(shown.x0).toBe(23)
+    expect(finger('right', 1).style.transform).toContain(`translate(${(keyCentre(60) - shown.x0) * UNIT}px`)
+  })
+
+  it('does no work for a second that did not change', async () => {
+    const song = [note('right', 60, 1, 1, 2), note('left', 48, 5, 1, 2)]
+    let reads = 0
+    const watched = new Proxy(song, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && /^\d+$/.test(key)) reads++
+        return Reflect.get(target, key, receiver)
+      }
+    })
+    now = 1.5
+    await show(watched)
+    await frame()
+    const calls = reads
+    await frame()
+    await frame()
+    expect(reads).toBe(calls)
   })
 
   it('glides between positions normally', async () => {

@@ -1,15 +1,15 @@
 // The Replay screen: a saved run shown as two lanes, "The song" and "What you played", that move together, with every
 // mistake marked in the lanes and listed in words under them. It makes no sound: it only draws what happened.
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { HistoryRunDetail, RunDetail } from '../../../shared/history'
 import { appStorage } from '../appStorage'
 import { fingerSong } from '../../../shared/fingering'
 import { loadFingers } from '../../../shared/fingers'
-import { buildReplay, OLD_RUN_WORDS, summaryWords, type Mark } from '../../../shared/replay'
+import { buildReplay, MARK_GLYPH, MARK_WORDS, OLD_RUN_WORDS, summaryWords, type Mark } from '../../../shared/replay'
 import { validateSong, type Song } from '../../../shared/song'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import ReplayLane, { type ReplayTime } from './ReplayLane'
-import { clockText, jumpTimeFor, keyStepFor, pitchSpan, runLine, sliderText } from './replayView'
+import { clockText, jumpTimeFor, keyStepFor, movedText, pitchSpan, runLine, sliderText } from './replayView'
 import styles from './Replay.module.css'
 
 // The bundled sample song is not in the library, so a run of it takes the song from here.
@@ -23,8 +23,9 @@ type Loaded =
 
 const BAD_LINK = 'This replay link is not valid.'
 const NO_RUN = 'That run could not be found.'
-const NO_DETAIL = 'The details of this run could not be kept, so there is no replay.'
-const NO_SONG = 'The song of this run is no longer in your library.'
+const NO_DETAIL = 'This run has no replay. Its notes were too many, or damaged, to save.'
+const NO_SONG = "This song is no longer in your songs, so it can't be replayed."
+const LOADING = 'Loading the replay…'
 
 export default function Replay({ runId }: { runId: number | undefined }) {
   const [loaded, setLoaded] = useState<Loaded>(() => (runId === undefined ? { kind: 'problem', message: BAD_LINK } : { kind: 'loading' }))
@@ -57,31 +58,37 @@ export default function Replay({ runId }: { runId: number | undefined }) {
     }
   }, [runId])
 
+  // The one status line, always on the page: loading, a problem, why there is no replay, and where a jump to a mistake went.
+  const [moved, setMoved] = useState<string | undefined>(undefined)
   const title = loaded.kind === 'ready' ? `Replay: ${loaded.song.title}` : 'Replay'
+  const noReplay = loaded.kind === 'ready' && loaded.run.detail === undefined
+  const status =
+    loaded.kind === 'loading'
+      ? LOADING
+      : loaded.kind === 'problem'
+        ? loaded.message
+        : noReplay
+          ? loaded.run.detailDropped
+            ? NO_DETAIL
+            : OLD_RUN_WORDS
+          : (moved ?? '')
   return (
     <main className={styles.screen}>
       <div className={styles.titleLine}>
-        <a href="#/" className={`button ${styles.back}`}>
+        <a href="#/" className={`button button-secondary ${styles.back}`}>
           Back to your songs
         </a>
         {loaded.kind === 'ready' ? (
-          <a href={playHref(loaded.run.songId)} className={`button button-secondary ${styles.back}`}>
+          <a href={playHref(loaded.run.songId)} className={`button ${styles.back}`}>
             Practise this song
           </a>
         ) : null}
       </div>
       <h1 className={styles.title}>{title}</h1>
-      {loaded.kind === 'loading' ? (
-        <p className={styles.status} role="status">
-          Loading the replay…
-        </p>
-      ) : null}
-      {loaded.kind === 'problem' ? (
-        <p className={styles.status} role="status">
-          {loaded.message}
-        </p>
-      ) : null}
-      {loaded.kind === 'ready' ? <ReplayRun run={loaded.run} song={loaded.song} /> : null}
+      <p className={styles.status} role="status">
+        {status}
+      </p>
+      {loaded.kind === 'ready' ? <ReplayRun run={loaded.run} song={loaded.song} onMoved={setMoved} /> : null}
     </main>
   )
 }
@@ -91,12 +98,36 @@ function playHref(songId: string): string {
   return SAMPLE !== undefined && songId === SAMPLE.id ? '#/play' : `#/play/${songId}`
 }
 
-// The marks that are only a glyph in the list: a shape for each kind, never colour alone.
-const GLYPH: Record<Mark['kind'], string> = { missed: '○', early: '◂', late: '▸', wrong: '✕' }
-const KIND_WORDS: Record<Mark['kind'], string> = { missed: 'Missed', early: 'Early', late: 'Late', wrong: 'Wrong key' }
+// The shape of each kind in the list: the same as in the lanes (a dashed box, a left arrow, a right arrow, a cross), never colour alone.
+function Shape({ kind }: { kind: Mark['kind'] }) {
+  return (
+    <span className={styles.markGlyph} data-glyph={kind} aria-hidden="true">
+      {kind === 'missed' ? <span className={styles.dashedBox} /> : MARK_GLYPH[kind]}
+    </span>
+  )
+}
 
-function ReplayRun({ run, song }: { run: HistoryRunDetail; song: Song }) {
+// The list of mistakes. It does not change while the replay plays, so it does not draw again with the clock.
+const MarkList = memo(function MarkList({ marks, total, onJump }: { marks: readonly Mark[]; total: number; onJump: (to: number) => void }) {
+  return (
+    <ul className={styles.markList} data-mark-list="">
+      {marks.map((mark, i) => (
+        <li key={`${mark.kind}-${mark.noteId ?? i}-${mark.atS}`}>
+          <button type="button" className={`button button-secondary ${styles.markButton}`} onClick={() => onJump(jumpTimeFor(mark.atS, total))}>
+            <span className={styles.markTime}>{clockText(mark.atS)}</span>
+            <Shape kind={mark.kind} />
+            <span className={styles.markKind}>{MARK_WORDS[mark.kind]}</span>
+            <span>{mark.words}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+})
+
+function ReplayRun({ run, song, onMoved }: { run: HistoryRunDetail; song: Song; onMoved: (text: string | undefined) => void }) {
   const detail: RunDetail | undefined = run.detail
+  const speedLabel = useId()
   // The same fingered song Play shows: the suggested fingers, with Bar's own choices on top.
   const fingered = useMemo(() => fingerSong(song, loadFingers(appStorage(), song.id)), [song])
   const replay = useMemo(() => buildReplay(fingered, detail, run.tempoPercent), [fingered, detail, run.tempoPercent])
@@ -119,6 +150,14 @@ function ReplayRun({ run, song }: { run: HistoryRunDetail; song: Song }) {
     setNowS(to)
     for (const draw of time.current.listeners) draw()
   }, [])
+  // A jump from the list of mistakes says where it went, for a screen reader that cannot see the lanes move.
+  const jump = useCallback(
+    (to: number): void => {
+      move(to)
+      onMoved(movedText(to, total))
+    },
+    [move, onMoved, total]
+  )
 
   // While playing, the time follows the clock of the screen. The lanes are drawn every frame; the slider and its words about ten times a second.
   useEffect(() => {
@@ -149,6 +188,7 @@ function ReplayRun({ run, song }: { run: HistoryRunDetail; song: Song }) {
 
   const toggle = (): void => {
     if (!playing && time.current.nowS >= total) move(0)
+    onMoved(undefined)
     setPlaying((now) => !now)
   }
   const onKey = (event: KeyboardEvent<HTMLInputElement>): void => {
@@ -156,18 +196,10 @@ function ReplayRun({ run, song }: { run: HistoryRunDetail; song: Song }) {
     if (to === undefined) return
     event.preventDefault()
     move(to)
+    onMoved(undefined)
   }
 
-  if (detail === undefined) {
-    return (
-      <>
-        <p className={styles.line}>{runLine(run)}</p>
-        <p className={styles.status} role="status">
-          {run.detailDropped ? NO_DETAIL : OLD_RUN_WORDS}
-        </p>
-      </>
-    )
-  }
+  if (detail === undefined) return <p className={styles.line}>{runLine(run)}</p>
 
   return (
     <>
@@ -175,32 +207,45 @@ function ReplayRun({ run, song }: { run: HistoryRunDetail; song: Song }) {
       <p className={styles.summary}>{summaryWords(replay.marks)}</p>
 
       <div className={styles.transport}>
-        <button type="button" className={`button ${styles.control}`} onClick={toggle}>
+        <button type="button" className={`button ${styles.control} ${styles.playButton}`} onClick={toggle}>
           {playing ? 'Pause' : 'Play'}
         </button>
-        <div role="group" aria-label="Replay speed" className={styles.speeds}>
-          {([50, 100] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              className={`button button-secondary ${styles.control} ${speed === value ? styles.speedOn : ''}`}
-              aria-pressed={speed === value}
-              onClick={() => setSpeed(value)}
-            >
-              {`${value}%`}
-            </button>
-          ))}
+        <div className={styles.speedBox}>
+          <span id={speedLabel} className={styles.speedLabel}>
+            Replay speed
+          </span>
+          <div role="group" aria-labelledby={speedLabel} className={styles.speeds}>
+            {(
+              [
+                [100, 'Normal'],
+                [50, 'Half speed']
+              ] as const
+            ).map(([value, words]) => (
+              <button
+                key={value}
+                type="button"
+                className={`button button-secondary ${styles.control} ${speed === value ? styles.speedOn : ''}`}
+                aria-pressed={speed === value}
+                onClick={() => setSpeed(value)}
+              >
+                {words}
+              </button>
+            ))}
+          </div>
         </div>
         <input
           type="range"
           className={styles.slider}
-          aria-label="Time"
+          aria-label="Replay time"
           min={0}
           max={total}
           step={0.1}
           value={nowS}
           aria-valuetext={sliderText(nowS, total)}
-          onChange={(event) => move(Number(event.target.value))}
+          onChange={(event) => {
+            move(Number(event.target.value))
+            onMoved(undefined)
+          }}
           onKeyDown={onKey}
         />
         <span className={styles.clock} aria-hidden="true">
@@ -223,31 +268,17 @@ function ReplayRun({ run, song }: { run: HistoryRunDetail; song: Song }) {
             span={span}
             fadedHand={fadedHand}
             time={time}
-            label={`What you played: ${replay.lanes.played.filter((n) => !n.wrong).length} notes right, ${replay.marks.length} mistakes marked`}
+            label={`What you played: ${replay.lanes.played.filter((n) => n.press === undefined).length} notes right, ${replay.marks.length} mistakes marked`}
           />
         </section>
       </div>
-      <p className={styles.legend}>Right hand (blue, R) · Left hand (orange, L) · Number = finger · Dashed outline = missed · Cross = wrong key · Tick = early or late</p>
+      <p className={styles.legend} data-legend="">
+        Right hand (blue, R) · Left hand (orange, L) · Number = finger · <span className={styles.dashedBox} aria-hidden="true" /> Dashed box = missed · {MARK_GLYPH.wrong} Cross = wrong key ·{' '}
+        {MARK_GLYPH.early} Left arrow = early · {MARK_GLYPH.late} Right arrow = late
+      </p>
 
       <h2 className={styles.listTitle}>Mistakes</h2>
-      {replay.marks.length === 0 ? (
-        <p className={styles.status}>No mistakes in this run.</p>
-      ) : (
-        <ul className={styles.markList} data-mark-list="">
-          {replay.marks.map((mark, i) => (
-            <li key={`${mark.kind}-${mark.noteId ?? i}-${mark.atS}`}>
-              <button type="button" className={`button button-secondary ${styles.markButton}`} onClick={() => move(jumpTimeFor(mark.atS, total))}>
-                <span className={styles.markTime}>{clockText(mark.atS)}</span>
-                <span className={styles.markGlyph} aria-hidden="true">
-                  {GLYPH[mark.kind]}
-                </span>
-                <span className={styles.markKind}>{KIND_WORDS[mark.kind]}</span>
-                <span>{mark.words}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {replay.marks.length === 0 ? <p className={styles.status}>No mistakes in this run.</p> : <MarkList marks={replay.marks} total={total} onJump={jump} />}
     </>
   )
 }

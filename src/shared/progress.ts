@@ -1,27 +1,40 @@
-// Pure maths for the Progress screen: saved runs grouped by day and by song. No screen code here.
-import type { HistoryRun } from './history'
+// Pure maths for the Progress screen: the database's counts (one row per song, day, mode and hands) put into cards. No screen code here.
+import type { ProgressData, ProgressRow } from './history'
 
-/** One day of practice (of one song, or of all songs). `day` is YYYY-MM-DD in the local time zone. */
-export type Day = {
+/** One day of practice in one setup (a mode with one hands choice). `tempo` is the speed, in percent, of that day's best run. */
+export interface SetupDay {
   day: string
   runs: number
   bestPitch: number
   bestTiming?: number
+  tempo: number
 }
 
-/** One song's progress. `change` is the best of the latest day minus the best of the first day. */
+/** One mode with one hands choice of one song. Learn and Play along are never mixed, nor are the hands. */
+export interface SetupProgress {
+  mode: string
+  hands: string
+  /** For example "Play along, both hands". */
+  title: string
+  runs: number
+  bestPitch: number
+  /** The speed of the day with the most notes right (the faster when two tie). */
+  bestTempo: number
+  days: SetupDay[]
+  trend: string
+}
+
+/** One song's progress. `firstDay` is the song's true first practice day, `latestDay` its most recent. */
 export interface SongProgress {
   songId: string
   title: string
   runs: number
-  firstPitch: number
-  latestPitch: number
-  bestPitch: number
-  change: number
-  days: Day[]
+  firstDay: string
+  latestDay: string
+  setups: SetupProgress[]
 }
 
-export const GONE_SONG_TITLE = 'A song that is gone'
+export const GONE_SONG_TITLE = 'A deleted song'
 
 const MINUTE_MS = 60_000
 const DAY_MS = 24 * 60 * MINUTE_MS
@@ -34,84 +47,108 @@ export function dayOf(at: number, offsetMinutes: number = new Date(at).getTimezo
   return new Date(at - offsetMinutes * MINUTE_MS).toISOString().slice(0, 10)
 }
 
-interface ReadScore {
-  pitch: number
-  timing?: number
+const MODE_LABELS: Record<string, string> = { watch: 'Play along', learn: 'Learn' }
+const HANDS_LABELS: Record<string, string> = { both: 'both hands', right: 'right hand', left: 'left hand' }
+
+/** "Play along" for `watch`, "Learn" for `learn`; any other mode keeps its own name. */
+export function modeLabel(mode: string): string {
+  return MODE_LABELS[mode] ?? mode
 }
 
-// A run's score, or undefined when it is not an object with numeric pitchPercent, total and hit.
-function readScore(score: unknown): ReadScore | undefined {
-  if (typeof score !== 'object' || score === null) return undefined
-  const s = score as Record<string, unknown>
-  if (typeof s.pitchPercent !== 'number' || typeof s.total !== 'number' || typeof s.hit !== 'number') return undefined
-  return typeof s.timingPercent === 'number' ? { pitch: s.pitchPercent, timing: s.timingPercent } : { pitch: s.pitchPercent }
+/** "both hands", "right hand" or "left hand". */
+export function handsLabel(hands: string): string {
+  return HANDS_LABELS[hands] ?? hands
 }
 
-/** Runs grouped by local day, oldest day first. Runs with an unreadable score are skipped. */
-export function perDay(runs: HistoryRun[], offsetMinutes?: number): Day[] {
-  const days = new Map<string, Day>()
-  for (const run of runs) {
-    const score = readScore(run.score)
-    if (score === undefined) continue
-    const key = dayOf(run.at, offsetMinutes)
-    const day = days.get(key) ?? { day: key, runs: 0, bestPitch: score.pitch }
-    day.runs += 1
-    day.bestPitch = Math.max(day.bestPitch, score.pitch)
-    if (score.timing !== undefined) day.bestTiming = Math.max(day.bestTiming ?? score.timing, score.timing)
-    days.set(key, day)
+const MAX_TREND_DAYS = 3
+const NO_TREND = 'Not enough days yet to see a trend.'
+const SAME_POINTS = 2
+
+// The day with the most notes right, the faster one when two tie.
+function bestOf(days: SetupDay[]): SetupDay {
+  return days.reduce((best, d) => (d.bestPitch > best.bestPitch || (d.bestPitch === best.bestPitch && d.tempo > best.tempo) ? d : best))
+}
+
+/**
+ * A plain sentence about the change, from the best of the first days (up to 3) to the best of the latest days (up to 3), oldest
+ * first in `days`. Only runs at the same or a higher speed are compared: a faster speed is told as a speed step (never "Down"),
+ * a slower one as not comparable.
+ */
+export function trendWords(days: SetupDay[]): string {
+  if (days.length < 2) return NO_TREND
+  const count = Math.min(MAX_TREND_DAYS, Math.floor(days.length / 2))
+  const first = bestOf(days.slice(0, count))
+  const last = bestOf(days.slice(-count))
+  if (last.tempo > first.tempo) return `Up from ${first.tempo}% to ${last.tempo}% speed.`
+  if (last.tempo < first.tempo) return `Lately at ${last.tempo}% speed, slower than ${first.tempo}% before, so there is no trend to compare.`
+  const change = last.bestPitch - first.bestPitch
+  if (Math.abs(change) <= SAME_POINTS) {
+    return `About the same at ${last.tempo}% speed since your first days.`
   }
-  return [...days.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
+  const points = Math.abs(change)
+  return `${change > 0 ? 'Up' : 'Down'} ${points} ${points === 1 ? 'point' : 'points'} at ${last.tempo}% speed since your first days.`
 }
 
-/** One entry per song that has readable runs, the song with the most recent run first. */
-export function perSong(runs: HistoryRun[], songs: { id: string; title: string }[], offsetMinutes?: number): SongProgress[] {
-  const bySong = new Map<string, { runs: HistoryRun[]; latest: number }>()
-  for (const run of runs) {
-    if (readScore(run.score) === undefined) continue
-    const entry = bySong.get(run.songId) ?? { runs: [], latest: run.at }
-    entry.runs.push(run)
-    entry.latest = Math.max(entry.latest, run.at)
-    bySong.set(run.songId, entry)
+function byDay(a: { day: string }, b: { day: string }): number {
+  return a.day < b.day ? -1 : a.day > b.day ? 1 : 0
+}
+
+/** One entry per song that has rows, the song practised most recently first; inside, one setup per mode and hands, the most recent first. */
+export function perSong(data: ProgressData, songs: { id: string; title: string }[]): SongProgress[] {
+  const bySong = new Map<string, Map<string, ProgressRow[]>>()
+  for (const row of data.rows) {
+    const setups = bySong.get(row.songId) ?? new Map<string, ProgressRow[]>()
+    const key = `${row.mode}\u0000${row.hands}`
+    setups.set(key, [...(setups.get(key) ?? []), row])
+    bySong.set(row.songId, setups)
   }
-  return [...bySong.entries()]
-    .sort((a, b) => b[1].latest - a[1].latest)
-    .map(([songId, entry]) => {
-      const days = perDay(entry.runs, offsetMinutes)
-      const firstPitch = days[0].bestPitch
-      const latestPitch = days[days.length - 1].bestPitch
+  const cards = [...bySong.entries()].map(([songId, setupMap]) => {
+    const setups: SetupProgress[] = [...setupMap.values()].map((rows) => {
+      const days: SetupDay[] = [...rows].sort(byDay).map((row) => ({
+        day: row.day,
+        runs: row.runs,
+        bestPitch: row.bestPitch,
+        ...(row.bestTiming === undefined ? {} : { bestTiming: row.bestTiming }),
+        tempo: row.tempoOfBest
+      }))
+      const best = bestOf(days)
       return {
-        songId,
-        title: songs.find((song) => song.id === songId)?.title ?? GONE_SONG_TITLE,
-        runs: days.reduce((sum, day) => sum + day.runs, 0),
-        firstPitch,
-        latestPitch,
-        bestPitch: Math.max(...days.map((day) => day.bestPitch)),
-        change: latestPitch - firstPitch,
-        days
+        mode: rows[0].mode,
+        hands: rows[0].hands,
+        title: `${modeLabel(rows[0].mode)}, ${handsLabel(rows[0].hands)}`,
+        runs: days.reduce((sum, d) => sum + d.runs, 0),
+        bestPitch: best.bestPitch,
+        bestTempo: best.tempo,
+        days,
+        trend: trendWords(days)
       }
     })
+    const latestOf = (setup: SetupProgress): string => setup.days[setup.days.length - 1].day
+    setups.sort((a, b) => (latestOf(a) < latestOf(b) ? 1 : latestOf(a) > latestOf(b) ? -1 : a.title < b.title ? -1 : 1))
+    const firstOfRows = setups.map((setup) => setup.days[0].day).sort()[0]
+    const given = data.firstDays.find((entry) => entry.songId === songId)?.day
+    return {
+      songId,
+      title: songs.find((song) => song.id === songId)?.title ?? GONE_SONG_TITLE,
+      runs: setups.reduce((sum, setup) => sum + setup.runs, 0),
+      firstDay: given !== undefined && given < firstOfRows ? given : firstOfRows,
+      latestDay: setups.map(latestOf).sort().reverse()[0],
+      setups
+    }
+  })
+  return cards.sort((a, b) => (a.latestDay < b.latestDay ? 1 : a.latestDay > b.latestDay ? -1 : a.title < b.title ? -1 : 1))
 }
 
 /** How many of the last 7 days (today and the 6 before) had a run, and how many runs there were in them. */
-export function weekSummary(runs: HistoryRun[], nowMs: number, offsetMinutes?: number): { days: number; runs: number } {
+export function weekSummary(rows: ProgressRow[], nowMs: number, offsetMinutes?: number): { days: number; runs: number } {
   const today = dayOf(nowMs, offsetMinutes)
   const first = dayOf(nowMs - 6 * DAY_MS, offsetMinutes)
   const practised = new Set<string>()
   let count = 0
-  for (const run of runs) {
-    if (readScore(run.score) === undefined) continue
-    const day = dayOf(run.at, offsetMinutes)
-    if (day < first || day > today) continue
-    practised.add(day)
-    count += 1
+  for (const row of rows) {
+    if (row.day < first || row.day > today) continue
+    practised.add(row.day)
+    count += row.runs
   }
   return { days: practised.size, runs: count }
-}
-
-/** A plain sentence about the change since the first day. */
-export function trendWords(change: number, days: number): string {
-  if (days < 2) return 'Not enough days yet to see a trend.'
-  if (Math.abs(change) <= 2) return 'About the same since your first day.'
-  const points = Math.abs(change)
-  return `${change > 0 ? 'Up' : 'Down'} ${points} ${points === 1 ? 'point' : 'points'} since your first day.`
 }

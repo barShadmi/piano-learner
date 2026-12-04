@@ -19,9 +19,8 @@ const detail: RunDetail = {
 
 async function seedRun(window: Page): Promise<number> {
   return window.evaluate(async (d) => {
-    const bridge = (window as unknown as { pianoLearner: { history: { addRun(r: unknown): Promise<boolean>; listRuns(s?: string, n?: number): Promise<{ id: number }[]> } } }).pianoLearner.history
-    await bridge.addRun({ songId: 'canon-opening', mode: 'watch', hands: 'both', tempoPercent: 100, score: { mode: 'watch', pitchPercent: 90 }, detail: d })
-    return (await bridge.listRuns('canon-opening', 1))[0]!.id
+    const bridge = (window as unknown as { pianoLearner: { history: { addRun(r: unknown): Promise<number | undefined> } } }).pianoLearner.history
+    return (await bridge.addRun({ songId: 'canon-opening', mode: 'watch', hands: 'both', tempoPercent: 100, score: { mode: 'watch', pitchPercent: 90 }, detail: d }))!
   }, detail)
 }
 
@@ -30,6 +29,7 @@ test('a saved run opens as two lanes, a list of mistakes and a slider', async ()
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
+    await window.setViewportSize({ width: 1280, height: 800 })
     const id = await seedRun(window)
     await window.evaluate((hash) => (location.hash = hash), `#/replay/${id}`)
 
@@ -40,7 +40,7 @@ test('a saved run opens as two lanes, a list of mistakes and a slider', async ()
     await expect(window.getByText('Play along · Both hands · Speed 100% · 90% right')).toBeVisible()
 
     // The lanes are really drawn: both canvases hold more than one colour, and the played lane has a wrong-key colour on it.
-    await window.getByRole('slider', { name: 'Time' }).focus()
+    await window.getByRole('slider', { name: 'Replay time' }).focus()
     await window.keyboard.press('Home')
     const painted = await window.locator('canvas').evaluateAll((canvases) =>
       (canvases as HTMLCanvasElement[]).map((c) => {
@@ -52,25 +52,28 @@ test('a saved run opens as two lanes, a list of mistakes and a slider', async ()
     )
     for (const colours of painted) expect(colours).toBeGreaterThan(3)
 
-    // The two lanes scroll sideways together.
+    // At 1280 by 800 the lanes show every key of the song without a sideways scroll, and the page itself does not scroll.
     const lanesBox = window.locator('[data-lane]')
-    const scrollable = await lanesBox.evaluateAll((els) => els.map((el) => el.scrollWidth > el.clientWidth))
-    if (scrollable.every(Boolean)) {
-      await lanesBox.first().evaluate((el) => (el.scrollLeft = 60))
-      await expect.poll(() => lanesBox.last().evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
-      expect(await lanesBox.last().evaluate((el) => el.scrollLeft)).toBe(await lanesBox.first().evaluate((el) => el.scrollLeft))
-      await lanesBox.first().evaluate((el) => (el.scrollLeft = 0))
-    }
+    const sideways = await lanesBox.evaluateAll((els) => els.map((el) => el.scrollWidth - el.clientWidth))
+    for (const extra of sideways) expect(extra).toBeLessThanOrEqual(0)
+    expect(await window.evaluate(() => document.documentElement.scrollHeight - globalThis.innerHeight)).toBeLessThanOrEqual(0)
+    // A lane that cannot scroll is not a tab stop; each is a named region.
+    await expect(lanesBox.first()).not.toHaveAttribute('tabindex', /.*/)
+    await expect(window.getByRole('region', { name: /^The song: / })).toBeVisible()
+    // The speed has a visible label and two buttons; the chosen one is pressed.
+    await expect(window.getByText('Replay speed', { exact: true })).toBeVisible()
+    await expect(window.getByRole('button', { name: 'Normal', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.getByRole('button', { name: 'Half speed', exact: true })).toHaveAttribute('aria-pressed', 'false')
 
     // The list says each mistake in plain words.
     const list = window.locator('[data-mark-list]')
     await expect(list.getByRole('button', { name: /You did not play/ }).first()).toBeVisible()
-    await expect(list.getByRole('button', { name: /was late by 0\.3 s\./ })).toBeVisible()
-    await expect(list.getByRole('button', { name: /was early by 0\.25 s\./ })).toBeVisible()
-    await expect(list.getByRole('button', { name: /You played D4, the song had no D4 here\./ })).toBeVisible()
+    await expect(list.getByRole('button', { name: /was late by 0\.3 seconds\./ })).toBeVisible()
+    await expect(list.getByRole('button', { name: /was early by 0\.25 seconds\./ })).toBeVisible()
+    await expect(list.getByRole('button', { name: /You played D4/ })).toBeVisible()
 
     // The slider speaks in minutes and seconds and answers the keyboard.
-    const slider = window.getByRole('slider', { name: 'Time' })
+    const slider = window.getByRole('slider', { name: 'Replay time' })
     await expect(slider).toHaveAttribute('aria-valuetext', /^0:00 of \d+:\d\d$/)
     await window.keyboard.press('ArrowRight')
     await expect(slider).toHaveAttribute('aria-valuetext', /^0:01 of /)
@@ -81,6 +84,7 @@ test('a saved run opens as two lanes, a list of mistakes and a slider', async ()
     // A mistake in the list jumps the replay to it.
     await list.getByRole('button').last().click()
     await expect(slider).not.toHaveAttribute('aria-valuetext', /^0:00 of /)
+    await expect(window.getByRole('status')).toHaveText(/^Moved to \d+:\d\d of \d+:\d\d$/)
 
     // Play moves the time; Pause stops it.
     await window.keyboard.press('Home')
@@ -95,19 +99,20 @@ test('a saved run opens as two lanes, a list of mistakes and a slider', async ()
     )
     expect(small).toEqual([])
 
-    // Screenshots in both themes when asked for.
+    // Screenshots in both themes, at the small and the large window, when asked for.
     const shots = process.env['REPLAY_SHOTS']
     if (shots) {
-      await window.setViewportSize({ width: 1280, height: 800 })
-      await window.keyboard.press('Home')
-      await window.getByRole('slider', { name: 'Time' }).focus()
-      for (const theme of ['light', 'dark'] as const) {
-        await window.evaluate((t) => {
-          document.documentElement.dataset.theme = t
-        }, theme)
-        await list.getByRole('button', { name: /was late by/ }).click()
-        await window.waitForTimeout(300)
-        await window.screenshot({ path: path.join(shots, `replay-${theme}.png`) })
+      for (const [width, height, suffix] of [[1280, 800, ''], [1920, 1080, '-1920x1080']] as const) {
+        await window.setViewportSize({ width, height })
+        await window.getByRole('slider', { name: 'Replay time' }).focus()
+        for (const theme of ['light', 'dark'] as const) {
+          await window.evaluate((t) => {
+            document.documentElement.dataset.theme = t
+          }, theme)
+          await list.getByRole('button', { name: /was late by/ }).click()
+          await window.waitForTimeout(300)
+          await window.screenshot({ path: path.join(shots, `replay-${theme}${suffix}.png`) })
+        }
       }
     }
   } finally {
@@ -137,9 +142,8 @@ test('a run saved before replays says so', async () => {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
     const id = await window.evaluate(async () => {
-      const bridge = (window as unknown as { pianoLearner: { history: { addRun(r: unknown): Promise<boolean>; listRuns(s?: string, n?: number): Promise<{ id: number }[]> } } }).pianoLearner.history
-      await bridge.addRun({ songId: 'canon-opening', mode: 'watch', hands: 'both', tempoPercent: 100, score: { mode: 'watch', pitchPercent: 50 } })
-      return (await bridge.listRuns('canon-opening', 1))[0]!.id
+      const bridge = (window as unknown as { pianoLearner: { history: { addRun(r: unknown): Promise<number | undefined> } } }).pianoLearner.history
+      return (await bridge.addRun({ songId: 'canon-opening', mode: 'watch', hands: 'both', tempoPercent: 100, score: { mode: 'watch', pitchPercent: 50 } }))!
     })
     await window.evaluate((hash) => (location.hash = hash), `#/replay/${id}`)
     await expect(window.getByText('This run was saved before replays existed.')).toBeVisible()
@@ -164,6 +168,17 @@ test('after a run on the Play screen the result card links to its replay', async
     // The song is short at full speed: wait for the result card.
     const link = window.getByRole('link', { name: 'Replay this run' })
     await expect(link).toBeVisible({ timeout: 40_000 })
+    // The result card with its "Replay this run" link, in both themes, when screenshots are asked for.
+    const shots = process.env['REPLAY_SHOTS']
+    if (shots) {
+      for (const theme of ['light', 'dark'] as const) {
+        await window.evaluate((t) => {
+          document.documentElement.dataset.theme = t
+        }, theme)
+        await window.waitForTimeout(300)
+        await window.screenshot({ path: path.join(shots, `play-result-${theme}.png`) })
+      }
+    }
     await link.click()
     await expect(window.getByRole('heading', { name: 'Replay: Canon in D (opening)', level: 1 })).toBeVisible()
     await expect(window.locator('[data-mark-list]').getByRole('button', { name: /You played/ })).toBeVisible()
