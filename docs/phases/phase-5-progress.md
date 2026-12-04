@@ -3,8 +3,8 @@
 Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to builder-plus.
 
 ## Tasks
-- [ ] Practice history: every run saved (B)
-- [ ] Progress charts per song and per day (B)
+- [x] Practice history: every run saved (B)
+- [x] Progress charts per song and per day (B)
 - [ ] Side-by-side replay: correct notes beside yours, mistakes marked (B+)
 - [ ] 2D animated hands following the fingering (B+) [animate]
 - [ ] Final polish and automatic updates of the installed app (B)
