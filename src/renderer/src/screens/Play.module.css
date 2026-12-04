@@ -40,6 +40,13 @@
   margin-top: calc((var(--text-2xl) * var(--leading) - 44px) / 2);
 }
 
+/* The "Replay this run" link after a run (sheet layouts): a button at the right of the title, lifted like Back so the line keeps its height. */
+.titleLine .replayLink {
+  flex-shrink: 0;
+  white-space: nowrap;
+  margin-top: calc((var(--text-2xl) * var(--leading) - 44px) / 2);
+}
+
 /* A short window (700 px tall or less, such as 1024x640): every control is 44 px high, so the rows add up.
    The title is smaller and the gaps are tighter, so the falling notes keep at least 240 px. */
 @media (max-height: 700px) {
@@ -63,7 +70,8 @@
   }
 
   /* The title line is 18 px x leading here, shorter than the 44 px Back box: lift the box so its text sits near the first line. */
-  .titleLine .back {
+  .titleLine .back,
+  .titleLine .replayLink {
     margin-top: calc((var(--text-lg) * var(--leading) - 44px) / 2);
   }
 

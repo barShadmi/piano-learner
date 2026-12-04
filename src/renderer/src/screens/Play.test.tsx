@@ -50,6 +50,9 @@ let host: HTMLElement
 let midiListeners: Array<(events: MidiEvent[]) => void>
 let playCalls: Array<[unknown, number, { startMs: number; endMs: number } | undefined]>
 let stopCalls: number
+let addRunCalls: Array<{ songId: string; mode: string; detail?: { notes: Array<{ id: string; s: string }>; wrong: Array<{ p: number; t: number }> } }>
+let addRunReply: boolean
+let savedRuns: Array<{ id: number }>
 
 beforeEach(async () => {
   vi.useFakeTimers()
@@ -57,7 +60,17 @@ beforeEach(async () => {
   midiListeners = []
   playCalls = []
   stopCalls = 0
+  addRunCalls = []
+  addRunReply = true
+  savedRuns = [{ id: 7 }]
   ;(window as unknown as { pianoLearner: unknown }).pianoLearner = {
+    history: {
+      addRun: (run: (typeof addRunCalls)[number]) => {
+        addRunCalls.push(run)
+        return Promise.resolve(addRunReply)
+      },
+      listRuns: () => Promise.resolve(savedRuns)
+    },
     midi: {
       status: () => Promise.resolve({ ok: true, status: { connected: true, portName: 'Yamaha P-121' } }),
       onEvents: (callback: (events: MidiEvent[]) => void) => {
@@ -681,6 +694,45 @@ describe('Play: the score at the end of a run', () => {
   // A weaker best that still meets the bar (80% right, 60% of those on time): a stored best under the bar is not read.
   const worse = { mode: 'watch', total: 20, hit: 16, pitchPercent: 80, onTime: 10, early: 3, late: 3, timingPercent: 63, wrong: 3, tempoPercent: 100 }
   const perfect = { ...worse, hit: 20, pitchPercent: 100, onTime: 20, timingPercent: 100 }
+
+  it('sends the replay detail (every note, every wrong key) with the finished run', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await endAfterWrongKey()
+    expect(addRunCalls).toHaveLength(1)
+    const { detail } = addRunCalls[0]!
+    expect(detail).toBeDefined()
+    expect(detail!.notes.length).toBeGreaterThan(10)
+    expect(detail!.notes.every((n) => n.s === 'missed')).toBe(true)
+    expect(detail!.wrong.map((w) => w.p)).toEqual([100])
+  })
+
+  it('offers "Replay this run" as a link to the saved run once the history has it', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await endAfterWrongKey()
+    const link = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Replay this run')
+    expect(link?.getAttribute('href')).toBe('#/replay/7')
+  })
+
+  it('in the sheet layouts the replay link is beside the title, not in the narrow result row', async () => {
+    localStorage.setItem(`layout:${SONG}`, 'both')
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await endAfterWrongKey()
+    const link = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Replay this run')
+    expect(link?.getAttribute('href')).toBe('#/replay/7')
+    expect(link?.closest('[data-result-row]')).toBeNull()
+    expect(link?.parentElement?.contains(host.querySelector('h1'))).toBe(true)
+  })
+
+  it('offers no replay link when the run was not saved', async () => {
+    addRunReply = false
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await endAfterWrongKey()
+    expect(text()).not.toContain('Replay this run')
+  })
 
   it('shows the Watch score, says there is no best yet under 80% right, and saves nothing', async () => {
     await showPlay()

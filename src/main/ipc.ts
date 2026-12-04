@@ -52,7 +52,7 @@ import {
   type ScanRemoveReply,
   type UnfinishedScan
 } from '../shared/scans'
-import type { HistoryRun } from '../shared/history'
+import type { HistoryRun, HistoryRunDetail } from '../shared/history'
 import type { AudioController } from './audioController'
 import type { HistoryDb } from './historyDb'
 import type { ClaudeCheck } from './claude/check'
@@ -200,6 +200,15 @@ export function registerHistoryIpc(db: HistoryDb): void {
     } catch (error) {
       console.error('The run could not be saved:', error)
       return false
+    }
+  })
+  ipcMain.handle('history:get', (_event, id: unknown): HistoryRunDetail | undefined => {
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) return undefined
+    try {
+      return db.getRun(id)
+    } catch (error) {
+      console.error('The run could not be read:', error)
+      return undefined
     }
   })
   ipcMain.handle('history:list', (_event, input: unknown): HistoryRun[] => {

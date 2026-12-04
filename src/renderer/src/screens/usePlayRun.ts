@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MidiEvent } from '../../../shared/audio'
-import type { RunInput } from '../../../shared/history'
+import type { RunDetail, RunInput } from '../../../shared/history'
 import { appStorage } from '../appStorage'
 import { useLatest } from '../useLatest'
 import { engineHands, type HandChoice, type HandsSetting } from '../../../shared/hands'
@@ -24,14 +24,18 @@ import type { PlaySettings } from './usePlaySettings'
 // is ignored, and the run is still shown as before.
 interface HistoryBridge {
   addRun(run: RunInput): Promise<boolean>
+  listRuns(songId?: string, limit?: number): Promise<{ id: number }[]>
 }
-function recordRun(run: RunInput): void {
+// Saves the run. Gives the id of the saved run (the newest of this song) once the history has it, else undefined.
+async function recordRun(run: RunInput): Promise<number | undefined> {
   try {
     const history = (window as unknown as { pianoLearner?: { history?: HistoryBridge } }).pianoLearner?.history
-    if (history === undefined) return
-    history.addRun(run).catch(() => undefined)
+    if (history === undefined) return undefined
+    if (!(await history.addRun(run))) return undefined
+    return (await history.listRuns(run.songId, 1))[0]?.id
   } catch {
     // Ignored on purpose: the history is a record, not part of the run.
+    return undefined
   }
 }
 
@@ -71,7 +75,17 @@ export function usePlayRun({
   })
   // The score of the Watch or Learn run that just reached the end of the song, and the best line that goes with it.
   const [result, setResult] = useState<RunResult | undefined>(undefined)
+  // The saved run that belongs to `result` (known a moment after the run ends), for the "Replay this run" link.
+  const [savedRun, setSavedRun] = useState<{ result: RunResult; id: number } | undefined>(undefined)
   const scoreChecked = useRef(false)
+  // False once the screen is gone, so a late answer from the history sets nothing.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   // The run that just finished had no key pressed: it has no score, and the finish line says so. Set by every finish, so it is never stale while 'finished'.
   const [noKeys, setNoKeys] = useState(false)
   const [started, setStarted] = useState(false)
@@ -107,7 +121,7 @@ export function usePlayRun({
     raw: activity !== 'learn',
     windowS
   })
-  const { restart: restartMatching, finish: finishMatching, readSummary, readSlipTimes } = matching
+  const { restart: restartMatching, finish: finishMatching, readSummary, readSlipTimes, readDetail } = matching
   // Learn: the song stops at each note or chord until its keys are pressed. The held keys come from `keysDown`.
   const waitForKey = useWaitForKey({
     steps: waitSteps,
@@ -282,7 +296,14 @@ export function usePlayRun({
     if (score === undefined) {
       setResult(undefined)
     } else {
-      recordRun({ songId: song.id, mode: score.mode, hands: hands.choice, tempoPercent: score.tempoPercent, score })
+      // The replay's detail is read at once; a failure here never stops the run being shown.
+      let detail: RunDetail | undefined
+      try {
+        detail = readDetail(activity !== 'learn')
+      } catch {
+        detail = undefined
+      }
+      const saving = recordRun({ songId: song.id, mode: score.mode, hands: hands.choice, tempoPercent: score.tempoPercent, score, detail })
       // Only a run with at least 80% right notes can take the best slot; a weaker run is shown but never stored.
       const old = loadBest(appStorage(), song.id, activity, hands.choice)
       const isNew = meetsBestBar(score) && (old === undefined || isBetter(score, old))
@@ -300,9 +321,13 @@ export function usePlayRun({
         right: allMatchNotes.filter((n) => n.hand === 'right').length,
         left: allMatchNotes.filter((n) => n.hand === 'left').length
       }
-      setResult({ score, best: isNew ? score : old, isNew, hands: hands.choice, stepNote: note, otherHandDone, auto: now.tempo.auto, slips, handNotes })
+      const made: RunResult = { score, best: isNew ? score : old, isNew, hands: hands.choice, stepNote: note, otherHandDone, auto: now.tempo.auto, slips, handNotes }
+      setResult(made)
+      void saving.then((id) => {
+        if (id !== undefined && mounted.current) setSavedRun({ result: made, id })
+      })
     }
-  }, [activity, song.id, song.measures, hands.choice, finishMatching, readSummary, readSlipTimes, measureStarts, latestRef, settleTempo, allMatchNotes])
+  }, [activity, song.id, song.measures, hands.choice, finishMatching, readSummary, readSlipTimes, readDetail, measureStarts, latestRef, settleTempo, allMatchNotes])
 
   const onEnd = useCallback(() => {
     if (latestRef.current.looping) {
@@ -429,6 +454,7 @@ export function usePlayRun({
   const showMatch = (mode === 'watch' || mode === 'learn') && activity !== 'idle' && activity !== 'starting' && activity !== 'listen'
   // The score shows only at the end of a whole run (not a loop round), for the mode that ran.
   const shownResult = activity === 'finished' && !looping && result !== undefined && result.score.mode === mode ? result : undefined
+  const replayRunId = shownResult !== undefined && savedRun?.result === shownResult ? savedRun.id : undefined
   // In a loop the line starts with the round number. Listen counts no notes, so it shows the round number alone.
   const listenRound = looping && mode === 'listen' && activity !== 'idle' && activity !== 'paused' ? `Round ${round}` : ''
   // The song is stopped at a note and names the keys it waits for. This line then replaces "Playing: it waits for you."
@@ -437,7 +463,7 @@ export function usePlayRun({
   const noKeysPlayed = activity === 'finished' && noKeys && (mode === 'watch' || mode === 'learn')
 
   return {
-    clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, showMatch, listenRound,
+    clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, replayRunId, showMatch, listenRound,
     earlyHint, learnWaiting, noKeysPlayed, listen, watch, learn, pause, backToStart, onEnd, changeTempo, changeHands, changeLoop, loopTheseBars, applyStep
   }
 }

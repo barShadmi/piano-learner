@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { documentTitle, lessonIdFor, playStartFor, scanIdFor, screenFor, songIdFor, videoIdFor } from './routes'
+import { documentTitle, lessonIdFor, playStartFor, replayIdFor, scanIdFor, screenFor, songIdFor, videoIdFor } from './routes'
 
 describe('documentTitle', () => {
   it('names the screen and the app for each screen', () => {
@@ -17,6 +17,7 @@ describe('documentTitle', () => {
     expect(documentTitle('video')).toBe('Import video · PianoLearner')
     expect(documentTitle('video-calibrate')).toBe('Mark the keyboard · PianoLearner')
     expect(documentTitle('video-scan')).toBe('Read the video · PianoLearner')
+    expect(documentTitle('replay')).toBe('Replay · PianoLearner')
     expect(documentTitle('not-found')).toBe('Screen not found · PianoLearner')
   })
 })
@@ -223,5 +224,21 @@ describe('screenFor video', () => {
     expect(screenFor(`#/video/${videoId}/scan/x`)).toBe('not-found')
     expect(screenFor(`#/video/${videoId}/`)).toBe('not-found')
     expect(videoIdFor('#/video/x')).toBeUndefined()
+  })
+})
+
+describe('the replay route', () => {
+  it('is #/replay/<run id> for a whole positive number', () => {
+    expect(screenFor('#/replay/12')).toBe('replay')
+    expect(replayIdFor('#/replay/12')).toBe(12)
+  })
+  it('is not a replay for a bad id, a missing id or extra parts', () => {
+    for (const hash of ['#/replay', '#/replay/', '#/replay/0', '#/replay/-3', '#/replay/1.5', '#/replay/abc', '#/replay/12/x', '#/replay/012', '#/replay/99999999999999999999']) {
+      expect(replayIdFor(hash), hash).toBeUndefined()
+    }
+  })
+  it('keeps a bad id on the Replay screen so it can say so in words', () => {
+    expect(screenFor('#/replay/abc')).toBe('replay')
+    expect(screenFor('#/replay')).toBe('replay')
   })
 })

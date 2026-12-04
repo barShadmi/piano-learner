@@ -61,7 +61,8 @@ export interface Matcher {
   reset(): void
 }
 
-const DEFAULT_ON_TIME_S = 0.12
+/** |delta| up to this many seconds counts as on time. */
+export const DEFAULT_ON_TIME_S = 0.12
 /** A press matches a note up to this many seconds early or late. */
 export const DEFAULT_WINDOW_S = 0.3
 /** The smallest hit window, whatever the tempo. */

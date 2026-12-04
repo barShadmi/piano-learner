@@ -30,7 +30,7 @@ import type {
   VideoSettingsReply
 } from '../shared/video'
 import type { LatencyClearReply, LatencyOpenReply, LatencyReply, LatencySaveReply } from '../shared/latency'
-import type { HistoryRun, RunInput, StorageSnapshot } from '../shared/history'
+import type { HistoryRun, HistoryRunDetail, RunInput, StorageSnapshot } from '../shared/history'
 import type { SettingsSetReply, SoundSettings } from '../shared/settings'
 import type { Draft } from '../shared/review'
 import type {
@@ -100,6 +100,8 @@ declare global {
         addRun(run: RunInput): Promise<boolean>
         /** The saved runs, newest first, of one song or of all songs. `limit` is 1 to 500 (default 100). */
         listRuns(songId?: string, limit?: number): Promise<HistoryRun[]>
+        /** One saved run with its replay detail (a run saved before replays has none), or undefined for an unknown id. */
+        getRun(id: number): Promise<HistoryRunDetail | undefined>
       }
       song: {
         /** The engine plays the song (replacing one that is playing), starting `fromMs` into it.

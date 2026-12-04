@@ -1,5 +1,11 @@
 // The shapes shared by the history database (main process), the preload and the screens.
 
+/** What happened to each note of a run and every wrong key, for the replay. Times are song seconds. */
+export interface RunDetail {
+  notes: { id: string; s: 'hit' | 'missed'; d?: number /* delta seconds, negative = early */ }[]
+  wrong: { p: number /* pitch */; t: number /* song seconds */ }[]
+}
+
 /** One finished run, as the screen sends it. `score` is the run's score object (see score.ts), kept as JSON. */
 export interface RunInput {
   songId: string
@@ -7,6 +13,7 @@ export interface RunInput {
   hands: string
   tempoPercent: number
   score: unknown
+  detail?: RunDetail
 }
 
 /** One saved run, newest first in a list. `at` is milliseconds since 1970. */
@@ -19,6 +26,9 @@ export interface HistoryRun {
   at: number
   score: unknown
 }
+
+/** `detailDropped` is true when a detail was sent but could not be kept (too big or damaged); a run saved before replays has neither. */
+export type HistoryRunDetail = HistoryRun & { detail?: RunDetail; detailDropped?: true }
 
 /** Every saved setting, key to text. */
 export type StorageSnapshot = Record<string, string>

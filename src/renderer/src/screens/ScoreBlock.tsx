@@ -25,7 +25,7 @@ function resultView(result: RunResult, onStep: ((action: StepAction) => void) | 
 // The reward after a finished run in the Falling notes layout: a card over the empty lanes (pointer-events none, takes
 // no room). The figures and the text are aria-hidden pictures; the buttons under the text are real controls. The one
 // status message of the finish is in Play, so nothing is read twice. "New best" has a star as well as words, so colour is not the only sign.
-export function ResultCard({ result, onLoopBars, onStep }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
+export function ResultCard({ result, onLoopBars, onStep, replayId }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void; replayId?: number }) {
   // A next step that can be applied is also a button beside the loop button; its sentence stays visible above it.
   // The buttons sit inside the card in the text column, under the next-step text, so their left edge is the text's; the overlay fades card and buttons in together.
   const { parts, next, action, clean } = resultView(result, onStep)
@@ -56,7 +56,7 @@ export function ResultCard({ result, onLoopBars, onStep }: { result: RunResult; 
               </p>
               <p className={styles.scoreNext}>{next}</p>
             </div>
-            <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} />
+            <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} replayId={replayId} />
           </div>
         </div>
       </div>
@@ -101,8 +101,8 @@ export function ResultRow({ result, onLoopBars, onStep }: { result: RunResult; o
 }
 
 // The buttons after a finished run: the loop button and the next step. Outside the aria-hidden picture, so the keyboard reaches them.
-function ResultButtons({ result, action, onLoopBars, onStep }: { result: RunResult; action: StepAction | undefined; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
-  if (!onLoopBars && action === undefined) return null
+function ResultButtons({ result, action, onLoopBars, onStep, replayId }: { result: RunResult; action: StepAction | undefined; onLoopBars?: () => void; onStep?: (action: StepAction) => void; replayId?: number }) {
+  if (!onLoopBars && action === undefined && replayId === undefined) return null
   return (
     <div className={styles.resultButtons}>
       {onLoopBars ? (
@@ -114,6 +114,11 @@ function ResultButtons({ result, action, onLoopBars, onStep }: { result: RunResu
         <button type="button" className={`button button-secondary ${styles.loopBars}`} data-next-step="" onClick={() => onStep(action)}>
           {action.label}
         </button>
+      ) : null}
+      {replayId !== undefined ? (
+        <a href={`#/replay/${replayId}`} className={`button button-secondary ${styles.loopBars}`}>
+          Replay this run
+        </a>
       ) : null}
     </div>
   )
