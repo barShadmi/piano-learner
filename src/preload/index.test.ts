@@ -5,6 +5,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 const bridge = vi.hoisted(() => ({
   api: undefined as unknown,
   invoke: vi.fn<(channel: string, input?: unknown) => Promise<unknown>>(),
+  send: vi.fn<(channel: string, ...args: unknown[]) => void>(),
+  sendSync: vi.fn<(channel: string, ...args: unknown[]) => unknown>(),
   on: vi.fn<(channel: string, listener: (...args: unknown[]) => void) => void>(),
   removeListener: vi.fn<(channel: string, listener: (...args: unknown[]) => void) => void>()
 }))
@@ -17,6 +19,8 @@ vi.mock('electron', () => ({
   },
   ipcRenderer: {
     invoke: (channel: string, input?: unknown) => bridge.invoke(channel, input),
+    send: (channel: string, ...args: unknown[]) => bridge.send(channel, ...args),
+    sendSync: (channel: string, ...args: unknown[]) => bridge.sendSync(channel, ...args),
     on: (channel: string, listener: (...args: unknown[]) => void) => bridge.on(channel, listener),
     removeListener: (channel: string, listener: (...args: unknown[]) => void) =>
       bridge.removeListener(channel, listener)
@@ -60,6 +64,19 @@ interface SimplifyBridge {
   onProgress(callback: (event: unknown) => void): () => void
 }
 
+interface StorageBridge {
+  all(): Record<string, string>
+  set(key: string, value: string): void
+  remove(key: string): void
+}
+
+interface HistoryBridge {
+  addRun(run: unknown): Promise<boolean>
+  listRuns(songId?: string, limit?: number): Promise<unknown[]>
+}
+
+let storage: StorageBridge
+let history: HistoryBridge
 let scans: ScansBridge
 let scanner: ScannerBridge
 let simplify: SimplifyBridge
@@ -67,6 +84,8 @@ let songs: SongsBridge
 
 beforeAll(async () => {
   await import('./index')
+  storage = (bridge.api as { storage: StorageBridge }).storage
+  history = (bridge.api as { history: HistoryBridge }).history
   scans = (bridge.api as { scans: ScansBridge }).scans
   scanner = (bridge.api as { scanner: ScannerBridge }).scanner
   songs = (bridge.api as { songs: SongsBridge }).songs
@@ -76,6 +95,8 @@ beforeAll(async () => {
 beforeEach(() => {
   bridge.invoke.mockClear()
   bridge.on.mockClear()
+  bridge.send.mockClear()
+  bridge.sendSync.mockClear()
   bridge.removeListener.mockClear()
 })
 
@@ -96,6 +117,22 @@ describe('scan lines bridge', () => {
   it('asks for one line picture by scan id, page index and line index', async () => {
     await scans.lineImage(SCAN_ID, 1, 3)
     expect(bridge.invoke).toHaveBeenCalledWith('scan:line-image', { scanId: SCAN_ID, pageIndex: 1, lineIndex: 3 })
+  })
+})
+
+describe('song play bridge', () => {
+  const events = [{ timeMs: 0, note: 60, velocity: 80, on: true }]
+  const play = (...args: unknown[]) =>
+    (bridge.api as { song: { play: (...a: unknown[]) => Promise<unknown> } }).song.play(...args)
+
+  it('sends the loop with the events and the start point', async () => {
+    await play(events, 10, { startMs: 100, endMs: 400 })
+    expect(bridge.invoke).toHaveBeenLastCalledWith('song:play', { events, fromMs: 10, loop: { startMs: 100, endMs: 400 } })
+  })
+
+  it('sends no loop when none is given', async () => {
+    await play(events, 10)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('song:play', { events, fromMs: 10, loop: undefined })
   })
 })
 
@@ -182,5 +219,38 @@ describe('simplify bridge', () => {
 
     stop()
     expect(bridge.removeListener).toHaveBeenCalledWith('simplify:progress', listener)
+  })
+})
+
+describe('storage bridge', () => {
+  it('reads every saved setting with one synchronous call', () => {
+    bridge.sendSync.mockReturnValueOnce({ 'pianoLearner.a': '1' })
+    expect(storage.all()).toEqual({ 'pianoLearner.a': '1' })
+    expect(bridge.sendSync).toHaveBeenCalledWith('storage:all')
+  })
+
+  it('gives an empty object when the main process answers with something else', () => {
+    bridge.sendSync.mockReturnValueOnce(undefined)
+    expect(storage.all()).toEqual({})
+  })
+
+  it('sends a setting and a removal without waiting for an answer', () => {
+    storage.set('pianoLearner.x', 'v')
+    expect(bridge.send).toHaveBeenLastCalledWith('storage:set', 'pianoLearner.x', 'v')
+    storage.remove('pianoLearner.x')
+    expect(bridge.send).toHaveBeenLastCalledWith('storage:remove', 'pianoLearner.x')
+  })
+})
+
+describe('history bridge', () => {
+  it('sends a finished run to be saved', async () => {
+    const run = { songId: 's', mode: 'wait', hands: 'both', tempoPercent: 100, score: {} }
+    await history.addRun(run)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('history:add', run)
+  })
+
+  it('asks for the runs of a song with a limit, or all songs', async () => {
+    await history.listRuns('s', 20)
+    expect(bridge.invoke).toHaveBeenCalledWith('history:list', { songId: 's', limit: 20 })
   })
 })

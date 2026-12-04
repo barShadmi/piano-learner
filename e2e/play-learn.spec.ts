@@ -1033,7 +1033,14 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
     const slipsText = (await finishedLine.first().textContent()) ?? ''
     const bars = /Most slips in bars? (\d+)(?: and (\d+))?[. ]/.exec(slipsText)!
     await button.click()
-    const saved = await window.evaluate(() => JSON.parse(localStorage.getItem('loop:canon-opening') ?? 'null') as unknown)
+    // Writes go to the main process without waiting, so poll until the saved loop shows up.
+    const readSaved = (): Promise<unknown> =>
+      window.evaluate(() => {
+        const text = (window as unknown as { pianoLearner: { storage: { all(): Record<string, string> } } }).pianoLearner.storage.all()['loop:canon-opening']
+        return text === undefined ? null : (JSON.parse(text) as unknown)
+      })
+    await expect.poll(readSaved, { timeout: 10_000 }).not.toBeNull()
+    const saved = await readSaved()
     expect(saved).toEqual({ on: true, fromBar: Number(bars[1]), toBar: Number(bars[2] ?? bars[1]) })
     await expect(window.getByRole('button', { name: 'Learn', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect(window.locator('[data-result-card]')).toHaveCount(0)
@@ -1101,14 +1108,14 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await expect(handsButton).toHaveAttribute('aria-expanded', 'true')
     await expect(window.getByRole('radiogroup', { name: 'Which hand' })).toBeVisible()
     // With both hands there is no other hand to choose about.
-    await expect(window.getByRole('radiogroup', { name: 'Other hand in Listen' })).toHaveCount(0)
+    await expect(window.getByRole('radiogroup', { name: 'Other hand' })).toHaveCount(0)
     await window.keyboard.press('Tab')
     await expect(window.getByRole('radio', { name: 'Both hands' })).toBeFocused()
     await window.keyboard.press('ArrowRight')
     await expect(window.getByRole('radio', { name: 'Right hand' })).toBeChecked()
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
     // Only one hand is chosen, so the other-hand choice is shown.
-    await expect(window.getByRole('radiogroup', { name: 'Other hand in Listen' })).toBeVisible()
+    await expect(window.getByRole('radiogroup', { name: 'Other hand' })).toBeVisible()
 
     const shots = process.env['HANDS_SHOTS']
     await window.evaluate(() => {
@@ -1595,7 +1602,7 @@ test('at the smallest window the falling notes area is at least 250 px tall', as
       })
     expect(await area()).toBe(idle)
     // The hint stays visible.
-    await expect(window.getByText('Listen: hear the song. Play along: song silent, you play. Learn: waits for you.')).toBeVisible()
+    await expect(window.getByText('Listen: hear the song. Play along: you play the song yourself. Learn: waits for you.')).toBeVisible()
     console.log(`falling area with long title: idle ${idle}`)
   } finally {
     await app.close()

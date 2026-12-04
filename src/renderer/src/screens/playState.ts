@@ -61,15 +61,16 @@ export interface PlayView {
 
 // `mode` is the mode that ran last; it matters while paused and after the song has finished (that button stays lit).
 // `silentEnd` is true when the last Listen run had no sound: its finish line then says the sound was off.
-export function playView(state: { activity: Activity; reason?: string; mode?: Mode; silentEnd?: boolean }): PlayView {
-  const { activity, reason, mode, silentEnd } = state
+// `otherHandPlays` is true when the app plays the other hand as a backing (Play along then is not silent).
+export function playView(state: { activity: Activity; reason?: string; mode?: Mode; silentEnd?: boolean; otherHandPlays?: boolean }): PlayView {
+  const { activity, reason, mode, silentEnd, otherHandPlays } = state
   const playing = activity === 'listen' || activity === 'watch' || activity === 'learn'
   const silentFinish = reason === undefined && activity === 'finished' && mode === 'listen' && silentEnd === true
   let status = ''
   if (reason !== undefined) status = reason
   else if (activity === 'starting') status = 'Starting the sound…'
   else if (activity === 'listen') status = 'Playing with sound.'
-  else if (activity === 'watch') status = 'You play along. The song is silent.'
+  else if (activity === 'watch') status = otherHandPlays === true ? 'You play along. The other hand plays for you.' : 'You play along. The song is silent.'
   else if (activity === 'learn') status = 'Playing: it waits for you.'
   else if (activity === 'paused') status = 'Paused.'
   else if (activity === 'finished') status = silentFinish ? SILENT_END_LINE : 'Song finished. Press Listen to hear it again.'

@@ -1,5 +1,7 @@
 import { MAX_SONG_EVENTS, MAX_SONG_TIME_MS, type Backend, type SongEvent, type SongPlayArgs, type StartConfig, type ToneArgs } from '../shared/audio'
 
+const MIN_LOOP_MS = 10
+
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
 const backends: readonly string[] = ['wasapi-exclusive', 'wasapi-shared', 'asio', 'cpal']
@@ -81,11 +83,26 @@ export function parseToneArgs(input: unknown): Parsed<ToneArgs> {
 export function parseSongPlay(input: unknown): Parsed<SongPlayArgs> {
   if (!isPlainObject(input)) return { ok: false, error: 'The song was not valid.' }
   for (const key of Object.keys(input)) {
-    if (key !== 'events' && key !== 'fromMs') return { ok: false, error: 'The song had something unexpected in it.' }
+    if (key !== 'events' && key !== 'fromMs' && key !== 'loop') {
+      return { ok: false, error: 'The song had something unexpected in it.' }
+    }
   }
-  const { events, fromMs = 0 } = input
+  const { events, fromMs = 0, loop } = input
   if (!isNumberIn(fromMs, 0, MAX_SONG_TIME_MS)) {
     return { ok: false, error: 'The song start time must be 0 or more milliseconds (one day at most).' }
+  }
+  let checkedLoop: SongPlayArgs['loop']
+  if (loop !== undefined) {
+    const loopError = 'The song loop needs a start and an end time, the start before the end (one day at most).'
+    if (!isPlainObject(loop) || Object.keys(loop).length !== 2) return { ok: false, error: loopError }
+    const { startMs, endMs } = loop
+    if (!isNumberIn(startMs, 0, MAX_SONG_TIME_MS) || !isNumberIn(endMs, 0, MAX_SONG_TIME_MS) || startMs >= endMs) {
+      return { ok: false, error: loopError }
+    }
+    if (endMs - startMs < MIN_LOOP_MS) {
+      return { ok: false, error: 'The song loop must be at least 10 milliseconds long.' }
+    }
+    checkedLoop = { startMs, endMs }
   }
   if (!Array.isArray(events)) return { ok: false, error: 'The song needs a list of notes.' }
   if (events.length > MAX_SONG_EVENTS) {
@@ -109,5 +126,5 @@ export function parseSongPlay(input: unknown): Parsed<SongPlayArgs> {
     }
     checked.push({ timeMs, note, velocity, on })
   }
-  return { ok: true, value: { events: checked, fromMs } }
+  return { ok: true, value: checkedLoop ? { events: checked, fromMs, loop: checkedLoop } : { events: checked, fromMs } }
 }

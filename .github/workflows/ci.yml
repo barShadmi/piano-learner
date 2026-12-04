@@ -83,6 +83,11 @@ jobs:
           root=$(dirname "$(dirname "$header")")
           ls "$root"
           echo "CPAL_ASIO_DIR=$(cygpath -w "$root")" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # Bundled Python for the video helper: unpacked to build/python, packages installed into it.
+      - run: npm run fetch:python
       - run: npm run dist:win
         env:
           LIBCLANG_PATH: 'C:\Program Files\LLVM\bin'
@@ -97,6 +102,17 @@ jobs:
           count=$(ls release/win-unpacked/resources/piano/*.ogg | wc -l)
           echo "piano sounds: $count"
           test "$count" -eq 120
+      - name: Check the installer's Python can load the helper packages
+        shell: bash
+        run: |
+          py=release/win-unpacked/resources/python/python.exe
+          "$py" -I -c "import cv2, numpy"
+      - name: Check the installer's helper answers ping
+        shell: bash
+        run: |
+          out=$(echo '{"id":1,"cmd":"ping","args":{}}' | release/win-unpacked/resources/python/python.exe -I -B release/win-unpacked/resources/helper/main.py)
+          echo "$out"
+          echo "$out" | grep -q '"ok": *true'
       - uses: actions/upload-artifact@v4
         with:
           name: PianoLearner-Setup

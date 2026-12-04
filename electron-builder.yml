@@ -16,6 +16,14 @@ extraResources:
     filter:
       - '*.ogg'
       - CREDITS.md
+  - from: helper
+    to: helper
+    filter:
+      - '**/*.py'
+      - '!tests/**'
+      - '!**/__pycache__/**'
+  - from: build/python
+    to: python
 win:
   target:
     - target: nsis

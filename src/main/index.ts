@@ -10,6 +10,7 @@ import { createScanRunner, fakeClaudeTools, scanCommandArgs } from './claude/sca
 import { createSimplifyRunner } from './claude/simplifyRunner'
 import {
   registerAudioIpc,
+  registerHistoryIpc,
   registerScannerIpc,
   registerScansIpc,
   registerSettingsIpc,
@@ -19,6 +20,7 @@ import {
   sendScanProgress,
   sendSimplifyProgress
 } from './ipc'
+import { openHistoryDb, type HistoryDb } from './historyDb'
 import { runImportInWorker } from './import/runInWorker'
 import { loadSettings } from './settingsStore'
 
@@ -77,6 +79,8 @@ function stopReading(): void {
   simplifyRunner?.stop()
   simplifyRunner?.cleanupNow()
 }
+// Bar's settings and run history (built when the app is ready, closed when it quits).
+let historyDb: HistoryDb | undefined
 // Stops the look at the sound output's health (set when the app is ready).
 let stopWatchingHealth: (() => void) | undefined
 
@@ -231,6 +235,9 @@ if (!app.requestSingleInstanceLock()) {
       const settings = loadSettings(settingsFolder)
       const currentSettings = registerSettingsIpc(audio, settingsFolder, settings)
       registerAudioIpc(audio, currentSettings)
+      // The history database (settings and finished runs). A broken file is moved aside inside openHistoryDb.
+      historyDb = openHistoryDb(join(settingsFolder, 'pianolearner.db'))
+      registerHistoryIpc(historyDb)
       // The song library. Each import runs in a worker thread (built next to this file).
       registerSongsIpc({
         folder: join(settingsFolder, 'songs'),
@@ -289,6 +296,8 @@ app.on('before-quit', () => {
   audio.stopSong()
   audio.stopMidi()
   audio.stop()
+  historyDb?.close()
+  historyDb = undefined
 })
 
 app.on('window-all-closed', () => {

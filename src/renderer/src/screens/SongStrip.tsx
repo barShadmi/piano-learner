@@ -12,7 +12,7 @@ function Dot({ on }: { on: boolean }) {
   ) : null
 }
 
-const PLAY_ALONG_MEANING = 'Play along: the song is silent, you play it.'
+const PLAY_ALONG_MEANING = 'Play along: you play the song yourself.'
 const NOTHING_PLAYING = 'Nothing is playing'
 
 // The row of song buttons: the three modes, Pause and Restart song.

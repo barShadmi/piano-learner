@@ -790,10 +790,12 @@ describe('createAudioController saved output that is gone', () => {
 function fakeSong(over: Partial<SongEngine> = {}) {
   const song = {
     played: [] as Array<{ events: SongEvent[]; fromMs: number }>,
+    args: [] as unknown[][],
     stops: 0,
     position: null as number | null,
-    playSong(events: SongEvent[], fromMs: number) {
+    playSong(events: SongEvent[], fromMs: number, ...rest: unknown[]) {
       song.played.push({ events, fromMs })
+      song.args.push([events, fromMs, ...rest])
     },
     stopSong() {
       song.stops++
@@ -816,6 +818,22 @@ describe('createAudioController song player', () => {
     await c.start({})
     expect(c.playSong(songEvents, 250)).toEqual({ ok: true })
     expect(song.played).toEqual([{ events: songEvents, fromMs: 250 }])
+  })
+
+  it('hands a loop to the engine as its start and end', async () => {
+    const song = fakeSong()
+    const c = createAudioController({ engine: { ...fakeEngine(), ...song } })
+    await c.start({})
+    expect(c.playSong(songEvents, 250, { startMs: 100, endMs: 400 })).toEqual({ ok: true })
+    expect(song.args).toEqual([[songEvents, 250, 100, 400]])
+  })
+
+  it('hands no loop to the engine when none is given', async () => {
+    const song = fakeSong()
+    const c = createAudioController({ engine: { ...fakeEngine(), ...song } })
+    await c.start({})
+    c.playSong(songEvents, 250)
+    expect(song.args).toEqual([[songEvents, 250, undefined, undefined]])
   })
 
   it('says sound is not on yet instead of playing into nothing', () => {

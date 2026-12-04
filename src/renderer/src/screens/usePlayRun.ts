@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MidiEvent } from '../../../shared/audio'
+import type { RunInput } from '../../../shared/history'
 import { appStorage } from '../appStorage'
 import { useLatest } from '../useLatest'
 import { engineHands, type HandChoice, type HandsSetting } from '../../../shared/hands'
@@ -12,11 +13,27 @@ import { keysPressed, playView, type Activity } from './playState'
 import { isLeadInKey, learnRestartOffsetS, type Mode } from '../../../shared/practice'
 import { belowSixty, isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type RunResult, type ScoreMode, type StepAction } from '../../../shared/score'
 import { slipBars, type SlipBars } from '../../../shared/slips'
-import { useListenEngine } from './useListenEngine'
+import { listenLoop, useListenEngine } from './useListenEngine'
+import { useBackingHand } from './useBackingHand'
 import { useLoopRounds } from './useLoopRounds'
 import { useMatching } from './useMatching'
 import { useWaitForKey } from './useWaitForKey'
 import type { PlaySettings } from './usePlaySettings'
+
+// The history (the database) keeps every scored run. The screen never waits for it: a missing API, a refused row or an error
+// is ignored, and the run is still shown as before.
+interface HistoryBridge {
+  addRun(run: RunInput): Promise<boolean>
+}
+function recordRun(run: RunInput): void {
+  try {
+    const history = (window as unknown as { pianoLearner?: { history?: HistoryBridge } }).pianoLearner?.history
+    if (history === undefined) return
+    history.addRun(run).catch(() => undefined)
+  } catch {
+    // Ignored on purpose: the history is a record, not part of the run.
+  }
+}
 
 /** Which control a next-step button changes, in the order focus should go: hands, else speed, else the mode. Nothing when it changes nothing. */
 export type StepChange = 'hands' | 'tempo' | 'mode'
@@ -43,7 +60,7 @@ export function usePlayRun({
 }) {
   const {
     tempo, speed, speedRef, windowS, hands, loop, playedHands, barCount, measureStarts, looping, endLimit,
-    engineTimed, plan, matchNotes, otherNotes, waitSteps, beginFor, practiceStart, listenStart,
+    engineTimed, plan, span, matchNotes, otherNotes, waitSteps, beginFor, practiceStart, listenStart,
     keepTempo, keepHands, allMatchNotes
   } = settings
   const songEvents = plan.events
@@ -124,6 +141,29 @@ export function usePlayRun({
     clock, listening, speedRef, restartMatching, restartWaiter, setActivity, setMode
   })
 
+  // The other hand as a backing track while Bar practises one hand and hears the other (Learn and Play along). It uses the
+  // engine's one song, so it never runs together with Listen: it stops when Listen starts (see `listen`).
+  const otherHand: HandChoice | undefined = hands.choice === 'right' ? 'left' : hands.choice === 'left' ? 'right' : undefined
+  const backingEvents = useMemo(
+    () => (otherHand === undefined ? [] : songEventsPlan(engineTimed, DEFAULT_VELOCITY, speed, otherHand).events),
+    [engineTimed, speed, otherHand]
+  )
+  // Play along with a loop: the engine repeats the section by itself, from where the clock starts each round. A round that
+  // starts in the lead-in (before 0) cannot be repeated by the engine, so the backing starts again at each round instead.
+  const backingLoop = useMemo(
+    () => (activity === 'watch' && looping && practiceStart >= 0 ? listenLoop(practiceStart, span.endS, speed) : undefined),
+    [activity, looping, practiceStart, span, speed]
+  )
+  // Learn plays the backing one step at a time: the start of each step Bar waits for.
+  const stepStarts = useMemo(() => waitSteps.map((step) => step.startS), [waitSteps])
+  // Bumped by watch() and learn(), which stop the engine song: the backing then starts again.
+  const [backingRestart, setBackingRestart] = useState(0)
+  const backingOn = otherHand !== undefined && hands.other === 'hear'
+  const { stopBacking, unavailable: backingUnavailable } = useBackingHand({
+    clock, activity, enabled: backingOn, holding: waitForKey.holding, speed,
+    events: backingEvents, loop: backingLoop, round, stepStarts, restartKey: backingRestart
+  })
+
   // The end of a round, the loop and the clean-round count (useLoopRounds).
   const { stepNote, startFresh, tempoChangedByHand, settleTempo, endRound, endRoundIfReached, changeLoop } = useLoopRounds({
     settings, clock, latestRef, activity, waiterDone: waiterDoneRef, restartListen, stopListening, setActivity, setRound,
@@ -140,12 +180,15 @@ export function usePlayRun({
     setStarted(true)
     setBlocked(undefined)
     startFresh()
+    // Listen plays both hands itself: the backing goes first, so its stop never reaches the engine after Listen's song.
+    stopBacking()
     if (!(activity === 'paused' && mode === 'listen')) setRound(1)
     // Listen plays the other hand too, so it starts from the beginning of the song (or the section), not the practice start.
     // After the end it begins again.
     if (activity === 'idle' || clock.nowSeconds() >= endLimit) clock.seek(listenStart)
-    startListening(speed, songEvents)
-  }, [activity, mode, clock, listenStart, endLimit, speed, songEvents, startListening, startFresh])
+    // With the loop on the engine repeats the section by itself (the events are the section's notes).
+    startListening(speed, songEvents, looping ? listenLoop(listenStart, span.endS, speed) : undefined)
+  }, [activity, mode, clock, listenStart, endLimit, speed, songEvents, looping, span, startListening, startFresh, stopBacking])
 
   const watch = useCallback(() => {
     if (activity === 'watch' && heard === undefined) return
@@ -158,6 +201,7 @@ export function usePlayRun({
     setStarted(true)
     // Watch only: this always silences a Listen that is on or waiting to begin. The notes keep moving.
     stopListening()
+    setBackingRestart((n) => n + 1)
     setActivity('watch')
     setMode('watch')
     // After the end, Watch begins again from the lead-in.
@@ -183,6 +227,7 @@ export function usePlayRun({
     setStarted(true)
     // Like Watch: no engine song. The song moves, and stops at each note until its keys are pressed.
     stopListening()
+    setBackingRestart((n) => n + 1)
     setActivity('learn')
     setMode('learn')
     if (clock.nowSeconds() >= endLimit || clock.nowSeconds() < practiceStart) clock.seek(practiceStart)
@@ -201,7 +246,7 @@ export function usePlayRun({
     if (resuming && waitForKey.holding) clock.setSpeed(speed)
     else clock.play(speed)
   }, [activity, mode, clock, speed, practiceStart, endLimit, windowS, stopListening, restartMatching, restartWaiter, waitForKey.holding, pianoConnected, startFresh])
-  const view = playView({ activity, reason: heard, mode, silentEnd: silentLast })
+  const view = playView({ activity, reason: heard, mode, silentEnd: silentLast, otherHandPlays: backingOn && backingEvents.length > 0 && !backingUnavailable })
   const pause = useCallback(() => {
     if (view.pauseDisabled) return
     clock.pause()
@@ -237,6 +282,7 @@ export function usePlayRun({
     if (score === undefined) {
       setResult(undefined)
     } else {
+      recordRun({ songId: song.id, mode: score.mode, hands: hands.choice, tempoPercent: score.tempoPercent, score })
       // Only a run with at least 80% right notes can take the best slot; a weaker run is shown but never stored.
       const old = loadBest(appStorage(), song.id, activity, hands.choice)
       const isNew = meetsBestBar(score) && (old === undefined || isBetter(score, old))
@@ -289,13 +335,13 @@ export function usePlayRun({
       keepTempo({ percent, auto: tempo.auto })
       if (activity === 'listen' || activity === 'starting') {
         // Hold the clock where it is until the engine answers, then both go on at the new speed.
-        restartListen(spd, songEventsPlan(engineTimed, DEFAULT_VELOCITY, spd, playedHands).events)
+        restartListen(spd, songEventsPlan(engineTimed, DEFAULT_VELOCITY, spd, playedHands).events, undefined, looping ? listenLoop(listenStart, span.endS, spd) : undefined)
       } else {
         // Also when paused (a Learn step that waits for a key): the next play() uses the new speed.
         clock.setSpeed(spd)
       }
     },
-    [tempo, activity, clock, engineTimed, playedHands, keepTempo, restartListen, backToStart, tempoChangedByHand]
+    [tempo, activity, clock, engineTimed, playedHands, looping, listenStart, span, keepTempo, restartListen, backToStart, tempoChangedByHand]
   )
 
   // Bar picks the hand to practise, or whether the other hand is heard in Listen. Remembered for this song.
@@ -305,7 +351,7 @@ export function usePlayRun({
       if (next.choice === hands.choice && next.other === hands.other) return
       keepHands(next)
       const listenAgain = (): void =>
-        restartListen(speedRef.current, songEventsPlan(engineTimed, DEFAULT_VELOCITY, speedRef.current, engineHands(next.choice, next.other)).events)
+        restartListen(speedRef.current, songEventsPlan(engineTimed, DEFAULT_VELOCITY, speedRef.current, engineHands(next.choice, next.other)).events, undefined, looping ? listenLoop(listenStart, span.endS, speedRef.current) : undefined)
       const listenRuns = activity === 'listen' || activity === 'starting'
       if (next.choice === hands.choice) {
         // Only the other hand's sound changed: it matters in Listen alone.
@@ -323,7 +369,7 @@ export function usePlayRun({
         setActivity('idle')
       }
     },
-    [hands, activity, clock, keepHands, engineTimed, beginFor, loop, stopListening, restartListen, speedRef, startFresh]
+    [hands, activity, clock, keepHands, engineTimed, beginFor, loop, looping, listenStart, span, stopListening, restartListen, speedRef, startFresh]
   )
 
   // The result card's loop button on a finished run: the loop is set to the bars with the most slips, then the mode that ran starts

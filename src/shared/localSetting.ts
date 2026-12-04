@@ -4,6 +4,8 @@
 export interface SettingStorage {
   getItem(key: string): string | null
   setItem(key: string, value: string): void
+  /** Optional: storages that can forget a key. Missing means the key is left as it is. */
+  removeItem?(key: string): void
 }
 
 /** The saved text under a key, or null when there is none or the storage cannot be read. */
@@ -35,6 +37,15 @@ export function readSetting<T>(storage: SettingStorage, key: string, parse: (jso
     return parse(JSON.parse(raw) as unknown)
   } catch {
     return undefined
+  }
+}
+
+/** Forget the saved text under a key. Storage errors are ignored, and a storage without removeItem keeps the key. */
+export function removeText(storage: SettingStorage, key: string): void {
+  try {
+    storage.removeItem?.(key)
+  } catch {
+    // Ignored on purpose.
   }
 }
 

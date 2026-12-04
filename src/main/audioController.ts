@@ -19,6 +19,7 @@ import type {
   OutputDevice,
   PianoSound,
   SongEvent,
+  SongLoop,
   SongPositionReply,
   SongReply,
   StartConfig,
@@ -67,7 +68,7 @@ export type MixEngine = {
 
 // The song player part of the native addon. Also optional. The sound of a song is made by the engine.
 export type SongEngine = {
-  playSong(events: SongEvent[], fromMs: number): void
+  playSong(events: SongEvent[], fromMs: number, loopStartMs?: number, loopEndMs?: number): void
   stopSong(): void
   songPosition(): number | null
 }
@@ -485,11 +486,11 @@ export function createAudioController(
 
     // Listen mode. The engine plays the song; these only start it, stop it and read where it is.
     // The events were checked in the main process before they got here.
-    playSong(events: SongEvent[], fromMs: number): SongReply {
+    playSong(events: SongEvent[], fromMs: number, loop?: SongLoop): SongReply {
       if (!engine || current.phase !== 'on') return { ok: false, error: 'Sound is off. Press Open Sound to turn it on.' }
       if (typeof engine.playSong !== 'function') return { ok: false, error: songMissing }
       try {
-        engine.playSong(events, fromMs)
+        engine.playSong(events, fromMs, loop?.startMs, loop?.endMs)
         return { ok: true }
       } catch (error) {
         return { ok: false, error: reason(error, 'The song could not start.') }
