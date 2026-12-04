@@ -30,6 +30,7 @@ import type {
   VideoSettingsReply
 } from '../shared/video'
 import type { LatencyClearReply, LatencyOpenReply, LatencyReply, LatencySaveReply } from '../shared/latency'
+import type { UpdateStatus, UpdatesInfo } from '../shared/updates'
 import type { HistoryRun, HistoryRunDetail, RunInput, StorageSnapshot } from '../shared/history'
 import type { SettingsSetReply, SoundSettings } from '../shared/settings'
 import type { Draft } from '../shared/review'
@@ -102,6 +103,16 @@ declare global {
         listRuns(songId?: string, limit?: number): Promise<HistoryRun[]>
         /** One saved run with its replay detail (a run saved before replays has none), or undefined for an unknown id. */
         getRun(id: number): Promise<HistoryRunDetail | undefined>
+      }
+      updates: {
+        /** The update status, and whether this is the installed app (the only one that looks for updates). */
+        status(): Promise<UpdatesInfo>
+        /** Checks now. Does nothing when the app is not the installed one. */
+        check(): Promise<void>
+        /** Restarts into a downloaded update. Does nothing when none is ready. */
+        install(): Promise<void>
+        /** Calls back with each new status. Returns a function that stops listening. */
+        onStatus(callback: (status: UpdateStatus) => void): () => void
       }
       song: {
         /** The engine plays the song (replacing one that is playing), starting `fromMs` into it.

@@ -34,3 +34,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   artifactName: PianoLearner-Setup-${version}.exe
+publish:
+  provider: github
+  owner: barShadmi
+  repo: piano-learner

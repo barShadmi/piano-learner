@@ -1,0 +1,91 @@
+name: Release
+
+# Runs only when a version tag like v0.2.0 is pushed. It builds the installer the same way CI does and
+# puts it on a GitHub Release, which is where the installed app looks for updates.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the tag matches the app version
+        shell: bash
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          if [ "$v" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $v"
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/audio-engine
+      - run: npm ci
+      # dist:win builds the sound engine with ASIO. asio-sys needs LLVM (libclang) for bindgen.
+      # asio-sys's own download unzips with PowerShell, which fails on the runner,
+      # so fetch the Steinberg ASIO SDK here and point the build at it.
+      - name: Get the ASIO SDK
+        shell: bash
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/asiosdk.zip" https://www.steinberg.net/asiosdk
+          7z x -y -o"$RUNNER_TEMP/asiosdk" "$RUNNER_TEMP/asiosdk.zip" > /dev/null
+          header=$(find "$RUNNER_TEMP/asiosdk" -name asiodrivers.h | head -n 1)
+          test -n "$header"
+          root=$(dirname "$(dirname "$header")")
+          ls "$root"
+          echo "CPAL_ASIO_DIR=$(cygpath -w "$root")" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # Bundled Python for the video helper: unpacked to build/python, packages installed into it.
+      - run: npm run fetch:python
+      - run: npm run dist:win
+        env:
+          LIBCLANG_PATH: 'C:\Program Files\LLVM\bin'
+      - name: Check the installer holds the sound engine
+        shell: bash
+        run: |
+          ls -l release/win-unpacked/resources/native/
+          test -f release/win-unpacked/resources/native/audio-engine.win32-x64-msvc.node
+      - name: Check the installer holds the piano sounds
+        shell: bash
+        run: |
+          count=$(ls release/win-unpacked/resources/piano/*.ogg | wc -l)
+          echo "piano sounds: $count"
+          test "$count" -eq 120
+      - name: Check the installer's Python can load the helper packages
+        shell: bash
+        run: |
+          py=release/win-unpacked/resources/python/python.exe
+          "$py" -I -c "import cv2, numpy"
+      - name: Check the installer's helper answers ping
+        shell: bash
+        run: |
+          out=$(echo '{"id":1,"cmd":"ping","args":{}}' | release/win-unpacked/resources/python/python.exe -I -B release/win-unpacked/resources/helper/main.py)
+          echo "$out"
+          echo "$out" | grep -q '"ok": *true'
+      - name: Publish the GitHub Release for this tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -l release
+          gh release create "$GITHUB_REF_NAME" \
+            release/PianoLearner-Setup-*.exe \
+            release/PianoLearner-Setup-*.exe.blockmap \
+            release/latest.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

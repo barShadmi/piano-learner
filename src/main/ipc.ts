@@ -55,6 +55,8 @@ import {
 import type { HistoryRun, HistoryRunDetail } from '../shared/history'
 import type { AudioController } from './audioController'
 import type { HistoryDb } from './historyDb'
+import type { Updater } from './updater'
+import type { UpdateStatus } from '../shared/updates'
 import type { ClaudeCheck } from './claude/check'
 import type { ScanRunner } from './claude/scanRunner'
 import type { SimplifyRunner } from './claude/simplifyRunner'
@@ -162,6 +164,22 @@ export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile, 
 }
 
 const MAX_STORAGE_VALUE_CHARS = 100000
+// The update questions. The main process does the work; the screen only asks.
+export function registerUpdatesIpc(updater: Pick<Updater, 'getStatus' | 'check' | 'install'>): void {
+  ipcMain.handle('updates:status', () => updater.getStatus())
+  ipcMain.handle('updates:check', async (): Promise<void> => updater.check())
+  ipcMain.handle('updates:install', (): void => updater.install())
+}
+
+// Gives each update status to the screen. Does nothing when there is no window.
+export function sendUpdateStatus(getWindow: () => BrowserWindow | null): (status: UpdateStatus) => void {
+  return (status) => {
+    const win = getWindow()
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return
+    win.webContents.send('updates:onStatus', status)
+  }
+}
+
 const DEFAULT_LIST_LIMIT = 100
 const MAX_LIST_LIMIT = 500
 const MAX_SONG_ID_CHARS = 200

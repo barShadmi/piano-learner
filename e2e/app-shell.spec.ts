@@ -68,6 +68,7 @@ test('the window is locked down: no Node, no new windows, only the safe bridge',
       'song',
       'songs',
       'storage',
+      'updates',
       'version',
       'video'
     ])

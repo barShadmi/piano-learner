@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@tonejs/midi": "2.0.28",
+    "electron-updater": "6.8.11",
     "fast-xml-parser": "5.12.1",
     "fflate": "0.8.3",
     "opensheetmusicdisplay": "2.3.1",
