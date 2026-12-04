@@ -9,13 +9,14 @@ import NotFound from './screens/NotFound'
 import Play from './screens/Play'
 import Progress from './screens/Progress'
 import Read from './screens/Read'
+import Replay from './screens/Replay'
 import Review from './screens/Review'
 import Scan from './screens/Scan'
 import Sound from './screens/Sound'
 import Video from './screens/Video'
 import VideoCalibrate from './screens/VideoCalibrate'
 import VideoScan from './screens/VideoScan'
-import { documentTitle, lessonIdFor, playStartFor, scanIdFor, screenFor, songIdFor, videoIdFor } from './routes'
+import { documentTitle, lessonIdFor, playStartFor, replayIdFor, scanIdFor, screenFor, songIdFor, videoIdFor } from './routes'
 
 export default function App() {
   const [hash, setHash] = useState(window.location.hash)
@@ -58,5 +59,6 @@ export default function App() {
   if (screen === 'video') return <Video />
   if (screen === 'video-calibrate') return <VideoCalibrate key={videoIdFor(hash)} videoId={videoIdFor(hash) as string} />
   if (screen === 'video-scan') return <VideoScan key={videoIdFor(hash)} videoId={videoIdFor(hash) as string} />
+  if (screen === 'replay') return <Replay key={hash} runId={replayIdFor(hash)} />
   return <NotFound />
 }

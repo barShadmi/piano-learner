@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { STORAGE_KEY_PREFIXES } from '../shared/history'
+import { STORAGE_KEY_PREFIXES, type RunDetail } from '../shared/history'
 import { openHistoryDb, type HistoryDb } from './historyDb'
 
 const good = { songId: 'song-1', mode: 'practice', hands: 'both', tempoPercent: 100, score: { stars: 3 } }
@@ -23,7 +23,7 @@ describe('historyDb', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('starts empty and sets the schema version to 1', () => {
+  it('starts empty and sets the schema version to 2', () => {
     db = openHistoryDb(file)
     expect(db.kvAll()).toEqual({})
     db.close()
@@ -32,7 +32,7 @@ describe('historyDb', () => {
     const raw = new DatabaseSync(file)
     const row = raw.prepare('PRAGMA user_version').get() as { user_version: number }
     raw.close()
-    expect(row.user_version).toBe(1)
+    expect(row.user_version).toBe(2)
   })
 
   it('sets, overwrites, reads and removes keys', () => {
@@ -171,7 +171,7 @@ describe('historyDb', () => {
     expect(db.kvSet('pianoLearner.a', '1')).toBe(true)
   })
 
-  it('moves aside a file with an unknown schema version, and leaves version 1 alone', () => {
+  it('moves aside a file with an unknown schema version, and leaves the current version alone', () => {
     const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
     db = openHistoryDb(file)
     db.kvSet('pianoLearner.keep', '1')
@@ -191,7 +191,7 @@ describe('historyDb', () => {
     const again = new DatabaseSync(file)
     const row = again.prepare('PRAGMA user_version').get() as { user_version: number }
     again.close()
-    expect(row.user_version).toBe(1)
+    expect(row.user_version).toBe(2)
   })
 
   it('does not throw when the file cannot be created at all', () => {
@@ -209,5 +209,135 @@ describe('historyDb', () => {
     expect(db.kvSet('pianoLearner.a', '1')).toBe(false)
     expect(db.kvAll()).toEqual({})
     expect(() => db?.close()).not.toThrow()
+  })
+
+  describe('run detail', () => {
+    const detail: RunDetail = { notes: [{ id: 'n1', s: 'hit', d: -0.1 }, { id: 'n2', s: 'missed' }], wrong: [{ p: 62, t: 1.5 }] }
+
+    it('saves a run with its detail and gives it back with getRun, while listRuns stays small', () => {
+      db = openHistoryDb(file)
+      expect(db.addRun({ ...good, detail })).toBe(true)
+      const id = db.listRuns(undefined, 1)[0].id
+      expect(db.listRuns(undefined, 1)[0]).not.toHaveProperty('detail')
+      expect(db.getRun(id)).toMatchObject({ id, songId: 'song-1', score: { stars: 3 }, detail })
+    })
+
+    it('getRun gives a run without detail for a run saved without one, and undefined for an unknown or bad id', () => {
+      db = openHistoryDb(file)
+      db.addRun(good)
+      const id = db.listRuns(undefined, 1)[0].id
+      const run = db.getRun(id)
+      expect(run?.id).toBe(id)
+      expect(run?.detail).toBeUndefined()
+      expect(db.getRun(id + 100)).toBeUndefined()
+      expect(db.getRun(-1)).toBeUndefined()
+      expect(db.getRun(1.5)).toBeUndefined()
+      expect(db.getRun('1' as unknown as number)).toBeUndefined()
+    })
+
+    it('migrates a version 1 file without losing its runs', () => {
+      const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
+      const raw = new DatabaseSync(file)
+      raw.exec(`
+        CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);
+        CREATE TABLE runs (id INTEGER PRIMARY KEY AUTOINCREMENT, song_id TEXT NOT NULL, mode TEXT NOT NULL, hands TEXT NOT NULL,
+          tempo_percent INTEGER, at INTEGER NOT NULL, score_json TEXT NOT NULL);
+        INSERT INTO kv VALUES ('pianoLearner.old', '1', 1);
+        INSERT INTO runs (song_id, mode, hands, tempo_percent, at, score_json) VALUES ('old-song', 'watch', 'both', 50, 5, '{"stars":2}');
+        PRAGMA user_version = 1;
+      `)
+      raw.close()
+      db = openHistoryDb(file)
+      expect(readdirSync(dir).some((n) => n.includes('.broken-'))).toBe(false)
+      expect(db.kvAll()).toEqual({ 'pianoLearner.old': '1' })
+      const old = db.listRuns(undefined, 10)
+      expect(old).toHaveLength(1)
+      expect(old[0]).toMatchObject({ songId: 'old-song', score: { stars: 2 } })
+      expect(db.getRun(old[0].id)?.detail).toBeUndefined()
+      expect(db.addRun({ ...good, detail })).toBe(true)
+      expect(db.getRun(db.listRuns(undefined, 1)[0].id)?.detail).toEqual(detail)
+      db.close()
+      db = undefined
+      const again = new DatabaseSync(file)
+      const row = again.prepare('PRAGMA user_version').get() as { user_version: number }
+      again.close()
+      expect(row.user_version).toBe(2)
+    })
+
+    it('saves the run without the detail when the detail is too big, has too many entries or has bad values', () => {
+      db = openHistoryDb(file)
+      const many = Array.from({ length: 5001 }, (_, i) => ({ id: `n${i}`, s: 'missed' as const }))
+      const bad: unknown[] = [
+        { notes: many, wrong: [] },
+        { notes: [], wrong: Array.from({ length: 2001 }, () => ({ p: 60, t: 1 })) },
+        { notes: [{ id: 'x'.repeat(65), s: 'hit' }], wrong: [] },
+        { notes: [{ id: 'a', s: 'hit', d: Infinity }], wrong: [] },
+        { notes: [{ id: 'a', s: 'maybe' }], wrong: [] },
+        { notes: [], wrong: [{ p: 128, t: 1 }] },
+        { notes: [], wrong: [{ p: 60, t: NaN }] },
+        { notes: 'no', wrong: [] },
+        { notes: [] },
+        'text',
+        // 5000 notes with 64 character ids are over 400 KB of JSON.
+        { notes: Array.from({ length: 5000 }, (_, i) => ({ id: `${i}`.padEnd(64, 'x'), s: 'hit', d: 0.123 })), wrong: [] },
+        // Few characters but many bytes: 5000 ids of 50 CJK characters are about 750 KB in UTF-8, under 400 K characters.
+        { notes: Array.from({ length: 5000 }, (_, i) => ({ id: `${i}`.padEnd(50, '漢'), s: 'missed' })), wrong: [] }
+      ]
+      for (const one of bad) {
+        expect(db.addRun({ ...good, detail: one })).toBe(true)
+        expect(db.getRun(db.listRuns(undefined, 1)[0].id)?.detail).toBeUndefined()
+      }
+      expect(db.listRuns(undefined, 100)).toHaveLength(bad.length)
+      // A detail that was sent and dropped is told apart from a run that never had one.
+      expect(db.getRun(db.listRuns(undefined, 1)[0].id)?.detailDropped).toBe(true)
+    })
+
+    it('does not call a run without any detail dropped, and a good detail is not dropped', () => {
+      db = openHistoryDb(file)
+      db.addRun(good)
+      expect(db.getRun(db.listRuns(undefined, 1)[0].id)).not.toHaveProperty('detailDropped')
+      db.addRun({ ...good, detail })
+      const kept = db.getRun(db.listRuns(undefined, 1)[0].id)
+      expect(kept?.detail).toBeDefined()
+      expect(kept).not.toHaveProperty('detailDropped')
+    })
+
+    it('saves a run with no detail when the detail cannot be turned into text', () => {
+      db = openHistoryDb(file)
+      const loop: Record<string, unknown> = {}
+      loop.self = loop
+      expect(db.addRun({ ...good, detail: loop })).toBe(true)
+      expect(db.getRun(db.listRuns(undefined, 1)[0].id)?.detail).toBeUndefined()
+    })
+
+    it('getRun answers without detail when the stored detail is not valid JSON', () => {
+      const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
+      db = openHistoryDb(file)
+      db.addRun({ ...good, detail })
+      const id = db.listRuns(undefined, 1)[0].id
+      db.close()
+      const raw = new DatabaseSync(file)
+      raw.prepare('UPDATE runs SET detail_json = ? WHERE id = ?').run('{not json', id)
+      raw.close()
+      db = openHistoryDb(file)
+      expect(db.getRun(id)?.id).toBe(id)
+      expect(db.getRun(id)?.detail).toBeUndefined()
+      // Unreadable stored detail is a detail that could not be kept, not a run from before replays.
+      expect(db.getRun(id)?.detailDropped).toBe(true)
+    })
+
+    it('listRuns does not load the detail column', () => {
+      db = openHistoryDb(file)
+      db.addRun({ ...good, detail })
+      expect(db.listRuns(undefined, 1)[0]).not.toHaveProperty('detail')
+      expect(db.listRuns(undefined, 1)[0]).not.toHaveProperty('detail_json')
+      expect(db.listRuns('song-a', 1).length).toBeGreaterThanOrEqual(0)
+    })
+
+    it('getRun is safe after close', () => {
+      db = openHistoryDb(file)
+      db.close()
+      expect(db.getRun(1)).toBeUndefined()
+    })
   })
 })

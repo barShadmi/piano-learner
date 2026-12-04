@@ -87,6 +87,7 @@ interface StorageBridge {
 interface HistoryBridge {
   addRun(run: unknown): Promise<boolean>
   listRuns(songId?: string, limit?: number): Promise<unknown[]>
+  getRun(id: number): Promise<unknown>
 }
 
 let storage: StorageBridge
@@ -311,5 +312,10 @@ describe('history bridge', () => {
   it('asks for the runs of a song with a limit, or all songs', async () => {
     await history.listRuns('s', 20)
     expect(bridge.invoke).toHaveBeenCalledWith('history:list', { songId: 's', limit: 20 })
+  })
+
+  it('asks for one run with its detail by id', async () => {
+    await history.getRun(7)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('history:get', 7)
   })
 })

@@ -83,7 +83,7 @@ export default function Play({ songId, start }: { songId?: string; start?: PlayS
 }
 
 // The title line (a quiet way back, then the full title, which wraps) and, under it, the song's own controls.
-function Header({ title, children }: { title: string; children?: ReactNode }) {
+function Header({ title, replayId, children }: { title: string; replayId?: number; children?: ReactNode }) {
   return (
     <>
       <div className={styles.titleLine}>
@@ -93,6 +93,11 @@ function Header({ title, children }: { title: string; children?: ReactNode }) {
         <h1 className={`${styles.title} ${title.length > 60 ? styles.titleLong : ''}`} id="play-title">
           {title}
         </h1>
+        {replayId !== undefined ? (
+          <a href={`#/replay/${replayId}`} className={`button button-secondary ${styles.replayLink}`}>
+            Replay this run
+          </a>
+        ) : null}
       </div>
       {children}
     </>
@@ -142,7 +147,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
   const sheetShown = layout !== 'falling'
 
   const run = usePlayRun({ song, settings, keysDown: keys.down, pianoConnected })
-  const { clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, showMatch, listenRound, learnWaiting, noKeysPlayed, earlyHint, onEnd } = run
+  const { clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, replayRunId, showMatch, listenRound, learnWaiting, noKeysPlayed, earlyHint, onEnd } = run
 
   // Check the piano now, and again every 2 seconds. When the piano is not connected, every key and the pedal go up.
   const askPiano = useCallback(() => {
@@ -251,7 +256,8 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
 
   return (
     <>
-      <Header title={song.title}>
+      {/* The Falling notes layout has the link in its result card; the sheet layouts have no room in their result row, so it is here. */}
+      <Header title={song.title} replayId={layout === 'falling' ? undefined : replayRunId}>
         <PlayControls
           tempo={tempo}
           onTempo={run.changeTempo}
@@ -408,7 +414,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           ) : null}
           {fallingShown ? (
             <div className={layout === 'both' ? styles.bothFalling : styles.onlyFalling}>
-              {shownResult !== undefined && layout === 'falling' ? <ResultCard result={shownResult} onLoopBars={onLoopBars} onStep={onStep} /> : null}
+              {shownResult !== undefined && layout === 'falling' ? <ResultCard result={shownResult} onLoopBars={onLoopBars} onStep={onStep} replayId={replayRunId} /> : null}
               <FallingNotes timed={shownTimed} clock={clock} onSounding={onSounding} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
             </div>
           ) : null}

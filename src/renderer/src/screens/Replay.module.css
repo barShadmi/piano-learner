@@ -1,0 +1,169 @@
+.screen {
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+@media (min-width: 1600px) {
+  .screen {
+    padding: var(--space-7);
+  }
+}
+
+.titleLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.back {
+  min-height: 44px;
+  text-decoration: none;
+}
+
+.title {
+  font-size: var(--text-xl);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-md);
+}
+
+.summary {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.status {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.control {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.speeds {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* The speed in use: a thick border as well as the filled look, so it is not only colour. */
+.speedOn {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-width: var(--space-1);
+}
+
+.slider {
+  flex: 1 1 240px;
+  min-width: 160px;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.clock {
+  min-width: 96px;
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.lanes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.laneBox {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.laneTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.lane {
+  height: 36vh;
+  min-height: 240px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--surface);
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.legend {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.listTitle {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-lg);
+}
+
+.markList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.markButton {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: left;
+  padding-block: var(--space-2);
+  padding-inline: var(--space-4);
+}
+
+.markTime {
+  min-width: 40px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.markGlyph {
+  min-width: var(--space-4);
+  text-align: center;
+  color: var(--wrong);
+  font-weight: 600;
+}
+
+.markKind {
+  min-width: 72px;
+  font-weight: 600;
+}

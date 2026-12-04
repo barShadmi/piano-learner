@@ -10,6 +10,8 @@ import {
   type MatchSummary
 } from '../../../shared/matching'
 import { isOtherHandKey } from '../../../shared/practice'
+import { detailFromMatcher } from '../../../shared/replay'
+import type { RunDetail } from '../../../shared/history'
 import { slipTimes } from '../../../shared/slips'
 import { useLatest } from '../useLatest'
 import { NoteMarks } from '../falling/noteMarks'
@@ -62,6 +64,8 @@ export interface Matching {
   readSummary: () => LiveSummary
   /** The times of the slips of the run so far (missed and late notes, wrong keys), read from the matcher itself. */
   readSlipTimes: () => number[]
+  /** What happened to each note and each wrong key, for the replay saved with the run. Without `withDeltas` (Learn) no delta is kept. */
+  readDetail: (withDeltas?: boolean) => RunDetail
   /**
    * Learn: these keys were already held when the song reached their note, so the note counts as hit at its
    * start time. A note that already has a result is left alone, and no wrong key is ever counted.
@@ -308,5 +312,10 @@ export function useMatching({ notes, others = NO_OTHERS, clock, subscribe, activ
     [live]
   )
 
-  return { summary, marks, keyMarks, keySeq, restart, finish, readSummary, readSlipTimes, credit, wrong, rightKey }
+  const readDetail = useCallback(
+    (withDeltas = true) => detailFromMatcher(matcher.current.results(), matcher.current.wrongPresses(), withDeltas),
+    []
+  )
+
+  return { summary, marks, keyMarks, keySeq, restart, finish, readSummary, readSlipTimes, readDetail, credit, wrong, rightKey }
 }

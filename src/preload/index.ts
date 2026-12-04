@@ -18,7 +18,7 @@ import type {
   VideoSettingsInput,
   VideoSettingsReply
 } from '../shared/video'
-import type { HistoryRun, RunInput, StorageSnapshot } from '../shared/history'
+import type { HistoryRun, HistoryRunDetail, RunInput, StorageSnapshot } from '../shared/history'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
 import type {
   SimplifyProgress,
@@ -116,7 +116,8 @@ const storage = {
 const history = {
   addRun: (run: RunInput): Promise<boolean> => ipcRenderer.invoke('history:add', run),
   listRuns: (songId?: string, limit?: number): Promise<HistoryRun[]> =>
-    ipcRenderer.invoke('history:list', { songId, limit })
+    ipcRenderer.invoke('history:list', { songId, limit }),
+  getRun: (id: number): Promise<HistoryRunDetail | undefined> => ipcRenderer.invoke('history:get', id)
 }
 
 // The song library. The screens only ask for the list, one song by id, or an import (the file dialog is in the main process).

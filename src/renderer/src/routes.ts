@@ -20,6 +20,7 @@ export type Screen =
   | 'video'
   | 'video-calibrate'
   | 'video-scan'
+  | 'replay'
   | 'not-found'
 
 // An empty hash, a lone '#' or '#/' is the start page (the library).
@@ -34,6 +35,7 @@ export function screenFor(fullHash: string): Screen {
   if (hash === '#/lessons') return 'lessons'
   if (hash === '#/progress') return 'progress'
   if (hash === '#/video') return 'video'
+  if (hash === '#/replay' || /^#\/replay\/[^/]*$/.test(hash)) return 'replay'
   if (videoIdFor(hash) !== undefined) return hash.endsWith('/scan') ? 'video-scan' : 'video-calibrate'
   if (lessonIdFor(hash) !== undefined) return 'lesson'
   if (songIdFor(hash) !== undefined) return 'play'
@@ -63,6 +65,7 @@ const SCREEN_NAMES: Record<Screen, string> = {
   video: 'Import video',
   'video-calibrate': 'Mark the keyboard',
   'video-scan': 'Read the video',
+  replay: 'Replay',
   'not-found': 'Screen not found'
 }
 
@@ -121,4 +124,11 @@ export function lessonIdFor(hash: string): string | undefined {
 export function videoIdFor(hash: string): string | undefined {
   const match = /^#\/video\/([^/]+)(\/scan)?$/.exec(hash)
   return match !== null && isVideoId(match[1]) ? match[1] : undefined
+}
+
+// The run id in '#/replay/<run id>' (a whole number from 1), or undefined for anything else. The Replay screen says so in words.
+export function replayIdFor(hash: string): number | undefined {
+  const match = /^#\/replay\/([1-9][0-9]*)$/.exec(hash)
+  const id = match === null ? undefined : Number(match[1])
+  return id !== undefined && Number.isSafeInteger(id) ? id : undefined
 }

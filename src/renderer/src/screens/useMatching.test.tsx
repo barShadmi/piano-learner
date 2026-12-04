@@ -235,6 +235,21 @@ describe('useMatching', () => {
     expect(cur().readSlipTimes()).toEqual([2, 3, 2.05])
   })
 
+  it('readDetail gives each note hit or missed with its delta, and the wrong keys, for the replay', async () => {
+    await show()
+    nowS = 1.1
+    await send(on(60))
+    nowS = 2.05
+    await send(on(70))
+    act(() => cur().finish())
+    const detail = cur().readDetail()
+    expect(detail.notes.map((n) => [n.id, n.s])).toEqual([['a', 'hit'], ['b', 'missed'], ['c', 'missed']])
+    expect(detail.notes[0].d).toBeCloseTo(0.1, 2)
+    expect(detail.notes[1].d).toBeUndefined()
+    expect(detail.wrong).toEqual([{ p: 70, t: 2.05 }])
+    expect(cur().readDetail(false).notes[0].d).toBeUndefined()
+  })
+
   it('restart in the middle of the song leaves out the notes that are already past', async () => {
     await show()
     await act(async () => cur().restart(2.5))

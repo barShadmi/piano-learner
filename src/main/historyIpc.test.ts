@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
 }))
 
 function fakeDb(): HistoryDb & { calls: Record<string, unknown[][]> } {
-  const calls: Record<string, unknown[][]> = { kvSet: [], kvRemove: [], addRun: [], listRuns: [], kvAll: [] }
+  const calls: Record<string, unknown[][]> = { kvSet: [], kvRemove: [], addRun: [], listRuns: [], getRun: [], kvAll: [] }
   return {
     calls,
     kvAll: () => {
@@ -27,6 +27,7 @@ function fakeDb(): HistoryDb & { calls: Record<string, unknown[][]> } {
     kvRemove: (...args: unknown[]) => (calls.kvRemove.push(args), true),
     addRun: (...args: unknown[]) => (calls.addRun.push(args), true),
     listRuns: (...args: unknown[]) => (calls.listRuns.push(args), []),
+    getRun: (...args: unknown[]) => (calls.getRun.push(args), { id: 7 }),
     close: () => {}
   } as unknown as HistoryDb & { calls: Record<string, unknown[][]> }
 }
@@ -175,5 +176,30 @@ describe('history ipc', () => {
       }
     })
     expect(await handlers.get('history:list')!({}, undefined)).toEqual([])
+  })
+
+  it('history:get passes a positive whole number id to the database and answers its run', async () => {
+    expect(await handlers.get('history:get')!({}, 7)).toEqual({ id: 7 })
+    expect(db.calls.getRun).toEqual([[7]])
+  })
+
+  it('history:get refuses an id that is not a positive whole number, without asking the database', async () => {
+    const get = handlers.get('history:get')!
+    for (const bad of [0, -1, 1.5, NaN, Infinity, '7', null, undefined, {}, 2 ** 60]) {
+      expect(await get({}, bad)).toBeUndefined()
+    }
+    expect(db.calls.getRun).toEqual([])
+  })
+
+  it('history:get answers undefined when the database throws', async () => {
+    handlers.clear()
+    listeners.clear()
+    registerHistoryIpc({
+      ...db,
+      getRun: () => {
+        throw new Error('broken')
+      }
+    })
+    expect(await handlers.get('history:get')!({}, 1)).toBeUndefined()
   })
 })
