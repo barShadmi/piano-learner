@@ -315,3 +315,14 @@ describe('Keyboard', () => {
     })
   })
 })
+
+describe('Keyboard overlay', () => {
+  it('draws what it is given inside the board, over the keys, and keeps all 88 keys', async () => {
+    await act(async () => {
+      root.render(<Keyboard lit={new Map()} overlay={<span data-over />} />)
+    })
+    const board = host.querySelector('[role="img"]')!
+    expect(board.querySelector('[data-over]')).not.toBeNull()
+    expect(host.querySelectorAll('[data-note]')).toHaveLength(88)
+  })
+})

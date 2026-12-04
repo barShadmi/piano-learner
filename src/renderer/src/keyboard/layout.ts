@@ -55,3 +55,11 @@ export function keyboardLayout(first = 21, last = 108): KeyLayout[] {
   }
   return keys
 }
+
+const BY_NOTE = new Map(keyboardLayout().map((k) => [k.note, k] as const))
+
+/** The middle of a key, in white-key units from the left edge of the full keyboard. A pitch off the 88 keys gives the nearest end key. */
+export function keyCentre(note: number): number {
+  const k = BY_NOTE.get(Math.max(21, Math.min(108, note)))!
+  return k.x + k.width / 2
+}

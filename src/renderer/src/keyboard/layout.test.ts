@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isBlack, keyboardLayout, noteName } from './layout'
+import { isBlack, keyboardLayout, keyCentre, noteName } from './layout'
 
 describe('keyboardLayout', () => {
   const keys = keyboardLayout()
@@ -79,5 +79,24 @@ describe('noteName', () => {
 
   it('uses ♯ for sharps', () => {
     expect(noteName(61)).toBe('C♯4')
+  })
+})
+
+describe('keyCentre', () => {
+  it('is the middle of the key in white-key units', () => {
+    expect(keyCentre(21)).toBe(0.5)
+    expect(keyCentre(108)).toBe(51.5)
+    const c4 = keyboardLayout().find((k) => k.note === 60)!
+    expect(keyCentre(60)).toBe(c4.x + 0.5)
+  })
+
+  it('puts a black key between its two white neighbours', () => {
+    expect(keyCentre(61)).toBeGreaterThan(keyCentre(60))
+    expect(keyCentre(61)).toBeLessThan(keyCentre(62))
+  })
+
+  it('is kept on the 88 keys for a pitch outside them', () => {
+    expect(keyCentre(10)).toBe(keyCentre(21))
+    expect(keyCentre(120)).toBe(keyCentre(108))
   })
 })

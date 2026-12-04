@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { PlayView } from './playState'
 import styles from './Play.module.css'
 
@@ -24,7 +24,8 @@ export default function SongStrip({
   onPause,
   onRestart,
   learnButtonRef,
-  playAlongButtonRef
+  playAlongButtonRef,
+  children
 }: {
   view: PlayView
   onListen: () => void
@@ -35,6 +36,8 @@ export default function SongStrip({
   /** The two mode buttons, so a next-step button can move the focus to the one it started. */
   learnButtonRef?: RefObject<HTMLButtonElement | null>
   playAlongButtonRef?: RefObject<HTMLButtonElement | null>
+  /** Shown after the buttons, at the right end of the row (the Hands switch). */
+  children?: ReactNode
 }) {
   return (
     <div className={styles.songStrip}>
@@ -84,6 +87,7 @@ export default function SongStrip({
       <button type="button" className="button button-secondary" onClick={onRestart}>
         Restart song
       </button>
+      {children}
     </div>
   )
 }
