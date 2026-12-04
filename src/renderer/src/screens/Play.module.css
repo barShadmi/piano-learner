@@ -520,9 +520,16 @@
   flex-shrink: 0;
 }
 
-.viewOption {
+.viewOption,
+.handsToggle {
   position: relative;
   display: inline-flex;
+}
+
+/* The Hands switch is the last item of the song buttons row, at its right end. */
+.handsToggle {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .viewInput {

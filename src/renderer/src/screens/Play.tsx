@@ -8,6 +8,9 @@ import { mergeLit } from '../keyboard/lit'
 import { applyEvents, keysDownLine, type KeysState } from '../keyboard/keysDown'
 import { leftHandHint, rightHandHint } from '../keyboard/zones'
 import Keyboard from '../keyboard/Keyboard'
+import Hands from '../keyboard/Hands'
+import { appStorage } from '../appStorage'
+import { loadHandsView, saveHandsView } from '../../../shared/handsView'
 import SheetView from '../sheet/SheetView'
 import { useWindowHeight } from '../useWindowHeight'
 import styles from './Play.module.css'
@@ -146,8 +149,19 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
   const fallingShown = layout !== 'sheet'
   const sheetShown = layout !== 'falling'
 
+  // Whether the two hands are drawn over the keyboard (one choice for every song), and whether the run is one they follow.
+  const [handsOn, setHandsOn] = useState(() => loadHandsView(appStorage()))
+  const chooseHands = useCallback((on: boolean) => {
+    setHandsOn(on)
+    saveHandsView(appStorage(), on)
+  }, [])
+
   const run = usePlayRun({ song, settings, keysDown: keys.down, pianoConnected })
   const { clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, replayRunId, showMatch, listenRound, learnWaiting, noKeysPlayed, earlyHint, onEnd } = run
+  // The hands follow Play along and Learn, also while paused; not Listen, and not after the run is over.
+  // Only the layouts with falling notes draw them (the sheet alone has no use for them).
+  const handsShown = handsOn && layout !== 'sheet'
+  const handsFollow = showMatch && activity !== 'finished'
 
   // Check the piano now, and again every 2 seconds. When the piano is not connected, every key and the pedal go up.
   const askPiano = useCallback(() => {
@@ -277,7 +291,14 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           speedButtonRef={speedButton}
         />
       </Header>
-      <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.backToStart} learnButtonRef={learnButton} playAlongButtonRef={playAlongButton} />
+      <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.backToStart} learnButtonRef={learnButton} playAlongButtonRef={playAlongButton}>
+        {layout !== 'sheet' ? (
+        <label className={styles.handsToggle}>
+          <input type="checkbox" data-hands-toggle checked={handsOn} onChange={(e) => chooseHands(e.target.checked)} className={styles.viewInput} />
+          <span className={styles.viewLabel}>Show hands</span>
+        </label>
+        ) : null}
+      </SongStrip>
       <div className={styles.hintLine}>
         <p className={styles.hint}>
           <span id="play-hint-listen">Listen: hear the song.</span>{' '}
@@ -418,7 +439,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
               <FallingNotes timed={shownTimed} clock={clock} onSounding={onSounding} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
             </div>
           ) : null}
-          <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} fingers={keyFingers} zones={zones} />
+          <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} fingers={keyFingers} zones={zones} overlay={handsShown ? <Hands notes={shownTimed.notes} clock={clock} active={handsFollow} fadedHand={fadedHand} /> : undefined} />
         </div>
       </div>
     </>

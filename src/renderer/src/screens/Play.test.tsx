@@ -2338,3 +2338,68 @@ describe('advice for a song read from a video', () => {
     expect(text()).not.toContain(ADVICE)
   })
 })
+
+describe('Play: the hands over the keyboard', () => {
+  const toggle = (): HTMLInputElement => host.querySelector('input[data-hands-toggle]') as HTMLInputElement
+  const handsDrawn = (): number => host.querySelectorAll('[data-hands] [data-hand]').length
+
+  it('has a Hands switch that starts on', async () => {
+    await showPlay()
+    expect(toggle()).not.toBeNull()
+    expect(toggle().checked).toBe(true)
+    expect(host.querySelector('[data-hands]')).not.toBeNull()
+  })
+
+  it('draws the hands while Play along runs, and no hand before it starts', async () => {
+    await showPlay()
+    expect(handsDrawn()).toBe(0)
+    await click(buttonNamed(/Play along$/))
+    // The first notes are 1 s in; the hands come when a note is within 0.6 s.
+    await until(() => handsDrawn() > 0)
+    expect(host.querySelector('[data-hands] [data-finger="1"]')).not.toBeNull()
+  })
+
+  it('does not draw them in Listen', async () => {
+    await showPlay()
+    await click(buttonNamed(/Listen$/))
+    await run(2500)
+    expect(host.querySelector('[data-hands]')).not.toBeNull()
+    expect(handsDrawn()).toBe(0)
+  })
+
+  it('turns off and removes the strip, and remembers the choice', async () => {
+    await showPlay()
+    await click(toggle())
+    expect(host.querySelector('[data-hands]')).toBeNull()
+    expect(localStorage.getItem('pianoLearner.handsView')).toBe('off')
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    await showPlay()
+    expect(toggle().checked).toBe(false)
+    expect(host.querySelector('[data-hands]')).toBeNull()
+    await click(toggle())
+    expect(toggle().checked).toBe(true)
+    expect(localStorage.getItem('pianoLearner.handsView')).toBe('on')
+  })
+
+  it('is not shown with the sheet alone, and the strip goes with it; it comes back with Notes + sheet', async () => {
+    await showPlay()
+    const radio = (name: string): HTMLElement => [...host.querySelectorAll('input[name="play-view"]')].find((i) => i.closest('label')!.textContent === name) as HTMLElement
+    await click(radio('Sheet'))
+    expect(host.querySelector('[data-hands]')).toBeNull()
+    expect(toggle()).toBeNull()
+    await click(radio('Notes + sheet'))
+    expect(host.querySelector('[data-hands]')).not.toBeNull()
+    expect(toggle().checked).toBe(true)
+  })
+
+  it('draws the hands inside the keyboard board', async () => {
+    await showPlay()
+    expect(host.querySelector('[role="img"] [data-hands]')).not.toBeNull()
+  })
+
+  it('names the switch with its visible label', async () => {
+    await showPlay()
+    expect(toggle().closest('label')!.textContent).toBe('Show hands')
+  })
+})

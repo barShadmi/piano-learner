@@ -1,4 +1,4 @@
-import { memo, useId, type CSSProperties } from 'react'
+import { memo, useId, type CSSProperties, type ReactNode } from 'react'
 import styles from './Keyboard.module.css'
 import type { Finger } from '../../../shared/song'
 import { keyboardLayout, noteName, type KeyLayout } from './layout'
@@ -85,7 +85,8 @@ export default function Keyboard({
   fingers,
   zones,
   range,
-  align = 'center'
+  align = 'center',
+  overlay
 }: {
   lit: ReadonlyMap<number, KeyLit>
   feedback?: ReadonlyMap<number, KeyFeedback>
@@ -101,6 +102,8 @@ export default function Keyboard({
   /** 'center' (default) centres the keyboard in its column. 'start' puts its left edge at the column's left edge,
    *  so it lines up with a staff above it. */
   align?: 'center' | 'start'
+  /** Drawn over the keys, filling the board (the hands). It must ignore the pointer. */
+  overlay?: ReactNode
 }) {
   const { keys, x0, whites } = viewOf(range)
   const at: Place = {
@@ -117,6 +120,7 @@ export default function Keyboard({
         {keys.map((k) => (
           <KeyView key={k.note} k={k} at={at} lit={lit.get(k.note)} feedback={feedback?.get(k.note)} finger={fingers?.get(k.note)} />
         ))}
+        {overlay}
         {zones ? (['right', 'left'] as const).map((hand) => <ZoneBand key={hand} hand={hand} zones={zones} at={at} />) : null}
         {feedback ? (
           <div className={styles.feedbackLayer} data-feedback-layer>
