@@ -343,6 +343,9 @@ export default function Library() {
           <a href="#/lessons" className="button button-secondary">
             Beginner lessons
           </a>
+          <a href="#/progress" className="button button-secondary">
+            Progress
+          </a>
         </div>
       </div>
       <p className={styles.status} role="status" tabIndex={-1} ref={statusRef}>

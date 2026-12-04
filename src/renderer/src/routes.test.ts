@@ -13,6 +13,7 @@ describe('documentTitle', () => {
     expect(documentTitle('read')).toBe('Read the music · PianoLearner')
     expect(documentTitle('review')).toBe('Check the notes · PianoLearner')
     expect(documentTitle('lessons')).toBe('Beginner lessons · PianoLearner')
+    expect(documentTitle('progress')).toBe('Your progress · PianoLearner')
     expect(documentTitle('lesson')).toBe('Lesson · PianoLearner')
     expect(documentTitle('video')).toBe('Import video · PianoLearner')
     expect(documentTitle('video-calibrate')).toBe('Mark the keyboard · PianoLearner')
@@ -159,6 +160,17 @@ describe('screenFor lessons', () => {
     expect(screenFor('#/lessonsx')).toBe('not-found')
     expect(screenFor('#/lessons/')).toBe('not-found')
     expect(screenFor('#/lesson')).toBe('not-found')
+  })
+})
+
+describe('screenFor progress', () => {
+  it('shows the progress screen for #/progress', () => {
+    expect(screenFor('#/progress')).toBe('progress')
+  })
+
+  it('does not match look-alikes', () => {
+    expect(screenFor('#/progress/x')).toBe('not-found')
+    expect(screenFor('#/progresses')).toBe('not-found')
   })
 })
 

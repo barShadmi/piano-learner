@@ -1,0 +1,159 @@
+.screen {
+  padding: var(--space-6);
+}
+
+@media (min-width: 1600px) {
+  .screen {
+    padding: var(--space-7);
+  }
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.title {
+  font-size: var(--text-2xl);
+  margin: 0;
+}
+
+.week {
+  margin: var(--space-5) 0 0;
+  font-size: var(--text-lg);
+  color: var(--text);
+}
+
+.panel {
+  box-sizing: border-box;
+  max-width: calc(var(--space-9) * 7.5);
+  margin-top: var(--space-6);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-4);
+  padding: var(--space-5);
+}
+
+.message {
+  margin: var(--space-5) 0;
+  font-size: var(--text-lg);
+  color: var(--text);
+}
+
+.panel .message {
+  margin-top: 0;
+}
+
+.list {
+  list-style: none;
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: calc(var(--space-9) * 7.5);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-4);
+  padding: var(--space-5);
+}
+
+.songTitle {
+  margin: 0;
+  font-size: var(--text-xl);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.trend {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-md);
+  color: var(--text-muted);
+}
+
+.best {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-lg);
+  color: var(--text);
+}
+
+/* The chart uses the ink colours, not the hand colours: those mean left and right hand only. */
+.chart {
+  display: block;
+  width: 100%;
+  max-width: calc(var(--space-9) * 5);
+  height: auto;
+  margin-top: var(--space-4);
+}
+
+.grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.line {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.dot {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.label {
+  fill: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.details {
+  margin-top: var(--space-3);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  cursor: pointer;
+  font-size: var(--text-md);
+  color: var(--text);
+  text-decoration: underline;
+  list-style: none;
+}
+
+/* A triangle that points right when closed and down when open: the sign that it opens. */
+.summary::before {
+  content: '\25B8';
+  flex: none;
+  font-size: var(--text-lg);
+  text-decoration: none;
+}
+
+.details[open] > .summary::before {
+  content: '\25BE';
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.table {
+  border-collapse: collapse;
+  margin-top: var(--space-2);
+  font-size: var(--text-md);
+  color: var(--text);
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-4);
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
