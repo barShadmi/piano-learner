@@ -7,6 +7,7 @@ import Library from './screens/Library'
 import Lines from './screens/Lines'
 import NotFound from './screens/NotFound'
 import Play from './screens/Play'
+import Progress from './screens/Progress'
 import Read from './screens/Read'
 import Replay from './screens/Replay'
 import Review from './screens/Review'
@@ -53,6 +54,7 @@ export default function App() {
   if (screen === 'read') return <Read scanId={scanIdFor(hash) as string} />
   if (screen === 'review') return <Review key={scanIdFor(hash)} scanId={scanIdFor(hash) as string} />
   if (screen === 'lessons') return <Lessons />
+  if (screen === 'progress') return <Progress />
   if (screen === 'lesson') return <Lesson key={lessonIdFor(hash)} lessonId={lessonIdFor(hash) as string} />
   if (screen === 'video') return <Video />
   if (screen === 'video-calibrate') return <VideoCalibrate key={videoIdFor(hash)} videoId={videoIdFor(hash) as string} />

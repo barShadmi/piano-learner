@@ -15,6 +15,7 @@ export type Screen =
   | 'read'
   | 'review'
   | 'lessons'
+  | 'progress'
   | 'lesson'
   | 'video'
   | 'video-calibrate'
@@ -32,6 +33,7 @@ export function screenFor(fullHash: string): Screen {
   if (hash === '#/play') return 'play'
   if (hash === '#/scan') return 'scan'
   if (hash === '#/lessons') return 'lessons'
+  if (hash === '#/progress') return 'progress'
   if (hash === '#/video') return 'video'
   if (hash === '#/replay' || /^#\/replay\/[^/]*$/.test(hash)) return 'replay'
   if (videoIdFor(hash) !== undefined) return hash.endsWith('/scan') ? 'video-scan' : 'video-calibrate'
@@ -58,6 +60,7 @@ const SCREEN_NAMES: Record<Screen, string> = {
   read: 'Read the music',
   review: 'Check the notes',
   lessons: 'Beginner lessons',
+  progress: 'Your progress',
   lesson: 'Lesson',
   video: 'Import video',
   'video-calibrate': 'Mark the keyboard',

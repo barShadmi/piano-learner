@@ -9,8 +9,8 @@ Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to buil
 - [x] Frame scan: each key on and off, split by hand (B+, hard)
 - [x] Tempo and bar lines from note timing (B+, hard)
 - [x] Into the review screen and library (B)
-- [ ] Test on both of Bar's videos (L)
+- [x] Test on both of Bar's videos (L)
 
 ## Gate
 - [x] Review board passed (no Blocking item left)
-- [ ] Bar: Both videos (CNRkEFvg9OI and 1_sjBajWXGQ) import with both hands right, and you can play along
+- [x] Bar: Both videos (CNRkEFvg9OI and 1_sjBajWXGQ) import with both hands right, and you can play along
