@@ -3,7 +3,14 @@
 // database never stops the app: the caller just gets false or an empty answer.
 import { existsSync, renameSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { isStorageKey, type HistoryRun, type HistoryRunDetail, type RunDetail, type StorageSnapshot } from '../shared/history'
+import {
+  isStorageKey,
+  type HistoryRun,
+  type HistoryRunDetail,
+  type ProgressData,
+  type RunDetail,
+  type StorageSnapshot
+} from '../shared/history'
 
 const SCHEMA_VERSION = 2
 const MAX_KEYS = 2000
@@ -20,12 +27,17 @@ export interface HistoryDb {
   kvAll(): StorageSnapshot
   kvSet(key: string, value: string): boolean
   kvRemove(key: string): boolean
-  /** Checks the run and saves it. False when the run is refused or the save fails. */
-  addRun(run: unknown): boolean
+  /** Checks the run and saves it. The id of the new run, or undefined when the run is refused or the save fails. */
+  addRun(run: unknown): number | undefined
   /** One run with its detail (when it has a good one), or undefined when there is no such run. */
   getRun(id: number): HistoryRunDetail | undefined
   /** Newest first. Limit is kept between 1 and 500 (default 100 when it is not a number). */
   listRuns(songId: string | undefined, limit: number): HistoryRun[]
+  /**
+   * Every readable run counted by song, local day, mode and hands, with no cap. `offsetMinutes` is how many minutes local time
+   * is behind UTC, the same number as `Date.getTimezoneOffset()` (see shared/progress.ts). Nothing when the database is closed.
+   */
+  progress(offsetMinutes: number): ProgressData
   close(): void
 }
 
@@ -197,6 +209,36 @@ function parseScore(text: string): unknown {
   }
 }
 
+// A run's score field as a number, or NULL when the score is not JSON or the field is not a number.
+const num = (field: string): string =>
+  `CASE WHEN json_valid(score_json) AND typeof(json_extract(score_json, '$.${field}')) IN ('integer', 'real') THEN json_extract(score_json, '$.${field}') END`
+
+// The runs with a readable score (numeric pitchPercent, total and hit, as the screen's old reader demanded) and their local day.
+const READABLE_RUNS = `
+  SELECT song_id, mode, hands, tempo_percent, at,
+    date((at / 1000) - (? * 60), 'unixepoch') AS day,
+    ${num('pitchPercent')} AS pitch,
+    ${num('timingPercent')} AS timing,
+    ${num('total')} AS total,
+    ${num('hit')} AS hit
+  FROM runs`
+
+const PROGRESS_ROWS = `
+  WITH r AS (SELECT * FROM (${READABLE_RUNS}) WHERE pitch IS NOT NULL AND total IS NOT NULL AND hit IS NOT NULL),
+  ranked AS (
+    SELECT song_id, day, mode, hands, pitch, tempo_percent,
+      ROW_NUMBER() OVER (PARTITION BY song_id, day, mode, hands ORDER BY pitch DESC, tempo_percent DESC, at DESC) AS rn,
+      COUNT(*) OVER (PARTITION BY song_id, day, mode, hands) AS runs,
+      MAX(timing) OVER (PARTITION BY song_id, day, mode, hands) AS best_timing
+    FROM r
+  )
+  SELECT song_id, day, mode, hands, runs, pitch AS best_pitch, best_timing, tempo_percent
+  FROM ranked WHERE rn = 1 ORDER BY day, song_id, mode, hands`
+
+const PROGRESS_FIRST_DAYS = `
+  WITH r AS (SELECT * FROM (${READABLE_RUNS}) WHERE pitch IS NOT NULL AND total IS NOT NULL AND hit IS NOT NULL)
+  SELECT song_id, MIN(day) AS day FROM r GROUP BY song_id ORDER BY song_id`
+
 export function openHistoryDb(file: string): HistoryDb {
   let db = open(file)
 
@@ -246,12 +288,12 @@ export function openHistoryDb(file: string): HistoryDb {
 
     addRun(run) {
       const checked = checkRun(run)
-      if (!checked) return false
-      return guard(false, (d) => {
-        d.prepare(
-          'INSERT INTO runs (song_id, mode, hands, tempo_percent, at, score_json, detail_json) VALUES (?, ?, ?, ?, ?, ?, ?)'
-        ).run(checked.songId, checked.mode, checked.hands, checked.tempoPercent, Date.now(), checked.scoreJson, checked.detailJson ?? null)
-        return true
+      if (!checked) return undefined
+      return guard<number | undefined>(undefined, (d) => {
+        const done = d
+          .prepare('INSERT INTO runs (song_id, mode, hands, tempo_percent, at, score_json, detail_json) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(checked.songId, checked.mode, checked.hands, checked.tempoPercent, Date.now(), checked.scoreJson, checked.detailJson ?? null)
+        return Number(done.lastInsertRowid)
       })
     },
 
@@ -295,6 +337,36 @@ export function openHistoryDb(file: string): HistoryDb {
           at: row.at,
           score: parseScore(row.score_json)
         }))
+      })
+    },
+
+    progress(offsetMinutes) {
+      const offset = typeof offsetMinutes === 'number' && Number.isFinite(offsetMinutes) ? Math.trunc(offsetMinutes) : 0
+      return guard<ProgressData>({ rows: [], firstDays: [] }, (d) => {
+        const rows = d.prepare(PROGRESS_ROWS).all(offset) as unknown as {
+          song_id: string
+          day: string
+          mode: string
+          hands: string
+          runs: number
+          best_pitch: number
+          best_timing: number | null
+          tempo_percent: number | null
+        }[]
+        const firsts = d.prepare(PROGRESS_FIRST_DAYS).all(offset) as unknown as { song_id: string; day: string }[]
+        return {
+          rows: rows.map((row) => ({
+            songId: row.song_id,
+            day: row.day,
+            mode: row.mode,
+            hands: row.hands,
+            runs: row.runs,
+            bestPitch: row.best_pitch,
+            ...(row.best_timing === null ? {} : { bestTiming: row.best_timing }),
+            tempoOfBest: row.tempo_percent ?? 0
+          })),
+          firstDays: firsts.map((row) => ({ songId: row.song_id, day: row.day }))
+        }
       })
     },
 

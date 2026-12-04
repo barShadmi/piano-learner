@@ -21,18 +21,10 @@ import { useWaitForKey } from './useWaitForKey'
 import type { PlaySettings } from './usePlaySettings'
 
 // The history (the database) keeps every scored run. The screen never waits for it: a missing API, a refused row or an error
-// is ignored, and the run is still shown as before.
-interface HistoryBridge {
-  addRun(run: RunInput): Promise<boolean>
-  listRuns(songId?: string, limit?: number): Promise<{ id: number }[]>
-}
-// Saves the run. Gives the id of the saved run (the newest of this song) once the history has it, else undefined.
+// is ignored, and the run is still shown as before. Gives the id of the saved run, else undefined.
 async function recordRun(run: RunInput): Promise<number | undefined> {
   try {
-    const history = (window as unknown as { pianoLearner?: { history?: HistoryBridge } }).pianoLearner?.history
-    if (history === undefined) return undefined
-    if (!(await history.addRun(run))) return undefined
-    return (await history.listRuns(run.songId, 1))[0]?.id
+    return await window.pianoLearner?.history?.addRun(run)
   } catch {
     // Ignored on purpose: the history is a record, not part of the run.
     return undefined
@@ -92,6 +84,8 @@ export function usePlayRun({
   // Learn or Play along was pressed with no piano connected: nothing started, and the status says why.
   const [blocked, setBlocked] = useState<'watch' | 'learn' | undefined>(undefined)
   const [round, setRound] = useState(1)
+  // Restart song stopped a run part-way: it is not saved. Cleared as soon as anything starts again.
+  const [abandoned, setAbandoned] = useState(false)
 
   // What the song is doing. `listening` is true while the engine is meant to be playing the song.
   const [activity, setActivity] = useState<Activity>('idle')
@@ -111,6 +105,7 @@ export function usePlayRun({
     if (activity !== 'learn') setEarly('none')
   }
   const earlyHint = early === 'showing'
+  if (abandoned && activity !== 'idle') setAbandoned(false)
   // Watch and Learn: compare the keys Bar plays with the song. It listens to the same key events; it makes no sound.
   const subscribeMidi = useCallback(
     (callback: (events: readonly MidiEvent[]) => void) => window.pianoLearner.midi.onEvents(callback),
@@ -277,6 +272,14 @@ export function usePlayRun({
     setRound(1)
     setActivity('idle')
   }, [clock, practiceStart, stopListening, restartMatching, restartWaiter, startFresh])
+  // The Restart song button. A Play along or Learn run that is part-way (running or paused) is dropped and never saved, and the
+  // status line says so until the next run starts. A loop round is not a whole run, and Listen has no score, so neither says it.
+  const restart = useCallback(() => {
+    const now = latestRef.current
+    const partWay = (now.activity === 'watch' || now.activity === 'learn' || (now.activity === 'paused' && (now.mode === 'watch' || now.mode === 'learn'))) && !now.looping
+    backToStart()
+    setAbandoned(partWay)
+  }, [latestRef, backToStart])
 
   // A Watch or Learn run reached the end of the song. Once per run: every note nobody played is now missed, the run
   // is scored from the matcher's counts and compared with the best of this song, mode and hands (the better is kept),
@@ -464,6 +467,6 @@ export function usePlayRun({
 
   return {
     clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, replayRunId, showMatch, listenRound,
-    earlyHint, learnWaiting, noKeysPlayed, listen, watch, learn, pause, backToStart, onEnd, changeTempo, changeHands, changeLoop, loopTheseBars, applyStep
+    earlyHint, learnWaiting, noKeysPlayed, abandoned, listen, watch, learn, pause, backToStart, restart, onEnd, changeTempo, changeHands, changeLoop, loopTheseBars, applyStep
   }
 }

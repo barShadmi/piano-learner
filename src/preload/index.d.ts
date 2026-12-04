@@ -31,7 +31,7 @@ import type {
 } from '../shared/video'
 import type { LatencyClearReply, LatencyOpenReply, LatencyReply, LatencySaveReply } from '../shared/latency'
 import type { UpdateStatus, UpdatesInfo } from '../shared/updates'
-import type { HistoryRun, HistoryRunDetail, RunInput, StorageSnapshot } from '../shared/history'
+import type { HistoryRun, HistoryRunDetail, ProgressData, RunInput, StorageSnapshot } from '../shared/history'
 import type { SettingsSetReply, SoundSettings } from '../shared/settings'
 import type { Draft } from '../shared/review'
 import type {
@@ -97,12 +97,14 @@ declare global {
         remove(key: string): void
       }
       history: {
-        /** Saves a finished run. True when it was saved; false when it was refused or could not be saved. */
-        addRun(run: RunInput): Promise<boolean>
+        /** Saves a finished run. The id of the saved run; undefined when it was refused or could not be saved. */
+        addRun(run: RunInput): Promise<number | undefined>
         /** The saved runs, newest first, of one song or of all songs. `limit` is 1 to 500 (default 100). */
         listRuns(songId?: string, limit?: number): Promise<HistoryRun[]>
         /** One saved run with its replay detail (a run saved before replays has none), or undefined for an unknown id. */
         getRun(id: number): Promise<HistoryRunDetail | undefined>
+        /** Every saved run counted by song, local day, mode and hands (no cap), and each song's first day. `offsetMinutes` is `new Date().getTimezoneOffset()`. */
+        progress(offsetMinutes: number): Promise<ProgressData>
       }
       updates: {
         /** The update status, and whether this is the installed app (the only one that looks for updates). */
@@ -111,6 +113,8 @@ declare global {
         check(): Promise<void>
         /** Restarts into a downloaded update. Does nothing when none is ready. */
         install(): Promise<void>
+        /** Tells the main process a Listen, Play along or Learn run is playing (true) or not (false), so the background update check waits. */
+        practising(on: boolean): Promise<void>
         /** Calls back with each new status. Returns a function that stops listening. */
         onStatus(callback: (status: UpdateStatus) => void): () => void
       }

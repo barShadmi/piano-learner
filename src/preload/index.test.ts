@@ -85,15 +85,17 @@ interface StorageBridge {
 }
 
 interface HistoryBridge {
-  addRun(run: unknown): Promise<boolean>
+  addRun(run: unknown): Promise<number | undefined>
   listRuns(songId?: string, limit?: number): Promise<unknown[]>
   getRun(id: number): Promise<unknown>
+  progress(offsetMinutes: number): Promise<unknown>
 }
 
 interface UpdatesBridge {
   status(): Promise<unknown>
   check(): Promise<unknown>
   install(): Promise<unknown>
+  practising(on: boolean): Promise<unknown>
   onStatus(callback: (status: unknown) => void): () => void
 }
 
@@ -327,6 +329,11 @@ describe('history bridge', () => {
     await history.getRun(7)
     expect(bridge.invoke).toHaveBeenLastCalledWith('history:get', 7)
   })
+
+  it('progress asks history:progress with the time zone offset', async () => {
+    await history.progress(-120)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('history:progress', { offsetMinutes: -120 })
+  })
 })
 
 describe('updates bridge', () => {
@@ -337,6 +344,13 @@ describe('updates bridge', () => {
     expect(bridge.invoke).toHaveBeenLastCalledWith('updates:check', undefined)
     await updates.install()
     expect(bridge.invoke).toHaveBeenLastCalledWith('updates:install', undefined)
+  })
+
+  it('practising tells the main process whether a run is playing', async () => {
+    await updates.practising(true)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('updates:practising', true)
+    await updates.practising(false)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('updates:practising', false)
   })
 
   it('passes each status event to the callback and stops listening when told', () => {

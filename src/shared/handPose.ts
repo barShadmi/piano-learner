@@ -1,5 +1,6 @@
 // Where each hand is over the keys at one moment of a song, and which finger is down. Pure: no DOM, no React.
 // The notes must already have fingers (the screen gives it the suggested fingering from fingerSong).
+import { isBlack } from './pianoKeys'
 import type { Finger, Hand } from './song/types'
 import type { NoteTiming } from './timedNotes'
 
@@ -9,7 +10,6 @@ export const WINDOW_S = 0.6
 const LOWEST_PITCH = 21
 const HIGHEST_PITCH = 108
 const FINGERS: readonly Finger[] = [1, 2, 3, 4, 5]
-const BLACK = new Set([1, 3, 6, 8, 10])
 
 export interface HandPose {
   hand: Hand
@@ -23,7 +23,6 @@ export interface HandPose {
 
 export type HandPoses = { right?: HandPose; left?: HandPose }
 
-const isBlack = (pitch: number): boolean => BLACK.has(((pitch % 12) + 12) % 12)
 const clamp = (pitch: number): number => Math.max(LOWEST_PITCH, Math.min(HIGHEST_PITCH, pitch))
 
 /** `steps` white keys up (or down when negative) from a pitch, kept on the 88 keys. A black key counts as the gap above it. */
@@ -39,14 +38,69 @@ function whiteSteps(pitch: number, steps: number): number {
   return clamp(at)
 }
 
+// A song's notes in start order, with its longest note, worked out once per notes array (the array is not changed while it is played).
+interface Index {
+  sorted: readonly NoteTiming[]
+  maxLength: number
+}
+const indexes = new WeakMap<readonly NoteTiming[], Index>()
+
+function indexOf(notes: readonly NoteTiming[]): Index {
+  const known = indexes.get(notes)
+  if (known) return known
+  let ordered = true
+  let maxLength = 0
+  for (let i = 0; i < notes.length; i++) {
+    if (i > 0 && notes[i].startS < notes[i - 1].startS) ordered = false
+    maxLength = Math.max(maxLength, notes[i].endS - notes[i].startS)
+  }
+  const made: Index = { sorted: ordered ? notes : [...notes].sort((a, b) => a.startS - b.startS), maxLength }
+  indexes.set(notes, made)
+  return made
+}
+
+/** The first index whose note starts after `s` (binary search on the start-ordered notes). */
+function firstStartingAfter(notes: readonly NoteTiming[], s: number): number {
+  let low = 0
+  let high = notes.length
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (notes[mid].startS > s) high = mid
+    else low = mid + 1
+  }
+  return low
+}
+
+/** The first index whose note starts at `s` or later. */
+function firstStartingFrom(notes: readonly NoteTiming[], s: number): number {
+  let low = 0
+  let high = notes.length
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (notes[mid].startS >= s) high = mid
+    else low = mid + 1
+  }
+  return low
+}
+
+/** The notes that sound at `atS` or start within WINDOW_S: only the part of the song that can matter is read. */
+function windowOf(notes: readonly NoteTiming[], atS: number): NoteTiming[] {
+  const { sorted, maxLength } = indexOf(notes)
+  const from = firstStartingFrom(sorted, atS - maxLength)
+  const to = firstStartingAfter(sorted, atS + WINDOW_S)
+  const near: NoteTiming[] = []
+  for (let i = from; i < to; i++) if (sorted[i].endS > atS) near.push(sorted[i])
+  return near
+}
+
 /** The note each finger plays in the window: a sounding note first, then the earliest start, then the lowest pitch. */
-function noteByFinger(notes: readonly NoteTiming[], hand: Hand, atS: number): Map<Finger, { pitch: number; sounding: boolean }> {
-  const near = notes
-    .filter((n) => n.hand === hand && n.finger !== undefined && n.endS > atS && n.startS <= atS + WINDOW_S)
+function noteByFinger(near: readonly NoteTiming[], hand: Hand, atS: number): Map<Finger, { pitch: number; sounding: boolean }> {
+  const ranked = near
+    .filter((n) => n.hand === hand && n.finger !== undefined)
     .map((n) => ({ n, sounding: n.startS <= atS }))
     .sort((a, b) => Number(b.sounding) - Number(a.sounding) || a.n.startS - b.n.startS || a.n.pitch - b.n.pitch)
   const found = new Map<Finger, { pitch: number; sounding: boolean }>()
-  for (const { n, sounding } of near) {
+  for (const { n, sounding } of ranked) {
     if (!found.has(n.finger!)) found.set(n.finger!, { pitch: n.pitch, sounding })
   }
   return found
@@ -70,8 +124,11 @@ function poseOf(hand: Hand, known: Map<Finger, { pitch: number; sounding: boolea
     const step = pb > pa ? 1 : -1
     const between: number[] = []
     for (let pitch = pa + step; pitch !== pb && between.length < 100; pitch += step) between.push(pitch)
-    const whites = between.filter((pitch) => !isBlack(pitch))
-    const room = whites.length >= b - a - 1 ? whites : between
+    // Keys a known finger (or an earlier one) already has are not free.
+    const free = between.filter((pitch) => !taken.has(pitch))
+    const whites = free.filter((pitch) => !isBlack(pitch))
+    const need = b - a - 1
+    const room = whites.length >= need ? whites : free
     for (let f = a + 1; f < b; f++) {
       const pitch = room.length > 0 ? room[Math.min(f - a - 1, room.length - 1)] : pa
       at.set(f as Finger, pitch)
@@ -107,8 +164,9 @@ function restOf(prev: HandPose): HandPose {
  */
 export function handPoses(notes: readonly NoteTiming[], atS: number, prev?: HandPoses): HandPoses {
   const out: HandPoses = {}
+  const near = windowOf(notes, atS)
   for (const hand of ['right', 'left'] as const) {
-    const known = noteByFinger(notes, hand, atS)
+    const known = noteByFinger(near, hand, atS)
     if (known.size > 0) out[hand] = poseOf(hand, known)
     else if (prev?.[hand]) out[hand] = restOf(prev[hand])
   }

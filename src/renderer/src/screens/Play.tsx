@@ -14,7 +14,7 @@ import { loadHandsView, saveHandsView } from '../../../shared/handsView'
 import SheetView from '../sheet/SheetView'
 import { useWindowHeight } from '../useWindowHeight'
 import styles from './Play.module.css'
-import { EARLY_LINE, FIRST_TIME_LINE, firstTimeShown, loopLegend, NO_KEYS_LINE, noPianoText, videoAdvice, waitedKeys, waitingText } from './playState'
+import { EARLY_LINE, FIRST_TIME_LINE, firstTimeShown, loopLegend, NO_KEYS_LINE, NOT_SAVED_LINE, noPianoText, videoAdvice, waitedKeys, waitingText } from './playState'
 import PlayControls from './PlayControls'
 import { stepNoteText } from '../../../shared/practice'
 import { finishAnnouncement, type StepAction } from '../../../shared/score'
@@ -23,6 +23,7 @@ import ScoreBlock, { ResultCard, ResultRow } from './ScoreBlock'
 import SongStrip from './SongStrip'
 import { pianoHelp, pianoLine } from './soundText'
 import { usePlayRun } from './usePlayRun'
+import { usePractising } from './usePractising'
 import { usePlaySettings } from './usePlaySettings'
 import { matchStatusText } from './useMatching'
 import type { PlayStart } from '../routes'
@@ -158,6 +159,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
 
   const run = usePlayRun({ song, settings, keysDown: keys.down, pianoConnected })
   const { clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, replayRunId, showMatch, listenRound, learnWaiting, noKeysPlayed, earlyHint, onEnd } = run
+  usePractising(activity)
   // The hands follow Play along and Learn, also while paused; not Listen, and not after the run is over.
   // Only the layouts with falling notes draw them (the sheet alone has no use for them).
   const handsShown = handsOn && layout !== 'sheet'
@@ -291,12 +293,12 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           speedButtonRef={speedButton}
         />
       </Header>
-      <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.backToStart} learnButtonRef={learnButton} playAlongButtonRef={playAlongButton}>
+      <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.restart} learnButtonRef={learnButton} playAlongButtonRef={playAlongButton}>
         {layout !== 'sheet' ? (
-        <label className={styles.handsToggle}>
-          <input type="checkbox" data-hands-toggle checked={handsOn} onChange={(e) => chooseHands(e.target.checked)} className={styles.viewInput} />
-          <span className={styles.viewLabel}>Show hands</span>
-        </label>
+          <label className={styles.handsToggle}>
+            <input type="checkbox" data-hands-toggle checked={handsOn} onChange={(e) => chooseHands(e.target.checked)} className={styles.viewInput} />
+            <span className={styles.viewLabel}>Show hands</span>
+          </label>
         ) : null}
       </SongStrip>
       <div className={styles.hintLine}>
@@ -346,6 +348,8 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
                 ? `Song finished. ${NO_KEYS_LINE}`
                 : earlyHint && activity === 'learn'
                 ? EARLY_LINE
+                : run.abandoned
+                  ? NOT_SAVED_LINE
                 : blocked !== undefined && !pianoConnected
                   ? noPianoText(blocked)
                   : firstTimeShown({ savedSetting, started }) && song.source.kind !== 'video'

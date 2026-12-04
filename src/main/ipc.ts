@@ -52,11 +52,9 @@ import {
   type ScanRemoveReply,
   type UnfinishedScan
 } from '../shared/scans'
-import type { HistoryRun, HistoryRunDetail } from '../shared/history'
+import type { HistoryRun, HistoryRunDetail, ProgressData } from '../shared/history'
 import type { AudioController } from './audioController'
 import type { HistoryDb } from './historyDb'
-import type { Updater } from './updater'
-import type { UpdateStatus } from '../shared/updates'
 import type { ClaudeCheck } from './claude/check'
 import type { ScanRunner } from './claude/scanRunner'
 import type { SimplifyRunner } from './claude/simplifyRunner'
@@ -164,25 +162,11 @@ export function registerSongsIpc({ folder, scansFolder, chooseFile, importFile, 
 }
 
 const MAX_STORAGE_VALUE_CHARS = 100000
-// The update questions. The main process does the work; the screen only asks.
-export function registerUpdatesIpc(updater: Pick<Updater, 'getStatus' | 'check' | 'install'>): void {
-  ipcMain.handle('updates:status', () => updater.getStatus())
-  ipcMain.handle('updates:check', async (): Promise<void> => updater.check())
-  ipcMain.handle('updates:install', (): void => updater.install())
-}
-
-// Gives each update status to the screen. Does nothing when there is no window.
-export function sendUpdateStatus(getWindow: () => BrowserWindow | null): (status: UpdateStatus) => void {
-  return (status) => {
-    const win = getWindow()
-    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return
-    win.webContents.send('updates:onStatus', status)
-  }
-}
-
 const DEFAULT_LIST_LIMIT = 100
 const MAX_LIST_LIMIT = 500
 const MAX_SONG_ID_CHARS = 200
+// No time zone is more than 14 hours from UTC.
+const MAX_OFFSET_MINUTES = 14 * 60
 
 // Bar's saved settings and his run history (the SQLite file). Every argument is checked here, and a database
 // problem never reaches the screen: the app keeps working from the screen's own copy. `storage:all` is
@@ -212,12 +196,12 @@ export function registerHistoryIpc(db: HistoryDb): void {
       console.error('A setting could not be removed:', error)
     }
   })
-  ipcMain.handle('history:add', (_event, run: unknown): boolean => {
+  ipcMain.handle('history:add', (_event, run: unknown): number | undefined => {
     try {
       return db.addRun(run)
     } catch (error) {
       console.error('The run could not be saved:', error)
-      return false
+      return undefined
     }
   })
   ipcMain.handle('history:get', (_event, id: unknown): HistoryRunDetail | undefined => {
@@ -244,6 +228,19 @@ export function registerHistoryIpc(db: HistoryDb): void {
     } catch (error) {
       console.error('The runs could not be listed:', error)
       return []
+    }
+  })
+  ipcMain.handle('history:progress', (_event, input: unknown): ProgressData => {
+    const { offsetMinutes } = (typeof input === 'object' && input !== null ? input : {}) as { offsetMinutes?: unknown }
+    const offset =
+      typeof offsetMinutes === 'number' && Number.isInteger(offsetMinutes) && Math.abs(offsetMinutes) <= MAX_OFFSET_MINUTES
+        ? offsetMinutes
+        : 0
+    try {
+      return db.progress(offset)
+    } catch (error) {
+      console.error('The progress could not be read:', error)
+      return { rows: [], firstDays: [] }
     }
   })
 }

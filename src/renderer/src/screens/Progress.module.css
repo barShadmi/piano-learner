@@ -157,3 +157,55 @@
   text-align: left;
   border-bottom: 1px solid var(--border);
 }
+
+.first {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-md);
+  color: var(--text-muted);
+}
+
+.setup {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.setupTitle {
+  margin: 0;
+  font-size: var(--text-lg);
+  color: var(--text);
+}
+
+.caption {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-md);
+  color: var(--text);
+}
+
+.caption + .chart {
+  margin-top: var(--space-1);
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+@media (min-width: 1600px) {
+  .list {
+    max-width: none;
+  }
+
+  /* Wide windows: the setups of a song sit side by side. */
+  .setups {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-9) * 5), 1fr));
+    gap: var(--space-5);
+  }
+}

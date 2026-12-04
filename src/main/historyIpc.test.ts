@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
 }))
 
 function fakeDb(): HistoryDb & { calls: Record<string, unknown[][]> } {
-  const calls: Record<string, unknown[][]> = { kvSet: [], kvRemove: [], addRun: [], listRuns: [], getRun: [], kvAll: [] }
+  const calls: Record<string, unknown[][]> = { kvSet: [], kvRemove: [], addRun: [], listRuns: [], getRun: [], kvAll: [], progress: [] }
   return {
     calls,
     kvAll: () => {
@@ -25,9 +25,10 @@ function fakeDb(): HistoryDb & { calls: Record<string, unknown[][]> } {
     },
     kvSet: (...args: unknown[]) => (calls.kvSet.push(args), true),
     kvRemove: (...args: unknown[]) => (calls.kvRemove.push(args), true),
-    addRun: (...args: unknown[]) => (calls.addRun.push(args), true),
+    addRun: (...args: unknown[]) => (calls.addRun.push(args), 42),
     listRuns: (...args: unknown[]) => (calls.listRuns.push(args), []),
     getRun: (...args: unknown[]) => (calls.getRun.push(args), { id: 7 }),
+    progress: (...args: unknown[]) => (calls.progress.push(args), { rows: [], firstDays: [] }),
     close: () => {}
   } as unknown as HistoryDb & { calls: Record<string, unknown[][]> }
 }
@@ -113,13 +114,13 @@ describe('history ipc', () => {
     expect(() => listeners.get('storage:set')!({}, 'pianoLearner.x', 'v')).not.toThrow()
   })
 
-  it('history:add passes the run to the database and answers its result', async () => {
+  it('history:add passes the run to the database and answers the id of the new run', async () => {
     const run = { songId: 's', mode: 'wait', hands: 'both', tempoPercent: 100, score: {} }
-    expect(await handlers.get('history:add')!({}, run)).toBe(true)
+    expect(await handlers.get('history:add')!({}, run)).toBe(42)
     expect(db.calls.addRun).toEqual([[run]])
   })
 
-  it('history:add answers false when the database throws', async () => {
+  it('history:add answers nothing when the database throws', async () => {
     handlers.clear()
     listeners.clear()
     registerHistoryIpc({
@@ -128,7 +129,7 @@ describe('history ipc', () => {
         throw new Error('broken')
       }
     })
-    expect(await handlers.get('history:add')!({}, {})).toBe(false)
+    expect(await handlers.get('history:add')!({}, {})).toBeUndefined()
   })
 
   it('history:list defaults to 100 runs for every song, also when the input is not an object', async () => {
@@ -201,5 +202,34 @@ describe('history ipc', () => {
       }
     })
     expect(await handlers.get('history:get')!({}, 1)).toBeUndefined()
+  })
+
+  it('history:progress passes the time zone offset and answers what the database answers', async () => {
+    expect(await handlers.get('history:progress')!({}, { offsetMinutes: -120 })).toEqual({ rows: [], firstDays: [] })
+    expect(db.calls.progress).toEqual([[-120]])
+  })
+
+  it('history:progress uses offset 0 when the input is not an object or the offset is not a sensible whole number', async () => {
+    const progress = handlers.get('history:progress')!
+    await progress({}, undefined)
+    await progress({}, 'x')
+    await progress({}, { offsetMinutes: '60' })
+    await progress({}, { offsetMinutes: Number.NaN })
+    await progress({}, { offsetMinutes: 1.5 })
+    await progress({}, { offsetMinutes: 5000 })
+    await progress({}, { offsetMinutes: -5000 })
+    expect(db.calls.progress).toEqual([[0], [0], [0], [0], [0], [0], [0]])
+  })
+
+  it('history:progress answers nothing when the database throws', async () => {
+    handlers.clear()
+    listeners.clear()
+    registerHistoryIpc({
+      ...db,
+      progress: () => {
+        throw new Error('broken')
+      }
+    })
+    expect(await handlers.get('history:progress')!({}, { offsetMinutes: 0 })).toEqual({ rows: [], firstDays: [] })
   })
 })

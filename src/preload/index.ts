@@ -19,7 +19,7 @@ import type {
   VideoSettingsReply
 } from '../shared/video'
 import type { UpdateStatus, UpdatesInfo } from '../shared/updates'
-import type { HistoryRun, HistoryRunDetail, RunInput, StorageSnapshot } from '../shared/history'
+import type { HistoryRun, HistoryRunDetail, ProgressData, RunInput, StorageSnapshot } from '../shared/history'
 import type { SongGetReply, SongImportReply, SongSummary } from '../shared/songs'
 import type {
   SimplifyProgress,
@@ -115,10 +115,11 @@ const storage = {
 
 // The history of finished runs. The main process checks the run and the list questions.
 const history = {
-  addRun: (run: RunInput): Promise<boolean> => ipcRenderer.invoke('history:add', run),
+  addRun: (run: RunInput): Promise<number | undefined> => ipcRenderer.invoke('history:add', run),
   listRuns: (songId?: string, limit?: number): Promise<HistoryRun[]> =>
     ipcRenderer.invoke('history:list', { songId, limit }),
-  getRun: (id: number): Promise<HistoryRunDetail | undefined> => ipcRenderer.invoke('history:get', id)
+  getRun: (id: number): Promise<HistoryRunDetail | undefined> => ipcRenderer.invoke('history:get', id),
+  progress: (offsetMinutes: number): Promise<ProgressData> => ipcRenderer.invoke('history:progress', { offsetMinutes })
 }
 
 // Updates of the installed app. The main process does the checking; the screen asks and listens.
@@ -126,6 +127,7 @@ const updates = {
   status: (): Promise<UpdatesInfo> => ipcRenderer.invoke('updates:status'),
   check: (): Promise<void> => ipcRenderer.invoke('updates:check'),
   install: (): Promise<void> => ipcRenderer.invoke('updates:install'),
+  practising: (on: boolean): Promise<void> => ipcRenderer.invoke('updates:practising', on),
   onStatus: (callback: (status: UpdateStatus) => void): (() => void) => {
     const listener = (_event: unknown, status: UpdateStatus): void => callback(status)
     ipcRenderer.on('updates:onStatus', listener)

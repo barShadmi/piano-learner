@@ -1,5 +1,5 @@
 // Which part of the 88 keys a small keyboard shows. Pure: no React.
-import { isBlack } from './layout'
+import { isBlack, keyboardLayout } from './layout'
 
 export const LOWEST_KEY = 21
 export const HIGHEST_KEY = 108
@@ -26,4 +26,12 @@ export function rangeAround(notes: readonly number[]): [number, number] {
     below = !below
   }
   return [Math.max(LOWEST_KEY, low), Math.min(HIGHEST_KEY, high)]
+}
+
+/** Where a drawn range starts (in white-key units from the left of the full keyboard) and how many white keys it has. No range is the whole keyboard. */
+export function boardOf(range: readonly [number, number] | undefined): { x0: number; whites: number } {
+  if (!range) return { x0: 0, whites: 52 }
+  const [low, high] = snapToWhite(range[0], range[1])
+  const keys = keyboardLayout().filter((k) => !k.black && k.note >= low && k.note <= high)
+  return { x0: keys[0].x, whites: keys.length }
 }

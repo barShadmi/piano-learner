@@ -1,8 +1,18 @@
+/* At least one screen high. In a window tall enough (720 px) it is exactly one screen, so the page does not scroll: the header,
+   the controls and the lanes take what they need and the list of mistakes the rest. A shorter window scrolls instead of squeezing. */
 .screen {
+  box-sizing: border-box;
+  min-height: 100vh;
   padding: var(--space-6);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+@media (min-height: 720px) {
+  .screen {
+    height: 100vh;
+  }
 }
 
 @media (min-width: 1600px) {
@@ -12,6 +22,14 @@
 }
 
 .titleLine {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -25,6 +43,7 @@
 .title {
   font-size: var(--text-xl);
   margin: 0;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
@@ -61,11 +80,38 @@
   gap: var(--space-2);
 }
 
-/* The speed in use: a thick border as well as the filled look, so it is not only colour. */
+.playButton {
+  min-width: var(--space-9);
+}
+
+.speedBox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.speedLabel {
+  font-size: var(--text-md);
+  color: var(--text-muted);
+}
+
+.speeds button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+/* The speed in use looks like the chosen view on the Play screen: accent fill and a dot, so it is not only colour. */
 .speedOn {
   background: var(--accent);
+  border-color: var(--accent);
   color: var(--on-accent);
-  border-width: var(--space-1);
+}
+
+.speedOn::before {
+  /* The empty text after the slash keeps the dot out of the button's name for a screen reader. */
+  content: '●' / '';
 }
 
 .slider {
@@ -102,8 +148,8 @@
 }
 
 .lane {
-  height: 36vh;
-  min-height: 240px;
+  height: 30vh;
+  min-height: 200px;
   border: 1px solid var(--border);
   border-radius: var(--radius-3);
   overflow-x: auto;
@@ -124,8 +170,18 @@
 }
 
 .listTitle {
-  margin: var(--space-3) 0 0;
+  margin: var(--space-2) 0 0;
   font-size: var(--text-lg);
+}
+
+/* A missed note is a dashed box here as in the lanes. */
+.dashedBox {
+  display: inline-block;
+  box-sizing: border-box;
+  width: var(--space-3);
+  height: var(--space-3);
+  border: 2px dashed var(--wrong);
+  vertical-align: middle;
 }
 
 .markList {
@@ -135,7 +191,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  max-height: 200px;
+  flex: 1 1 0;
+  /* Room for three rows (44 px each, with the gaps between), so the list is never squeezed to nothing. */
+  min-height: calc(44px * 3 + var(--space-2) * 2);
   overflow-y: auto;
 }
 
@@ -151,7 +209,7 @@
 }
 
 .markTime {
-  min-width: 40px;
+  min-width: var(--space-7);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
@@ -164,6 +222,6 @@
 }
 
 .markKind {
-  min-width: 72px;
+  min-width: var(--space-9);
   font-weight: 600;
 }

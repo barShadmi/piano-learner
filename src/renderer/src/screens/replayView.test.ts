@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { clockText, jumpTimeFor, keyStepFor, laneMinWidth, noteBox, noteColumn, syncScroll, pitchSpan, runLine, sliderText } from './replayView'
+import { keyboardLayout } from '../keyboard/layout'
+import {
+  clockText,
+  fitSpan,
+  jumpTimeFor,
+  keyStepFor,
+  movedText,
+  noteLabel,
+  noteBox,
+  noteColumn,
+  pitchSpan,
+  placeChip,
+  runLine,
+  sliderText,
+  syncScroll,
+  windowOf,
+  whiteKeyCount
+} from './replayView'
 
 describe('clockText and sliderText', () => {
   it('writes minutes and seconds', () => {
@@ -47,19 +64,58 @@ describe('jumpTimeFor', () => {
 })
 
 describe('pitchSpan', () => {
-  it('covers every note with a key to spare on each side', () => {
-    expect(pitchSpan([{ pitch: 60 }, { pitch: 72 }])).toEqual({ low: 59, high: 73 })
+  it('is whole octaves, from the C at or under the lowest note to the B at or over the highest', () => {
+    expect(pitchSpan([{ pitch: 62 }, { pitch: 78 }])).toEqual({ low: 60, high: 83 })
+    expect(pitchSpan([{ pitch: 60 }])).toEqual({ low: 60, high: 71 })
+    expect(pitchSpan([{ pitch: 59 }, { pitch: 72 }])).toEqual({ low: 48, high: 83 })
   })
-  it('is at least an octave and a bit wide, and stays inside 0 to 127', () => {
-    const span = pitchSpan([{ pitch: 60 }])
-    expect(span.high - span.low).toBeGreaterThanOrEqual(12)
-    expect(pitchSpan([{ pitch: 0 }]).low).toBe(0)
-    expect(pitchSpan([{ pitch: 127 }]).high).toBe(127)
+  it('stays on the 88 keys', () => {
+    expect(pitchSpan([{ pitch: 21 }]).low).toBe(21)
+    expect(pitchSpan([{ pitch: 108 }]).high).toBe(108)
   })
-  it('has a middle-C span for no notes', () => {
+  it('has a span around middle C for no notes', () => {
     const span = pitchSpan([])
     expect(span.low).toBeLessThan(60)
     expect(span.high).toBeGreaterThan(60)
+  })
+})
+
+describe('whiteKeyCount and fitSpan', () => {
+  it('counts the white keys of a span', () => {
+    expect(whiteKeyCount(60, 71)).toBe(7)
+    expect(whiteKeyCount(36, 83)).toBe(28)
+  })
+  it('pads by one octave each side when that still leaves 16 px for every white key', () => {
+    const fit = fitSpan({ low: 60, high: 71 }, 600)
+    expect(fit).toEqual({ low: 48, high: 83, minWidthPx: undefined })
+  })
+  it('keeps the plain span when the padded one would be too narrow', () => {
+    // 36 to 83 is 28 white keys: 448 px. Padded it is 42 white keys: 672 px, more than 600.
+    expect(fitSpan({ low: 36, high: 83 }, 600)).toEqual({ low: 36, high: 83, minWidthPx: undefined })
+  })
+  it('asks for a wider lane (a sideways scroll) only when even the plain span has columns under 16 px', () => {
+    expect(fitSpan({ low: 24, high: 107 }, 600)).toEqual({ low: 24, high: 107, minWidthPx: 49 * 16 })
+  })
+  it('does not pad past the 88 keys', () => {
+    const fit = fitSpan({ low: 21, high: 35 }, 900)
+    expect(fit.low).toBe(21)
+    expect(fit.high).toBe(47)
+  })
+})
+
+describe('windowOf', () => {
+  const notes = [0, 1, 2, 3, 4, 5].map((startS) => ({ startS }))
+  it('gives the notes that start from a time up to a time, found by halving', () => {
+    expect(windowOf(notes, 1.5, 4)).toEqual([2, 5])
+    expect(windowOf(notes, -5, 100)).toEqual([0, 6])
+    expect(windowOf(notes, 9, 10)).toEqual([6, 6])
+    expect(windowOf([], 0, 1)).toEqual([0, 0])
+  })
+})
+
+describe('movedText', () => {
+  it('says where a jump went, in words', () => {
+    expect(movedText(2, 19)).toBe('Moved to 0:02 of 0:19')
   })
 })
 
@@ -100,12 +156,59 @@ describe('noteBox', () => {
 })
 
 describe('lane columns', () => {
-  it('a note is exactly one key column wide, with a pixel to spare at each side, over its own key', () => {
-    expect(noteColumn(62, 60, 30)).toEqual({ x: 61, width: 28 })
+  const keys = keyboardLayout(60, 71)
+  const key = (pitch: number) => keys.find((k) => k.note === pitch)!
+  it('a white note is exactly its key, with a pixel to spare at each side', () => {
+    expect(noteColumn(key(62), 30)).toEqual({ x: 31, width: 28 })
   })
-  it('a lane is wide enough for a column of at least 16 px, so a hand letter fits', () => {
-    expect(laneMinWidth(20)).toBe(320)
-    expect(laneMinWidth(61)).toBe(976)
+  it('a black note is as wide as its (narrower) key', () => {
+    const black = noteColumn(key(61), 30)
+    expect(black.width).toBeCloseTo(0.6 * 30 - 2, 6)
+    expect(black.x).toBeCloseTo(19, 6)
+  })
+})
+
+describe('noteLabel', () => {
+  // A letter is 8 px wide, a digit 8 px: "R" 8, "R2" 16.
+  const width = (text: string): number => text.length * 8
+  it('puts the hand letter and the finger inside a note that is tall and wide enough', () => {
+    expect(noteLabel(width, 20, 30, 'right', 2)).toEqual({ where: 'inside', text: 'R2' })
+  })
+  it('keeps only the letter inside a narrower note', () => {
+    expect(noteLabel(width, 12, 30, 'left', 3)).toEqual({ where: 'inside', text: 'L' })
+  })
+  it('puts the label inside a note exactly as tall as the shortest note drawn (16 px)', () => {
+    expect(noteLabel(width, 20, 16, 'right', 2)).toEqual({ where: 'inside', text: 'R2' })
+  })
+  it('puts the letter and finger beside a note that is too short or too narrow for it', () => {
+    expect(noteLabel(width, 20, 10, 'right', 2)).toEqual({ where: 'beside', text: 'R2' })
+    expect(noteLabel(width, 7, 30, 'left', undefined)).toEqual({ where: 'beside', text: 'L' })
+  })
+})
+
+describe('placeChip', () => {
+  const bounds = { width: 200, top: 4, bottom: 150 }
+  const size = { w: 40, h: 20 }
+  const anchor = { x: 80, y: 60, w: 16, h: 20 }
+  it('puts the chip to the right of the note when that is free', () => {
+    expect(placeChip(size, anchor, bounds, [])).toEqual({ x: 100, y: 60 })
+  })
+  it('tries the left side when a note is in the way on the right', () => {
+    expect(placeChip(size, anchor, bounds, [{ x: 100, y: 50, w: 20, h: 60 }])).toEqual({ x: 36, y: 60 })
+  })
+  it('tries above when both sides are in the way', () => {
+    const got = placeChip(size, anchor, bounds, [{ x: 100, y: 58, w: 20, h: 60 }, { x: 20, y: 58, w: 50, h: 60 }])
+    expect(got).toEqual({ x: 80, y: 36 })
+  })
+  it('skips the chip when no place is free', () => {
+    const wall = [{ x: 0, y: 0, w: 200, h: 150 }]
+    expect(placeChip(size, anchor, bounds, wall)).toBeUndefined()
+  })
+  it('keeps the chip inside the lane: not above 4 px from the top, not over the edges', () => {
+    expect(placeChip(size, { x: 80, y: -10, w: 16, h: 20 }, bounds, [])?.y).toBe(4)
+    expect(placeChip(size, { x: 190, y: 60, w: 8, h: 20 }, bounds, [])).toEqual({ x: 146, y: 60 })
+    const above = placeChip(size, { x: 80, y: 10, w: 16, h: 20 }, bounds, [{ x: 100, y: 0, w: 20, h: 100 }, { x: 20, y: 0, w: 50, h: 100 }])
+    expect(above).toBeUndefined()
   })
 })
 
