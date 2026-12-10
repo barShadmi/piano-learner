@@ -288,6 +288,15 @@
   color: var(--text-muted);
 }
 
+/* While the hands sentence is added the hint stays on one line (cut with an ellipsis; the tooltip has the whole text), so the sheet strip keeps its height. */
+.hintOneLine {
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* The status line, with a way to the Sound screen when the engine gave a reason.
    It has a row of its own with a minimum height of 44 px, so the words have room and the area below stays put. */
 .soundLine {

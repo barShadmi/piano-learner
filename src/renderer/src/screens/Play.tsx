@@ -31,6 +31,10 @@ import type { PlayStart } from '../routes'
 // Nothing is down and the pedal is up. One object, so setting it again changes nothing.
 const NOTHING_DOWN: KeysState = { down: new Set(), pedal: false }
 
+// What the Show hands switch and the hands hint say about the hands drawn over the keys.
+const HANDS_SENTENCE = 'Circles are fingertips with finger numbers. The bar is the palm. The ringed circle is the finger playing now.'
+const HANDS_DESCRIPTION_ID = 'play-hands-describe'
+
 // Under this window height the sheet strip cannot show a whole system and the falling notes too: a hint says so.
 const SHORT_WINDOW_PX = 800
 
@@ -295,14 +299,30 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
       </Header>
       <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.restart} learnButtonRef={learnButton} playAlongButtonRef={playAlongButton}>
         {layout !== 'sheet' ? (
-          <label className={styles.handsToggle}>
-            <input type="checkbox" data-hands-toggle checked={handsOn} onChange={(e) => chooseHands(e.target.checked)} className={styles.viewInput} />
-            <span className={styles.viewLabel}>Show hands</span>
-          </label>
+          <>
+            <label className={styles.handsToggle}>
+              <input
+                type="checkbox"
+                data-hands-toggle
+                checked={handsOn}
+                onChange={(e) => chooseHands(e.target.checked)}
+                className={styles.viewInput}
+                title={HANDS_SENTENCE}
+                aria-describedby={HANDS_DESCRIPTION_ID}
+              />
+              <span className={styles.viewLabel}>Show hands</span>
+            </label>
+            <span id={HANDS_DESCRIPTION_ID} className={styles.visuallyHidden}>
+              {HANDS_SENTENCE}
+            </span>
+          </>
         ) : null}
       </SongStrip>
       <div className={styles.hintLine}>
-        <p className={styles.hint}>
+        <p
+          className={handsShown && handsFollow ? `${styles.hint} ${styles.hintOneLine}` : styles.hint}
+          title={handsShown && handsFollow ? HANDS_SENTENCE : undefined}
+        >
           <span id="play-hint-listen">Listen: hear the song.</span>{' '}
           <span id="play-hint-play-along">Play along: you play the song yourself.</span>{' '}
           <span id="play-hint-learn">Learn: waits for you.</span>
@@ -311,6 +331,13 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
             <>
               {' '}
               <span id="play-hint-video">{videoAdvice(tempo.percent)}</span>
+            </>
+          ) : null}
+          {/* What the circles and the bar on the keys mean: only while the hands are drawn for a run that is going. */}
+          {handsShown && handsFollow ? (
+            <>
+              {' '}
+              <span id="play-hint-hands">{HANDS_SENTENCE}</span>
             </>
           ) : null}
         </p>
