@@ -59,3 +59,15 @@ New scale tokens:
 
 ## Out of scope
 New features, hand drawings (circles stay, with the short explainer line), audio code.
+
+## Revision 1 (2026-12-10): follow Bar's reference pictures
+Bar did not like the first Library pilot and sent three reference pictures (saved in `/mnt/project-files/restyle/reference/`: library, play, result card). They override the grey-and-pill look above. What they show, and what we build:
+- **Warm paper palette**, not cool grey: page and sidebar are warm off-white, cards white, ink buttons, hairline borders. Colours are sampled from the pictures into tokens (light), and a matching warm-dark set. Hand colours, correct and wrong stay.
+- **Sidebar** on browsing screens (Library, Lessons, Progress, Sound, Video, Scan): sections Library (All Songs, Scanned, MIDI & XML, From Video, each with a count), Practice (Lessons with done/total, Progress), Instrument (Sound & Delay with a small status dot and the measured delay). Active row has a tinted pill. Collapsible with a button in the toolbar.
+- **Toolbar** above the content: sidebar toggle, screen title, "+" (import menu) and a search field ("Title or composer") on the Library.
+- **Library**: "Continue practising" card (last unfinished practice, Resume button) and an "Unfinished scan" card with progress bar and "Carry on", then one rounded table: header row, rows with a round-cornered icon tile per source, title, artist and details line, Play button (soft grey), a Melody / Melody & Bass / Full segmented control for songs with simpler versions, and a "..." menu for Remove and the like.
+- **Play screen toolbar**: back arrow, title and subtitle (with connection state), centred segmented Listen / Play along / Learn, pause and restart, speed stepper, layout segmented icons, settings button. Status chip row under it ("Waiting for", bar count) and a legend (Right, Left, Pedal).
+- **Result card**: centred card with a badge, big ring with percent, stats, a hint strip, buttons Replay Run / Play Again / Loop.
+- No fake menu bar (that belongs to the system), and no features that do not exist yet: "Continue practising" and counts use data the app already keeps; search filters by title or composer.
+
+Order is unchanged, but the pilot is now: tokens (warm) -> shell with sidebar and toolbar -> Library. Bar sees the pilot again before the rest.
