@@ -47,6 +47,13 @@ describe('status row', () => {
   })
 })
 
+describe('mode segments', () => {
+  it('keep one font weight whether chosen or not, so choosing a mode never widens the toolbar and re-wraps it', () => {
+    expect(block(play, '.segment')).toMatch(/font-weight:\s*600/)
+    expect(block(play, '.segmentOn')).not.toMatch(/font-weight/)
+  })
+})
+
 describe('sheet host', () => {
   it('has --space-2 above the music, so the tempo mark is not cut', () => {
     expect(block(sheet, '.host')).toMatch(/padding:\s*var\(--space-2\) var\(--space-4\) var\(--space-3\)/)

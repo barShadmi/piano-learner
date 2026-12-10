@@ -124,14 +124,14 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-weight: 500;
+  /* The same weight chosen or not, so choosing a mode never changes the width of the bar (and so never re-wraps the toolbar). */
+  font-weight: 600;
   cursor: pointer;
 }
 
 .segmentOn {
   background: var(--accent);
   color: var(--on-accent);
-  font-weight: 700;
 }
 
 /* Plain icon buttons (Pause, Restart song, Settings): 44 px, no frame until hovered. */
