@@ -1,0 +1,203 @@
+/* Pieces the scan and video screens share, on top of the grouped look in styles/page.module.css: the step chips,
+   the padding inside a group, a page picture, a progress bar and a segmented control. Tokens only. */
+
+/* The step chips: a number or a tick and a word in a pill. The current one is ink and bold. */
+.steps {
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.stepMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: var(--space-5);
+  height: var(--space-5);
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.step[aria-current='step'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.step[aria-current='step'] .stepMark {
+  background: var(--on-accent);
+  color: var(--accent);
+}
+
+/* The marking screen needs every pixel of a short window for its controls: the chips stay out of it there. */
+@media (max-height: 820px) {
+  .hideShort {
+    display: none;
+  }
+}
+
+/* Room inside a group, for what is not a row. */
+.body {
+  box-sizing: border-box;
+  padding: var(--space-5);
+}
+
+.bodyColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.empty {
+  margin: 0;
+  max-width: 60ch;
+  font-size: var(--text-md);
+  color: var(--text-muted);
+}
+
+.note {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* A page or line picture: the paper colour in both themes, in a hairline frame. */
+.picture {
+  display: block;
+  box-sizing: border-box;
+  max-width: 100%;
+  background: var(--key-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2);
+}
+
+/* A picture to choose (original or cleaned): the chosen frame is thicker and in ink, and the word under it says so too. */
+.choice {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2);
+  background: var(--surface-raised);
+  border: 2px solid transparent;
+  border-radius: var(--radius-3);
+}
+
+.choice[data-chosen='true'] {
+  border-color: var(--accent);
+}
+
+.caption {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text);
+  text-align: center;
+}
+
+/* A bar for work in progress. The words next to it say the same thing, so it is never colour alone. */
+.meter {
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--space-2);
+  margin: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.meter::-webkit-progress-bar {
+  background: var(--surface-raised);
+  border-radius: var(--radius-full);
+}
+
+.meter::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: var(--radius-full);
+}
+
+.meter::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: var(--radius-full);
+}
+
+.meterRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: calc(var(--space-9) * 7);
+}
+
+.percent {
+  min-width: var(--space-7);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+/* A choice of two or three, like the segmented controls of Library and Replay: the chosen segment is ink and bold. */
+.segmented {
+  display: inline-flex;
+  padding: var(--space-1);
+  gap: var(--space-1);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+}
+
+button.segment {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.segment[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+button.segment[aria-disabled='true'] {
+  cursor: not-allowed;
+}

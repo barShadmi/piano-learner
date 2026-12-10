@@ -1,21 +1,12 @@
-.screen {
-  padding: var(--space-6);
-}
-
-@media (min-width: 1600px) {
-  .screen {
-    padding: var(--space-7);
-  }
+/* The title and the way back are in the shell toolbar, so the page starts with the picture. */
+main.screen {
+  padding-top: var(--space-4);
 }
 
 /* Short windows: less air around the heading, so every control fits without scrolling. */
 @media (max-height: 820px) {
-  .screen {
-    padding: var(--space-1) var(--space-6) var(--space-2);
-  }
-
-  .title {
-    font-size: var(--text-xl);
+  main.screen {
+    padding: var(--space-2) var(--space-5) var(--space-2);
   }
 
   .layout {
@@ -49,26 +40,6 @@
   }
 }
 
-.header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.title {
-  font-size: var(--text-2xl);
-  margin: 0;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-}
-
 .status {
   /* Room for two lines, so the buttons below do not jump when a sentence appears. */
   min-height: var(--space-7);
@@ -76,6 +47,10 @@
   font-size: var(--text-sm);
   color: var(--text);
   overflow-wrap: anywhere;
+}
+
+.lost {
+  margin-top: var(--space-4);
 }
 
 .layout {
@@ -96,7 +71,7 @@
 .panel {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-4);
+  border-radius: var(--radius-3);
   padding: var(--space-3);
   display: flex;
   flex-direction: column;
@@ -106,7 +81,23 @@
 
 .panelTitle {
   font-size: var(--text-md);
+  font-weight: 600;
   margin: 0;
+}
+
+/* The buttons inside a panel are soft: a tinted fill, no outline, bold words. The button of the hand being picked is ink. */
+.panel :global(.button-secondary) {
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.panel :global(.button-secondary):not(.pressed):hover {
+  background: var(--surface-sunken);
+}
+
+.panel :global(.button-secondary)[aria-disabled='true'] {
+  font-weight: 400;
+  color: var(--text-muted);
 }
 
 .hint {
@@ -329,7 +320,7 @@
 }
 
 /* The button of the hand that is being picked: filled, so it reads as pressed (not by colour alone: aria-pressed too). */
-.pressed {
+.panel .pressed {
   background: var(--accent);
   color: var(--on-accent);
   border-color: var(--accent);
@@ -394,8 +385,8 @@
   min-height: 44px;
   font: inherit;
   color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border-strong);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
   border-radius: var(--radius-2);
   padding: var(--space-2) var(--space-3);
 }

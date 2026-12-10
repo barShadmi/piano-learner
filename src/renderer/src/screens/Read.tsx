@@ -10,6 +10,10 @@ import {
   type ScanResultFile,
   type ScannerCheckReply
 } from '../../../shared/scans'
+import { ScreenTitle, ScreenTools } from '../ShellSlots'
+import page from '../styles/page.module.css'
+import FlowSteps from './FlowSteps'
+import flow from './flow.module.css'
 import styles from './Read.module.css'
 
 const PLAN_NOTE =
@@ -174,110 +178,117 @@ export default function Read({ scanId }: { scanId: string }) {
   const doneText = `${done} of ${total} lines read${failed > 0 ? `, ${failed} could not be read` : ''}`
   const checkText = check.phase === 'checking' ? 'Checking Claude Code…' : check.reply.text
 
+  const soft = `button button-secondary ${page.soft}`
+
   return (
-    <main className={styles.screen}>
-      <div className={styles.header}>
-        <h1 className={styles.title} id="read-title">
-          Read the music
-        </h1>
-        <div className={styles.actions}>
-          <a href={`#/scan/${scanId}/lines`} className="button button-secondary">
-            Back to the lines
+    <main className={page.page}>
+      <ScreenTitle id="read-title">Read the music</ScreenTitle>
+      <ScreenTools>
+        <a href={`#/scan/${scanId}/lines`} className={soft}>
+          Back to the lines
+        </a>
+        {done > 0 ? (
+          <a href={`#/scan/${scanId}/review`} className="button">
+            Next: check the notes
           </a>
-          {done > 0 ? (
-            <a href={`#/scan/${scanId}/review`} className="button">
-              Next: check the notes
-            </a>
-          ) : null}
-        </div>
-      </div>
-      <p className={styles.status} role="status">
+        ) : null}
+      </ScreenTools>
+      <FlowSteps flow="scan" current="read" />
+      <p className={page.status} role="status">
         {message || checkText}
       </p>
-      <section className={styles.panel} aria-labelledby="read-title">
-        <div className={styles.claude}>
-          {check.phase === 'done' && !ready && check.reply.path ? (
-            <details>
-              <summary className={`${styles.note} ${styles.summary}`}>Details</summary>
-              <p className={styles.note}>Claude Code found at: {check.reply.path}</p>
-            </details>
-          ) : null}
-          {check.phase === 'done' && !ready ? (
-            <button type="button" className="button button-secondary" onClick={checkAgain}>
+      <section className={page.group} aria-labelledby="read-title">
+        {check.phase === 'done' && !ready ? (
+          <div className={page.row}>
+            {check.reply.path ? (
+              <details className={styles.details}>
+                <summary className={styles.summary}>Details</summary>
+                <p className={flow.note}>Claude Code found at: {check.reply.path}</p>
+              </details>
+            ) : null}
+            <button type="button" className={soft} onClick={checkAgain}>
               Try again
             </button>
-          ) : null}
-        </div>
-        <p className={styles.note}>{PLAN_NOTE}</p>
-        {!loaded ? (
-          <p className={styles.note}>Opening the lines…</p>
-        ) : total === 0 ? (
-          <p className={styles.note}>{READING_NO_LINES}</p>
-        ) : (
-          <>
-            <p className={styles.note}>
-              This scan has {total} {total === 1 ? 'line' : 'lines'}.
-            </p>
-            <div className={styles.controls}>
-              {!running && waiting === 0 ? null : (
-                <button
-                  type="button"
-                  className="button"
-                  aria-disabled={!canStart}
-                  onClick={() => void start(false)}
-                >
-                  Start reading
-                </button>
-              )}
-              {running ? (
-                <button type="button" className="button button-secondary" onClick={() => void stop()}>
-                  Stop
-                </button>
-              ) : null}
-              {!running && failed > 0 ? (
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  aria-disabled={!canRedo}
-                  onClick={() => void start(true)}
-                >
-                  Try failed lines again
-                </button>
-              ) : null}
-            </div>
-            <div className={styles.progress}>
-              <div
-                className={styles.track}
-                role="progressbar"
-                aria-label="Reading progress"
-                aria-valuemin={0}
-                aria-valuemax={total}
-                aria-valuenow={done}
-                aria-valuetext={doneText}
-              >
-                <div className={styles.fill} style={{ width: `${(done / total) * 100}%` }} />
-              </div>
-              <p className={styles.progressText} aria-live="polite">
-                {running
-                  ? position
-                    ? readingText(position.position, position.total)
-                    : 'Starting…'
-                  : doneText}
+          </div>
+        ) : null}
+        <div className={`${page.row} ${page.stack}`}>
+          <p className={flow.note}>{PLAN_NOTE}</p>
+          {!loaded ? (
+            <p className={flow.note}>Opening the lines…</p>
+          ) : total === 0 ? (
+            <p className={flow.note}>{READING_NO_LINES}</p>
+          ) : (
+            <>
+              <p className={page.big}>
+                This scan has {total} {total === 1 ? 'line' : 'lines'}.
               </p>
+              <div className={flow.controls}>
+                {!running && waiting === 0 ? null : (
+                  <button
+                    type="button"
+                    className="button"
+                    aria-disabled={!canStart}
+                    onClick={() => void start(false)}
+                  >
+                    Start reading
+                  </button>
+                )}
+                {running ? (
+                  <button type="button" className={soft} onClick={() => void stop()}>
+                    Stop
+                  </button>
+                ) : null}
+                {!running && failed > 0 ? (
+                  <button
+                    type="button"
+                    className={soft}
+                    aria-disabled={!canRedo}
+                    onClick={() => void start(true)}
+                  >
+                    Try failed lines again
+                  </button>
+                ) : null}
+              </div>
+            </>
+          )}
+        </div>
+        {loaded && total > 0 ? (
+          <>
+            <div className={`${page.row} ${page.stack}`}>
+              <div className={styles.progress}>
+                <div
+                  className={styles.track}
+                  role="progressbar"
+                  aria-label="Reading progress"
+                  aria-valuemin={0}
+                  aria-valuemax={total}
+                  aria-valuenow={done}
+                  aria-valuetext={doneText}
+                >
+                  <div className={styles.fill} style={{ width: `${(done / total) * 100}%` }} />
+                </div>
+                <p className={styles.progressText} aria-live="polite">
+                  {running
+                    ? position
+                      ? readingText(position.position, position.total)
+                      : 'Starting…'
+                    : doneText}
+                </p>
+              </div>
             </div>
             <ol className={styles.list}>
-              {lines.map(({ page, line }) => {
-                const state = stateOf(page, line)
+              {lines.map(({ page: pageNumber, line }) => {
+                const state = stateOf(pageNumber, line)
                 return (
-                  <li key={keyOf(page, line)} className={styles.item} data-state={state.kind}>
-                    <span className={styles.name}>{`Page ${page}, line ${line}`}</span>
+                  <li key={keyOf(pageNumber, line)} className={`${page.row} ${styles.item}`} data-state={state.kind}>
+                    <span className={styles.name}>{`Page ${pageNumber}, line ${line}`}</span>
                     <span className={styles.state}>{lineStatusText(state)}</span>
                   </li>
                 )
               })}
             </ol>
           </>
-        )}
+        ) : null}
       </section>
     </main>
   )

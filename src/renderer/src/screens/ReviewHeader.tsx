@@ -1,16 +1,17 @@
+import { ScreenTitle, ScreenTools } from '../ShellSlots'
 import BackLink from './BackLink'
-import styles from './Review.module.css'
+import FlowSteps from './FlowSteps'
 
-// The title of the screen with the way back. Every state of the screen (loading, empty, ready) shows the same one.
-export default function ReviewHeader({ back }: { back: { to: string; label: string } }) {
+// The title of the screen (in the shell toolbar) with the way back, and the step chips. Every state of the screen
+// (loading, empty, ready) shows the same ones.
+export default function ReviewHeader({ back, isVideo }: { back: { to: string; label: string }; isVideo: boolean }) {
   return (
-    <div className={styles.header}>
-      <h1 className={styles.title} id="review-title">
-        Check the notes
-      </h1>
-      <div className={styles.actions}>
+    <>
+      <ScreenTitle id="review-title">Check the notes</ScreenTitle>
+      <ScreenTools>
         <BackLink to={back.to}>{back.label}</BackLink>
-      </div>
-    </div>
+      </ScreenTools>
+      <FlowSteps flow={isVideo ? 'video' : 'scan'} current="review" />
+    </>
   )
 }

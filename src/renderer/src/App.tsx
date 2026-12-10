@@ -55,9 +55,10 @@ export default function App() {
   const nav = shellNavFor(screen)
   const content = screenElement(screen, hash)
   if (nav === undefined) return content
-  // A screen with a sidebar row draws its own h1 in the toolbar (ScreenTitle); the others keep their heading in the page.
+  // Every screen in the shell draws its own h1 in the toolbar (ScreenTitle). The ones with no sidebar row of their own
+  // (the scan and video steps) let the toolbar scroll away, so a long page and its sticky editor keep the room.
   return (
-    <Shell active={nav} titled={nav !== null} stickyToolbar={nav !== null}>
+    <Shell active={nav} titled stickyToolbar={nav !== null}>
       {content}
     </Shell>
   )

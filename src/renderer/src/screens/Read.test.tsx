@@ -124,7 +124,8 @@ const click = (name: string) =>
   act(async () => {
     button(name)?.click()
   })
-const items = (): string[] => [...host.querySelectorAll('li')].map((li) => li.textContent ?? '')
+// The lines of the scan, not the step chips above them.
+const items = (): string[] => [...host.querySelectorAll('ol:not([aria-label="Steps"]) > li')].map((li) => li.textContent ?? '')
 const nextLink = (): HTMLAnchorElement | undefined =>
   [...host.querySelectorAll('a')].find((a) => a.textContent === 'Next: check the notes')
 const disabled = (name: string): boolean => button(name)?.getAttribute('aria-disabled') === 'true'

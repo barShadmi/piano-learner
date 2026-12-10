@@ -1,52 +1,15 @@
-.screen {
-  padding: var(--space-6);
-}
-
-@media (min-width: 1600px) {
-  .screen {
-    padding: var(--space-7);
-  }
-}
-
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.title {
-  font-size: var(--text-2xl);
-  margin: 0;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.status {
-  min-height: var(--space-5);
-  margin: var(--space-4) 0 0;
-  font-size: var(--text-md);
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-.panel {
-  margin-top: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-4);
+/* The pages of a scan: a grid of page cards inside one grouped card. The look around it is in styles/page.module.css. */
+.body {
+  box-sizing: border-box;
   padding: var(--space-5);
+  border-top: 1px solid var(--border);
 }
 
 .empty {
-  font-size: var(--text-md);
-  color: var(--text-muted);
   margin: 0;
   max-width: 60ch;
+  font-size: var(--text-md);
+  color: var(--text-muted);
 }
 
 /* As many columns as fit; each page card is at least 192 px wide. */
@@ -69,16 +32,18 @@
 
 .thumb {
   display: block;
+  box-sizing: border-box;
   width: 100%;
   height: calc(var(--space-9) * 3);
   object-fit: contain;
   background: var(--key-white);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-2);
 }
 
 .pageLabel {
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
+  font-weight: 600;
   color: var(--text);
   text-align: center;
 }

@@ -65,6 +65,7 @@ export type ShellNav = 'all' | 'scanned' | 'midi' | 'video' | 'lessons' | 'progr
 
 // The screens that sit in the shell (sidebar and toolbar), and the sidebar row each marks as current (null: none).
 // Undefined means the screen has no sidebar: Play, Lesson and Replay keep the full width, and the Library draws its own shell.
+// The scan and video steps and the not-found page sit in the shell without a row of their own.
 export function shellNavFor(screen: Screen): ShellNav | null | undefined {
   switch (screen) {
     case 'lessons':
@@ -81,6 +82,7 @@ export function shellNavFor(screen: Screen): ShellNav | null | undefined {
     case 'review':
     case 'video-calibrate':
     case 'video-scan':
+    case 'not-found':
       return null
     default:
       return undefined

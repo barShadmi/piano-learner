@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { noteName } from '../../../shared/noteName'
 import { DEFAULT_VIDEO_TITLE, VIDEO_BAD_CALIBRATION, checkCalibration, type VideoInfo } from '../../../shared/video'
+import { ScreenTitle, ScreenTools } from '../ShellSlots'
+import page from '../styles/page.module.css'
 import BackLink from './BackLink'
 import CalibrationStage from './CalibrationStage'
+import FlowSteps from './FlowSteps'
 import HandColourPicker from './HandColourPicker'
 import KeyRangeFields from './KeyRangeFields'
 import { drawMarks, readMarkStyle } from './drawMarks'
@@ -168,24 +171,23 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
   )
 
   return (
-    <main className={styles.screen}>
-      <div className={styles.header}>
-        <h1 className={styles.title} id="calibrate-title">
-          Mark the keyboard
-        </h1>
-        <div className={styles.actions}>
-          <BackLink to="#/video">Back to the video choice</BackLink>
-        </div>
-      </div>
+    <main className={`${page.page} ${styles.screen}`}>
+      <ScreenTitle id="calibrate-title">Mark the keyboard</ScreenTitle>
+      <ScreenTools>
+        <BackLink to="#/video">Back to the video choice</BackLink>
+      </ScreenTools>
+      <FlowSteps flow="video" current="mark" hideShort />
       {lost ? (
-        <>
-          {statusLine}
-          <p className={styles.hint}>
+        <div className={`${page.group} ${styles.lost}`}>
+          <div className={`${page.row} ${page.stack}`}>
+            <p className={page.big} role="status">
+              {status}
+            </p>
             <a href="#/video" className="button">
               Choose a video again
             </a>
-          </p>
-        </>
+          </div>
+        </div>
       ) : (
         <div className={styles.layout}>
           <section className={styles.panel} aria-labelledby="calibrate-picture">

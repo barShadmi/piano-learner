@@ -949,15 +949,15 @@ describe('Continue practising', () => {
 describe('Unfinished scan card', () => {
   const MARCH = new Date(2026, 2, 5, 12).getTime()
 
-  it('says which of the 4 steps the scan has reached, with a progress bar', async () => {
+  it('says which of the 5 steps the scan has reached, with a progress bar', async () => {
     unfinished = [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', title: 'River', createdAt: MARCH, pageCount: 2, step: 'read' }]
     await show()
     await act(async () => {})
     const card = host.querySelector('section[aria-labelledby="unfinished-title"] li') as HTMLElement
-    expect(card.textContent).toContain('Unfinished scan · Step 3 of 4')
+    expect(card.textContent).toContain('Unfinished scan · Step 4 of 5')
     const bar = card.querySelector('[role="progressbar"]')
-    expect(bar?.getAttribute('aria-valuenow')).toBe('3')
-    expect(bar?.getAttribute('aria-valuemax')).toBe('4')
-    expect(bar?.getAttribute('aria-label')).toBe('Scan progress: step 3 of 4')
+    expect(bar?.getAttribute('aria-valuenow')).toBe('4')
+    expect(bar?.getAttribute('aria-valuemax')).toBe('5')
+    expect(bar?.getAttribute('aria-label')).toBe('Scan progress: step 4 of 5')
   })
 })
