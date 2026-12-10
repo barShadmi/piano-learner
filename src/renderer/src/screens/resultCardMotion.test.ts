@@ -45,6 +45,7 @@ describe('result card and row spacing', () => {
   })
   it('the figures of the card have one size', () => {
     expect(block(play, '.figure')).toMatch(/text-align:\s*center/)
-    expect(block(play, '.figureValue')).toMatch(/font-size:\s*var\(--text-2xl\)/)
+    expect(block(play, '.figureValue')).toMatch(/font-size:\s*var\(--text-lg\)/)
+    expect(block(play, '.ring')).toMatch(/width:\s*calc\(var\(--space-8\) \+ var\(--space-3\)\)/)
   })
 })

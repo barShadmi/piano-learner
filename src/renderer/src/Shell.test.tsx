@@ -175,4 +175,13 @@ describe('Shell toolbar', () => {
     expect(header.textContent).toContain('Add')
     expect(header.compareDocumentPosition(host.querySelector('main') as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
+
+  it('has a compact bar when the screen gives no title and no controls, and a normal one when it does', async () => {
+    await show()
+    expect((host.querySelector('header') as HTMLElement).className).toContain('compact')
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    await show({ title: <h1>Your songs</h1> })
+    expect((host.querySelector('header') as HTMLElement).className).not.toContain('compact')
+  })
 })

@@ -3,7 +3,7 @@ import { Midi } from '@tonejs/midi'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { launch, connectFakePiano, pinFullSpeed, pressKeys, releaseKeys, pitchesOf, chooseAdd } from './helpers'
+import { launch, connectFakePiano, pinFullSpeed, pressKeys, releaseKeys, pitchesOf, chooseAdd, openSettings } from './helpers'
 
 test('the Play screen opens from the library, shows 88 keys, and goes back by keyboard', async () => {
   const app = await launch()
@@ -20,8 +20,9 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     // Few live regions: the piano line and the main status line, nothing else.
     expect(await window.locator('[role="status"]').count()).toBeLessThanOrEqual(2)
 
-    // Keyboard only: the way back is the first Tab stop (it is at the left of the title line). The Practice group
-    // follows: Slower, Faster, the step-up box, then Hands, Loop and Fingers: 7 stops in the header in all.
+    // Keyboard only: the way back is the first Tab stop (it is at the left of the title line). The toolbar follows in
+    // reading order: the three modes, Pause, Restart song, Slower, Faster, the layout choice (one stop for the group) and
+    // Settings. The controls inside Settings come after it once it is open.
     const back = window.getByRole('link', { name: 'Back to your songs' })
     // Start the keyboard walk at the title, so where the library link used to be does not matter: Back is just before it.
     await window.getByRole('heading', { level: 1 }).evaluate((el) => {
@@ -31,10 +32,32 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     await window.keyboard.press('Shift+Tab')
     await expect(back).toBeFocused()
     await expect(back).not.toHaveClass(/button-secondary/)
-    for (const name of ['Slower', 'Faster', 'Speed up after 2 clean runs', 'Hands', 'Loop', 'Fingers']) {
+    const stops = [
+      window.getByRole('radio', { name: 'Listen', exact: true }),
+      window.getByRole('radio', { name: 'Play along', exact: true }),
+      window.getByRole('radio', { name: 'Learn', exact: true }),
+      window.getByRole('button', { name: 'Pause', exact: true }),
+      window.getByRole('button', { name: 'Restart song', exact: true }),
+      window.getByRole('button', { name: /^Slower/ }),
+      window.getByRole('button', { name: /^Faster/ }),
+      window.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { checked: true }),
+      window.getByRole('button', { name: 'Settings', exact: true })
+    ]
+    for (const stop of stops) {
       await window.keyboard.press('Tab')
-      await expect(window.getByRole('group', { name: 'Practice' }).getByRole(name === 'Speed up after 2 clean runs' ? 'checkbox' : 'button', { name: new RegExp(`^${name}`) })).toBeFocused()
+      await expect(stop).toBeFocused()
     }
+    // Settings is closed, so its controls are not in the Tab order; Enter opens it and they follow.
+    await expect(window.getByRole('checkbox', { name: 'Speed up after 2 clean runs' })).toHaveCount(0)
+    await window.keyboard.press('Enter')
+    for (const [role, name] of [['checkbox', 'Speed up after 2 clean runs'], ['checkbox', 'Show hands'], ['button', /^Hands/], ['button', /^Loop/], ['button', /^Fingers/]] as const) {
+      await window.keyboard.press('Tab')
+      await expect(window.getByRole(role, { name })).toBeFocused()
+    }
+    // Escape closes the panel and the focus goes back to the Settings button.
+    await window.keyboard.press('Escape')
+    await expect(window.getByRole('button', { name: 'Settings', exact: true })).toBeFocused()
+    await expect(window.locator('#play-settings-panel')).toBeHidden()
     await back.focus()
     await window.keyboard.press('Enter')
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
@@ -78,7 +101,7 @@ test('the falling notes run, pause, reset, and look right in light and dark', as
     }))
     expect(widths.canvas).toBe(widths.keyboard)
 
-    await window.getByRole('button', { name: 'Play along', exact: true }).click()
+    await window.getByRole('radio', { name: 'Play along', exact: true }).click()
     const before = await frames()
     // At least 30 frames a second: 45 new frames within 1.5 s of drawing, polled because
     // the count is only written twice a second.
@@ -117,7 +140,7 @@ test('the falling notes run, pause, reset, and look right in light and dark', as
         document.documentElement.dataset.theme = t
       }, theme)
       await window.getByRole('button', { name: 'Restart song' }).click()
-      await window.getByRole('button', { name: 'Play along', exact: true }).click()
+      await window.getByRole('radio', { name: 'Play along', exact: true }).click()
       await expect.poll(async () => (await lit()) !== '', { timeout: 15_000 }).toBe(true)
       // Real time must pass: the picture is meant to be taken a little way into the song.
       if (shots) await window.waitForTimeout(2000)
@@ -164,7 +187,7 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
     await expect(window.getByText('The music could not be drawn.')).toHaveCount(0)
     // The hand legend names the staves, not the colours, while the sheet is shown.
     await expect(window.getByText('Top staff = right, bottom = left')).toBeVisible()
-    await expect(window.getByText('Blue = right (R)', { exact: false })).toHaveCount(0)
+    await expect(window.getByText('Right (R)', { exact: false })).toHaveCount(0)
     // The keyboard stays under the sheet.
     await expect(window.locator('[role="img"]')).toHaveCount(1)
 
@@ -193,7 +216,7 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
     await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
     await expect(cursor).toHaveCount(1)
 
-    await window.getByRole('button', { name: 'Play along', exact: true }).click()
+    await window.getByRole('radio', { name: 'Play along', exact: true }).click()
     await expect.poll(place, { timeout: 15_000 }).not.toBe(first)
     const moved = await place()
     await window.getByRole('button', { name: 'Pause' }).click()
@@ -209,7 +232,7 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
         }, theme)
         await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
         await window.getByRole('button', { name: 'Restart song' }).click()
-        await window.getByRole('button', { name: 'Play along', exact: true }).click()
+        await window.getByRole('radio', { name: 'Play along', exact: true }).click()
         await expect.poll(place, { timeout: 15_000 }).not.toBe(first)
         await window.getByRole('button', { name: 'Pause' }).click()
         await window.screenshot({ path: path.join(shots, `sheet-${theme}.png`) })
@@ -221,7 +244,7 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
     await group.getByRole('radio', { name: 'Falling notes' }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     await expect(window.locator('[data-sheet]')).toHaveCount(0)
-    await expect(window.getByText('Blue = right (R)', { exact: false })).toBeVisible()
+    await expect(window.getByText('Right (R)', { exact: false })).toBeVisible()
     // The only message allowed is Pixi saying this PC has no WebGPU (it then uses WebGL).
     expect(complaints.filter((c) => !c.includes('No available adapters'))).toEqual([])
   } finally {
@@ -271,7 +294,7 @@ test('Layouts: Both shows the sheet above the falling notes, Learn works in it, 
     expect(fallingBox.height).toBeGreaterThanOrEqual(120)
 
     // Learn waits at the first note (D3), and the lit key shows its hand and finger.
-    await window.getByRole('button', { name: 'Learn', exact: true }).click()
+    await window.getByRole('radio', { name: 'Learn', exact: true }).click()
     await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible({ timeout: 10_000 })
     const litKey = window.locator('[data-note="50"]')
     await expect(litKey).toHaveAttribute('data-state', 'left')
@@ -352,24 +375,24 @@ test('Listen asks for the song to be heard; with no sound it says why and the fa
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.getByRole('heading', { name: 'Canon in D (opening)', level: 1 })).toBeVisible()
 
-    await expect(window.getByRole('button', { name: 'Listen', exact: true })).toBeVisible()
+    await expect(window.getByRole('radio', { name: 'Listen', exact: true })).toBeVisible()
     const frames = async (): Promise<number> =>
       Number(await window.locator('[data-frames]').getAttribute('data-frames'))
     await expect.poll(frames, { timeout: 15_000 }).toBeGreaterThan(0)
 
     // Before any press: nothing is playing, so Pause is off and nothing is pressed.
     await expect(window.getByRole('button', { name: 'Pause' })).toHaveAttribute('aria-disabled', 'true')
-    await expect(window.getByRole('button', { name: 'Listen', exact: true })).toHaveAttribute('aria-pressed', 'false')
+    await expect(window.getByRole('radio', { name: 'Listen', exact: true })).toHaveAttribute('aria-checked', 'false')
 
     // This container has no sound card, so the engine is not on and the song cannot be heard.
-    await window.getByRole('button', { name: 'Listen', exact: true }).click()
+    await window.getByRole('radio', { name: 'Listen', exact: true }).click()
     await expect(window.getByRole('status').filter({ hasText: 'Sound is off. Press Open Sound to turn it on.' })).toBeVisible({
       timeout: 10_000
     })
     await expect(window.getByRole('link', { name: 'Open Sound' })).toHaveAttribute('href', '#/sound')
     // The song runs without sound: Listen stays the mode that is on (no Play along, no score) and Pause works.
-    await expect(window.getByRole('button', { name: 'Listen', exact: true })).toHaveAttribute('aria-pressed', 'true')
-    await expect(window.getByRole('button', { name: 'Play along', exact: true })).toHaveAttribute('aria-pressed', 'false')
+    await expect(window.getByRole('radio', { name: 'Listen', exact: true })).toHaveAttribute('aria-checked', 'true')
+    await expect(window.getByRole('radio', { name: 'Play along', exact: true })).toHaveAttribute('aria-checked', 'false')
     await expect(window.getByRole('button', { name: 'Pause' })).toHaveAttribute('aria-disabled', 'false')
 
     // The notes keep falling without sound.
@@ -404,8 +427,8 @@ test('Watch checks the keys against the song: a check on a hit, a cross on a wro
     await expect(matchLine).toHaveCount(0)
 
     // The buttons are at least 44 px high.
-    for (const name of ['Play along', 'Pause', 'Restart song']) {
-      const box = await window.getByRole('button', { name }).boundingBox()
+    for (const [role, name] of [['radio', 'Play along'], ['button', 'Pause'], ['button', 'Restart song']] as const) {
+      const box = await window.getByRole(role, { name }).boundingBox()
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
     }
 
@@ -415,7 +438,7 @@ test('Watch checks the keys against the song: a check on a hit, a cross on a wro
         document.documentElement.dataset.theme = t
       }, theme)
       await window.getByRole('button', { name: 'Restart song' }).click()
-      await window.getByRole('button', { name: 'Play along', exact: true }).click()
+      await window.getByRole('radio', { name: 'Play along', exact: true }).click()
       // The song starts 2 s before its first note (a left-hand D3, note 50, at song time 0): wait until that key is lit.
       // The fake piano keeps keys held, and a held key shows as pressed, not lit: let go first, as a real piano would.
       await releaseKeys(app, [50, 40])
@@ -461,13 +484,13 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
     const matchLine = window.locator('[data-match-line]').filter({ hasText: /Right (first time )?\d+/ })
 
     // The Learn button is at least 44 px high and is off until pressed.
-    const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
-    await expect(learnButton).toHaveAttribute('aria-pressed', 'false')
+    const learnButton = window.getByRole('radio', { name: 'Learn', exact: true })
+    await expect(learnButton).toHaveAttribute('aria-checked', 'false')
     const learnBox = await learnButton.boundingBox()
     expect(learnBox?.height ?? 0).toBeGreaterThanOrEqual(44)
 
     await learnButton.click()
-    await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
+    await expect(learnButton).toHaveAttribute('aria-checked', 'true')
     // The song starts with its 2 s lead-in, then stops at the first note and names its key.
     await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible({ timeout: 10_000 })
 
@@ -536,13 +559,15 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     const tempoValue = window.getByRole('group', { name: 'Speed' }).getByText(/^Speed \d+%$/)
     const slowerButton = window.getByRole('button', { name: /^Slower/ })
     const fasterButton = window.getByRole('button', { name: /^Faster/ })
+    await openSettings(window)
     const stepUp = window.getByRole('checkbox', { name: 'Speed up after 2 clean runs', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
-    const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
+    const learnButton = window.getByRole('radio', { name: 'Learn', exact: true })
 
     // A new song starts at 100%, Faster is off at the top, and the step-up box is on by default.
     await expect(tempoValue).toHaveText('Speed 100%')
     await expect(fasterButton).toHaveAttribute('aria-disabled', 'true')
+    await openSettings(window)
     await expect(stepUp).toBeChecked()
 
     // The buttons are at least 44 px high.
@@ -580,7 +605,7 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
       }).observe(document.body, { subtree: true, childList: true, characterData: true })
     })
     await learnButton.click()
-    await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
+    await expect(learnButton).toHaveAttribute('aria-checked', 'true')
     await expect(waitLine).toHaveText(/^Waiting for you: D3 \(/, { timeout: 10_000 })
     const lead = await window.evaluate(() => {
       const w = window as unknown as { learnClickAt?: number; firstStopAt?: number }
@@ -644,15 +669,19 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     await expect(tempoValue).toHaveText('Speed 100%')
+    await openSettings(window)
     await expect(stepUp).toBeChecked()
 
     // Switched off, the step-up box stays off after leaving and coming back.
+    await openSettings(window)
     await stepUp.uncheck()
+    await openSettings(window)
     await expect(stepUp).not.toBeChecked()
     await window.getByRole('link', { name: 'Back to your songs' }).click()
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await openSettings(window)
     await expect(stepUp).not.toBeChecked()
     await expect(tempoValue).toHaveText('Speed 100%')
   } finally {
@@ -674,7 +703,7 @@ test('Tempo: two good Learn runs in a row step up the tempo', async () => {
 
     const tempoValue = window.getByRole('group', { name: 'Speed' }).getByText(/^Speed \d+%$/)
     const slowerButton = window.getByRole('button', { name: /^Slower/ })
-    const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
+    const learnButton = window.getByRole('radio', { name: 'Learn', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const finishedLine = window.getByRole('status').filter({ hasText: /72 of 72 notes, 0 wrong keys\./ })
 
@@ -689,7 +718,7 @@ test('Tempo: two good Learn runs in a row step up the tempo', async () => {
       (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
     const learnWholeSong = async (): Promise<void> => {
       await learnButton.click()
-      await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
+      await expect(learnButton).toHaveAttribute('aria-checked', 'true')
       for (let stop = 0; stop < 200 && (await finishedLine.count()) === 0; stop++) {
         await expect
           .poll(async () => (await finishedLine.count()) > 0 || (await waiting()) !== undefined, { timeout: 60_000 })
@@ -734,9 +763,11 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
     // Hands: Right, chosen from the menu (the radio does not close the menu; Escape does).
+    await openSettings(window)
     const handsButton = window.getByRole('button', { name: /^Hands: / })
     await handsButton.click()
     await window.getByRole('radio', { name: 'Right hand' }).click()
+    await openSettings(window)
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
     await window.keyboard.press('Escape')
     await expect(window.getByRole('radiogroup', { name: 'Which hand' })).toHaveCount(0)
@@ -744,7 +775,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     const area = (): Promise<number> =>
       window.locator('[data-frames]').evaluate((el) => el.getBoundingClientRect().height)
     const areaBefore = await area()
-    const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
+    const learnButton = window.getByRole('radio', { name: 'Learn', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const finishedLine = window.getByRole('status').filter({ hasText: /Song finished\./ })
     const bestLine = window.getByRole('status').filter({ hasText: /(New best|Best Learn run)/ })
@@ -754,7 +785,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     // Learn, then press each right-hand key as its stop names it, until the run ends.
     const playRunToEnd = async (): Promise<void> => {
       await learnButton.click()
-      await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
+      await expect(learnButton).toHaveAttribute('aria-checked', 'true')
       const waiting = async (): Promise<string | undefined> =>
         (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
       for (let stop = 0; stop < 40 && (await finishedLine.count()) === 0; stop++) {
@@ -782,8 +813,8 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     await expect(finishedLine).toContainText('Try the left hand.')
     await expect(window.locator('[aria-hidden="true"]').filter({ hasText: '★' })).toHaveCount(1)
     await expect(window.getByText(/Keys down|No keys down/)).toHaveCount(0)
-    await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
-    await expect(window.getByRole('button', { name: 'Listen', exact: true })).toHaveAttribute('aria-pressed', 'false')
+    await expect(learnButton).toHaveAttribute('aria-checked', 'true')
+    await expect(window.getByRole('radio', { name: 'Listen', exact: true })).toHaveAttribute('aria-checked', 'false')
 
     // The reward takes no room in any layout: the status row, the legend and the falling area are exactly as
     // tall and as high with the result as after Restart song (no result). Also at the smallest window and at +10% zoom.
@@ -792,7 +823,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     const layoutRadio = (name: string) =>
       window.getByRole('radiogroup', { name: 'Show' }).locator('label').filter({ has: window.getByText(name, { exact: true }) }).locator('input')
     const rowHeight = (): Promise<number> =>
-      window.getByRole('radiogroup', { name: 'Show' }).evaluate((el) => el.parentElement!.getBoundingClientRect().height)
+      window.locator('[data-status-row]').evaluate((el) => el.getBoundingClientRect().height)
     const legendTop = (): Promise<number> => window.locator('#play-legend').evaluate((el) => el.getBoundingClientRect().top)
     const frames = async (): Promise<number> =>
       (await window.locator('[data-frames]').count()) > 0 ? await area() : 0
@@ -844,9 +875,9 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
         await expect(window.locator('[data-score-percent]')).toHaveText('100%')
         withResult.set(layoutName, await measure())
         if (layoutName === 'Falling notes') {
-          // The card sits over the lanes, inside the falling area, and ignores the pointer.
-          const card = (await window.locator('[data-result-card]').boundingBox())!
-          const lanes = (await window.locator('[data-frames]').boundingBox())!
+          // The card is centred over the page under the toolbar, inside its overlay, and ignores the pointer.
+          const card = (await window.locator('[data-result-box]').boundingBox())!
+          const lanes = (await window.locator('[data-result-overlay]').boundingBox())!
           expect(card.y).toBeGreaterThanOrEqual(lanes.y)
           expect(card.y + card.height).toBeLessThanOrEqual(lanes.y + lanes.height)
           expect(card.x).toBeGreaterThanOrEqual(lanes.x)
@@ -918,6 +949,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await openSettings(window)
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
     await playRunToEnd()
     await expect(finishedLine).toContainText(finishedText)
@@ -947,13 +979,14 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
     await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await openSettings(window)
     await window.getByRole('button', { name: /^Hands: / }).click()
     await window.getByRole('radio', { name: 'Right hand' }).click()
     await window.keyboard.press('Escape')
 
     const area = (): Promise<number> => window.locator('[data-frames]').evaluate((el) => el.getBoundingClientRect().height)
     const rowHeight = (): Promise<number> =>
-      window.getByRole('radiogroup', { name: 'Show' }).evaluate((el) => el.parentElement!.getBoundingClientRect().height)
+      window.locator('[data-status-row]').evaluate((el) => el.getBoundingClientRect().height)
     const layoutRadio = (name: string) =>
       window.getByRole('radiogroup', { name: 'Show' }).locator('label').filter({ has: window.getByText(name, { exact: true }) }).locator('input')
     await expect.poll(area, { timeout: 10_000 }).toBeGreaterThanOrEqual(240)
@@ -961,7 +994,7 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
     const rowBefore = await rowHeight()
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const finishedLine = window.getByRole('status').filter({ hasText: /Song finished\./ })
-    await window.getByRole('button', { name: 'Learn', exact: true }).click()
+    await window.getByRole('radio', { name: 'Learn', exact: true }).click()
     let wrongSent = false
     for (let stop = 0; stop < 40 && (await finishedLine.count()) === 0; stop++) {
       await expect.poll(async () => (await finishedLine.count()) > 0 || (await waitLine.count()) > 0, { timeout: 30_000 }).toBe(true)
@@ -996,21 +1029,21 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
       await expect.poll(rowHeight, { timeout: 10_000 }).toBe(rowBefore)
       if (name === 'Falling notes') {
         expect(await area()).toBe(areaBefore)
-        const lanes = (await window.locator('[data-frames]').boundingBox())!
-        expect(box.y).toBeGreaterThanOrEqual(lanes.y)
-        expect(box.y + box.height).toBeLessThanOrEqual(lanes.y + lanes.height)
-        expect(box.x + box.width).toBeLessThanOrEqual(lanes.x + lanes.width)
-        const card = (await window.locator('[data-result-card]').boundingBox())!
-        expect(card.y).toBeGreaterThanOrEqual(lanes.y)
-        // The buttons sit inside the card, under the text, and the whole card stays inside the lanes.
-        expect(card.y + card.height).toBeLessThanOrEqual(lanes.y + lanes.height)
+        // The card is centred over the page under the toolbar (the overlay) and the whole card, buttons included, stays inside it.
+        const overlay = (await window.locator('[data-result-overlay]').boundingBox())!
+        const card = (await window.locator('[data-result-box]').boundingBox())!
+        expect(card.y).toBeGreaterThanOrEqual(overlay.y)
+        expect(card.y + card.height).toBeLessThanOrEqual(overlay.y + overlay.height)
+        expect(card.x).toBeGreaterThanOrEqual(overlay.x)
+        expect(card.x + card.width).toBeLessThanOrEqual(overlay.x + overlay.width)
+        expect(Math.abs(card.x + card.width / 2 - (overlay.x + overlay.width / 2))).toBeLessThanOrEqual(1)
+        // The buttons sit inside the card, under the text, at its right end.
         expect(box.y).toBeGreaterThanOrEqual(card.y)
         expect(box.y + box.height).toBeLessThanOrEqual(card.y + card.height)
-        // The buttons line up with the text column: their left edge is the score column's (the column is aria-hidden, but it has a box).
-        const scoreCol = (await window.locator('[data-score-col]').boundingBox())!
-        for (const buttonBox of await window.locator('[data-result-card] button').all()) {
+        for (const buttonBox of await window.locator('[data-result-card] button, [data-result-card] a').all()) {
           const at = (await buttonBox.boundingBox())!
-          expect(Math.abs(at.x - scoreCol.x)).toBeLessThanOrEqual(1)
+          expect(at.height).toBeGreaterThanOrEqual(44)
+          expect(at.x + at.width).toBeLessThanOrEqual(card.x + card.width)
         }
       } else {
         // In the row the button is a whole 44 px control inside the row, and the text beside it is not cut by it.
@@ -1042,7 +1075,7 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
     await expect.poll(readSaved, { timeout: 10_000 }).not.toBeNull()
     const saved = await readSaved()
     expect(saved).toEqual({ on: true, fromBar: Number(bars[1]), toBar: Number(bars[2] ?? bars[1]) })
-    await expect(window.getByRole('button', { name: 'Learn', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.getByRole('radio', { name: 'Learn', exact: true })).toHaveAttribute('aria-checked', 'true')
     await expect(window.locator('[data-result-card]')).toHaveCount(0)
     await expect(button).toHaveCount(0)
     // Keyboard focus moved to the Loop button in the header (the clicked button went away with the result).
@@ -1068,14 +1101,16 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
+    await openSettings(window)
     const handsButton = window.getByRole('button', { name: /^Hands: / })
+    await openSettings(window)
     await expect(window.getByRole('button', { name: 'Hands: Both', exact: true })).toBeVisible()
     const box = await handsButton.boundingBox()
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
 
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const matchLine = window.locator('[data-match-line]').filter({ hasText: /Right (first time )?\d+/ })
-    const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
+    const learnButton = window.getByRole('radio', { name: 'Learn', exact: true })
     const readWait = async (): Promise<string | undefined> =>
       (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
 
@@ -1103,6 +1138,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await expect(waitLine).toHaveCount(0)
 
     // Keyboard only: Enter opens the menu, Tab reaches the checked choice, and the arrow key picks Right hand.
+    await openSettings(window)
     await handsButton.focus()
     await window.keyboard.press('Enter')
     await expect(handsButton).toHaveAttribute('aria-expanded', 'true')
@@ -1113,6 +1149,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await expect(window.getByRole('radio', { name: 'Both hands' })).toBeFocused()
     await window.keyboard.press('ArrowRight')
     await expect(window.getByRole('radio', { name: 'Right hand' })).toBeChecked()
+    await openSettings(window)
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
     // Only one hand is chosen, so the other-hand choice is shown.
     await expect(window.getByRole('radiogroup', { name: 'Other hand' })).toBeVisible()
@@ -1129,7 +1166,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await expect(handsButton).toBeFocused()
 
     await learnButton.click()
-    await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
+    await expect(learnButton).toHaveAttribute('aria-checked', 'true')
     // The song starts 2 s before the first right-hand note and waits there: one note (fewer than with Both), a right-hand note.
     await expect(waitLine).toHaveText(/^Waiting for you: F♯5 \(/, { timeout: 6_000 })
     expect(pitchesOf('Waiting for you: F♯5.').length).toBeLessThan(bothCount)
@@ -1198,6 +1235,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await openSettings(window)
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
   } finally {
     await app.close()
@@ -1218,12 +1256,14 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
     // A new song has the loop off and the whole song chosen, and the button is at least 44 px high.
+    await openSettings(window)
     const loopButton = window.getByRole('button', { name: 'Loop: off', exact: true })
     await expect(loopButton).toBeVisible()
     const box = await loopButton.boundingBox()
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
 
     // Keyboard only: Enter opens the menu, Tab reaches the switch, and Space turns the loop on.
+    await openSettings(window)
     await loopButton.focus()
     await window.keyboard.press('Enter')
     await expect(loopButton).toHaveAttribute('aria-expanded', 'true')
@@ -1248,6 +1288,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     await expect(fromGroup.getByText(/^Bar \d+$/)).toHaveText('Bar 1')
 
     // The button names the bars while the menu is open. The screenshot below shows the open menu in light colours.
+    await openSettings(window)
     await expect(window.getByRole('button', { name: 'Loop: 1–2 (bars 1 to 2)', exact: true })).toContainText('Loop: 1–2')
     const shots = process.env['LOOP_SHOTS']
     await window.evaluate(() => {
@@ -1262,18 +1303,19 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     // Escape closes the menu and gives the focus back to the button.
     await window.keyboard.press('Escape')
     await expect(window.getByRole('switch')).toHaveCount(0)
+    await openSettings(window)
     const loopNamed = window.getByRole('button', { name: 'Loop: 1–2 (bars 1 to 2)', exact: true })
     await expect(loopNamed).toBeFocused()
     await expect(loopNamed).toContainText('Loop: 1–2')
     await expect(window.locator('#play-legend')).toContainText('Looping bars 1 to 2')
 
     // Learn waits at each of the 16 notes of the section, and the pass number is not shown yet.
-    const learnButton = window.getByRole('button', { name: 'Learn', exact: true })
+    const learnButton = window.getByRole('radio', { name: 'Learn', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const readWait = async (): Promise<string | undefined> =>
       (await waitLine.count()) > 0 ? ((await waitLine.first().textContent()) ?? undefined) : undefined
     await learnButton.click()
-    await expect(learnButton).toHaveAttribute('aria-pressed', 'true')
+    await expect(learnButton).toHaveAttribute('aria-checked', 'true')
     const steps: string[] = []
     for (let stop = 0; stop < 16; stop++) {
       await expect.poll(readWait, { timeout: 20_000 }).not.toBeUndefined()
@@ -1317,6 +1359,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await openSettings(window)
     await expect(window.getByRole('button', { name: 'Loop: 1–2 (bars 1 to 2)', exact: true })).toContainText('Loop: 1–2')
   } finally {
     await app.close()
@@ -1334,6 +1377,7 @@ test('Fingers: the panel opens from the keyboard, shows a finger on each note of
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
     // The Fingers button is at least 44 px high and starts closed.
+    await openSettings(window)
     const fingersButton = window.getByRole('button', { name: 'Fingers', exact: true })
     await expect(fingersButton).toBeVisible()
     const box = await fingersButton.boundingBox()
@@ -1341,6 +1385,7 @@ test('Fingers: the panel opens from the keyboard, shows a finger on each note of
     await expect(fingersButton).toHaveAttribute('aria-expanded', 'false')
 
     // Keyboard only: Enter opens the panel, and the first row has a finger that is not blank.
+    await openSettings(window)
     await fingersButton.focus()
     await window.keyboard.press('Enter')
     await expect(fingersButton).toHaveAttribute('aria-expanded', 'true')
@@ -1392,6 +1437,7 @@ test('Fingers: the panel opens from the keyboard, shows a finger on each note of
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await openSettings(window)
     await window.getByRole('button', { name: 'Fingers', exact: true }).click()
     await expect(window.getByRole('combobox', { name: firstName, exact: true })).toHaveValue(again)
   } finally {
@@ -1431,13 +1477,14 @@ test('Zones: the keyboard shows where each hand plays and the finger on the lit 
     )
 
     // Learn waits at D3. The lit key's letter is the hand and the finger, and the finger is the one the Fingers panel shows.
-    await window.getByRole('button', { name: 'Learn', exact: true }).click()
+    await window.getByRole('radio', { name: 'Learn', exact: true }).click()
     await expect(window.getByRole('status').filter({ hasText: 'Waiting for you: D3 (' })).toBeVisible({ timeout: 10_000 })
     const litKey = window.locator('[data-note="50"]')
     await expect(litKey).toHaveAttribute('data-state', 'left')
     const letter = ((await litKey.textContent()) ?? '').trim()
     expect(letter).toMatch(/^L[1-5]$/)
     // The falling-note label is drawn on a canvas, so read the finger from the Fingers panel for that note.
+    await openSettings(window)
     await window.getByRole('button', { name: 'Fingers', exact: true }).click()
     const panelFinger = window.getByRole('combobox', { name: 'Left hand, bar 1, note 1, D3, finger', exact: true })
     await expect(panelFinger).toHaveValue(letter.slice(1))
@@ -1473,12 +1520,15 @@ test('Zones: the keyboard shows where each hand plays and the finger on the lit 
 
     // Restart, then Hands: Right, by keyboard as in the Hands test. The left-hand zone goes; the right-hand zone stays.
     await window.getByRole('button', { name: 'Restart song' }).click()
+    await openSettings(window)
     const handsButton = window.getByRole('button', { name: /^Hands: / })
+    await openSettings(window)
     await handsButton.focus()
     await window.keyboard.press('Enter')
     await window.keyboard.press('Tab')
     await window.keyboard.press('ArrowRight')
     await expect(window.getByRole('radio', { name: 'Right hand' })).toBeChecked()
+    await openSettings(window)
     await expect(window.getByRole('button', { name: 'Hands: Right', exact: true })).toBeVisible()
     await window.keyboard.press('Escape')
     await expect(leftZone).toHaveCount(0)
@@ -1503,8 +1553,8 @@ test('Watch during Listen silences it: a waiting start is cancelled and no sound
 
     // This container has no sound card, so the engine is off. Watch right after Listen cancels the pending
     // start, so the engine's answer is ignored and no sound message stays.
-    await window.getByRole('button', { name: 'Listen', exact: true }).click()
-    await window.getByRole('button', { name: 'Play along', exact: true }).click()
+    await window.getByRole('radio', { name: 'Listen', exact: true }).click()
+    await window.getByRole('radio', { name: 'Play along', exact: true }).click()
 
     // It never says "Playing with sound." (the sound is off), and nothing is reported after Watch.
     await expect(window.getByRole('status').filter({ hasText: 'Playing with sound.' })).toHaveCount(0)
@@ -1528,11 +1578,11 @@ test('Watch clears the sound message that Listen showed', async () => {
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.getByRole('heading', { name: 'Canon in D (opening)', level: 1 })).toBeVisible()
 
-    await window.getByRole('button', { name: 'Listen', exact: true }).click()
+    await window.getByRole('radio', { name: 'Listen', exact: true }).click()
     await expect(window.getByRole('status').filter({ hasText: 'Sound is off. Press Open Sound to turn it on.' })).toBeVisible({
       timeout: 10_000
     })
-    await window.getByRole('button', { name: 'Play along', exact: true }).click()
+    await window.getByRole('radio', { name: 'Play along', exact: true }).click()
     await expect(window.getByRole('status').filter({ hasText: 'Sound is off. Press Open Sound to turn it on.' })).toHaveCount(0)
     await expect(window.getByRole('link', { name: 'Open Sound' })).toHaveCount(0)
   } finally {
@@ -1590,7 +1640,7 @@ test('at the smallest window the falling notes area is at least 250 px tall', as
     await wide.evaluate((el) => (el as Element).remove())
     await expect.poll(area, { timeout: 10_000 }).toBe(idle)
     // A failed Listen shows its reason and the Open Sound link: the area must not move.
-    await window.getByRole('button', { name: 'Listen', exact: true }).click()
+    await window.getByRole('radio', { name: 'Listen', exact: true }).click()
     await expect(window.getByRole('link', { name: 'Open Sound' })).toBeVisible({ timeout: 10_000 })
     expect(await area()).toBe(idle)
     // A long engine message (69 characters) still fits on its one row.
@@ -1610,9 +1660,9 @@ test('at the smallest window the falling notes area is at least 250 px tall', as
   }
 })
 
-// B8: on a smaller window, also at +1 zoom (a CSS width of about 917 px at 1100x640), the Practice controls and the
+// B8: on a smaller window, also at +1 zoom (a CSS width of about 917 px at 1100x640), the speed controls and the
 // song buttons each stay on one row, so they do not push the falling notes down. The long title is the worst case.
-test('at 1100x640 and +1 zoom the Practice controls and the song buttons each stay on one row', async () => {
+test('at 1100x640 and +1 zoom the speed controls and the song buttons each stay on one row', async () => {
   const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-fixture-'))
   const midi = new Midi()
   const track = midi.addTrack()
@@ -1631,10 +1681,13 @@ test('at 1100x640 and +1 zoom the Practice controls and the song buttons each st
     const rows = (): Promise<{ practice: number; songs: number }> =>
       window.evaluate(() => {
         const tops = (buttons: Element[]): number => new Set(buttons.map((e) => Math.round(e.getBoundingClientRect().top))).size
-        // The song buttons are the Listen button's row: Listen, Play along, Learn, Pause and Restart song.
-        const strip = document.querySelector('button[aria-pressed]')!.parentElement!
+        // The song buttons are the modes' row: Listen, Play along, Learn, Pause and Restart song.
+        const strip = document.querySelector('[role="radiogroup"][aria-label="Mode"]')!.parentElement!
+        // The right end is the speed, the layout choice and Settings (the closed panel inside it has no box).
+        const tools = document.querySelector('[role="group"][aria-label="Speed"]')!.parentElement!
+        const shown = (e: Element): boolean => (e as HTMLElement).offsetParent !== null
         return {
-          practice: tops(Array.from(document.querySelectorAll('[aria-label="Practice"] button'))),
+          practice: tops(Array.from(tools.querySelectorAll('button, label')).filter(shown)),
           songs: tops(Array.from(strip.querySelectorAll('button')))
         }
       })
@@ -1707,6 +1760,7 @@ test('Menu panels stay above the keyboard and under their button at 1280x800 and
     ] as const) {
       await setSize(w, h)
       for (const menu of menus) {
+        await openSettings(window)
         await window.getByRole('button', { name: menu.button }).click()
         await expect(window.locator(`#${menu.panel}`)).toBeVisible()
         await check(menu, w, h)
@@ -1724,6 +1778,7 @@ test('Menu panels stay above the keyboard and under their button at 1280x800 and
     }
     // Resize with a panel open: it is measured again and still ends above the keyboard.
     await setSize(1280, 800)
+    await openSettings(window)
     await window.getByRole('button', { name: 'Fingers', exact: true }).click()
     await check(menus[0], 1280, 800)
     await setSize(1024, 640)
@@ -1734,8 +1789,8 @@ test('Menu panels stay above the keyboard and under their button at 1280x800 and
   }
 })
 
-// G9: the Practice group has a quiet frame and a visible label, and the chosen layout looks like the chosen mode button.
-test('the Practice group is framed and labelled, and the chosen layout is filled like the chosen mode', async () => {
+// G9: the speed control has a quiet frame, and the chosen layout is filled like the chosen mode.
+test('the speed control is framed, and the chosen layout is filled like the chosen mode', async () => {
   const app = await launch()
   try {
     const window = await app.firstWindow()
@@ -1745,7 +1800,7 @@ test('the Practice group is framed and labelled, and the chosen layout is filled
     })
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
-    const group = window.getByRole('group', { name: 'Practice' })
+    const group = window.getByRole('group', { name: 'Speed' })
     const frame = await group.evaluate((el) => {
       const c = getComputedStyle(el)
       return { width: c.borderTopWidth, style: c.borderTopStyle, radius: c.borderTopLeftRadius }
@@ -1753,13 +1808,11 @@ test('the Practice group is framed and labelled, and the chosen layout is filled
     expect(frame.width).toBe('1px')
     expect(frame.style).toBe('solid')
     expect(frame.radius).not.toBe('0px')
-    const label = group.locator('[data-practice-label]')
-    await expect(label).toHaveText('Practice')
-    await expect(label).toBeVisible()
     const look = (selector: string): Promise<{ bg: string; fg: string }> =>
       window.locator(selector).first().evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, fg: getComputedStyle(el).color }))
-    // Nothing runs, so Listen is the primary (accent) button.
-    const mode = await look('button[aria-pressed]')
+    // Listen runs (with no sound it stays chosen), so it is the filled (accent) mode.
+    await window.getByRole('radio', { name: 'Listen', exact: true }).click()
+    const mode = await look('[role="radio"][aria-checked="true"]')
     const chosen = await look('input[name="play-view"]:checked + span')
     expect(chosen).toEqual(mode)
     const other = await look('input[name="play-view"]:not(:checked) + span')

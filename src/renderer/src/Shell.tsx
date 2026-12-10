@@ -176,7 +176,7 @@ export default function Shell({ active, title, toolbar, songs, stickyToolbar, ch
         </aside>
       ) : null}
       <div className={styles.body}>
-        <header className={stickyToolbar ? `${styles.toolbar} ${styles.sticky}` : styles.toolbar}>
+        <header className={[styles.toolbar, stickyToolbar ? styles.sticky : '', title === undefined && !toolbar ? styles.compact : ''].filter(Boolean).join(' ')}>
           <button
             type="button"
             className={styles.toggle}

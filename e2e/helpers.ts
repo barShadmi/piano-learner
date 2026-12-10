@@ -1,4 +1,4 @@
-import { _electron as electron, type Locator, type Page } from '@playwright/test'
+import { _electron as electron, expect, type Locator, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -89,4 +89,11 @@ export async function chooseAdd(window: Page, item: 'Import file' | 'Scan sheet 
 // The rows of the Library's song table. (The sidebar has list items too, so a bare listitem would count them.)
 export function songRows(window: Page): Locator {
   return window.getByRole('list', { name: 'Songs' }).getByRole('listitem')
+}
+
+// Hands, Loop, Fingers, Show hands and the step-up box are in the Settings panel of the Play screen. Opens it (when it is closed).
+export async function openSettings(window: Page): Promise<void> {
+  const button = window.getByRole('button', { name: 'Settings', exact: true })
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+  await expect(window.locator('#play-settings-panel')).toBeVisible()
 }

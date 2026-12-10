@@ -37,7 +37,7 @@ for (const layoutName of ['Falling notes', 'Notes + sheet']) {
       const wrap = window.locator('[data-frames]')
       const frames = async (): Promise<number> => Number(await wrap.getAttribute('data-frames'))
       const before = await frames()
-      await window.getByRole('button', { name: 'Learn', exact: true }).click()
+      await window.getByRole('radio', { name: 'Learn', exact: true }).click()
       await expect.poll(async () => (await frames()) - before, { timeout: 5000 }).toBeGreaterThan(0)
       // Real time must pass: data-fps counts the frames of the last second, so let a full second of moving notes in first.
       await window.waitForTimeout(1300)
@@ -93,7 +93,7 @@ test(`Frame rate: every sample stays at ${FPS_MIN_BOUNDARY} or more and no gap p
     await expect
       .poll(() => window.evaluate(() => document.querySelectorAll('[data-sheet] > div[data-spare] svg').length), { timeout: 20_000 })
       .toBeGreaterThanOrEqual(2)
-    await window.getByRole('button', { name: 'Play along', exact: true }).click()
+    await window.getByRole('radio', { name: 'Play along', exact: true }).click()
     const samples: number[] = []
     const gaps: number[] = []
     const started = Date.now()

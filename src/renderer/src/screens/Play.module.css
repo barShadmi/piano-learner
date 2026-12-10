@@ -3,82 +3,313 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
-  padding: var(--space-4) var(--space-6);
 }
 
-@media (min-width: 1600px) {
-  .screen {
-    padding: var(--space-5) var(--space-7);
-  }
-}
-
-/* The title line: a quiet way back at the left, then the whole title, which wraps (never cut). */
-.titleLine {
+/* The toolbar: Back and the title at the left, the modes in the middle, the speed, layout and Settings at the right.
+   One row from about 1024 px wide; on a narrower window the three groups wrap under each other. */
+.toolbar {
+  position: relative;
+  z-index: 5;
+  flex: none;
+  box-sizing: border-box;
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.toolbarStart {
+  flex: 1 1 0;
+  /* Under this width (a long title, a narrow window) the title row takes a line of its own and the controls go under it. */
+  min-width: calc(var(--space-9) * 2 + var(--space-8));
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.toolbarStartLong {
+  flex-basis: 100%;
+}
+
+.titleBlock {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .title {
-  flex: 1 1 0;
-  min-width: 0;
   margin: 0;
-  font-size: var(--text-2xl);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
-/* A link in look: no border, no fill, an underline. It keeps the 44 px hit area of every button. */
-.titleLine .back {
+.titleLong {
+  font-size: var(--text-md);
+}
+
+.subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+/* The piano state: a filled dot when connected, an empty ring when not, and always the words beside it. */
+.dotOn,
+.dotOff {
+  display: inline-block;
+  box-sizing: border-box;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-right: var(--space-1);
+  border-radius: var(--radius-full);
+}
+
+.dotOn {
+  background: var(--correct);
+}
+
+.dotOff {
+  border: 2px solid var(--text-muted);
+}
+
+/* The way back: an arrow in a 44 px box. */
+.back {
   flex-shrink: 0;
-  white-space: nowrap;
-  background: none;
-  border-color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-2);
   color: var(--text);
-  padding-inline: var(--space-2);
-  text-decoration: underline;
-  /* Centre the 44 px box on the first line of the title (one line is 2xl x leading). */
-  margin-top: calc((var(--text-2xl) * var(--leading) - 44px) / 2);
 }
 
-/* The "Replay this run" link after a run (sheet layouts): a button at the right of the title, lifted like Back so the line keeps its height. */
-.titleLine .replayLink {
+.back:hover {
+  background: var(--surface-sunken);
+}
+
+/* The modes in the middle, then Pause and Restart song. */
+.songStrip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A segmented control: one frame, the chosen part filled with ink. Each part is a 44 px hit area. */
+.segmented {
+  display: inline-flex;
   flex-shrink: 0;
-  white-space: nowrap;
-  margin-top: calc((var(--text-2xl) * var(--leading) - 44px) / 2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
 }
 
-/* A short window (700 px tall or less, such as 1024x640): every control is 44 px high, so the rows add up.
-   The title is smaller and the gaps are tighter, so the falling notes keep at least 240 px. */
+.segment {
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.segmentOn {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+/* Plain icon buttons (Pause, Restart song, Settings): 44 px, no frame until hovered. */
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.iconButton:hover {
+  background: var(--surface-sunken);
+}
+
+.iconButton[aria-disabled='true'] {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.iconButton[aria-disabled='true']:hover {
+  background: transparent;
+}
+
+.iconButtonOn {
+  background: var(--pill);
+}
+
+/* The right end: the speed stepper, the layout choice and Settings. */
+.tools {
+  flex: 1 1 0;
+  min-width: min-content;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+/* The speed: minus, the percent, plus, in one frame. */
+.tempo {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+}
+
+.tempo .tempoStep {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.tempo .tempoStep[aria-disabled='true'] {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.tempoValue {
+  min-width: var(--space-8);
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* The layout choice is the same frame, with an icon in each part. */
+.segmented .viewOption {
+  display: inline-flex;
+}
+
+.segmented .viewLabel {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-2);
+  background: transparent;
+}
+
+.segmented .viewInput:checked:not(:disabled) + .viewLabel {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.segmented .viewInput:checked:not(:disabled) + .viewLabel::before {
+  content: none;
+}
+
+/* Settings: the button, and under it a panel over the page (it takes no room of its own). The panel is in the page while
+   closed, with the hidden attribute, so the menus inside keep their state. */
+.settings {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.settingsPanel {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 3;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: max-content;
+  max-width: calc(100vw - var(--space-5));
+  padding: var(--space-3);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+  box-shadow: var(--shadow-float);
+}
+
+.settingsPanel[hidden] {
+  display: none;
+}
+
+/* Hands, Loop and Fingers side by side; their own panels open under this row. */
+.settingsMenus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Everything under the toolbar. */
+.content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) var(--space-6) var(--space-3);
+}
+
+@media (min-width: 1600px) {
+  .content {
+    padding-inline: var(--space-7);
+  }
+}
+
+/* A short window (700 px tall or less): every control is 44 px high, so the rows add up. The gaps are tighter, so the
+   falling notes keep at least 240 px. */
 @media (max-height: 700px) {
-  .screen {
+  .content {
+    padding-block: 0;
+  }
+
+  .toolbar {
     padding-block: var(--space-1);
   }
 
-  .title {
-    font-size: var(--text-lg);
-    line-height: var(--leading);
-  }
-
-  /* A very long title takes the body size, so it stays on two lines even where the letters are wider. */
-  .titleLong {
-    font-size: var(--text-md);
-  }
-
   /* Two lines of the smaller size fit in the 44 px row, so a long reason does not push the falling notes down. */
-  .soundLine .soundReason {
-    font-size: var(--text-sm);
+  .soundReason {
+    font-size: var(--text-xs);
   }
 
-  /* The title line is 18 px x leading here, shorter than the 44 px Back box: lift the box so its text sits near the first line. */
-  .titleLine .back,
-  .titleLine .replayLink {
-    margin-top: calc((var(--text-lg) * var(--leading) - 44px) / 2);
-  }
-
-  .titleLine,
-  .hintLine,
-  .songStrip,
-  .soundLine,
+  .hintRow,
   .bottom {
     margin-top: 0;
   }
@@ -86,45 +317,12 @@
   .bottom {
     gap: 0;
   }
-
-  .legendLine {
-    margin-bottom: 0;
-  }
-}
-
-/* The Practice cluster: one group, side by side, in a quiet frame with its own label. It wraps when the window is narrow. */
-.practice {
-  box-sizing: border-box;
-  width: fit-content;
-  max-width: 100%;
-  align-self: flex-start;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-3);
-  padding-inline: var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-2);
-}
-
-.practiceLabel {
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-}
-
-/* Directly under the mode buttons: the hint at the left, the piano and pedal status at the right. They wrap under each other when narrow. */
-.hintLine {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--space-4);
-  margin-top: var(--space-1);
 }
 
 .statusLine {
   font-size: var(--text-lg);
   color: var(--text);
-  margin: var(--space-3) 0 0;
+  margin: var(--space-3) var(--space-6) 0;
 }
 
 .compact {
@@ -137,22 +335,94 @@
   margin: 0 var(--space-2);
 }
 
-/* Buttons, then the status line in the space that is left. */
-.songStrip {
+/* The status row under the toolbar: the status (a chip while Learn waits), the counts, the result row, and at the right
+   end the legend. The row is at least 44 px high, so the area below stays put. */
+.statusRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
-  margin-top: var(--space-1);
+  gap: var(--space-1) var(--space-3);
+  min-height: 44px;
 }
 
-/* On a short window the song buttons sit right under the Practice frame. This rule comes after the base rule above
-   (the short-window block near the top comes before it, so its margin-top: 0 for this row never applied). It pays for the
-   2 px of the Practice frame, so the falling notes do not get shorter. */
-@media (max-height: 700px) {
-  .songStrip {
-    margin-top: 0;
-  }
+/* The legend at the right end of the status row: the two hands, the staves, and the pedal. Each hand has a word and a shape. */
+.legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 0 auto;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.shape {
+  display: inline-block;
+  box-sizing: border-box;
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  forced-color-adjust: none;
+}
+
+.shapeRight {
+  background: var(--hand-right);
+  border-radius: 0;
+}
+
+/* Diamond: a turned square, 8 px a side, about as wide as the 12 px square. */
+.shapeLeft {
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-inline: var(--space-1) var(--space-1);
+  background: var(--hand-left);
+  transform: rotate(45deg);
+}
+
+.shapePedalUp,
+.shapePedalDown {
+  border: 2px solid var(--text-muted);
+  border-radius: var(--radius-full);
+}
+
+.shapePedalDown {
+  background: var(--text);
+  border-color: var(--text);
+}
+
+/* The hint under the status row, at the left, and the keys that are down at the right. The keys get a fixed slot, so a
+   big chord never adds a line and the falling area never moves. */
+.hintRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
+}
+
+.hintRow .hint {
+  flex: 1 1 calc(var(--space-9) * 4);
+  min-width: 0;
+}
+
+.keysDown {
+  flex: 0 0 calc(var(--space-9) * 2);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  margin: 0;
 }
 
 /* The notes area and the keyboard share one width-limited column, so every note lines up with its key.
@@ -189,7 +459,6 @@
 
 .onlyFalling {
   flex: 1;
-  position: relative;
 }
 
 /* The system, the room under the music inside the sheet box, and (in a short window) the hint line. */
@@ -221,65 +490,6 @@
   color: var(--text-muted);
 }
 
-.legend {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-}
-
-/* The legend at the left and the keys that are down at the right, on one row. The keys get a fixed slot, so a big chord never
-   adds a line and the falling area never moves. */
-.legendLine {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-4);
-  margin-bottom: var(--space-1);
-}
-
-.legendLine .legend {
-  flex: 1 1 0;
-  min-width: 0;
-  margin: 0;
-}
-
-.keysDown {
-  flex: 0 0 calc(var(--space-9) * 2);
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  text-align: right;
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-  margin: 0;
-}
-
-.dot {
-  position: absolute;
-  left: var(--space-3);
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-.songStrip button {
-  position: relative;
-  /* The same space on both sides keeps the word centred and leaves room for the dot (it sits in the left space). */
-  padding-inline: var(--space-6);
-}
-
-/* A narrow page (a 1100 px window at +1 zoom is about 917 px wide): the five song buttons need about 860 px with the
-   roomy padding, so the last one wrapped to a second row and took 44 px from the falling notes. Less padding keeps them
-   on one row (about 780 px); the dot still fits in the left space (12 px + its width is under 24 px). */
-@media (max-width: 960px) {
-  .songStrip button {
-    padding-inline: var(--space-5);
-  }
-}
-
-.glyph {
-  margin-right: var(--space-2);
-}
-
 /* The hint sits directly under the mode buttons, at the left. */
 .hint {
   margin: 0;
@@ -297,20 +507,30 @@
   text-overflow: ellipsis;
 }
 
-/* The status line, with a way to the Sound screen when the engine gave a reason.
-   It has a row of its own with a minimum height of 44 px, so the words have room and the area below stays put. */
-.soundLine {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 44px;
-  margin-top: var(--space-1);
+/* "Right 12 · Missed 2 · Wrong keys 3": plain words, so the numbers carry the meaning. */
+.matchLine {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 
+/* The status message. In Learn, while it waits for a key, it is a chip (a rounded fill and bold words, not colour alone). */
 .soundReason {
   margin: 0;
   min-width: 0;
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
+  color: var(--text);
+}
+
+.waitLine {
+  margin: 0;
+  min-width: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--pill);
+  font-size: var(--text-sm);
+  font-weight: 600;
   color: var(--text);
 }
 
@@ -321,23 +541,22 @@
   min-width: 0;
 }
 
-/* After a finished run: the card (and, under it, the loop button) over the empty falling lanes (only in the
-   Falling notes layout). It is out of the layout flow, so the falling area never changes size, and it ignores the
-   pointer; only the button takes it. */
+/* After a finished run: a card centred over the page under the toolbar (only in the Falling notes layout), on a soft veil of
+   the page colour. It is out of the layout flow, so the falling area never changes size, and it ignores the pointer; only
+   the buttons take it. The whole overlay (veil, card and buttons) fades in when the run ends. */
 .resultOverlay {
   position: absolute;
-  z-index: 1;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  /* Over the keyboard and its hands (their z-index is 2), under the toolbar and its Settings panel. */
+  z-index: 3;
+  inset: 0;
   box-sizing: border-box;
-  width: max-content;
-  max-width: calc(100% - var(--space-5));
   display: flex;
-  flex-direction: column;
   align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
   pointer-events: none;
-  /* The whole overlay (card and buttons) fades in when the run ends. The global reduced-motion rule (base.css) shortens this to 1 ms. */
+  /* The global reduced-motion rule (base.css) shortens this to 1 ms. */
   transition: opacity var(--dur-fast) var(--ease);
 }
 
@@ -347,31 +566,64 @@
   }
 }
 
-/* The box: the figures and text are aria-hidden pictures of the result; under them are the real buttons. The one status
+/* The card. Its figures and text are aria-hidden pictures of the result; under them are the real buttons. The one status
    message of the finish is in Play. */
 .resultCard {
   box-sizing: border-box;
-  max-width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: var(--space-3) var(--space-4);
+  width: min(100%, calc(var(--space-9) * 5));
+  max-height: 100%;
+  padding: var(--space-5);
   background: var(--surface);
-  border: 2px solid var(--border-strong);
-  border-radius: var(--radius-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-4);
+  box-shadow: var(--shadow-float);
   pointer-events: none;
 }
 
+/* Three rows: the head (badge, title, song line), the ring with the counts, the hint strip, then the buttons. */
 .resultBody {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-4);
-  max-width: 100%;
+  gap: var(--space-3) var(--space-5);
 }
 
-/* One figure (Learn) or two of the same size (Play along), each with its caption under it. */
+.resultHead {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  text-align: center;
+}
+
+/* "New best": a star and words on a soft fill. */
+.badge {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--correct-soft);
+  color: var(--correct);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.resultTitle {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.resultSub {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+/* One ring (Learn) or two of the same size (Play along), each with its caption under it. */
 .figures {
-  flex: 0 0 auto;
+  grid-column: 1;
   display: flex;
   gap: var(--space-4);
 }
@@ -381,29 +633,112 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: var(--space-1);
   text-align: center;
 }
 
+.ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--space-8) + var(--space-3));
+  height: calc(var(--space-8) + var(--space-3));
+}
+
+.ringSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  transform: rotate(-90deg);
+}
+
+.ringTrack,
+.ringArc {
+  fill: none;
+  stroke-width: 4;
+}
+
+.ringTrack {
+  stroke: var(--border);
+}
+
+.ringArc {
+  stroke: var(--correct);
+  stroke-linecap: round;
+}
+
 .figureValue {
-  font-size: var(--text-2xl);
+  position: relative;
+  font-size: var(--text-lg);
   font-weight: 700;
   line-height: 1;
   color: var(--text);
 }
 
 .figureCaption {
+  max-width: calc(var(--space-8) + var(--space-3));
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* The text column and its text hold no box of their own: their parts sit in the card's rows. */
+.resultCol,
+.scoreCol {
+  display: contents;
+}
+
+.stats {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.scoreMain {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* The timing note and the best run: quieter than the lines beside them. */
+.scoreLine {
+  margin: 0;
+  min-width: 0;
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
-/* The result card loop button: a normal 44 px button; it takes the pointer where the card around it does not. */
+/* The hint strip: what to do next, across the card. */
+.scoreNext {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* The result buttons: normal 44 px buttons; they take the pointer where the card around them does not. */
 .resultButtons {
-  flex: 0 0 auto;
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-start;
+  justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-3);
+}
+
+.resultCard .resultButtons {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
 }
 
 /* In the status row the buttons sit beside the text, so they have no room above them, and they stay centred. */
@@ -463,69 +798,11 @@
   text-overflow: ellipsis;
 }
 
-/* The text and, under it, the result buttons: one column, so the buttons start where the text starts. */
-.resultCol {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  max-width: 60ch;
-}
-
-/* The text lines of the card: the width is set by .resultCol, which holds them and the buttons. */
-.scoreCol {
-  min-width: 0;
-}
-
-.scoreMain {
-  margin: 0;
-  min-width: 0;
-  text-wrap: balance;
-  font-size: var(--text-sm);
-  color: var(--text);
-}
-
-.scoreNext {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: 700;
-  color: var(--text);
-}
-
-/* The timing note: quieter than the lines beside it. */
-.scoreLine {
-  margin: 0;
-  min-width: 0;
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-}
-
-/* "Hit 12 · Missed 2 · Wrong keys 3": plain words, so the numbers carry the meaning. */
-.matchLine {
-  margin: 0;
-  min-width: 0;
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-}
-
-/* "Waiting for you: D3 (L5) and F♯3 (L3).": the main instruction in Learn, so it has the full text colour. */
-.waitLine {
-  margin: 0;
-  min-width: 0;
-  font-size: var(--text-lg);
-  color: var(--text);
-}
-
-/* The Open Sound link keeps its size next to a long message. */
-.soundLine > a {
-  flex-shrink: 0;
-}
-
-/* The two-way switch between the falling notes and the sheet, at the right end of the status row. Each choice is a 44 px hit area.
+/* The choices of the Hands menu. Each choice is a 44 px hit area.
    The chosen one is filled like the chosen mode button and has a dot, so colour is not the only sign. */
 .viewSwitch {
   display: inline-flex;
   gap: var(--space-2);
-  margin-left: auto;
   flex-shrink: 0;
 }
 
@@ -535,9 +812,8 @@
   display: inline-flex;
 }
 
-/* The Hands switch is the last item of the song buttons row, at its right end. */
+/* The Show hands switch sits in the Settings panel. */
 .handsToggle {
-  margin-left: auto;
   flex-shrink: 0;
 }
 
@@ -593,26 +869,6 @@
   outline-offset: 2px;
 }
 
-/* The tempo control at the right end of the button row: minus, the value, plus, and the step-up box. */
-.tempo {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-shrink: 0;
-}
-
-.tempo .tempoStep {
-  min-height: 44px;
-  padding-inline: var(--space-3);
-}
-
-.tempoValue {
-  min-width: var(--space-9);
-  text-align: center;
-  font-size: var(--text-md);
-  color: var(--text);
-}
-
 .stepUp {
   display: inline-flex;
   max-width: calc(var(--space-8) * 2 + var(--space-5));
@@ -624,8 +880,7 @@
   color: var(--text);
 }
 
-/* The Hands button sits in the header next to the tempo (the flexible title absorbs the room). Its panel opens
-   over the falling notes, under the legend, so no row is added and no control is covered. */
+/* The Hands, Loop and Fingers buttons sit in the Settings panel. Their panels open over the page, under that row, so no row is added. */
 .handsMenu,
 .loopMenu,
 .fingersMenu {
@@ -644,7 +899,7 @@
 
 .handsPanel {
   position: fixed;
-  z-index: 2;
+  z-index: 4;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);

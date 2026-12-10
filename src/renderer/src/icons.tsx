@@ -2,7 +2,7 @@
 // from screen readers and sits next to a word. They draw with the text colour (currentColor), so they follow the theme.
 import type { ReactElement } from 'react'
 
-export type IconName = 'songs' | 'scan' | 'note' | 'video' | 'lessons' | 'progress' | 'sound' | 'sidebar' | 'plus' | 'search' | 'more' | 'play'
+export type IconName = 'songs' | 'scan' | 'note' | 'video' | 'lessons' | 'progress' | 'sound' | 'sidebar' | 'plus' | 'search' | 'more' | 'play' | 'back' | 'pause' | 'restart' | 'minus' | 'settings' | 'falling' | 'sheet' | 'split'
 
 const PATHS: Record<IconName, ReactElement> = {
   songs: (
@@ -69,7 +69,41 @@ const PATHS: Record<IconName, ReactElement> = {
       <circle cx="19" cy="12" r="1.2" />
     </>
   ),
-  play: <path d="M8 5v14l11-7z" />
+  play: <path d="M8 5v14l11-7z" />,
+  back: <path d="M15 5l-7 7 7 7" />,
+  pause: (
+    <>
+      <path d="M8 5v14" />
+      <path d="M16 5v14" />
+    </>
+  ),
+  restart: (
+    <>
+      <path d="M4 12a8 8 0 1 0 2.6-5.9" />
+      <path d="M4 4v5h5" />
+    </>
+  ),
+  minus: <path d="M5 12h14" />,
+  settings: (
+    <>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </>
+  ),
+  falling: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M9 4v16M15 4v16" />
+    </>
+  ),
+  sheet: <path d="M4 7h16M4 12h16M4 17h16" />,
+  split: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <path d="M3 10h18" />
+    </>
+  )
 }
 
 export function Icon({ name, size = 18 }: { name: IconName; size?: number }): ReactElement {

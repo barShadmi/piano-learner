@@ -12,12 +12,26 @@ const block = (css: string, selector: string): string => {
   return css.slice(start, css.indexOf('}', start) + 1)
 }
 
-describe('Practice group', () => {
-  it('is only as wide as its controls, at the left, and never wider than the page', () => {
-    const rule = block(play, '.practice')
-    expect(rule).toMatch(/width:\s*fit-content/)
-    expect(rule).toMatch(/align-self:\s*flex-start/)
-    expect(rule).toMatch(/max-width:\s*100%/)
+describe('toolbar', () => {
+  it('keeps the speed, the layout choice and Settings together at the right end, as wide as they are', () => {
+    const rule = block(play, '.tools')
+    expect(rule).toMatch(/justify-content:\s*flex-end/)
+    expect(rule).toMatch(/min-width:\s*min-content/)
+  })
+  it('wraps its three groups under each other when the window is narrow', () => {
+    expect(block(play, '.toolbar')).toMatch(/flex-wrap:\s*wrap/)
+  })
+  it('opens the Settings panel over the page, under its button, and hides it with the hidden attribute', () => {
+    const rule = block(play, '.settingsPanel')
+    expect(rule).toMatch(/position:\s*absolute/)
+    expect(rule).toMatch(/right:\s*0/)
+    expect(rule).toMatch(/box-shadow:\s*var\(--shadow-float\)/)
+    expect(block(play, '.settingsPanel[hidden]')).toMatch(/display:\s*none/)
+  })
+  it('keeps every toolbar control at least 44 px', () => {
+    for (const selector of ['.segment', '.iconButton', '.tempo .tempoStep']) {
+      expect(block(play, selector), selector).toMatch(/(min-)?(height|width):\s*44px/)
+    }
   })
 })
 
@@ -65,8 +79,9 @@ describe('two-pixel hand border on black keys (L4b)', () => {
 })
 
 describe('result buttons alignment (L4c)', () => {
-  it('inside the card the buttons start at the left edge of the text', () => {
-    expect(block(play, '.resultButtons')).toMatch(/justify-content:\s*flex-start/)
+  it('inside the card the buttons sit at the right end, under a hairline', () => {
+    expect(block(play, '.resultButtons')).toMatch(/justify-content:\s*flex-end/)
+    expect(block(play, '.resultCard .resultButtons')).toMatch(/border-top:\s*1px solid var\(--border\)/)
   })
   it('in the status row the buttons stay centred', () => {
     expect(block(play, '.resultRow .resultButtons')).toMatch(/justify-content:\s*center/)

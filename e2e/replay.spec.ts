@@ -163,7 +163,7 @@ test('after a run on the Play screen the result card links to its replay', async
     await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.getByRole('heading', { name: 'Canon in D (opening)', level: 1 })).toBeVisible()
-    await window.getByRole('button', { name: /Play along$/ }).click()
+    await window.getByRole('radio', { name: /Play along$/ }).click()
     await pressKeys(app, [100])
     // The song is short at full speed: wait for the result card.
     const link = window.getByRole('link', { name: 'Replay this run' })

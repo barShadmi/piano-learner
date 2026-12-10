@@ -1,4 +1,4 @@
-import { bestText, cleanLine, nextStep, rowLine, scoreParts, type RunResult, type StepAction } from '../../../shared/score'
+import { bestText, cleanLine, nextStep, rowLine, scoreParts, type RunResult, type ScoreMode, type StepAction } from '../../../shared/score'
 import { loopBarsLabel, slipText } from '../../../shared/slips'
 import styles from './Play.module.css'
 
@@ -19,25 +19,72 @@ export default function ScoreBlock({ line, hidden }: { line: string; hidden: boo
 // that applies it (only when the screen can apply it) and the "Clean run." line (empty when the sentence says it).
 function resultView(result: RunResult, onStep: ((action: StepAction) => void) | undefined) {
   const step = nextStep(result)
-  return { parts: scoreParts(result.score), next: step.text, short: step.short, action: onStep === undefined ? undefined : step.action, clean: cleanLine(result, step) }
+  const clean = cleanLine(result, step)
+  return { parts: scoreParts(result.score), next: step.text, short: step.short, action: onStep === undefined ? undefined : step.action, clean, isClean: clean !== '' || step.saysClean }
 }
 
-// The reward after a finished run in the Falling notes layout: a card over the empty lanes (pointer-events none, takes
-// no room). The figures and the text are aria-hidden pictures; the buttons under the text are real controls. The one
-// status message of the finish is in Play, so nothing is read twice. "New best" has a star as well as words, so colour is not the only sign.
-export function ResultCard({ result, onLoopBars, onStep, replayId }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void; replayId?: number }) {
+/** The percent in a figure's value ("88%") as 0..100. */
+function ringPercent(value: string): number {
+  return Math.max(0, Math.min(100, parseInt(value, 10) || 0))
+}
+
+// The reward after a finished run in the Falling notes layout: a rounded card over the empty lanes (pointer-events none, takes
+// no room). From the top: a "New best" badge (a star and words), the title, the song line, then a ring with the percent beside
+// the counts, a hint strip with the next step, and the buttons. The figures and the text are aria-hidden pictures; the buttons
+// are real controls. The one status message of the finish is in Play, so nothing is read twice.
+export function ResultCard({
+  result,
+  songTitle,
+  onLoopBars,
+  onStep,
+  onPlayAgain,
+  replayId
+}: {
+  result: RunResult
+  songTitle: string
+  onLoopBars?: () => void
+  onStep?: (action: StepAction) => void
+  onPlayAgain?: (mode: ScoreMode) => void
+  replayId?: number
+}) {
   // A next step that can be applied is also a button beside the loop button; its sentence stays visible above it.
   // The buttons sit inside the card in the text column, under the next-step text, so their left edge is the text's; the overlay fades card and buttons in together.
-  const { parts, next, action, clean } = resultView(result, onStep)
+  const { parts, next, action, clean, isClean } = resultView(result, onStep)
+  const { score } = result
+  const sub = [songTitle, score.mode === 'learn' ? 'Learn' : 'Play along', `${score.tempoPercent}% speed`, result.hands === 'both' ? '' : `${result.hands} hand only`]
+    .filter((bit) => bit !== '')
+    .join(' · ')
   return (
     <div className={styles.resultOverlay} data-result-overlay="">
       <div className={styles.resultCard} data-result-box="">
         <div className={styles.resultBody} data-result-card="">
+          <div aria-hidden="true" className={styles.resultHead}>
+            {result.isNew ? (
+              <p className={styles.badge} data-badge="">
+                ★ New best
+              </p>
+            ) : null}
+            <p className={styles.resultTitle} data-result-title="">
+              {isClean ? 'Clean run' : 'Run finished'}
+            </p>
+            <p className={styles.resultSub} data-result-sub="">
+              {sub}
+            </p>
+          </div>
           <div aria-hidden="true" className={styles.figures}>
             {parts.figures.map((figure, i) => (
               <p key={figure.caption} className={styles.figure} data-figure="">
-                <span className={styles.figureValue} data-score-percent={i === 0 ? '' : undefined}>
-                  {figure.value}
+                <span className={styles.ring}>
+                  <svg className={styles.ringSvg} viewBox="0 0 36 36" focusable="false">
+                    <circle className={styles.ringTrack} cx="18" cy="18" r="15" pathLength="100" />
+                    {/* Nothing at 0%: a round line end would draw a dot. */}
+                    {ringPercent(figure.value) > 0 ? (
+                      <circle className={styles.ringArc} data-ring-arc="" cx="18" cy="18" r="15" pathLength="100" strokeDasharray={`${ringPercent(figure.value)} 100`} />
+                    ) : null}
+                  </svg>
+                  <span className={styles.figureValue} data-score-percent={i === 0 ? '' : undefined}>
+                    {figure.value}
+                  </span>
                 </span>
                 <span className={styles.figureCaption}>{figure.caption}</span>
               </p>
@@ -45,18 +92,19 @@ export function ResultCard({ result, onLoopBars, onStep, replayId }: { result: R
           </div>
           <div className={styles.resultCol}>
             <div aria-hidden="true" className={styles.scoreCol} data-score-col="">
-              <p className={styles.scoreMain}>{parts.counts}</p>
-              {clean !== '' || result.slips !== undefined ? (
-                <p className={styles.scoreMain}>{[clean, result.slips === undefined ? '' : slipText(result.slips)].filter((bit) => bit !== '').join(' ')}</p>
-              ) : null}
-              <p className={styles.scoreLine}>{parts.timing}</p>
-              <p className={styles.scoreMain}>
-                {result.isNew ? '★ ' : ''}
-                {bestText(result.best, result.isNew, result.hands, result.score.mode)}
+              <div className={styles.stats}>
+                <p className={styles.scoreMain}>{parts.counts}</p>
+                {clean !== '' || result.slips !== undefined ? (
+                  <p className={styles.scoreMain}>{[clean, result.slips === undefined ? '' : slipText(result.slips)].filter((bit) => bit !== '').join(' ')}</p>
+                ) : null}
+                <p className={styles.scoreLine}>{parts.timing}</p>
+                <p className={styles.scoreLine}>{bestText(result.best, result.isNew, result.hands, result.score.mode)}</p>
+              </div>
+              <p className={styles.scoreNext} data-hint-strip="">
+                {next}
               </p>
-              <p className={styles.scoreNext}>{next}</p>
             </div>
-            <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} replayId={replayId} />
+            <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} onPlayAgain={onPlayAgain} replayId={replayId} />
           </div>
         </div>
       </div>
@@ -69,7 +117,7 @@ export function ResultCard({ result, onLoopBars, onStep, replayId }: { result: R
 // next step (nextStep().short), which always fits. The whole sentence, the slips and the clean line are in the title of the
 // row, the card and the status message. A line that is still too long is cut with an ellipsis; the buttons never are.
 // The buttons are outside the hidden part so the keyboard and screen readers reach them.
-export function ResultRow({ result, onLoopBars, onStep }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void }) {
+export function ResultRow({ result, onLoopBars, onStep, replayId }: { result: RunResult; onLoopBars?: () => void; onStep?: (action: StepAction) => void; replayId?: number }) {
   const { next, short, action, clean } = resultView(result, onStep)
   const line = rowLine(result.score, result.isNew)
   // The row shows only short lines that fit; the whole text is in the title, the card and the status message.
@@ -95,30 +143,52 @@ export function ResultRow({ result, onLoopBars, onStep }: { result: RunResult; o
           <p data-row-line="">{short}</p>
         </div>
       </div>
-      <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} />
+      <ResultButtons result={result} action={action} onLoopBars={onLoopBars} onStep={onStep} replayId={replayId} />
     </div>
   )
 }
 
-// The buttons after a finished run: the loop button and the next step. Outside the aria-hidden picture, so the keyboard reaches them.
-function ResultButtons({ result, action, onLoopBars, onStep, replayId }: { result: RunResult; action: StepAction | undefined; onLoopBars?: () => void; onStep?: (action: StepAction) => void; replayId?: number }) {
-  if (!onLoopBars && action === undefined && replayId === undefined) return null
+// The buttons after a finished run: Replay this run, Play again (the card only), the loop button and the next step.
+// Outside the aria-hidden picture, so the keyboard reaches them. The last one that is there is the filled one.
+function ResultButtons({
+  result,
+  action,
+  onLoopBars,
+  onStep,
+  onPlayAgain,
+  replayId
+}: {
+  result: RunResult
+  action: StepAction | undefined
+  onLoopBars?: () => void
+  onStep?: (action: StepAction) => void
+  onPlayAgain?: (mode: ScoreMode) => void
+  replayId?: number
+}) {
+  const hasStep = action !== undefined && onStep !== undefined
+  if (!onLoopBars && !hasStep && replayId === undefined && onPlayAgain === undefined) return null
+  const secondary = `button button-secondary ${styles.loopBars}`
   return (
     <div className={styles.resultButtons}>
+      {replayId !== undefined ? (
+        <a href={`#/replay/${replayId}`} className={secondary}>
+          Replay this run
+        </a>
+      ) : null}
+      {onPlayAgain ? (
+        <button type="button" className={onLoopBars || hasStep ? secondary : `button ${styles.loopBars}`} data-play-again="" onClick={() => onPlayAgain(result.score.mode)}>
+          Play again
+        </button>
+      ) : null}
       {onLoopBars ? (
-        <button type="button" className={`button button-secondary ${styles.loopBars}`} onClick={onLoopBars}>
+        <button type="button" className={hasStep ? secondary : `button ${styles.loopBars}`} onClick={onLoopBars}>
           {result.slips === undefined ? 'Loop these bars' : loopBarsLabel(result.slips)}
         </button>
       ) : null}
-      {action !== undefined && onStep ? (
-        <button type="button" className={`button button-secondary ${styles.loopBars}`} data-next-step="" onClick={() => onStep(action)}>
+      {hasStep ? (
+        <button type="button" className={`button ${styles.loopBars}`} data-next-step="" onClick={() => onStep(action)}>
           {action.label}
         </button>
-      ) : null}
-      {replayId !== undefined ? (
-        <a href={`#/replay/${replayId}`} className={`button button-secondary ${styles.loopBars}`}>
-          Replay this run
-        </a>
       ) : null}
     </div>
   )

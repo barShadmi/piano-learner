@@ -1,8 +1,9 @@
-import type { RefObject } from 'react'
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import type { HandsSetting } from '../../../shared/hands'
 import type { LoopSetting } from '../../../shared/loop'
 import { faster, slower, TEMPO_STEPS } from '../../../shared/tempo'
 import type { Finger, Measure, Note } from '../../../shared/song'
+import { Icon } from '../icons'
 import FingersMenu from './FingersMenu'
 import HandsMenu from './HandsMenu'
 import LoopMenu from './LoopMenu'
@@ -12,7 +13,14 @@ import styles from './Play.module.css'
 const AT_TOP = 'Speed is already at the top'
 const AT_BOTTOM = 'Speed is already at the bottom'
 
-// The Practice group: the speed with its step-up box, then the Hands, Loop and Fingers menus, side by side.
+const SETTINGS_ID = 'play-settings-panel'
+const MENUS_ID = 'play-settings-menus'
+// The panels of the three menus inside Settings: while one is open, Escape closes it first.
+const MENU_PANELS = '#play-hands-panel, #play-loop-panel, #play-fingers-panel'
+
+// The right end of the toolbar: the speed stepper, the layout choice and the Settings button. Settings opens a panel
+// with the speed step-up box, Show hands (the children) and the Hands, Loop and Fingers menus. The panel stays in the page
+// while closed (hidden), so the menus keep their state.
 export default function PlayControls({
   tempo,
   onTempo,
@@ -27,6 +35,10 @@ export default function PlayControls({
   onFinger,
   onResetBar,
   handHints,
+  settingsOpen,
+  onSettingsOpen,
+  layoutSwitch,
+  children,
   loopButtonRef,
   handsButtonRef,
   speedButtonRef
@@ -45,6 +57,13 @@ export default function PlayControls({
   onResetBar: (noteIds: string[]) => void
   /** One line per hand, left first; empty or missing: none. */
   handHints?: readonly string[]
+  /** Whether the Settings panel is open, and how to open or close it (Play opens it to move focus to a control inside). */
+  settingsOpen: boolean
+  onSettingsOpen: (open: boolean) => void
+  /** The layout choice (Show), drawn between the speed and Settings. */
+  layoutSwitch?: ReactNode
+  /** More controls for the Settings panel (the Show hands switch), after the step-up box. */
+  children?: ReactNode
   loopButtonRef?: RefObject<HTMLButtonElement | null>
   /** The Hands button and the Speed minus button, so the screen can move focus to the one a next-step button changed. */
   handsButtonRef?: RefObject<HTMLButtonElement | null>
@@ -53,17 +72,28 @@ export default function PlayControls({
   const atBottom = tempo.percent <= TEMPO_STEPS[0]
   const noNotesFor = (['left', 'right'] as const).filter((hand) => !fingeredNotes.some((n) => n.hand === hand))
   const atTop = tempo.percent >= TEMPO_STEPS[TEMPO_STEPS.length - 1]
+  const wrap = useRef<HTMLDivElement>(null)
+  const settingsButton = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+
+  // A press outside the Settings button and its panel closes the panel.
+  useEffect(() => {
+    if (!settingsOpen) return
+    const outside = (e: PointerEvent): void => {
+      if (wrap.current && e.target instanceof Node && !wrap.current.contains(e.target)) onSettingsOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [settingsOpen, onSettingsOpen])
+
   return (
-    <div role="group" aria-label="Practice" className={styles.practice}>
-      <span className={styles.practiceLabel} data-practice-label aria-hidden="true">
-        Practice
-      </span>
+    <div className={styles.tools}>
       <div
         role="group"
         aria-label="Speed"
         className={styles.tempo}
         onKeyDown={(e) => {
-          // The arrow keys, Home and End step the speed from its buttons (the box beside them keeps its own keys).
+          // The arrow keys, Home and End step the speed from its buttons.
           if (!(e.target instanceof HTMLButtonElement) || !isStepperKey(e.key)) return
           e.preventDefault()
           const target = speedKeyTarget(e.key, tempo.percent)
@@ -73,41 +103,82 @@ export default function PlayControls({
         <button
           type="button"
           ref={speedButtonRef}
-          className={`button button-secondary ${styles.tempoStep}`}
+          className={styles.tempoStep}
           aria-label={`Slower, speed now ${tempo.percent}%`}
           aria-disabled={atBottom}
-          title={atBottom ? AT_BOTTOM : undefined}
+          title={atBottom ? AT_BOTTOM : 'Slower'}
           aria-description={atBottom ? AT_BOTTOM : undefined}
           onClick={() => onTempo(slower(tempo.percent))}
         >
-          −
+          <Icon name="minus" size={18} />
         </button>
-        <span className={styles.tempoValue}>
-          Speed {tempo.percent}%
+        <span className={styles.tempoValue} data-speed-value="">
+          <span className={styles.visuallyHidden}>Speed </span>
+          {tempo.percent}%
         </span>
         <button
           type="button"
-          className={`button button-secondary ${styles.tempoStep}`}
+          className={styles.tempoStep}
           aria-label={`Faster, speed now ${tempo.percent}%`}
           aria-disabled={atTop}
-          title={atTop ? AT_TOP : undefined}
+          title={atTop ? AT_TOP : 'Faster'}
           aria-description={atTop ? AT_TOP : undefined}
           onClick={() => onTempo(faster(tempo.percent))}
         >
-          +
+          <Icon name="plus" size={18} />
         </button>
-        <label className={styles.stepUp} title="Clean run: 9 in 10 notes right and no wrong keys (in Play along, 7 in 10 on time too).">
-          <input
-            type="checkbox"
-            checked={tempo.auto}
-            onChange={(e) => onKeepTempo({ percent: tempo.percent, auto: e.target.checked })}
-          />
-          Speed up after 2 clean runs
-        </label>
       </div>
-      <HandsMenu buttonRef={handsButtonRef} hands={hands} onChange={onHands} belowId="play-legend" noNotesFor={noNotesFor} handHints={handHints} />
-      <LoopMenu buttonRef={loopButtonRef} loop={loop} barCount={barCount} onChange={onLoop} belowId="play-legend" />
-      <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} belowId="play-legend" handHints={handHints} />
+      {layoutSwitch}
+      <div
+        className={styles.settings}
+        ref={wrap}
+        onKeyDown={(e) => {
+          // Tab on the last control of the panel leaves it: close it (the focus may have no next stop to report in onBlur).
+          if (e.key === 'Tab' && !e.shiftKey && settingsOpen) {
+            const stops = [...(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]') ?? [])]
+            if (stops.length > 0 && e.target === stops[stops.length - 1]) onSettingsOpen(false)
+            return
+          }
+          if (e.key !== 'Escape' || !settingsOpen) return
+          // An open menu panel takes the first Escape; the next one closes Settings.
+          if (wrap.current?.querySelector(MENU_PANELS)) return
+          onSettingsOpen(false)
+          settingsButton.current?.focus()
+        }}
+        onBlur={(e) => {
+          // Tab moved the focus out of Settings: close it, so it never sits over a control.
+          if (settingsOpen && e.relatedTarget instanceof Node && !wrap.current?.contains(e.relatedTarget)) onSettingsOpen(false)
+        }}
+      >
+        <button
+          type="button"
+          ref={settingsButton}
+          className={settingsOpen ? `${styles.iconButton} ${styles.iconButtonOn}` : styles.iconButton}
+          aria-label="Settings"
+          title="Settings"
+          aria-expanded={settingsOpen}
+          aria-controls={SETTINGS_ID}
+          onClick={() => onSettingsOpen(!settingsOpen)}
+        >
+          <Icon name="settings" size={20} />
+        </button>
+        <div id={SETTINGS_ID} ref={panel} role="group" aria-label="Settings" hidden={!settingsOpen} className={styles.settingsPanel}>
+          <label className={styles.stepUp} title="Clean run: 9 in 10 notes right and no wrong keys (in Play along, 7 in 10 on time too).">
+            <input
+              type="checkbox"
+              checked={tempo.auto}
+              onChange={(e) => onKeepTempo({ percent: tempo.percent, auto: e.target.checked })}
+            />
+            Speed up after 2 clean runs
+          </label>
+          {children}
+          <div id={MENUS_ID} className={styles.settingsMenus}>
+            <HandsMenu buttonRef={handsButtonRef} hands={hands} onChange={onHands} belowId={MENUS_ID} noNotesFor={noNotesFor} handHints={handHints} />
+            <LoopMenu buttonRef={loopButtonRef} loop={loop} barCount={barCount} onChange={onLoop} belowId={MENUS_ID} />
+            <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} belowId={MENUS_ID} handHints={handHints} />
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

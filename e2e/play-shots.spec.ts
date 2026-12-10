@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { launch, connectFakePiano, pinFullSpeed, pressKeys, releaseKeys, pitchesOf } from './helpers'
+import { launch, connectFakePiano, pinFullSpeed, pressKeys, releaseKeys, pitchesOf, openSettings } from './helpers'
 
 // Screenshots only (SLIPS_SHOTS=dir): a Learn run with 2 wrong keys and a Play along run with poor timing, each with its
 // result card (Falling notes) or result row (Notes + sheet) and its buttons visible, at 1024x640 and 1280x800 in light
@@ -19,6 +19,7 @@ test('Slips screenshots: result card and row with Loop bars at two window sizes,
     await pinFullSpeed(window)
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
+    await openSettings(window)
     await window.getByRole('button', { name: /^Hands: / }).click()
     await window.getByRole('radio', { name: 'Right hand' }).click()
     await window.keyboard.press('Escape')
@@ -43,7 +44,7 @@ test('Slips screenshots: result card and row with Loop bars at two window sizes,
     // Learn with 2 wrong keys (the top C and the B below it) at the same stop, so one bar has 2 slips and the card names it, then the right keys.
     const learnRun = async (): Promise<void> => {
       await window.getByRole('button', { name: 'Restart song', exact: true }).click()
-      await window.getByRole('button', { name: 'Learn', exact: true }).click()
+      await window.getByRole('radio', { name: 'Learn', exact: true }).click()
       for (let stop = 0; stop < 40 && (await finishedLine.count()) === 0; stop++) {
         await expect.poll(async () => (await finishedLine.count()) > 0 || (await waitLine.count()) > 0, { timeout: 30_000 }).toBe(true)
         if ((await waitLine.count()) === 0) break
@@ -66,7 +67,7 @@ test('Slips screenshots: result card and row with Loop bars at two window sizes,
     // Play along with every key about 0.2 s after its note starts: inside the hit window, outside the on-time one.
     const lateRun = async (): Promise<void> => {
       await window.getByRole('button', { name: 'Restart song', exact: true }).click()
-      await window.getByRole('button', { name: 'Play along', exact: true }).click()
+      await window.getByRole('radio', { name: 'Play along', exact: true }).click()
       // The tune repeats a pitch later on but never twice in a row, so "not the last key" finds the next note.
       let last = -1
       for (let i = 0; i < 8; i++) {

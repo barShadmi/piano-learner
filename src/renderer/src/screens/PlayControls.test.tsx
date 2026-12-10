@@ -9,9 +9,11 @@ import PlayControls from './PlayControls'
 let root: Root
 let host: HTMLElement
 let speeds: number[]
+let opened: boolean[]
 
 beforeEach(async () => {
   speeds = []
+  opened = []
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -30,6 +32,8 @@ beforeEach(async () => {
         measures={[]}
         onFinger={() => undefined}
         onResetBar={() => undefined}
+        settingsOpen={false}
+        onSettingsOpen={(open) => opened.push(open)}
       />
     )
   })
@@ -82,5 +86,24 @@ describe('the step-up box', () => {
   it('says in its title what a clean run is, with the Play along timing', () => {
     const label = host.querySelector('label')!
     expect(label.getAttribute('title')).toBe('Clean run: 9 in 10 notes right and no wrong keys (in Play along, 7 in 10 on time too).')
+  })
+})
+
+describe('the Settings button', () => {
+  it('has a name, says it is closed and what it controls, and asks to open the panel', async () => {
+    const button = host.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(button.getAttribute('aria-controls')).toBe('play-settings-panel')
+    await act(async () => button.click())
+    expect(opened).toEqual([true])
+  })
+
+  it('keeps the panel in the page but hidden while it is closed, with the step-up box and the three menus in it', () => {
+    const panel = host.querySelector<HTMLElement>('#play-settings-panel')!
+    expect(panel.hidden).toBe(true)
+    expect(panel.querySelector('input[type="checkbox"]')).not.toBeNull()
+    for (const name of [/^Hands/, /^Loop/, /^Fingers/]) {
+      expect([...panel.querySelectorAll('button')].some((b) => name.test(b.textContent ?? ''))).toBe(true)
+    }
   })
 })
