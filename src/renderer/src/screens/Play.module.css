@@ -116,6 +116,12 @@
 
 .segment {
   box-sizing: border-box;
+  /* A column with the bold copy of the label (::after, no height) under the label: the part is as wide when lit as when not,
+     so lighting a mode never moves the toolbar (the title column keeps its width and the subtitle does not wrap). */
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   min-width: 44px;
   padding: 0 var(--space-3);
@@ -132,6 +138,18 @@
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 700;
+}
+
+.segment::after {
+  content: attr(data-label);
+  /* No alternative text: the copy is never read out (the button's name stays its label). */
+  content: attr(data-label) / '';
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 700;
+  pointer-events: none;
+  user-select: none;
 }
 
 /* Plain icon buttons (Pause, Restart song, Settings): 44 px, no frame until hovered. */

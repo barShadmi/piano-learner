@@ -55,6 +55,7 @@ export default function SongStrip({
             role="radio"
             aria-checked={mode.checked}
             aria-describedby={mode.describedBy}
+            data-label={mode.label}
             title={mode.title}
             className={mode.checked ? `${styles.segment} ${styles.segmentOn}` : styles.segment}
             onClick={mode.onClick}
