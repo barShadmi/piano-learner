@@ -319,7 +319,10 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
         ) : null}
       </SongStrip>
       <div className={styles.hintLine}>
-        <p className={styles.hint}>
+        <p
+          className={handsShown && handsFollow ? `${styles.hint} ${styles.hintOneLine}` : styles.hint}
+          title={handsShown && handsFollow ? HANDS_SENTENCE : undefined}
+        >
           <span id="play-hint-listen">Listen: hear the song.</span>{' '}
           <span id="play-hint-play-along">Play along: you play the song yourself.</span>{' '}
           <span id="play-hint-learn">Learn: waits for you.</span>

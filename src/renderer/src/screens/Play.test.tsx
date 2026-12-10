@@ -4,6 +4,8 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type { MidiEvent } from '../../../shared/audio'
 import { noteName } from '../../../shared/noteName'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
@@ -2494,5 +2496,20 @@ describe('Play: the hands over the keyboard', () => {
     await run(100)
     expect(handsHint()).toBeUndefined()
     expect(toggle().getAttribute('aria-describedby')).toBeTruthy()
+  })
+
+  it('keeps the hint on one line, cut with an ellipsis, so the hands sentence never adds a row', async () => {
+    await showPlay()
+    await click(buttonNamed(/^Learn$/))
+    await run(100)
+    const p = host.querySelector('#play-hint-hands')!.closest('p')!
+    expect(p.className).toContain('hintOneLine')
+    expect(p.title).toContain(HANDS_SENTENCE)
+    const css = readFileSync(resolve(__dirname, 'Play.module.css'), 'utf8')
+    const rule = /\.hintOneLine\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(rule).toMatch(/white-space:\s*nowrap/)
+    expect(rule).toMatch(/overflow:\s*hidden/)
+    expect(rule).toMatch(/text-overflow:\s*ellipsis/)
+    expect(rule).toMatch(/min-width:\s*0/)
   })
 })
