@@ -175,3 +175,9 @@
   align-items: center;
   gap: var(--space-3);
 }
+
+/* The containers a screen's ScreenTitle and ScreenTools draw into: they add no box of their own. */
+.slotTitle,
+.slotTools {
+  display: contents;
+}

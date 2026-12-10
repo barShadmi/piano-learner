@@ -10,7 +10,9 @@ import MiniStaff from '../lessons/MiniStaff'
 import { markDone } from '../lessons/progress'
 import { useKeysPlayed } from '../lessons/useKeysPlayed'
 import a11yStyles from '../styles/a11y.module.css'
+import ScreenBar from './ScreenBar'
 import styles from './Lesson.module.css'
+import page from '../styles/page.module.css'
 
 // Said once per lesson, where the first key names appear.
 const OCTAVE_NOTE =
@@ -76,6 +78,8 @@ function steadyRun(play: NonNullable<LessonStep['play']>, played: number[], time
   return 'steady'
 }
 
+const BACK = { href: '#/lessons', label: 'Back to lessons' }
+
 export default function Lesson({ lessonId }: { lessonId: string }) {
   const lesson = lessonById(lessonId)
   const [stepIndex, setStepIndex] = useState(0)
@@ -110,11 +114,17 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
   if (!lesson) {
     return (
       <main className={styles.screen}>
-        <h1 className={styles.title}>Lesson</h1>
-        <p className={styles.note}>This lesson could not be found.</p>
-        <a href="#/lessons" className="button">
-          All lessons
-        </a>
+        <ScreenBar back={BACK} title="Lesson" />
+        <div className={styles.content}>
+          <div className={styles.panel}>
+            <p className={styles.note}>This lesson could not be found.</p>
+            <div className={styles.actions}>
+              <a href="#/lessons" className="button">
+                All lessons
+              </a>
+            </div>
+          </div>
+        </div>
       </main>
     )
   }
@@ -141,28 +151,32 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
   if (finished) {
     return (
       <main className={styles.screen} data-lesson={lesson.id}>
-        <h1 className={styles.title}>{lesson.title}</h1>
-        <div className={styles.panel}>
-          <h2 className={styles.stepTitle} tabIndex={-1} ref={heading}>
-            <span aria-hidden="true" className={styles.check}>
-              ✓
-            </span>
-            Lesson done
-          </h2>
-          <p className={styles.text}>You finished “{lesson.title}”.</p>
-          <div className={styles.actions}>
-            {next ? (
-              <a href={`#/lessons/${next}`} className="button">
-                Next lesson
+        <ScreenBar back={BACK} title={lesson.title} />
+        <div className={styles.content}>
+          <div className={styles.panel}>
+            <div className={styles.doneBody}>
+              <h2 className={styles.stepTitle} tabIndex={-1} ref={heading}>
+                <span aria-hidden="true" className={styles.check}>
+                  ✓
+                </span>
+                Lesson done
+              </h2>
+              <p className={styles.text}>You finished “{lesson.title}”.</p>
+            </div>
+            <div className={styles.actions}>
+              {next ? (
+                <a href={`#/lessons/${next}`} className="button">
+                  Next lesson
+                </a>
+              ) : lesson.practice ? (
+                <a href={lesson.practice.href} className="button">
+                  {lesson.practice.label}
+                </a>
+              ) : null}
+              <a href="#/lessons" className={next || lesson.practice ? `button button-secondary ${page.soft}` : 'button'}>
+                All lessons
               </a>
-            ) : lesson.practice ? (
-              <a href={lesson.practice.href} className="button">
-                {lesson.practice.label}
-              </a>
-            ) : null}
-            <a href="#/lessons" className={next || lesson.practice ? 'button button-secondary' : 'button'}>
-              All lessons
-            </a>
+            </div>
           </div>
         </div>
       </main>
@@ -190,102 +204,96 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
 
   return (
     <main className={styles.screen} data-lesson={lesson.id}>
-      <div className={styles.header}>
-        <h1 className={styles.title}>{lesson.title}</h1>
-        <a href="#/lessons" className="button button-secondary">
-          Back to lessons
-        </a>
-      </div>
-      <div className={styles.panel}>
-        <div className={styles.body} data-whole={step.wholeKeyboard || !hasVisual ? 'true' : undefined}>
-          <div className={styles.info}>
-            <p className={styles.counter}>
-              Step {stepIndex + 1} of {lesson.steps.length}
-            </p>
-            <h2 className={styles.stepTitle} tabIndex={-1} ref={heading}>
-              <SpokenText {...sharpSaid(step.title)} />
-            </h2>
-            {step.text.map((line) => (
-              <p key={line} className={styles.text}>
-                <SpokenText {...sharpSaid(line)} />
-              </p>
-            ))}
-            {litNames ? (
-              <p className={styles.litKeys}>
-                {step.play ? 'Keys to play' : 'Keys shown'}:{' '}
-                {litNames.map((name, i) => (
-                  <Fragment key={name.shown}>
-                    {i > 0 ? ', ' : null}
-                    <SpokenText {...name} />
-                  </Fragment>
-                ))}
-              </p>
-            ) : null}
-            {litNames && firstKeyStep === stepIndex ? <p className={styles.note}>{OCTAVE_NOTE}</p> : null}
-            {fingers.length > 0 ? (
-              <ul className={styles.fingers} aria-label={`Fingers, ${hand} hand`}>
-                {fingers.map((line) => (
-                  <li key={line.shown}>
-                    <SpokenText {...line} />
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {step.play && match ? (
-              <div className={styles.play}>
-                <p className={styles.playTitle}>Play it on your piano</p>
-                <p className={styles.progress} role="status">
-                  {match.done ? (
-                    <span aria-hidden="true" className={styles.check}>
-                      ✓
-                    </span>
-                  ) : null}
-                  {match.progress} of {match.total} played
-                  {hint ? (
-                    <span className={styles.hint}>
-                      {' '}
-                      <SpokenText {...sharpSaid(hint)} />
-                    </span>
-                  ) : null}
+      <ScreenBar back={BACK} title={lesson.title} subtitle={`Step ${stepIndex + 1} of ${lesson.steps.length}`} />
+      <div className={styles.content}>
+        <div className={styles.panel}>
+          <div className={styles.body} data-whole={step.wholeKeyboard || !hasVisual ? 'true' : undefined}>
+            <div className={styles.info}>
+              <h2 className={styles.stepTitle} tabIndex={-1} ref={heading}>
+                <SpokenText {...sharpSaid(step.title)} />
+              </h2>
+              {step.text.map((line) => (
+                <p key={line} className={styles.text}>
+                  <SpokenText {...sharpSaid(line)} />
                 </p>
-                {piano === 'missing' ? (
-                  <p className={styles.note}>Connect your piano to try this. You can skip the step.</p>
+              ))}
+              {litNames ? (
+                <p className={styles.litKeys}>
+                  {step.play ? 'Keys to play' : 'Keys shown'}:{' '}
+                  {litNames.map((name, i) => (
+                    <Fragment key={name.shown}>
+                      {i > 0 ? ', ' : null}
+                      <SpokenText {...name} />
+                    </Fragment>
+                  ))}
+                </p>
+              ) : null}
+              {litNames && firstKeyStep === stepIndex ? <p className={styles.note}>{OCTAVE_NOTE}</p> : null}
+              {fingers.length > 0 ? (
+                <ul className={styles.fingers} aria-label={`Fingers, ${hand} hand`}>
+                  {fingers.map((line) => (
+                    <li key={line.shown}>
+                      <SpokenText {...line} />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {step.play && match ? (
+                <div className={styles.play}>
+                  <p className={styles.playTitle}>Play it on your piano</p>
+                  <p className={styles.progress} role="status">
+                    {match.done ? (
+                      <span aria-hidden="true" className={styles.check}>
+                        ✓
+                      </span>
+                    ) : null}
+                    {match.progress} of {match.total} played
+                    {hint ? (
+                      <span className={styles.hint}>
+                        {' '}
+                        <SpokenText {...sharpSaid(hint)} />
+                      </span>
+                    ) : null}
+                  </p>
+                  {piano === 'missing' ? (
+                    <p className={styles.note}>Connect your piano to try this. You can skip the step.</p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+            {hasVisual ? (
+              <div className={styles.visual}>
+                {step.staff ? <MiniStaff key={step.id} notes={step.staff.notes} letters={step.staff.letters} keyFifths={step.staff.keyFifths} /> : null}
+                {hasKeyboard ? (
+                  <Keyboard
+                    lit={lit}
+                    fingers={keyFingers}
+                    range={step.wholeKeyboard ? undefined : rangeAround(step.show?.notes ?? [60])}
+                    align="start"
+                  />
                 ) : null}
               </div>
             ) : null}
           </div>
-          {hasVisual ? (
-            <div className={styles.visual}>
-              {step.staff ? <MiniStaff key={step.id} notes={step.staff.notes} letters={step.staff.letters} keyFifths={step.staff.keyFifths} /> : null}
-              {hasKeyboard ? (
-                <Keyboard
-                  lit={lit}
-                  fingers={keyFingers}
-                  range={step.wholeKeyboard ? undefined : rangeAround(step.show?.notes ?? [60])}
-                  align="start"
-                />
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className="button button-secondary"
-            disabled={stepIndex === 0}
-            aria-disabled={stepIndex === 0}
-            onClick={() => goTo(stepIndex - 1)}
-          >
-            Back
-          </button>
-          {step.play && !canGoOn ? (
-            <button type="button" className="button button-secondary" onClick={goOn}>
-              Skip this step
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={`button button-secondary ${page.soft}`}
+              disabled={stepIndex === 0}
+              aria-disabled={stepIndex === 0}
+              onClick={() => goTo(stepIndex - 1)}
+            >
+              Back
             </button>
-          ) : null}
-          <button type="button" className="button" disabled={!canGoOn} aria-disabled={!canGoOn} onClick={goOn}>
-            {isLast ? 'Finish lesson' : 'Next'}
-          </button>
+            {step.play && !canGoOn ? (
+              <button type="button" className={`button button-secondary ${page.soft}`} onClick={goOn}>
+                Skip this step
+              </button>
+            ) : null}
+            <button type="button" className="button" disabled={!canGoOn} aria-disabled={!canGoOn} onClick={goOn}>
+              {isLast ? 'Finish lesson' : 'Next'}
+            </button>
+          </div>
         </div>
       </div>
     </main>

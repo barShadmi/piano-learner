@@ -8,8 +8,10 @@ import { loadFingers } from '../../../shared/fingers'
 import { buildReplay, MARK_GLYPH, MARK_WORDS, OLD_RUN_WORDS, summaryWords, type Mark } from '../../../shared/replay'
 import { validateSong, type Song } from '../../../shared/song'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
+import ScreenBar from './ScreenBar'
 import ReplayLane, { type ReplayTime } from './ReplayLane'
 import { clockText, jumpTimeFor, keyStepFor, movedText, pitchSpan, runLine, sliderText } from './replayView'
+import page from '../styles/page.module.css'
 import a11yStyles from '../styles/a11y.module.css'
 import styles from './Replay.module.css'
 
@@ -77,23 +79,24 @@ export default function Replay({ runId }: { runId: number | undefined }) {
           : (moved ?? '')
   return (
     <main className={styles.screen}>
-      <div className={styles.titleLine}>
-        <h1 className={styles.title}>{title}</h1>
-        <div className={styles.actions}>
-          <a href="#/" className={`button button-secondary ${styles.back}`}>
+      <ScreenBar back={{ href: '#/', label: 'Back to your songs' }} title={title}>
+        {loaded.kind === 'ready' ? (
+          <a href={playHref(loaded.run.songId)} className="button">
+            Practise this song
+          </a>
+        ) : null}
+      </ScreenBar>
+      <div className={styles.content}>
+        <p className={showing ? a11yStyles.visuallyHidden : styles.status} role="status">
+          {status}
+        </p>
+        {loaded.kind === 'problem' ? (
+          <a href="#/" className={page.textLink}>
             Back to your songs
           </a>
-          {loaded.kind === 'ready' ? (
-            <a href={playHref(loaded.run.songId)} className={`button ${styles.back}`}>
-              Practise this song
-            </a>
-          ) : null}
-        </div>
+        ) : null}
+        {loaded.kind === 'ready' ? <ReplayRun run={loaded.run} song={loaded.song} onMoved={setMoved} /> : null}
       </div>
-      <p className={showing ? a11yStyles.visuallyHidden : styles.status} role="status">
-        {status}
-      </p>
-      {loaded.kind === 'ready' ? <ReplayRun run={loaded.run} song={loaded.song} onMoved={setMoved} /> : null}
     </main>
   )
 }
@@ -118,7 +121,7 @@ const MarkList = memo(function MarkList({ marks, total, onJump }: { marks: reado
     <ul className={styles.markList} data-mark-list="">
       {marks.map((mark, i) => (
         <li key={`${mark.kind}-${mark.noteId ?? i}-${mark.atS}`}>
-          <button type="button" className={`button button-secondary ${styles.markButton}`} onClick={() => onJump(jumpTimeFor(mark.atS, total))}>
+          <button type="button" className={styles.markButton} onClick={() => onJump(jumpTimeFor(mark.atS, total))}>
             <span className={styles.markTime}>{clockText(mark.atS)}</span>
             <Shape kind={mark.kind} />
             <span className={styles.markKind}>{MARK_WORDS[mark.kind]}</span>
@@ -229,7 +232,7 @@ function ReplayRun({ run, song, onMoved }: { run: HistoryRunDetail; song: Song; 
               <button
                 key={value}
                 type="button"
-                className={`button button-secondary ${styles.control} ${speed === value ? styles.speedOn : ''}`}
+                className={`${styles.segment} ${speed === value ? styles.speedOn : ''}`}
                 aria-pressed={speed === value}
                 onClick={() => setSpeed(value)}
               >

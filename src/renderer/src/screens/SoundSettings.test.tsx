@@ -72,6 +72,18 @@ async function pickBuffer(frames: number) {
 }
 
 describe('SoundSettings volume', () => {
+  it('shows On or Off in words next to the speakers switch, without changing its name', async () => {
+    await show()
+    await act(async () => {})
+    const box = host.querySelector<HTMLInputElement>('input[type="checkbox"]') as HTMLInputElement
+    const label = host.querySelector(`label[for="${box.id}"]`) as HTMLElement
+    const word = (box.parentElement as HTMLElement).querySelector('[data-switch-word]') as HTMLElement
+    expect(word.textContent).toBe('Off')
+    expect(word.getAttribute('aria-hidden')).toBe('true')
+    // The word is hidden from assistive tech, so the name stays the label text only.
+    expect(label.textContent).toBe("Let the piano's own speakers play too")
+  })
+
   it('keeps the slider where it is when a save reply arrives during a volume move', async () => {
     await show()
     await pickBuffer(256)

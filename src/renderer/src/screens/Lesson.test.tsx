@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -135,7 +134,15 @@ describe('the lessons list', () => {
     expect(start.className).not.toContain('button-secondary')
     expect(again.className).toContain('button-secondary')
     expect(start.getAttribute('href')).toBe('#/lessons/finger-numbers')
-    expect(host.querySelector('a[href="#/"]')).not.toBeNull()
+    // The sidebar has the way back to the songs, so the list has no second link of its own.
+    expect(host.querySelector('a[href="#/"]')).toBeNull()
+  })
+
+  it('has the one h1, and one h2 per lesson', async () => {
+    await show(<Lessons />)
+    expect(host.querySelectorAll('h1')).toHaveLength(1)
+    expect(host.querySelector('h1')?.textContent).toBe('Beginner lessons')
+    expect(host.querySelectorAll('h2')).toHaveLength(6)
   })
 
   it('has no Done label for a new user and fills the first Start', async () => {
@@ -145,22 +152,6 @@ describe('the lessons list', () => {
     expect(links.filter((a) => !a.className.includes('button-secondary'))).toHaveLength(1)
     expect(links[0].className).not.toContain('button-secondary')
     expect(host.textContent).not.toContain('Done')
-  })
-})
-
-describe('the lessons list layout', () => {
-  it('measures the panel with its border and padding inside, so the Back link lines up with it', () => {
-    const css = readFileSync('src/renderer/src/screens/Lessons.module.css', 'utf8')
-    const panel = /\n\n\.panel \{([^}]*)\}/.exec(css)?.[1] ?? ''
-    expect(panel).toContain('box-sizing: border-box')
-  })
-})
-
-describe('the lessons list header', () => {
-  it('runs the full width like the lesson page, and only the list panel is limited in width', () => {
-    const css = readFileSync('src/renderer/src/screens/Lessons.module.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-    const limited = [...css.matchAll(/([^{}]+)\{([^}]*max-width[^}]*)\}/g)].map((m) => m[1].trim())
-    expect(limited).toEqual(['.panel'])
   })
 })
 
@@ -174,6 +165,28 @@ describe('a lesson', () => {
     expect(host.querySelector('[role="status"]')).toBeNull()
     expect(isBlocked(button('Next'))).toBe(false)
     expect(isBlocked(button('Back'))).toBe(true)
+  })
+
+  it('has a toolbar with a back arrow to the lessons, the lesson title as the one h1 and the step counter under it', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    const header = host.querySelector('main > header') as HTMLElement
+    expect(header.querySelector('h1')?.textContent).toBe('Middle C')
+    expect(host.querySelectorAll('h1')).toHaveLength(1)
+    const back = header.querySelector('a') as HTMLAnchorElement
+    expect(back.getAttribute('href')).toBe('#/lessons')
+    expect(back.textContent).toBe('Back to lessons')
+    expect(header.textContent).toContain('Step 2 of 4')
+    expect(host.textContent?.split('Step 2 of 4')).toHaveLength(2)
+  })
+
+  it('keeps the toolbar on the finished screen, with the lesson title as its h1', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    for (const name of ['Next', 'Next', 'Skip this step', 'Finish lesson']) await click(name)
+    const header = host.querySelector('main > header') as HTMLElement
+    expect(header.querySelector('h1')?.textContent).toBe('Middle C')
+    expect(header.querySelector('a')?.getAttribute('href')).toBe('#/lessons')
+    expect(host.querySelector('h2')?.textContent).toContain('Lesson done')
   })
 
   it('shows the step heading, the counter, the text and the lit key', async () => {

@@ -3,6 +3,8 @@ import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import type { ProgressData } from '../../../shared/history'
 import { GONE_SONG_TITLE, perSong, weekSummary, type SetupDay, type SetupProgress, type SongProgress } from '../../../shared/progress'
 import type { SongSummary } from '../../../shared/songs'
+import { ScreenTitle } from '../ShellSlots'
+import page from '../styles/page.module.css'
 import styles from './Progress.module.css'
 
 // The chart's own drawing space. The picture scales to the card's width.
@@ -171,8 +173,10 @@ function Setup({ songTitle, setup }: { songTitle: string; setup: SetupProgress }
 function Card({ song }: { song: SongProgress }) {
   return (
     <li className={styles.card}>
-      <h2 className={styles.songTitle}>{song.title}</h2>
-      <p className={styles.first}>{`First practised ${dayLabel(song.firstDay)}.`}</p>
+      <div className={styles.cardHead}>
+        <h2 className={styles.songTitle}>{song.title}</h2>
+        <p className={styles.first}>{`First practised ${dayLabel(song.firstDay)}.`}</p>
+      </div>
       <div className={styles.setups}>
         {song.setups.map((setup) => (
           <Setup key={`${setup.mode}/${setup.hands}`} songTitle={song.title} setup={setup} />
@@ -244,16 +248,16 @@ export default function Progress() {
             : weekText(week)
 
   return (
-    <main className={styles.screen}>
-      <div className={styles.header}>
-        <h1 className={styles.title}>Your progress</h1>
-        <a href="#/" className="button button-secondary">
-          Back to your songs
-        </a>
-      </div>
+    <main className={`${page.page} ${styles.wrap}`}>
+      <ScreenTitle>Your progress</ScreenTitle>
       <p className={styles.week} role="status">
         {status}
       </p>
+      {loaded !== undefined && problem === undefined && cards.length === 0 ? (
+        <a href="#/" className={page.textLink}>
+          Back to your songs
+        </a>
+      ) : null}
       {problem !== undefined ? (
         <button type="button" className="button" onClick={tryAgain}>
           Try again

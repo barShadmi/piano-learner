@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AudioState, MidiEvent, MidiStatusReply } from '../../../shared/audio'
-import styles from './Sound.module.css'
+import { ScreenTitle } from '../ShellSlots'
+import page from '../styles/page.module.css'
 import SoundSettings from './SoundSettings'
 import UpdatesBox from './UpdatesBox'
 import {
@@ -153,153 +154,170 @@ export default function Sound() {
   const localLine = localControlLine(piano)
   const help = pianoHelp(piano)
 
-  return (
-    <main className={styles.screen}>
-      <div className={styles.header}>
-        <h1 className={styles.title} id="sound-title">
-          Sound
-        </h1>
-        <a href="#/" className="button button-secondary">
-          Back to your songs
-        </a>
-      </div>
+  const badgeClass = (extra = ''): string => `${page.badge} ${extra}`
 
-      <section className={styles.panel} aria-labelledby="status-title">
-        <h2 className={styles.sectionTitle} id="status-title">
+  return (
+    <main className={`${page.page} ${page.narrow}`}>
+      <ScreenTitle id="sound-title">Sound</ScreenTitle>
+
+      <section className={page.section} aria-labelledby="status-title">
+        <h2 className={page.sectionTitle} id="status-title">
           Sound status
         </h2>
-        <p className={`${styles.badge} ${styles[state.phase]}`}>
-          <span aria-hidden="true" className={styles.glyph}>
-            {badge[state.phase].glyph}
-          </span>
-          {badge[state.phase].label}
-        </p>
-        <p className={styles.statusLine} role="status">
-          {statusLine(state)}
-        </p>
-
-        {state.phase === 'on' && result?.fallbackReason ? (
-          <>
-            <p className={styles.note}>{fallbackLine(result.backend)}</p>
-            <p className={styles.reason}>
-              <strong>Reason:</strong> {result.fallbackReason}
+        <div className={page.group}>
+          <div className={page.row}>
+            <p className={`${page.big} ${page.rowText}`} role="status">
+              {statusLine(state)}
             </p>
-            <button type="button" className="button" onClick={startSound}>
-              Try again
-            </button>
-          </>
-        ) : null}
-
-        {state.phase === 'failed' ? (
-          <>
-            <p className={styles.reason}>
-              <strong>Reason:</strong> {state.error ?? 'No reason was given.'}
+            <p className={badgeClass(state.phase === 'on' ? page.badgeOn : state.phase === 'failed' ? page.badgeFailed : '')}>
+              <span aria-hidden="true" className={page.glyph}>
+                {badge[state.phase].glyph}
+              </span>
+              {badge[state.phase].label}
             </p>
-            <p className={styles.note}>
-              Check that your headphones or speakers are plugged in and not used by another app.
-            </p>
-            <button type="button" className="button" onClick={startSound}>
-              Try again
-            </button>
-          </>
-        ) : null}
+          </div>
 
-        {state.phase === 'off' ? (
-          <button type="button" className="button" onClick={startSound}>
-            Start sound
-          </button>
-        ) : null}
+          {state.phase === 'on' && result?.fallbackReason ? (
+            <div className={`${page.row} ${page.stack}`}>
+              <p className={page.note}>{fallbackLine(result.backend)}</p>
+              <p className={page.reason}>
+                <strong>Reason:</strong> {result.fallbackReason}
+              </p>
+              <button type="button" className="button" onClick={startSound}>
+                Try again
+              </button>
+            </div>
+          ) : null}
+
+          {state.phase === 'failed' ? (
+            <div className={`${page.row} ${page.stack}`}>
+              <p className={page.reason}>
+                <strong>Reason:</strong> {state.error ?? 'No reason was given.'}
+              </p>
+              <p className={page.note}>Check that your headphones or speakers are plugged in and not used by another app.</p>
+              <button type="button" className="button" onClick={startSound}>
+                Try again
+              </button>
+            </div>
+          ) : null}
+
+          {state.phase === 'off' ? (
+            <div className={`${page.row} ${page.stack}`}>
+              <button type="button" className="button" onClick={startSound}>
+                Start sound
+              </button>
+            </div>
+          ) : null}
+        </div>
       </section>
 
       <SoundSettings settingsNote={state.settingsNote} onState={setState} />
 
       <UpdatesBox />
 
-      <section className={styles.panel} aria-labelledby="piano-title">
-        <h2 className={styles.sectionTitle} id="piano-title">
+      <section className={page.section} aria-labelledby="piano-title">
+        <h2 className={page.sectionTitle} id="piano-title">
           Piano
         </h2>
-        <p className={`${styles.badge} ${connected ? styles.on : ''}`}>
-          <span aria-hidden="true" className={styles.glyph}>
-            {pianoGlyph}
-          </span>
-          {pianoBadge}
-        </p>
-        <p className={styles.statusLine} role="status">
-          {pianoLine(piano, true)}
-        </p>
-        {help ? <p className={styles.note}>{help}</p> : null}
-        {localLine ? (
-          <>
-            <p className={styles.note}>{localLine}</p>
-            <p className={styles.note}>{LOCAL_CONTROL_TIP}</p>
-          </>
-        ) : null}
-        {problem ? <p className={styles.reason}>Piano problem: {problem}</p> : null}
-        <p className={styles.note}>{lastKeyLine(lastKey)}</p>
-        <button type="button" className="button" onClick={reconnectPiano}>
-          Reconnect piano
-        </button>
+        <div className={page.group}>
+          <div className={page.row}>
+            <p className={`${page.big} ${page.rowText}`} role="status">
+              {pianoLine(piano, true)}
+            </p>
+            <p className={badgeClass(connected ? page.badgeOn : '')}>
+              <span aria-hidden="true" className={page.glyph}>
+                {pianoGlyph}
+              </span>
+              {pianoBadge}
+            </p>
+          </div>
+          <div className={`${page.row} ${page.stack}`}>
+            {help ? <p className={page.note}>{help}</p> : null}
+            {localLine ? (
+              <>
+                <p className={page.note}>{localLine}</p>
+                <p className={page.note}>{LOCAL_CONTROL_TIP}</p>
+              </>
+            ) : null}
+            {problem ? <p className={page.reason}>Piano problem: {problem}</p> : null}
+            <p className={page.note}>{lastKeyLine(lastKey)}</p>
+            <button type="button" className={`button button-secondary ${page.soft}`} onClick={reconnectPiano}>
+              Reconnect piano
+            </button>
+          </div>
+        </div>
       </section>
 
-      <section className={styles.panel} aria-labelledby="piano-sound-title">
-        <h2 className={styles.sectionTitle} id="piano-sound-title">
+      <section className={page.section} aria-labelledby="piano-sound-title">
+        <h2 className={page.sectionTitle} id="piano-sound-title">
           Piano sound
         </h2>
-        <p
-          className={`${styles.badge} ${pianoSound === 'ready' ? styles.on : ''} ${pianoSound === 'failed' ? styles.failed : ''}`}
-        >
-          <span aria-hidden="true" className={styles.glyph}>
-            {pianoSoundBadge[pianoSound].glyph}
-          </span>
-          {pianoSoundBadge[pianoSound].label}
-        </p>
-        <p className={styles.statusLine} role="status">
-          {pianoSoundLine(pianoSound, state.phase === 'on')}
-        </p>
-        {pianoSound === 'failed' ? (
-          <p className={styles.reason}>
-            <strong>Reason:</strong> {state.pianoError ?? 'No reason was given.'}
-          </p>
-        ) : null}
-        <p className={styles.note}>{PIANO_SOUND_CREDIT}</p>
+        <div className={page.group}>
+          <div className={page.row}>
+            <p className={`${page.big} ${page.rowText}`} role="status">
+              {pianoSoundLine(pianoSound, state.phase === 'on')}
+            </p>
+            <p className={badgeClass(pianoSound === 'ready' ? page.badgeOn : pianoSound === 'failed' ? page.badgeFailed : '')}>
+              <span aria-hidden="true" className={page.glyph}>
+                {pianoSoundBadge[pianoSound].glyph}
+              </span>
+              {pianoSoundBadge[pianoSound].label}
+            </p>
+          </div>
+          <div className={`${page.row} ${page.stack}`}>
+            {pianoSound === 'failed' ? (
+              <p className={page.reason}>
+                <strong>Reason:</strong> {state.pianoError ?? 'No reason was given.'}
+              </p>
+            ) : null}
+            <p className={page.note}>{PIANO_SOUND_CREDIT}</p>
+          </div>
+        </div>
       </section>
 
-      <section className={styles.panel} aria-labelledby="test-title">
-        <h2 className={styles.sectionTitle} id="test-title">
+      <section className={page.section} aria-labelledby="test-title">
+        <h2 className={page.sectionTitle} id="test-title">
           Test your sound
         </h2>
-        <p className={styles.note}>
-          Put on your headphones and turn the volume down a little, then press the button. You
-          should hear a short beep.
-        </p>
-        <button
-          type="button"
-          className="button"
-          aria-disabled={canPlay ? undefined : 'true'}
-          aria-describedby={canPlay ? undefined : 'test-hint'}
-          onClick={playBeep}
-        >
-          Play test sound
-        </button>
-        {canPlay ? null : (
-          <p className={styles.note} id="test-hint">
-            Turn sound on first. Use Try again or Start sound above.
-          </p>
-        )}
-        <p className={styles.note} role="status">
-          {beep}
-        </p>
+        <div className={page.group}>
+          <div className={`${page.row} ${page.stack}`}>
+            <p className={page.note}>
+              Put on your headphones and turn the volume down a little, then press the button. You
+              should hear a short beep.
+            </p>
+            <button
+              type="button"
+              className="button"
+              aria-disabled={canPlay ? undefined : 'true'}
+              aria-describedby={canPlay ? undefined : 'test-hint'}
+              onClick={playBeep}
+            >
+              Play test sound
+            </button>
+            {canPlay ? null : (
+              <p className={page.note} id="test-hint">
+                Turn sound on first. Use Try again or Start sound above.
+              </p>
+            )}
+            <p className={page.note} role="status">
+              {beep}
+            </p>
+          </div>
+        </div>
       </section>
 
-      <section className={styles.panel} aria-labelledby="delay-title">
-        <h2 className={styles.sectionTitle} id="delay-title">
+      <section className={page.section} aria-labelledby="delay-title">
+        <h2 className={page.sectionTitle} id="delay-title">
           Delay
         </h2>
-        <p className={styles.note}>See how long a key takes to sound on this PC.</p>
-        <a href="#/latency" className="button">
-          Test the delay
-        </a>
+        <div className={page.group}>
+          <div className={page.row}>
+            <p className={`${page.note} ${page.rowText}`}>See how long a key takes to sound on this PC.</p>
+            <a href="#/latency" className={`button button-secondary ${page.soft}`}>
+              Test the delay
+            </a>
+          </div>
+        </div>
       </section>
     </main>
   )

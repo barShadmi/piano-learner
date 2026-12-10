@@ -16,6 +16,8 @@ import {
   type LatencyReply,
   type LatencySummary
 } from '../../../shared/latency'
+import { ScreenTitle, ScreenTools } from '../ShellSlots'
+import page from '../styles/page.module.css'
 import styles from './Latency.module.css'
 
 // The Delay test. The main process times the keys and the sound card; this screen only
@@ -126,87 +128,125 @@ export default function Latency() {
   const words = full ? verdictWords(verdict(summary), summary.medianMs) : undefined
 
   return (
-    <main className={styles.screen}>
-      <div className={styles.header}>
-        <h1 className={styles.title} id="latency-title">
-          Delay test
-        </h1>
-        <a href="#/sound" className="button">
+    <main className={`${page.page} ${page.narrow}`}>
+      <ScreenTitle id="latency-title">Delay test</ScreenTitle>
+      <ScreenTools>
+        <a href="#/sound" className={`button button-secondary ${page.soft}`}>
           Back to Sound
         </a>
-      </div>
+      </ScreenTools>
 
-      <section className={styles.panel} aria-labelledby="latency-title">
-        <p className={styles.note}>
-          Play any key on the piano {KEYS_NEEDED} times, at any speed. The app measures how long each
-          key takes to sound.
-        </p>
-
-        {piano !== undefined && !connected ? (
-          <>
-            <p className={styles.note}>Connect the piano to run the test.</p>
-            <button type="button" className="button" onClick={reconnectPiano}>
-              Reconnect piano
-            </button>
-          </>
-        ) : null}
-
-        {soundOff ? (
-          <p className={styles.reason}>{SOUND_OFF_LINE}</p>
-        ) : (
-          <>
-            <p className={styles.statusLine} id="progress-label">
-              {`${shown} of ${KEYS_NEEDED} keys`}
+      <section className={page.section} aria-labelledby="latency-title">
+        <div className={page.group}>
+          <div className={`${page.row} ${page.stack}`}>
+            <p className={page.note}>
+              Play any key on the piano {KEYS_NEEDED} times, at any speed. The app measures how long each
+              key takes to sound.
             </p>
-            {/* Only every 5 keys and at the end are read out, not every key. */}
-            <p className={styles.visuallyHidden} aria-live="polite">
-              {progressAnnouncement(shown)}
-            </p>
-            <div
-              className={styles.track}
-              role="progressbar"
-              aria-labelledby="progress-label"
-              aria-valuemin={0}
-              aria-valuemax={KEYS_NEEDED}
-              aria-valuenow={shown}
-            >
-              <div className={styles.fill} style={{ transform: `scaleX(${shown / KEYS_NEEDED})` }} />
-            </div>
-          </>
-        )}
 
-        {problem ? <p className={styles.reason}>{problem}</p> : null}
-
-        {/* Always there, empty until 20 keys, so the result is read out once when it appears. */}
-        <p className={styles.visuallyHidden} role="status">
-          {summary && words ? `${resultLine(summary.medianMs)} ${words.text}` : ''}
-        </p>
-
-        {summary && words ? (
-          <>
-            <p className={styles.big}>
-              {resultLine(summary.medianMs)}
-            </p>
-            <p className={`${styles.verdict} ${styles[verdict(summary)]}`}>
-              <span aria-hidden="true" className={styles.glyph}>
-                {words.glyph}
-              </span>
-              {words.text}
-            </p>
-            {words.tips.length > 0 ? (
+            {piano !== undefined && !connected ? (
               <>
-                <p className={styles.note}>What to try:</p>
-                <ul className={styles.tips}>
-                  {words.tips.map((tip) => (
-                    <li key={tip}>{tip}</li>
-                  ))}
-                </ul>
+                <p className={page.note}>Connect the piano to run the test.</p>
+                <button type="button" className={`button button-secondary ${page.soft}`} onClick={reconnectPiano}>
+                  Reconnect piano
+                </button>
               </>
             ) : null}
 
-            <h2 className={styles.sectionTitle} id="details-title">
-              Details
-            </h2>
+            {soundOff ? (
+              <p className={page.reason}>{SOUND_OFF_LINE}</p>
+            ) : (
+              <>
+                <p className={page.big} id="progress-label">
+                  {`${shown} of ${KEYS_NEEDED} keys`}
+                </p>
+                {/* Only every 5 keys and at the end are read out, not every key. */}
+                <p className={styles.visuallyHidden} aria-live="polite">
+                  {progressAnnouncement(shown)}
+                </p>
+                <div
+                  className={styles.track}
+                  role="progressbar"
+                  aria-labelledby="progress-label"
+                  aria-valuemin={0}
+                  aria-valuemax={KEYS_NEEDED}
+                  aria-valuenow={shown}
+                >
+                  <div className={styles.fill} style={{ transform: `scaleX(${shown / KEYS_NEEDED})` }} />
+                </div>
+              </>
+            )}
+
+            {problem ? <p className={page.reason}>{problem}</p> : null}
+
+            {/* Always there, empty until 20 keys, so the result is read out once when it appears. */}
+            <p className={styles.visuallyHidden} role="status">
+              {summary && words ? `${resultLine(summary.medianMs)} ${words.text}` : ''}
+            </p>
+          </div>
+
+          {summary && words ? (
+            <div className={`${page.row} ${page.stack}`}>
+              <p className={styles.result}>{resultLine(summary.medianMs)}</p>
+              <p className={`${styles.verdict} ${styles[verdict(summary)]}`}>
+                <span aria-hidden="true" className={styles.glyph}>
+                  {words.glyph}
+                </span>
+                {words.text}
+              </p>
+              {words.tips.length > 0 ? (
+                <>
+                  <p className={page.note}>What to try:</p>
+                  <ul className={styles.tips}>
+                    {words.tips.map((tip) => (
+                      <li key={tip}>{tip}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              <p className={page.note}>{soundCardLine(summary.backend)}</p>
+            </div>
+          ) : null}
+
+          <div className={page.row}>
+            <div className={page.actions}>
+              <button
+                type="button"
+                className={`button button-secondary ${page.soft}`}
+                aria-disabled={keyTimed ? undefined : 'true'}
+                aria-describedby={keyTimed ? undefined : 'play-first-hint'}
+                onClick={startOver}
+              >
+                Start over
+              </button>
+              <button
+                type="button"
+                className="button"
+                aria-disabled={keyTimed ? undefined : 'true'}
+                aria-describedby={keyTimed ? undefined : 'play-first-hint'}
+                onClick={saved ? showFile : saveReport}
+              >
+                {saved ? 'Show report' : 'Save report'}
+              </button>
+            </div>
+          </div>
+        </div>
+        {keyTimed ? null : (
+          <p className={page.footer} id="play-first-hint">
+            {PLAY_A_KEY_FIRST}
+          </p>
+        )}
+        <p className={page.footer} role="status">
+          {message}
+        </p>
+      </section>
+
+      {summary && words ? (
+        <section className={page.section} aria-labelledby="details-title">
+          <h2 className={page.sectionTitle} id="details-title">
+            Details
+          </h2>
+          <div className={page.group}>
             <table className={styles.table} aria-labelledby="details-title">
               <tbody>
                 {[...timingRows(summary), ...setupRows(summary)].map((row) => (
@@ -217,39 +257,9 @@ export default function Latency() {
                 ))}
               </tbody>
             </table>
-            <p className={styles.note}>{soundCardLine(summary.backend)}</p>
-          </>
-        ) : null}
-
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className="button"
-            aria-disabled={keyTimed ? undefined : 'true'}
-            aria-describedby={keyTimed ? undefined : 'play-first-hint'}
-            onClick={startOver}
-          >
-            Start over
-          </button>
-          <button
-            type="button"
-            className="button"
-            aria-disabled={keyTimed ? undefined : 'true'}
-            aria-describedby={keyTimed ? undefined : 'play-first-hint'}
-            onClick={saved ? showFile : saveReport}
-          >
-            {saved ? 'Show report' : 'Save report'}
-          </button>
-        </div>
-        {keyTimed ? null : (
-          <p className={styles.note} id="play-first-hint">
-            {PLAY_A_KEY_FIRST}
-          </p>
-        )}
-        <p className={styles.note} role="status">
-          {message}
-        </p>
-      </section>
+          </div>
+        </section>
+      ) : null}
     </main>
   )
 }

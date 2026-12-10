@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AudioState, Backend, OutputDevice } from '../../../shared/audio'
 import type { SettingsSetReply, SoundSettings as Settings } from '../../../shared/settings'
 import styles from './SoundSettings.module.css'
+import page from '../styles/page.module.css'
 import { modeLabel } from '../../../shared/modes'
 import { BUFFER_HINT, bufferLabel, modeChoices, outputChoices, outputFamily } from './soundText'
 
@@ -131,13 +132,17 @@ export default function SoundSettings({ settingsNote, onState }: Props) {
 
   if (!settings) {
     return (
-      <section className={styles.panel} aria-labelledby="settings-title">
-        <h2 className={styles.sectionTitle} id="settings-title">
+      <section className={page.section} aria-labelledby="settings-title">
+        <h2 className={page.sectionTitle} id="settings-title">
           Settings
         </h2>
-        <p className={styles.note} role="status">
-          {message || 'Loading the settings…'}
-        </p>
+        <div className={page.group}>
+          <div className={page.row}>
+            <p className={page.note} role="status">
+              {message || 'Loading the settings…'}
+            </p>
+          </div>
+        </div>
       </section>
     )
   }
@@ -147,111 +152,123 @@ export default function SoundSettings({ settingsNote, onState }: Props) {
   const volumePercent = Math.round(settings.volume * 100)
 
   return (
-    <section className={styles.panel} aria-labelledby="settings-title">
-      <h2 className={styles.sectionTitle} id="settings-title">
+    <section className={page.section} aria-labelledby="settings-title">
+      <h2 className={page.sectionTitle} id="settings-title">
         Settings
       </h2>
       {settingsNote ? (
-        <p className={styles.note} role="status">
+        <p className={page.status} role="status">
           {settingsNote}
         </p>
       ) : null}
+      <div className={page.group}>
+        <div className={page.row}>
+          <label className={styles.label} htmlFor="sound-output">
+            Output
+          </label>
+          <select
+            id="sound-output"
+            className={page.select}
+            value={settings.deviceId ?? ''}
+            onChange={(event) => change({ deviceId: event.target.value === '' ? undefined : event.target.value })}
+          >
+            {outputOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
 
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="sound-output">
-          Output
-        </label>
-        <select
-          id="sound-output"
-          className={styles.select}
-          value={settings.deviceId ?? ''}
-          onChange={(event) => change({ deviceId: event.target.value === '' ? undefined : event.target.value })}
-        >
-          {outputOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+        <div className={page.row}>
+          <label className={styles.label} htmlFor="sound-mode">
+            Mode
+          </label>
+          <select
+            id="sound-mode"
+            className={page.select}
+            value={settings.backend}
+            onChange={(event) => {
+              const backend = event.target.value as Backend
+              // A device list belongs to one mode family, so a new family starts from the default output.
+              const sameFamily = outputFamily(backend) === outputFamily(settings.backend)
+              change({ backend, deviceId: sameFamily ? settings.deviceId : undefined })
+            }}
+          >
+            {modes.map((backend) => (
+              <option key={backend} value={backend}>
+                {modeLabel(backend)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className={page.row}>
+          <label className={styles.label} htmlFor="sound-buffer">
+            Buffer
+          </label>
+          <select
+            id="sound-buffer"
+            className={page.select}
+            aria-describedby="sound-buffer-hint"
+            value={settings.bufferFrames}
+            onChange={(event) => change({ bufferFrames: Number(event.target.value) as Settings['bufferFrames'] })}
+          >
+            {bufferChoices.map((frames) => (
+              <option key={frames} value={frames}>
+                {bufferLabel(frames)}
+              </option>
+            ))}
+          </select>
+          <p className={`${page.rowNote} ${styles.hint}`} id="sound-buffer-hint">
+            {BUFFER_HINT}
+          </p>
+        </div>
+
+        <div className={page.row}>
+          <label className={styles.label} htmlFor="sound-volume">
+            Volume
+          </label>
+          <div className={styles.rangeBox}>
+            <input
+              id="sound-volume"
+              className={styles.range}
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={volumePercent}
+              onChange={(event) => moveVolume(Number(event.target.value) / 100)}
+              onPointerUp={saveVolume}
+              onKeyUp={saveVolume}
+              onBlur={saveVolume}
+            />
+            <output htmlFor="sound-volume" className={styles.value}>
+              {volumePercent}%
+            </output>
+          </div>
+        </div>
+
+        <div className={page.row}>
+          <label className={styles.label} htmlFor="sound-speakers">
+            Let the piano&apos;s own speakers play too
+          </label>
+          <span className={styles.switchBox}>
+            <span className={page.switchWord} data-switch-word="" aria-hidden="true">
+              {settings.pianoSpeakers ? 'On' : 'Off'}
+            </span>
+            <input
+              id="sound-speakers"
+              type="checkbox"
+              className={page.switch}
+              checked={settings.pianoSpeakers}
+              onChange={(event) => change({ pianoSpeakers: event.target.checked })}
+            />
+          </span>
+        </div>
       </div>
 
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="sound-mode">
-          Mode
-        </label>
-        <select
-          id="sound-mode"
-          className={styles.select}
-          value={settings.backend}
-          onChange={(event) => {
-            const backend = event.target.value as Backend
-            // A device list belongs to one mode family, so a new family starts from the default output.
-            const sameFamily = outputFamily(backend) === outputFamily(settings.backend)
-            change({ backend, deviceId: sameFamily ? settings.deviceId : undefined })
-          }}
-        >
-          {modes.map((backend) => (
-            <option key={backend} value={backend}>
-              {modeLabel(backend)}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="sound-buffer">
-          Buffer
-        </label>
-        <select
-          id="sound-buffer"
-          className={styles.select}
-          aria-describedby="sound-buffer-hint"
-          value={settings.bufferFrames}
-          onChange={(event) => change({ bufferFrames: Number(event.target.value) as Settings['bufferFrames'] })}
-        >
-          {bufferChoices.map((frames) => (
-            <option key={frames} value={frames}>
-              {bufferLabel(frames)}
-            </option>
-          ))}
-        </select>
-        <p className={styles.note} id="sound-buffer-hint">
-          {BUFFER_HINT}
-        </p>
-      </div>
-
-      <div className={styles.rangeRow}>
-        <label className={styles.label} htmlFor="sound-volume">
-          Volume
-        </label>
-        <input
-          id="sound-volume"
-          className={styles.range}
-          type="range"
-          min={0}
-          max={100}
-          step={1}
-          value={volumePercent}
-          onChange={(event) => moveVolume(Number(event.target.value) / 100)}
-          onPointerUp={saveVolume}
-          onKeyUp={saveVolume}
-          onBlur={saveVolume}
-        />
-        <output htmlFor="sound-volume" className={styles.note}>
-          {volumePercent}%
-        </output>
-      </div>
-
-      <label className={styles.checkRow}>
-        <input
-          type="checkbox"
-          checked={settings.pianoSpeakers}
-          onChange={(event) => change({ pianoSpeakers: event.target.checked })}
-        />
-        <span className={styles.label}>Let the piano&apos;s own speakers play too</span>
-      </label>
-
-      <p className={styles.note} role="status">
+      <p className={page.footer} role="status">
         {message}
       </p>
     </section>

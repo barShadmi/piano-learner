@@ -47,7 +47,8 @@ test('the Progress screen opens from the library and shows saved runs as a card,
     await expect(cells).toHaveText([/\d/, '100%', '2', '90%', '70%'])
 
     // Hit areas are at least 44 px tall.
-    const back = window.getByRole('link', { name: 'Back to your songs' })
+    // The way back to the songs is the sidebar's All Songs row.
+    const back = window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^All Songs/ })
     expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     expect((await card.getByText('Show the numbers').boundingBox())!.height).toBeGreaterThanOrEqual(44)
 
@@ -72,9 +73,9 @@ test('the Progress screen says there are no runs yet, with a way back to the son
     await window.waitForLoadState('domcontentloaded')
     await window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Progress', exact: true }).click()
     await expect(window.getByText('No runs yet. Play a song to the end in Play along or Learn and it shows up here.')).toBeVisible()
-    // One way back only, in the header.
+    // With nothing to show the page has one text link back to the songs.
     await expect(window.getByRole('main').getByRole('link')).toHaveCount(1)
-    await window.getByRole('link', { name: 'Back to your songs' }).click()
+    await window.getByRole('main').getByRole('link', { name: 'Back to your songs' }).click()
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
   } finally {
     await app.close()

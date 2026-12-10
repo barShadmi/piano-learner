@@ -1,12 +1,10 @@
-/* At least one screen high. In a window tall enough (720 px) it is exactly one screen, so the page does not scroll: the header,
+/* At least one screen high. In a window tall enough (720 px) it is exactly one screen, so the page does not scroll: the toolbar,
    the controls and the lanes take what they need and the list of mistakes the rest. A shorter window scrolls instead of squeezing. */
 .screen {
   box-sizing: border-box;
   min-height: 100vh;
-  padding: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
 }
 
 @media (min-height: 720px) {
@@ -15,36 +13,21 @@
   }
 }
 
+/* Under the toolbar (ScreenBar). */
+.content {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 @media (min-width: 1600px) {
-  .screen {
-    padding: var(--space-7);
+  .content {
+    padding-inline: var(--space-6);
   }
-}
-
-.titleLine {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.back {
-  min-height: 44px;
-  text-decoration: none;
-}
-
-.title {
-  font-size: var(--text-xl);
-  margin: 0;
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .line {
@@ -63,11 +46,16 @@
   font-size: var(--text-md);
 }
 
+/* The play controls are one white group: Play, the speed, the slider and the time. */
 .transport {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
 }
 
 .control {
@@ -76,8 +64,12 @@
 }
 
 .speeds {
-  display: flex;
-  gap: var(--space-2);
+  display: inline-flex;
+  padding: var(--space-1);
+  gap: var(--space-1);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
 }
 
 .playButton {
@@ -91,22 +83,31 @@
 }
 
 .speedLabel {
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
-.speeds button {
+/* A segmented control, like the Melody / Full one in the library: the speed in use is ink, with a dot, so it is not only colour. */
+.segment {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
 }
 
-/* The speed in use looks like the chosen view on the Play screen: accent fill and a dot, so it is not only colour. */
 .speedOn {
   background: var(--accent);
-  border-color: var(--accent);
   color: var(--on-accent);
+  font-weight: 600;
 }
 
 .speedOn::before {
@@ -144,7 +145,8 @@
 
 .laneTitle {
   margin: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
+  font-weight: 600;
 }
 
 .lane {
@@ -172,6 +174,7 @@
 .listTitle {
   margin: var(--space-2) 0 0;
   font-size: var(--text-lg);
+  font-weight: 600;
 }
 
 /* A missed note is a dashed box here as in the lanes. */
@@ -188,15 +191,20 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
   flex: 1 1 0;
-  /* Room for three rows (44 px each, with the gaps between), so the list is never squeezed to nothing. */
-  min-height: calc(44px * 3 + var(--space-2) * 2);
+  /* Room for three rows (44 px each), so the list is never squeezed to nothing. */
+  min-height: calc(44px * 3 + 2px);
   overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
 }
 
+.markList li + li {
+  border-top: 1px solid var(--border);
+}
+
+/* A mistake is a plain row you can press, like a row in the song table. */
 .markButton {
   width: 100%;
   min-height: 44px;
@@ -205,7 +213,16 @@
   gap: var(--space-3);
   text-align: left;
   padding-block: var(--space-2);
-  padding-inline: var(--space-4);
+  padding-inline: var(--space-5);
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.markButton:hover {
+  background: var(--surface-sunken);
 }
 
 .markTime {
@@ -224,4 +241,9 @@
 .markKind {
   min-width: var(--space-9);
   font-weight: 600;
+}
+
+/* The list clips its edges, so the ring goes inside the row. */
+.markButton:focus-visible {
+  outline-offset: -2px;
 }

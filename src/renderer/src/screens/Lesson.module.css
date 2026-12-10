@@ -1,40 +1,25 @@
 .screen {
-  padding: var(--space-6);
+  min-height: 100vh;
 }
 
-@media (min-width: 1600px) {
-  .screen {
-    padding: var(--space-7);
-  }
-}
-
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.title {
-  font-size: var(--text-2xl);
-  margin: 0;
-}
-
-.panel {
-  margin-top: var(--space-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-4);
+/* The bar (ScreenBar) runs the full width; the lesson sits under it. */
+.content {
+  box-sizing: border-box;
   padding: var(--space-5);
 }
 
-.counter {
-  margin: 0;
-  font-size: var(--text-md);
-  color: var(--text-muted);
+@media (min-width: 1600px) {
+  .content {
+    padding: var(--space-6);
+  }
+}
+
+/* One white card: the step, then a footer row with the buttons, separated by a hairline. */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+  overflow: hidden;
 }
 
 .stepTitle {
@@ -43,6 +28,8 @@
   gap: var(--space-3);
   margin: 0;
   font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 .text {
@@ -54,20 +41,32 @@
 
 .note {
   margin: 0;
+  padding: var(--space-5);
   max-width: 64ch;
   font-size: var(--text-md);
   color: var(--text-muted);
 }
 
-/* The finger list repeats the numbers in words, so the keyboard colours are never the only help. */
+/* The line under the picture and the octave note sit in the words column; they read as notes. */
+.info .note {
+  padding: 0;
+}
+
+/* The finger list repeats the numbers in words, so the keyboard colours are never the only help. Each is a pill. */
 .fingers {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-5);
-  font-size: var(--text-lg);
+  gap: var(--space-2);
+  font-size: var(--text-md);
+}
+
+.fingers li {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
 }
 
 .play {
@@ -81,7 +80,7 @@
 
 .playTitle {
   margin: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
@@ -112,11 +111,15 @@
   font-size: var(--text-sm);
 }
 
+/* The buttons: a footer on the card colour with a hairline above it, so the soft buttons show. */
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
 }
 
 .litKeys {
@@ -126,12 +129,20 @@
   color: var(--text-muted);
 }
 
+.doneBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
 /* The words and the picture (staff and keyboard). One column on a narrow window; side by side from 900 px, so the
    buttons stay on screen on a 1280x800 window. A step that shows the whole keyboard puts it under the words. */
 .body {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  padding: var(--space-5);
 }
 
 .info,
