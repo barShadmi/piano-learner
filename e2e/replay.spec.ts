@@ -129,7 +129,9 @@ test('an unknown run and a bad link say so in words, with a way back', async () 
     await expect(window.getByText('That run could not be found.')).toBeVisible()
     await window.evaluate(() => (location.hash = '#/replay/abc'))
     await expect(window.getByText('This replay link is not valid.')).toBeVisible()
-    await window.getByRole('link', { name: 'Back to your songs' }).click()
+    // The toolbar arrow and the text link in the page both go back.
+    await expect(window.getByRole('link', { name: 'Back to your songs' })).toHaveCount(2)
+    await window.locator('main > div').getByRole('link', { name: 'Back to your songs' }).click()
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
   } finally {
     await app.close()

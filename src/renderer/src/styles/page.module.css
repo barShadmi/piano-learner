@@ -1,0 +1,319 @@
+/* The look the screens inside the shell share: a quiet page, grouped white cards with hairlines, soft buttons,
+   a switch. Tokens only. The Library has its own copy of a few of these rules (Library.module.css). */
+
+.page {
+  box-sizing: border-box;
+  padding: var(--space-5) var(--space-5) var(--space-6);
+}
+
+@media (min-width: 1600px) {
+  .page {
+    padding: var(--space-5) var(--space-6) var(--space-7);
+  }
+}
+
+/* A column that reads well: 720 px (96 px x 7.5), in the middle of a wide window. */
+.narrow {
+  max-width: calc(var(--space-9) * 7.5);
+  margin-inline: auto;
+}
+
+/* The title sits in the toolbar. */
+.title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* Controls at the right end of a screen that has no toolbar of its own around it. */
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.section {
+  margin-top: var(--space-5);
+}
+
+.section:first-of-type {
+  margin-top: 0;
+}
+
+.sectionTitle {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* A group: one rounded white card, rows inside it, a hairline between rows, no shadow. */
+.group {
+  box-sizing: border-box;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  box-sizing: border-box;
+  min-height: calc(var(--space-7) + var(--space-1));
+  padding: var(--space-3) var(--space-5);
+}
+
+.row + .row {
+  border-top: 1px solid var(--border);
+}
+
+/* A row whose parts sit under each other (words, then a button). */
+.stack {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+}
+
+.rowText {
+  flex: 1 1 0;
+  min-width: calc(var(--space-9) * 2);
+}
+
+.rowTitle {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.rowNote {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.rowNote:empty {
+  display: none;
+}
+
+/* What the row says now (a state, a result). */
+.big {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0;
+  max-width: 60ch;
+  font-size: var(--text-md);
+  color: var(--text-muted);
+}
+
+.note:empty {
+  display: none;
+}
+
+.reason {
+  margin: 0;
+  max-width: 60ch;
+  font-size: var(--text-md);
+  color: var(--wrong);
+}
+
+/* A short line under a group, like a footnote. Empty, it takes no room. */
+.footer {
+  margin: var(--space-2) var(--space-5) 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.footer:empty {
+  display: none;
+}
+
+/* The one status line a screen keeps in the page. Empty, it takes no room. */
+.status {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-md);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.status:empty {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Soft buttons: a tinted fill and ink text, 44 px high. The filled ink button is the plain .button. */
+button.soft,
+a.soft {
+  box-sizing: border-box;
+  min-height: 44px;
+  justify-content: center;
+  background: var(--surface-raised);
+  color: var(--text);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+button.soft:hover,
+a.soft:hover {
+  background: var(--surface-sunken);
+}
+
+/* A soft button that is off reads as off without colour: the weight drops and the words go muted. */
+button.soft[aria-disabled='true'],
+button.soft:disabled {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+/* A link that reads as text: ink, underlined, still a 44 px hit area. */
+a.textLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* The word beside a switch: On or Off. */
+.switchWord {
+  min-width: var(--space-6);
+  text-align: right;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* A state label: a shape and a word in a pill, so colour is never the only signal. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.glyph {
+  font-size: var(--text-md);
+  line-height: 1;
+}
+
+/* The word stays ink on the soft green; the green is on the edge and the shape. */
+.badgeOn {
+  background: var(--correct-soft);
+  color: var(--text);
+  border-color: var(--correct);
+}
+
+.badgeOn .glyph {
+  color: var(--correct);
+}
+
+.badgeFailed {
+  background: var(--wrong-soft);
+  color: var(--wrong);
+  border-color: var(--wrong);
+}
+
+/* A native checkbox drawn as a switch. The knob's side says on or off, and the on track is ink, so it reads without colour.
+   The row around it is the label, so the hit area is the whole row (52 px high). */
+.switch {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: calc(var(--space-7) + var(--space-1));
+  height: var(--space-6);
+  margin: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.switch::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--space-1) - 1px);
+  width: var(--space-5);
+  height: var(--space-5);
+  margin-block: auto;
+  border-radius: var(--radius-full);
+  background: var(--text-muted);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.switch:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.switch:checked::before {
+  background: var(--on-accent);
+  transform: translateX(calc(var(--space-3) + var(--space-2)));
+}
+
+@media (forced-colors: active) {
+  .switch {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    background: ButtonFace;
+  }
+
+  .switch::before {
+    background: ButtonText;
+  }
+
+  .switch:checked {
+    background: Highlight;
+    border-color: Highlight;
+  }
+
+  .switch:checked::before {
+    background: HighlightText;
+  }
+}
+
+/* A native select, quiet: 44 px high, a hairline, the soft fill. */
+.select {
+  box-sizing: border-box;
+  flex: 0 1 calc(var(--space-9) * 3);
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+}

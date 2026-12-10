@@ -10,6 +10,7 @@ import { readDone } from './lessons/progress'
 import type { ShellNav as NavId } from './routes'
 import a11y from './styles/a11y.module.css'
 import styles from './Shell.module.css'
+import { makeSlots, SlotsContext } from './ShellSlots'
 
 // Whether the sidebar is open is remembered, so the next screen opens the same way.
 const SIDEBAR_KEY = 'pianoLearner.sidebar.v1'
@@ -115,15 +116,22 @@ interface ShellProps {
   songs?: SongSummary[]
   /** True keeps the toolbar at the top while the page scrolls. */
   stickyToolbar?: boolean
+  /** True when the screen draws its h1 into the toolbar with ScreenTitle, so the bar is the normal height. */
+  titled?: boolean
   children: ReactNode
 }
 
 // The frame of the browsing screens: a sidebar of places, a toolbar, and the screen. Play, Lesson and Replay do not use it.
-export default function Shell({ active, title, toolbar, songs, stickyToolbar, children }: ShellProps) {
+export default function Shell({ active, title, toolbar, songs, stickyToolbar, titled, children }: ShellProps) {
   const [open, setOpen] = useState(readOpen)
   const counts = libraryCounts(groupSongs(useSongs(songs)))
   const [done] = useState(readDone)
   const sound = useSoundInfo()
+  // The containers a screen's ScreenTitle and ScreenTools draw into. Made once, so they exist from the first render.
+  const [slots] = useState(() => makeSlots(styles.slotTitle, styles.slotTools))
+  const attach = (holder: HTMLElement) => (node: HTMLElement | null) => {
+    if (node && holder.parentNode !== node) node.append(holder)
+  }
 
   const count = (id: NavId): string | undefined => {
     if (id === 'lessons') return `${done.size} / ${LESSONS.length}`
@@ -176,7 +184,7 @@ export default function Shell({ active, title, toolbar, songs, stickyToolbar, ch
         </aside>
       ) : null}
       <div className={styles.body}>
-        <header className={[styles.toolbar, stickyToolbar ? styles.sticky : '', title === undefined && !toolbar ? styles.compact : ''].filter(Boolean).join(' ')}>
+        <header className={[styles.toolbar, stickyToolbar ? styles.sticky : '', title === undefined && !toolbar && !titled ? styles.compact : ''].filter(Boolean).join(' ')}>
           <button
             type="button"
             className={styles.toggle}
@@ -187,10 +195,14 @@ export default function Shell({ active, title, toolbar, songs, stickyToolbar, ch
           >
             <Icon name="sidebar" size={20} />
           </button>
-          <div className={styles.title}>{title}</div>
-          {toolbar ? <div className={styles.tools}>{toolbar}</div> : null}
+          <div className={styles.title} ref={attach(slots.title)}>
+            {title}
+          </div>
+          <div className={styles.tools} ref={attach(slots.tools)}>
+            {toolbar}
+          </div>
         </header>
-        {children}
+        <SlotsContext.Provider value={slots}>{children}</SlotsContext.Provider>
       </div>
     </div>
   )

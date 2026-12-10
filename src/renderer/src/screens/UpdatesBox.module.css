@@ -1,31 +1,8 @@
-/* The Updates box on the Sound screen. Same panel as the other sections; tokens only. */
-.panel {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-  margin-top: var(--space-6);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-4);
-  padding: var(--space-6);
-}
-
-.sectionTitle {
-  font-size: var(--text-lg);
-  margin: 0;
-}
-
-.note {
-  font-size: var(--text-md);
-  color: var(--text-muted);
-  margin: 0;
-  max-width: 60ch;
-}
-
+/* The Updates group on the Sound screen: words at the left, the buttons at the right (page.module.css has the rest). */
 .row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-3);
 }
 

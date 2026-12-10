@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { LESSONS } from '../../../shared/lessons'
 import { readDone } from '../lessons/progress'
+import { ScreenTitle } from '../ShellSlots'
+import page from '../styles/page.module.css'
 import styles from './Lessons.module.css'
 
 export default function Lessons() {
@@ -9,23 +11,21 @@ export default function Lessons() {
   const nextId = LESSONS.find((lesson) => !done.has(lesson.id))?.id
 
   return (
-    <main className={styles.screen}>
-      <div className={styles.header}>
-        <h1 className={styles.title}>Beginner lessons</h1>
-        <a href="#/" className="button button-secondary">
-          Back to your songs
-        </a>
-      </div>
-      <div className={styles.panel}>
+    <main className={`${page.page} ${page.narrow}`}>
+      <ScreenTitle>Beginner lessons</ScreenTitle>
+      <div className={page.group}>
         <ul className={styles.list}>
-          {LESSONS.map((lesson) => {
+          {LESSONS.map((lesson, index) => {
             const isDone = done.has(lesson.id)
             const isNext = lesson.id === nextId
             return (
-              <li key={lesson.id} className={styles.row}>
-                <div className={styles.text}>
-                  <h2 className={styles.rowTitle}>{lesson.title}</h2>
-                  <p className={styles.summary}>{lesson.summary}</p>
+              <li key={lesson.id} className={page.row}>
+                <span aria-hidden="true" className={styles.tile}>
+                  {index + 1}
+                </span>
+                <div className={page.rowText}>
+                  <h2 className={page.rowTitle}>{lesson.title}</h2>
+                  <p className={page.rowNote}>{lesson.summary}</p>
                 </div>
                 <div className={styles.actions}>
                   {isDone ? (
@@ -38,7 +38,7 @@ export default function Lessons() {
                   ) : null}
                   <a
                     href={`#/lessons/${lesson.id}`}
-                    className={isNext ? 'button' : 'button button-secondary'}
+                    className={isNext ? 'button' : `button button-secondary ${page.soft}`}
                     aria-label={`${isDone ? 'Do again' : 'Start'} ${lesson.title}`}
                   >
                     {isDone ? 'Do again' : 'Start'}

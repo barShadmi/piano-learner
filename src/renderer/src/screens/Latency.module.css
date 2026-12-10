@@ -1,73 +1,10 @@
-.screen {
-  padding: var(--space-6);
-}
-
-@media (min-width: 1600px) {
-  .screen {
-    padding: var(--space-7);
-  }
-}
-
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.title {
-  font-size: var(--text-2xl);
-  margin: 0;
-}
-
-.panel {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-  margin-top: var(--space-6);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-4);
-  padding: var(--space-6);
-}
-
-.sectionTitle {
-  font-size: var(--text-lg);
-  margin: var(--space-3) 0 0;
-}
-
-.statusLine {
-  font-size: var(--text-xl);
-  color: var(--text);
-  margin: 0;
-}
-
-.note {
-  font-size: var(--text-md);
-  color: var(--text-muted);
-  margin: 0;
-  max-width: 60ch;
-}
-
-.note:empty {
-  display: none;
-}
-
-.reason {
-  font-size: var(--text-md);
-  color: var(--wrong);
-  margin: 0;
-  max-width: 60ch;
-}
+/* The Delay test: groups from page.module.css; only what is special to this screen is here. */
 
 /* The progress bar: a track with a fill. The fill is the ink colour, not a hand colour. */
 .track {
   width: 100%;
-  max-width: 60ch;
-  height: var(--space-3);
+  height: var(--space-2);
   background: var(--surface-raised);
-  border: 1px solid var(--border);
   border-radius: var(--radius-full);
   overflow: hidden;
 }
@@ -87,22 +24,24 @@
   composes: visuallyHidden from '../styles/a11y.module.css';
 }
 
-.big {
+.result {
+  margin: 0;
   font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: 1.2;
   color: var(--text);
-  margin: var(--space-3) 0 0;
 }
 
 /* The verdict: a symbol and words, with a border and background per level. */
 .verdict {
-  font-size: var(--text-lg);
-  font-weight: 600;
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-3);
+  border-radius: var(--radius-2);
   border: 1px solid var(--border);
   background: var(--surface-raised);
   color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
   max-width: 60ch;
 }
 
@@ -136,21 +75,27 @@
 .tips {
   margin: 0;
   padding-left: var(--space-5);
+  font-size: var(--text-md);
   color: var(--text);
 }
 
+/* The details: label at the left, the number at the right, a hairline between rows. */
 .table {
-  align-self: stretch;
+  width: 100%;
   border-collapse: collapse;
   font-size: var(--text-md);
 }
 
 .table th,
 .table td {
+  padding: var(--space-3) var(--space-5);
   text-align: left;
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border);
   vertical-align: top;
+}
+
+.table tr + tr th,
+.table tr + tr td {
+  border-top: 1px solid var(--border);
 }
 
 .table th {
@@ -160,12 +105,6 @@
 
 .table td {
   font-weight: 600;
+  text-align: right;
   white-space: nowrap;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
 }

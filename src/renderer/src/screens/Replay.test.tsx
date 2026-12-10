@@ -197,9 +197,12 @@ describe('Replay: a saved run', () => {
     expect(button('Half speed').getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('makes the Back link a secondary button', async () => {
+  it('makes the way back an arrow in the toolbar, named in words', async () => {
     await show()
-    expect(host.querySelector('a[href="#/"]')?.className).toContain('button-secondary')
+    const back = host.querySelector('header a[href="#/"]') as HTMLElement
+    expect(back.textContent).toBe('Back to your songs')
+    expect(back.getAttribute('title')).toBe('Back to your songs')
+    expect(back.querySelector('svg')).not.toBeNull()
   })
 
   it('says a jump to a mistake in the status line, and has one status line from the first moment', async () => {
@@ -272,12 +275,14 @@ describe('Replay: a saved run', () => {
 })
 
 describe('Replay: the header and the list', () => {
-  it('puts the title row first: the title, then Back to your songs and Practise this song', async () => {
+  it('puts the toolbar first: the back arrow, the title, then Practise this song at the right', async () => {
     await show()
     const row = host.querySelector('main')!.firstElementChild!
+    expect(row.tagName).toBe('HEADER')
     expect(row.querySelector('h1')?.textContent).toBe(`Replay: ${SONG.title}`)
     expect([...row.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Back to your songs', 'Practise this song'])
-    expect(row.firstElementChild?.tagName).toBe('H1')
+    expect(row.firstElementChild?.tagName).toBe('A')
+    expect(host.querySelectorAll('h1')).toHaveLength(1)
   })
 
   it('counts the mistakes in the heading of the list', async () => {
@@ -322,6 +327,14 @@ describe('Replay: when there is nothing to show', () => {
     await show(9)
     expect(text()).toContain('That run could not be found.')
     expect(host.querySelector('a[href="#/"]')).not.toBeNull()
+  })
+
+  it('also offers a visible text link back to the songs in the page, not only the toolbar arrow', async () => {
+    run = undefined
+    await show(9)
+    const link = host.querySelector('main > div a[href="#/"]') as HTMLElement
+    expect(link.textContent).toBe('Back to your songs')
+    expect(link.querySelector('svg')).toBeNull()
   })
 
   it('says so when the history cannot be read', async () => {

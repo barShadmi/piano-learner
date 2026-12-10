@@ -117,13 +117,15 @@ describe('Progress screen', () => {
     expect(statuses()[0].textContent).toBe('You practised on 1 of the last 7 days: 1 run.')
   })
 
-  it('shows the plain empty message and no second button to the songs', async () => {
+  it('shows the plain empty message and one text link back to the songs', async () => {
     await show()
     expect(host.querySelector('h1')?.textContent).toBe('Your progress')
     expect(statuses()[0].textContent).toBe('No runs yet. Play a song to the end in Play along or Learn and it shows up here.')
+    // With nothing to show, the page itself offers the way back to the songs, as a visible text link.
     const links = host.querySelectorAll('main a, main button')
     expect(links).toHaveLength(1)
     expect(links[0].textContent).toBe('Back to your songs')
+    expect(links[0].getAttribute('href')).toBe('#/')
     expect(host.querySelector('svg')).toBeNull()
   })
 
@@ -334,8 +336,9 @@ describe('Progress screen', () => {
     rows = [row(0, 80, 90), row(2, 68, 70)]
     await show()
     const controls = host.querySelectorAll('a, button, summary')
-    expect(controls.length).toBeGreaterThanOrEqual(2)
+    expect(controls.length).toBeGreaterThanOrEqual(1)
     for (const control of controls) expect(control.getAttribute('tabindex')).toBeNull()
-    expect(host.querySelector('main a[href="#/"]')?.textContent).toBe('Back to your songs')
+    // With runs to show, the sidebar is the way back: no link in the page.
+    expect(host.querySelector('main a[href="#/"]')).toBeNull()
   })
 })

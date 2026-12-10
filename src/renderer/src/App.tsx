@@ -54,7 +54,13 @@ export default function App() {
   if (screen === 'library') return <Library filter={libraryFilterFor(hash)} />
   const nav = shellNavFor(screen)
   const content = screenElement(screen, hash)
-  return nav === undefined ? content : <Shell active={nav}>{content}</Shell>
+  if (nav === undefined) return content
+  // A screen with a sidebar row draws its own h1 in the toolbar (ScreenTitle); the others keep their heading in the page.
+  return (
+    <Shell active={nav} titled={nav !== null} stickyToolbar={nav !== null}>
+      {content}
+    </Shell>
+  )
 }
 
 function screenElement(screen: ReturnType<typeof screenFor>, hash: string): ReactElement {

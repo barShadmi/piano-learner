@@ -1,94 +1,99 @@
-.screen {
-  padding: var(--space-6);
-}
-
-@media (min-width: 1600px) {
-  .screen {
-    padding: var(--space-7);
-  }
-}
-
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.title {
-  font-size: var(--text-2xl);
-  margin: 0;
+/* Progress: one white group per song, a hairline between its setups. The chart uses the ink colours, not the hand colours. */
+.wrap {
+  max-width: calc(var(--space-9) * 7.5);
+  margin-inline: auto;
 }
 
 .week {
-  margin: var(--space-5) 0 0;
+  margin: 0 0 var(--space-4);
   font-size: var(--text-lg);
+  font-weight: 600;
   color: var(--text);
-}
-
-.panel {
-  box-sizing: border-box;
-  max-width: calc(var(--space-9) * 7.5);
-  margin-top: var(--space-6);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-4);
-  padding: var(--space-5);
-}
-
-.message {
-  margin: var(--space-5) 0;
-  font-size: var(--text-lg);
-  color: var(--text);
-}
-
-.panel .message {
-  margin-top: 0;
 }
 
 .list {
   list-style: none;
-  margin: var(--space-5) 0 0;
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  max-width: calc(var(--space-9) * 7.5);
+  gap: var(--space-4);
 }
 
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-4);
-  padding: var(--space-5);
+  border-radius: var(--radius-3);
+  overflow: hidden;
+}
+
+.cardHead {
+  padding: var(--space-4) var(--space-5);
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
 }
 
 .songTitle {
   margin: 0;
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
+  font-weight: 600;
   color: var(--text);
   overflow-wrap: anywhere;
 }
 
-.trend {
-  margin: var(--space-2) 0 0;
+.first {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.setup {
+  padding: var(--space-4) var(--space-5);
+}
+
+.setup + .setup {
+  border-top: 1px solid var(--border);
+}
+
+.setupTitle {
+  margin: 0;
   font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.trend {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
 .best {
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-lg);
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-md);
   color: var(--text);
 }
 
-/* The chart uses the ink colours, not the hand colours: those mean left and right hand only. */
+.caption {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.caption + .chart {
+  margin-top: var(--space-2);
+}
+
+/* The chart sits on a sunken, rounded field. The line is ink; each speed has its own dot shape, so it reads without colour. */
 .chart {
   display: block;
   width: 100%;
   max-width: calc(var(--space-9) * 5);
   height: auto;
   margin-top: var(--space-4);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-2);
 }
 
 .grid {
@@ -103,7 +108,7 @@
 
 .dot {
   fill: var(--accent);
-  stroke: var(--surface);
+  stroke: var(--surface-sunken);
   stroke-width: 2;
 }
 
@@ -112,28 +117,46 @@
   font-size: var(--text-sm);
 }
 
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
 .details {
   margin-top: var(--space-3);
 }
 
+/* Show the numbers: a soft, 44 px row with a chevron that points right when closed and down when open. */
 .summary {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  box-sizing: border-box;
   min-height: 44px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
   cursor: pointer;
   font-size: var(--text-md);
+  font-weight: 600;
   color: var(--text);
-  text-decoration: underline;
   list-style: none;
 }
 
-/* A triangle that points right when closed and down when open: the sign that it opens. */
+.summary:hover {
+  background: var(--surface-sunken);
+}
+
 .summary::before {
   content: '\25B8';
   flex: none;
-  font-size: var(--text-lg);
-  text-decoration: none;
+  font-size: var(--text-md);
 }
 
 .details[open] > .summary::before {
@@ -145,60 +168,36 @@
 }
 
 .table {
+  width: 100%;
   border-collapse: collapse;
-  margin-top: var(--space-2);
-  font-size: var(--text-md);
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
   color: var(--text);
 }
 
 .table th,
 .table td {
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
   text-align: left;
   border-bottom: 1px solid var(--border);
 }
 
-.first {
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-md);
+.table thead th {
+  font-weight: 600;
   color: var(--text-muted);
 }
 
-.setup {
-  margin-top: var(--space-5);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border);
+.table tbody th {
+  font-weight: 400;
 }
 
-.setupTitle {
-  margin: 0;
-  font-size: var(--text-lg);
-  color: var(--text);
-}
-
-.caption {
-  margin: var(--space-4) 0 0;
-  font-size: var(--text-md);
-  color: var(--text);
-}
-
-.caption + .chart {
-  margin-top: var(--space-1);
-}
-
-.key {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  list-style: none;
-  margin: var(--space-1) 0 0;
-  padding: 0;
-  font-size: var(--text-sm);
-  color: var(--text-muted);
+.table tbody tr:last-child th,
+.table tbody tr:last-child td {
+  border-bottom: none;
 }
 
 @media (min-width: 1600px) {
-  .list {
+  .wrap {
     max-width: none;
   }
 
@@ -207,5 +206,11 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-9) * 5), 1fr));
     gap: var(--space-5);
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .setups .setup {
+    padding: 0;
+    border-top: none;
   }
 }

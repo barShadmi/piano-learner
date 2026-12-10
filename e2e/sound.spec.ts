@@ -51,9 +51,9 @@ test('the Sound screen opens from the library, says sound state, and goes back',
       await expect(window.getByText('Reason:')).toBeVisible()
     }
 
-    // The way back is an outline link, so the filled buttons are the ones that do something.
-    await expect(window.getByRole('link', { name: 'Back to your songs' })).toHaveClass(/button-secondary/)
-    await window.getByRole('link', { name: 'Back to your songs' }).click()
+    // The way back is the sidebar's All Songs row; the page has no second link to the songs.
+    await expect(window.getByRole('link', { name: 'Back to your songs' })).toHaveCount(0)
+    await window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^All Songs/ }).click()
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
   } finally {
     await app.close()

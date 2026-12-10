@@ -1,86 +1,48 @@
-/* The Settings section on the Sound screen. Same panel as the other sections; tokens only. */
-.panel {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-  margin-top: var(--space-6);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-4);
-  padding: var(--space-6);
-}
-
-.sectionTitle {
-  font-size: var(--text-lg);
-  margin: 0;
-}
-
-.note {
-  font-size: var(--text-md);
-  color: var(--text-muted);
-  margin: 0;
-  max-width: 60ch;
-}
-
-.note:empty {
-  display: none;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-  width: 100%;
-  max-width: 60ch;
-}
-
+/* The Settings group on the Sound screen: rows with a label at the left and the control at the right (page.module.css has the rest). */
 .label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  flex: 1 1 0;
+  min-width: calc(var(--space-9) * 1.5);
   font-size: var(--text-md);
   font-weight: 600;
   color: var(--text);
 }
 
-.select {
-  font: inherit;
-  min-height: 44px;
-  width: 100%;
-  box-sizing: border-box;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-2);
-  background: var(--surface-raised);
-  color: var(--text);
+/* The Buffer hint runs under the row's label and select. */
+.hint {
+  flex-basis: 100%;
 }
 
-/* The volume row and the checkbox row are each at least 44 px tall, so they are easy to hit. */
-.rangeRow {
+/* The volume row: the slider and its number, 44 px high. */
+.rangeBox {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-  min-height: 44px;
-  width: 100%;
-  max-width: 60ch;
+  flex: 0 1 calc(var(--space-9) * 3);
+  min-width: 0;
 }
 
 .range {
-  flex: 1 1 12ch;
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 44px;
   margin: 0;
   accent-color: var(--accent);
 }
 
-.checkRow {
-  display: flex;
+.value {
+  min-width: var(--space-7);
+  text-align: right;
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+/* The On or Off word and the switch, side by side at the right of the row. */
+.switchBox {
+  display: inline-flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 44px;
-  cursor: pointer;
-}
-
-.checkRow input {
-  margin: 0;
-  accent-color: var(--accent);
 }
