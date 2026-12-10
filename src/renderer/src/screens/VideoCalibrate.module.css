@@ -25,6 +25,28 @@
   .status {
     min-height: var(--space-5);
   }
+
+  /* Tighter boxes, and the status line takes the room its words need (no reserved second line). */
+  .panel {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .statusRow .status {
+    min-height: 0;
+  }
+
+  /* The help sentences take the caption size, so they need fewer lines. */
+  .panel .hint {
+    font-size: var(--text-xs);
+  }
+}
+
+/* Wide but short (1024 x 640): the control column is wider, so its help sentences take two lines instead of three and the
+   last button stays well above the bottom edge even with a wider font. */
+@media (min-width: 1000px) and (max-height: 820px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) calc(var(--space-9) * 6);
+  }
 }
 
 .header {

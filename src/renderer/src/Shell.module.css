@@ -7,6 +7,13 @@
   min-height: 100vh;
 }
 
+/* A narrow window (or a zoomed one): a slimmer sidebar leaves the screen more room. */
+@media (max-width: 1000px) {
+  .shell {
+    --sidebar-width: calc(var(--space-9) * 2);
+  }
+}
+
 .shell[data-sidebar='open'] {
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
 }

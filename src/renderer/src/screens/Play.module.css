@@ -339,7 +339,7 @@
    end the legend. The row is at least 44 px high, so the area below stays put. */
 .statusRow {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-1) var(--space-3);
   min-height: 44px;
@@ -348,7 +348,9 @@
 /* The legend at the right end of the status row: the two hands, the staves, and the pedal. Each hand has a word and a shape. */
 .legend {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-1) var(--space-4);
@@ -357,10 +359,18 @@
   color: var(--text-muted);
 }
 
+.legendNote {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .legendItem {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  flex: none;
   white-space: nowrap;
 }
 

@@ -37,4 +37,7 @@ describe('Shell.module.css', () => {
     expect(rule('.compact')).toMatch(/min-height:\s*0/)
     expect(rule('.compact')).toMatch(/padding-block:\s*0/)
   })
+  it('makes the sidebar slimmer in a narrow window', () => {
+    expect(css).toMatch(/@media \(max-width: 1000px\)\s*\{\s*\.shell\s*\{\s*--sidebar-width:\s*calc\(var\(--space-9\) \* 2\)/)
+  })
 })

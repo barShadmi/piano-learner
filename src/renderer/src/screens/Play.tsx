@@ -451,7 +451,11 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
                 </span>
               </>
             )}
-            {legendNote === '' ? null : <span>{legendNote}</span>}
+            {legendNote === '' ? null : (
+              <span className={styles.legendNote} title={legendNote}>
+                {legendNote}
+              </span>
+            )}
             <span className={styles.legendItem} data-legend-item="">
               <span className={`${styles.shape} ${keys.pedal ? styles.shapePedalDown : styles.shapePedalUp}`} data-legend-shape="circle" aria-hidden="true" />
               {keys.pedal ? 'Pedal down' : 'Pedal up'}

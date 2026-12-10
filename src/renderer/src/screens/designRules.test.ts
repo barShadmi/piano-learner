@@ -35,6 +35,18 @@ describe('toolbar', () => {
   })
 })
 
+describe('status row', () => {
+  it('never wraps, and keeps the legend on one line (its words are cut with an ellipsis), so its height does not depend on the result', () => {
+    expect(block(play, '.statusRow')).toMatch(/flex-wrap:\s*nowrap/)
+    const legend = block(play, '.legend')
+    expect(legend).toMatch(/flex-wrap:\s*nowrap/)
+    expect(legend).toMatch(/min-width:\s*0/)
+    const note = block(play, '.legendNote')
+    expect(note).toMatch(/white-space:\s*nowrap/)
+    expect(note).toMatch(/text-overflow:\s*ellipsis/)
+  })
+})
+
 describe('sheet host', () => {
   it('has --space-2 above the music, so the tempo mark is not cut', () => {
     expect(block(sheet, '.host')).toMatch(/padding:\s*var\(--space-2\) var\(--space-4\) var\(--space-3\)/)
