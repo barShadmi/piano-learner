@@ -1,84 +1,7 @@
-.screen {
-  padding: var(--space-6);
-}
+/* The page picture with the boxes laid over it, and the list of lines as rows of one grouped card.
+   The look around it is in styles/page.module.css and flow.module.css. */
 
-@media (min-width: 1600px) {
-  .screen {
-    padding: var(--space-7);
-  }
-}
-
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.title {
-  font-size: var(--text-2xl);
-  margin: 0;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.status {
-  min-height: var(--space-5);
-  margin: var(--space-4) 0 0;
-  font-size: var(--text-md);
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-.panel {
-  margin-top: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-4);
-  padding: var(--space-5);
-}
-
-.empty,
-.note,
-.size {
-  font-size: var(--text-md);
-  color: var(--text-muted);
-  margin: 0;
-}
-
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.pageBar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.pageTitle {
-  font-size: var(--text-lg);
-  margin: 0;
-}
-
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-/* The page picture with the boxes laid over it. The boxes are sized in percent of the picture, so they
-   follow it however wide it is drawn. */
+/* The boxes are sized in percent of the picture, so they follow it however wide it is drawn. */
 .stage {
   position: relative;
   align-self: flex-start;
@@ -87,23 +10,17 @@
 }
 
 .picture {
-  display: block;
-  box-sizing: border-box;
-  max-width: 100%;
   max-height: calc(var(--space-9) * 6);
-  background: var(--key-white);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-2);
 }
 
 .waiting {
   display: flex;
   align-items: center;
   justify-content: center;
+  align-self: stretch;
   height: calc(var(--space-9) * 2);
   color: var(--text-muted);
   background: var(--surface-raised);
-  border: 1px solid var(--border);
   border-radius: var(--radius-2);
 }
 
@@ -130,39 +47,20 @@
   text-align: center;
   color: var(--key-white);
   background: var(--key-black);
-  border-radius: 0 0 var(--radius-1) 0;
+  border-bottom-right-radius: var(--radius-1);
 }
 
 .list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
 }
 
-.line {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  padding-top: var(--space-4);
+.list > li {
   border-top: 1px solid var(--border);
 }
 
-.lineTitle {
-  font-size: var(--text-md);
-  margin: 0;
-}
-
 .linePicture {
-  display: block;
-  box-sizing: border-box;
   align-self: flex-start;
-  max-width: 100%;
   max-height: calc(var(--space-9) * 2);
-  background: var(--key-white);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-2);
 }

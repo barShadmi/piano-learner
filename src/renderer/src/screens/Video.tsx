@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_VIDEO_TITLE, VIDEO_BAD_URL, isYoutubeUrl, type VideoProgress } from '../../../shared/video'
+import { ScreenTitle, ScreenTools } from '../ShellSlots'
+import page from '../styles/page.module.css'
 import BackLink from './BackLink'
+import FlowSteps from './FlowSteps'
+import flow from './flow.module.css'
 import styles from './Video.module.css'
 import { rememberVideo, type VideoSource } from './videoSession'
 
@@ -145,36 +149,31 @@ export default function Video() {
   const status = progress === undefined ? message : 'Getting the video…'
 
   return (
-    <main className={styles.screen}>
-      <div className={styles.header}>
-        <h1 className={styles.title} id="video-title">
-          Import video
-        </h1>
-        <div className={styles.actions}>
-          {progress !== undefined ? (
-            <button type="button" className="button button-secondary" aria-disabled={stopping} onClick={() => void stop()}>
-              Stop
-            </button>
-          ) : null}
-          <BackLink to="#/">Back to your songs</BackLink>
-        </div>
-      </div>
-      <p className={styles.status} role="status">
+    <main className={page.page}>
+      <ScreenTitle id="video-title">Import video</ScreenTitle>
+      <ScreenTools>
+        {progress !== undefined ? (
+          <button type="button" className={`button button-secondary ${page.soft}`} aria-disabled={stopping} onClick={() => void stop()}>
+            Stop
+          </button>
+        ) : null}
+        <BackLink to="#/">Back to your songs</BackLink>
+      </ScreenTools>
+      <FlowSteps flow="video" current="video" />
+      <p className={page.status} role="status">
         {status}
       </p>
       {progress !== undefined ? (
-        <>
-          <div className={styles.meterRow}>
-            <progress className={styles.meter} max={100} value={percent} aria-label="Getting the video" />
-            <span className={styles.percent} data-progress-text="">
-              {percent}%
-            </span>
-          </div>
-        </>
+        <div className={`${flow.meterRow} ${styles.meterRow}`}>
+          <progress className={flow.meter} max={100} value={percent} aria-label="Getting the video" />
+          <span className={flow.percent} data-progress-text="">
+            {percent}%
+          </span>
+        </div>
       ) : null}
-      <div className={styles.choices}>
-        <section className={styles.panel} aria-labelledby="video-link-title">
-          <h2 className={styles.panelTitle} id="video-link-title">
+      <div className={page.group}>
+        <section className={`${page.row} ${page.stack}`} aria-labelledby="video-link-title">
+          <h2 className={page.rowTitle} id="video-link-title">
             Paste a YouTube link
           </h2>
           <p className={styles.hint}>
@@ -211,8 +210,8 @@ export default function Video() {
             Get video
           </button>
         </section>
-        <section className={styles.panel} aria-labelledby="video-file-title">
-          <h2 className={styles.panelTitle} id="video-file-title">
+        <section className={`${page.row} ${page.stack}`} aria-labelledby="video-file-title">
+          <h2 className={page.rowTitle} id="video-file-title">
             Choose a video file
           </h2>
           <p className={styles.hint}>Choose a video from this PC (mp4, mkv, webm or mov).</p>

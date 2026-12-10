@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { VideoProgress } from '../../../shared/video'
 import { draftFromVideoSong } from '../../../shared/videoDraft'
 import { songFromVideoNotes } from '../../../shared/videoSong'
+import { ScreenTitle, ScreenTools } from '../ShellSlots'
+import page from '../styles/page.module.css'
 import BackLink from './BackLink'
+import FlowSteps from './FlowSteps'
+import flow from './flow.module.css'
 import styles from './Video.module.css'
 import { videoSession } from './videoSession'
 
@@ -144,14 +148,12 @@ export default function VideoScan({ videoId }: { videoId: string }) {
   const status = running ? 'Reading the notes…' : message
 
   return (
-    <main className={styles.screen}>
-      <div className={styles.header}>
-        <h1 className={styles.title} id="video-scan-title">
-          Reading the notes
-        </h1>
-        <div className={styles.actions} ref={actions}>
+    <main className={page.page}>
+      <ScreenTitle id="video-scan-title">Reading the notes</ScreenTitle>
+      <ScreenTools>
+        <div className={page.actions} ref={actions}>
           {running ? (
-            <button type="button" className="button button-secondary" aria-disabled={stopping} onClick={() => void stop()}>
+            <button type="button" className={`button button-secondary ${page.soft}`} aria-disabled={stopping} onClick={() => void stop()}>
               Stop reading
             </button>
           ) : null}
@@ -175,21 +177,28 @@ export default function VideoScan({ videoId }: { videoId: string }) {
           ) : null}
           {saveFailed ? <BackLink to="#/">Back to your songs</BackLink> : null}
         </div>
-      </div>
-      {session ? <p className={styles.hint}>{session.title}</p> : null}
-      <p className={running ? `${styles.status} ${styles.srOnly}` : styles.status} role="status">
+      </ScreenTools>
+      <FlowSteps flow="video" current="read" />
+      <p className={running ? `${page.status} ${styles.srOnly}` : page.status} role="status">
         {status}
       </p>
-      {running ? (
-        <>
-          <p className={styles.hint}>{TIME_HINT}</p>
-          <div className={styles.meterRow}>
-            <progress className={styles.meter} max={100} value={percent} aria-label="Reading the notes" />
-            <span className={styles.percent} data-progress-text="">
-              {stopping ? 'Stopping…' : `${percent}%`}
-            </span>
+      {session || running ? (
+        <section className={page.group} aria-labelledby="video-scan-title">
+          <div className={`${page.row} ${page.stack}`}>
+            {session ? <p className={page.big}>{session.title}</p> : null}
+            {running ? (
+              <>
+                <p className={styles.hint}>{TIME_HINT}</p>
+                <div className={flow.meterRow}>
+                  <progress className={flow.meter} max={100} value={percent} aria-label="Reading the notes" />
+                  <span className={flow.percent} data-progress-text="">
+                    {stopping ? 'Stopping…' : `${percent}%`}
+                  </span>
+                </div>
+              </>
+            ) : null}
           </div>
-        </>
+        </section>
       ) : null}
     </main>
   )

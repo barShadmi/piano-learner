@@ -277,13 +277,13 @@ describe('shellNavFor', () => {
     expect(shellNavFor('sound')).toBe('sound')
     expect(shellNavFor('latency')).toBe('sound')
     expect(shellNavFor('video')).toBeNull()
-    for (const screen of ['scan', 'clean', 'lines', 'read', 'review', 'video-calibrate', 'video-scan'] as const) {
+    for (const screen of ['scan', 'clean', 'lines', 'read', 'review', 'video-calibrate', 'video-scan', 'not-found'] as const) {
       expect(shellNavFor(screen), screen).toBeNull()
     }
   })
 
   it('gives no sidebar to Play, Lesson and Replay, which keep the full width', () => {
-    for (const screen of ['play', 'lesson', 'replay', 'not-found'] as const) expect(shellNavFor(screen), screen).toBeUndefined()
+    for (const screen of ['play', 'lesson', 'replay'] as const) expect(shellNavFor(screen), screen).toBeUndefined()
   })
 
   it('leaves the library to draw its own shell', () => {

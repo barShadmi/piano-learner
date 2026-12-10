@@ -1,53 +1,16 @@
-.screen {
-  padding: var(--space-6);
-}
-
 /* The page keeps room above what it scrolls to, as high as the editor that sticks to the top (set by the screen),
    so a chosen or sounding note is never hidden under it. */
 :global(html[data-review-editor]) {
   scroll-padding-top: calc(var(--review-editor-height, 0px) + var(--space-5));
 }
 
-@media (min-width: 1600px) {
-  .screen {
-    padding: var(--space-7);
-  }
-}
-
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.title {
-  font-size: var(--text-2xl);
-  margin: 0;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.status {
-  min-height: var(--space-5);
-  margin: var(--space-4) 0 0;
-  font-size: var(--text-md);
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
 .panel {
-  margin-top: var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-4);
+  border-radius: var(--radius-3);
   padding: var(--space-5);
 }
 
@@ -56,6 +19,31 @@
   color: var(--text-muted);
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* The buttons inside the panel are soft: a tinted fill, no outline, bold words. A button that is off drops to regular
+   weight and muted words. The rules that follow (hand, play key, delete) come later and win where they must. */
+.panel :global(.button-secondary) {
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.panel :global(.button-secondary):hover {
+  background: var(--surface-sunken);
+}
+
+.bar :global(.button-secondary) {
+  background: var(--surface);
+}
+
+.bar :global(.button-secondary):hover {
+  background: var(--surface-sunken);
+}
+
+.panel :global(.button-secondary)[aria-disabled='true'] {
+  background: var(--surface-raised);
+  font-weight: 400;
+  color: var(--text-muted);
 }
 
 .controls {
@@ -87,10 +75,10 @@
   padding: var(--space-2) var(--space-3);
 }
 
-.lineButton[aria-current='true'] {
-  border-width: 2px;
-  font-weight: 700;
-  background: var(--surface-raised);
+.panel .lineButton[aria-current='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
 }
 
 .badge {
@@ -150,6 +138,7 @@
 .heading {
   margin: 0;
   font-size: var(--text-lg);
+  font-weight: 600;
 }
 
 /* The line picture fits the width of its column. */
@@ -157,7 +146,7 @@
   display: block;
   width: 100%;
   height: auto;
-  background: var(--surface);
+  background: var(--key-white);
   border: 1px solid var(--border);
   border-radius: var(--radius-2);
 }
@@ -312,7 +301,7 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-3);
 }
 
@@ -331,16 +320,16 @@
   color: var(--text-muted);
 }
 
-.deleteButton {
+.panel .deleteButton {
   border-color: var(--wrong);
   color: var(--wrong);
 }
 
-.handButton[aria-pressed='true'] {
+.panel .handButton[aria-pressed='true'] {
   background: var(--accent);
   color: var(--on-accent);
   border-color: var(--accent);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .tick {
@@ -388,8 +377,8 @@
   min-height: 44px;
   padding: var(--space-2) var(--space-3);
   color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
   border-radius: var(--radius-2);
 }
 
@@ -423,8 +412,8 @@
   margin: 0;
 }
 
-.playKey[aria-pressed='true'] {
-  border-width: 2px;
+.panel .playKey[aria-pressed='true'] {
+  border-color: var(--accent);
   font-weight: 700;
   background: var(--surface-raised);
   outline: 2px solid var(--accent);

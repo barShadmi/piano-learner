@@ -20,6 +20,10 @@ import {
   removeBox,
   sameCut
 } from '../scan/cutLines'
+import { ScreenTitle, ScreenTools } from '../ShellSlots'
+import page from '../styles/page.module.css'
+import FlowSteps from './FlowSteps'
+import flow from './flow.module.css'
 import styles from './Lines.module.css'
 
 const MIME: Record<PageExtension, string> = {
@@ -313,39 +317,40 @@ export default function Lines({ scanId }: { scanId: string }) {
   const number = pageIndex + 1
   const atMax = lines.length >= MAX_LINES_PER_PAGE
 
+  const soft = `button button-secondary ${page.soft}`
+
   return (
-    <main className={styles.screen}>
-      <div className={styles.header}>
-        <h1 className={styles.title} id="lines-title">
-          Find the lines
-        </h1>
-        <div className={styles.actions}>
-          <a href={`#/scan/${scanId}`} className="button button-secondary">
-            Back to pages
+    <main className={page.page}>
+      <ScreenTitle id="lines-title">Find the lines</ScreenTitle>
+      <ScreenTools>
+        <a href={`#/scan/${scanId}`} className={soft}>
+          Back to pages
+        </a>
+        {pageCount > 0 ? (
+          <a href={`#/scan/${scanId}/read`} className="button">
+            Next: read the music
           </a>
-          {pageCount > 0 ? (
-            <a href={`#/scan/${scanId}/read`} className="button">
-              Next: read the music
-            </a>
-          ) : null}
-        </div>
-      </div>
-      <p className={styles.status} role="status">
+        ) : null}
+      </ScreenTools>
+      <FlowSteps flow="scan" current="lines" />
+      <p className={page.status} role="status">
         {message}
       </p>
-      <section className={styles.panel} aria-labelledby="lines-title">
+      <section className={page.group} aria-labelledby="lines-title">
         {pageCount === 0 ? (
-          <p className={styles.empty}>There are no pages to find lines on.</p>
+          <div className={flow.body}>
+            <p className={flow.empty}>There are no pages to find lines on.</p>
+          </div>
         ) : (
-          <div className={styles.page}>
-            <div className={styles.pageBar}>
-              <h2 className={styles.pageTitle}>
+          <>
+            <div className={page.row}>
+              <h2 className={page.rowTitle}>
                 Page {number} of {pageCount}
               </h2>
-              <div className={styles.controls}>
+              <div className={flow.controls}>
                 <button
                   type="button"
-                  className="button button-secondary"
+                  className={soft}
                   aria-disabled={busy || pageIndex === 0}
                   onClick={() => goTo(pageIndex - 1)}
                 >
@@ -353,7 +358,7 @@ export default function Lines({ scanId }: { scanId: string }) {
                 </button>
                 <button
                   type="button"
-                  className="button button-secondary"
+                  className={soft}
                   aria-disabled={busy || pageIndex >= pageCount - 1}
                   onClick={() => goTo(pageIndex + 1)}
                 >
@@ -361,56 +366,58 @@ export default function Lines({ scanId }: { scanId: string }) {
                 </button>
               </div>
             </div>
-            {pictureUrl && loaded ? (
-              <div className={styles.stage}>
-                <img className={styles.picture} src={pictureUrl} alt={`Page ${number}`} />
-                {lines.map((item, i) => (
-                  <div
-                    key={item.url}
-                    className={styles.box}
-                    data-testid="line-box"
-                    style={{
-                      left: `${(item.box.x / size.width) * 100}%`,
-                      top: `${(item.box.y / size.height) * 100}%`,
-                      width: `${(item.box.width / size.width) * 100}%`,
-                      height: `${(item.box.height / size.height) * 100}%`
-                    }}
-                  >
-                    <span className={styles.label}>{i + 1}</span>
-                  </div>
-                ))}
+            <div className={`${page.row} ${page.stack}`}>
+              {pictureUrl && loaded ? (
+                <div className={styles.stage}>
+                  <img className={`${flow.picture} ${styles.picture}`} src={pictureUrl} alt={`Page ${number}`} />
+                  {lines.map((item, i) => (
+                    <div
+                      key={item.url}
+                      className={styles.box}
+                      data-testid="line-box"
+                      style={{
+                        left: `${(item.box.x / size.width) * 100}%`,
+                        top: `${(item.box.y / size.height) * 100}%`,
+                        width: `${(item.box.width / size.width) * 100}%`,
+                        height: `${(item.box.height / size.height) * 100}%`
+                      }}
+                    >
+                      <span className={styles.label}>{i + 1}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className={styles.waiting}>Opening the page…</div>
+              )}
+              <div className={flow.controls}>
+                <button
+                  type="button"
+                  className={soft}
+                  aria-disabled={busy || !loaded || atMax}
+                  onClick={() => void addLine()}
+                >
+                  Add a line
+                </button>
+                <button
+                  type="button"
+                  className={soft}
+                  aria-disabled={busy || !loaded}
+                  onClick={() => void findAgain()}
+                >
+                  Find the lines again
+                </button>
               </div>
-            ) : (
-              <div className={styles.waiting}>Opening the page…</div>
-            )}
-            <div className={styles.controls}>
-              <button
-                type="button"
-                className="button button-secondary"
-                aria-disabled={busy || !loaded || atMax}
-                onClick={() => void addLine()}
-              >
-                Add a line
-              </button>
-              <button
-                type="button"
-                className="button button-secondary"
-                aria-disabled={busy || !loaded}
-                onClick={() => void findAgain()}
-              >
-                Find the lines again
-              </button>
+              <p className={flow.note}>A line is one row of music, both hands together. Each press moves an edge.</p>
+              {note ? <p className={flow.note}>{note}</p> : null}
+              {loaded && lines.length === 0 && !busy ? <p className={flow.note}>{NO_LINES}</p> : null}
             </div>
-            <p className={styles.size}>A line is one row of music, both hands together. Each press moves an edge.</p>
-            {note ? <p className={styles.note}>{note}</p> : null}
-            {loaded && lines.length === 0 && !busy ? <p className={styles.note}>{NO_LINES}</p> : null}
             <ol className={styles.list}>
               {lines.map((item, i) => {
                 const where = `line ${i + 1}, page ${number}`
                 const edgeButton = (edge: Edge, direction: -1 | 1, words: string) => (
                   <button
                     type="button"
-                    className="button button-secondary"
+                    className={soft}
                     aria-disabled={busy}
                     aria-label={`${words}, ${where}`}
                     onClick={() => void moveLineEdge(i, edge, direction)}
@@ -419,21 +426,21 @@ export default function Lines({ scanId }: { scanId: string }) {
                   </button>
                 )
                 return (
-                  <li key={item.url} className={styles.line}>
-                    <h3 className={styles.lineTitle}>Line {i + 1}</h3>
+                  <li key={item.url} className={`${page.row} ${page.stack}`}>
+                    <h3 className={page.rowTitle}>Line {i + 1}</h3>
                     <img
-                      className={styles.linePicture}
+                      className={`${flow.picture} ${styles.linePicture}`}
                       src={item.url}
                       alt={`Line ${i + 1} of page ${number}`}
                     />
-                    <div className={styles.controls}>
+                    <div className={flow.controls}>
                       {edgeButton('top', -1, 'Move top edge up')}
                       {edgeButton('top', 1, 'Move top edge down')}
                       {edgeButton('bottom', -1, 'Move bottom edge up')}
                       {edgeButton('bottom', 1, 'Move bottom edge down')}
                       <button
                         type="button"
-                        className="button button-secondary"
+                        className={soft}
                         aria-disabled={busy}
                         aria-label={`Remove line, ${where}`}
                         onClick={() => void removeLine(i)}
@@ -445,7 +452,7 @@ export default function Lines({ scanId }: { scanId: string }) {
                 )
               })}
             </ol>
-          </div>
+          </>
         )}
       </section>
     </main>

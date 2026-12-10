@@ -1,95 +1,32 @@
-.screen {
-  padding: var(--space-6);
-}
-
-@media (min-width: 1600px) {
-  .screen {
-    padding: var(--space-7);
-  }
-}
-
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.title {
-  font-size: var(--text-2xl);
-  margin: 0;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.status {
-  min-height: var(--space-5);
-  margin: var(--space-4) 0 0;
-  font-size: var(--text-md);
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-.panel {
-  margin-top: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-4);
-  padding: var(--space-5);
-}
-
-.claude {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.claude:empty {
-  display: none;
+/* The reading screen: rows of one grouped card, a progress bar and the list of lines with their state.
+   The look around it is in styles/page.module.css and flow.module.css. */
+.details {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .summary {
   min-height: 44px;
   display: flex;
   align-items: center;
-  cursor: pointer;
-}
-
-.note {
   font-size: var(--text-md);
   color: var(--text-muted);
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
+  cursor: pointer;
 }
 
 .progress {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  width: 100%;
 }
 
 /* The bar is a track with a fill. The words under it say the same thing, so it is never colour alone. */
 .track {
   box-sizing: border-box;
-  height: var(--space-3);
+  height: var(--space-2);
   overflow: hidden;
   background: var(--surface-raised);
-  border: 1px solid var(--border-strong);
   border-radius: var(--radius-full);
 }
 
@@ -110,20 +47,14 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
+}
+
+.list > li {
+  border-top: 1px solid var(--border);
 }
 
 .item {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border);
-  min-height: var(--space-7);
-  box-sizing: border-box;
+  align-items: center;
 }
 
 .name {
@@ -131,21 +62,42 @@
   font-weight: 600;
 }
 
+/* The state is a word with a mark in front: a tick, a cross, dots or a ring. The word carries the meaning, the colour only helps. */
 .state {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
   font-size: var(--text-md);
   color: var(--text-muted);
   overflow-wrap: anywhere;
+}
+
+.state::before {
+  flex: none;
+  content: '\25CB';
 }
 
 .item[data-state='ok'] .state {
   color: var(--correct);
 }
 
+.item[data-state='ok'] .state::before {
+  content: '\2713';
+}
+
 .item[data-state='failed'] .state {
   color: var(--wrong);
+}
+
+.item[data-state='failed'] .state::before {
+  content: '\2715';
 }
 
 .item[data-state='reading'] .state {
   color: var(--text);
   font-weight: 600;
+}
+
+.item[data-state='reading'] .state::before {
+  content: '\2026';
 }

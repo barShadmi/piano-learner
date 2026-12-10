@@ -23,6 +23,7 @@ import ReviewNotes from './ReviewNotes'
 import ReviewPicture from './ReviewPicture'
 import ReviewToolbar from './ReviewToolbar'
 import SongSettings from './SongSettings'
+import page from '../styles/page.module.css'
 import styles from './Review.module.css'
 import { chipLabel, isTyping, makeNamer, pitchFromName, shownTitle, type Scope } from './reviewHelpers'
 import { useListening } from './useListening'
@@ -119,16 +120,16 @@ export default function Review({ scanId }: { scanId: string }) {
 
   if (phase === 'loading') {
     return (
-      <main className={styles.screen}>
-        <ReviewHeader back={back} />
+      <main className={page.page}>
+        <ReviewHeader back={back} isVideo={isVideo} />
         <p className={styles.note}>Opening the notes…</p>
       </main>
     )
   }
   if (phase === 'empty' || !history) {
     return (
-      <main className={styles.screen}>
-        <ReviewHeader back={back} />
+      <main className={page.page}>
+        <ReviewHeader back={back} isVideo={isVideo} />
         <section className={styles.panel}>
           <p className={styles.note} role="status">
             {message || 'No notes were read yet. Read the music first, then come back here to check the notes.'}
@@ -350,9 +351,9 @@ export default function Review({ scanId }: { scanId: string }) {
   const listen = (scope: Scope): void => listenTo(scope)
 
   return (
-    <main className={styles.screen}>
-      <ReviewHeader back={back} />
-      <p className={styles.status} role="status">
+    <main className={page.page}>
+      <ReviewHeader back={back} isVideo={isVideo} />
+      <p className={page.status} role="status">
         {message}
       </p>
       <section className={styles.panel} aria-labelledby="review-title" ref={host}>

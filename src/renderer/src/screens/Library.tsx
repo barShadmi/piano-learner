@@ -32,7 +32,9 @@ const FILTER_EMPTY: Record<LibraryFilter, string> = {
   midi: 'No MIDI or MusicXML songs yet.',
   video: 'No songs from a video yet.'
 }
-const SCAN_STEPS: ScanStep[] = ['pages', 'lines', 'read', 'check']
+// The same five steps as the chips on the scan screens (Pages, Clean up, Lines, Read, Check), so the numbers agree.
+// Clean up is never the furthest step a scan has reached (it is saved as pages), but it still counts in the numbering.
+const SCAN_STEPS: Array<ScanStep | 'clean'> = ['pages', 'clean', 'lines', 'read', 'check']
 
 // The icon of a song's source tile. The word for the source is in the details line next to it.
 const TILE_ICON: Record<SongSummary['kind'], IconName> = { sheet: 'scan', midi: 'note', musicxml: 'note', video: 'video' }

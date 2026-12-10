@@ -13,6 +13,9 @@ import {
   type ScanPage
 } from '../../../shared/scans'
 import { canDecodeImage } from '../scan/canDecode'
+import { ScreenTitle, ScreenTools } from '../ShellSlots'
+import page from '../styles/page.module.css'
+import FlowSteps from './FlowSteps'
 import styles from './Scan.module.css'
 
 // One page picture on the screen. `url` is a blob address made here and given back when the page goes.
@@ -190,12 +193,24 @@ export default function Scan({ scanId: startId }: { scanId?: string }) {
   }
 
   return (
-    <main className={styles.screen}>
-      <div className={styles.header}>
-        <h1 className={styles.title} id="scan-title">
-          Scan sheet music
-        </h1>
-        <div className={styles.actions}>
+    <main className={page.page}>
+      <ScreenTitle id="scan-title">Scan sheet music</ScreenTitle>
+      <ScreenTools>
+        <a href="#/" className={`button button-secondary ${page.soft}`}>
+          Back to your songs
+        </a>
+        {pages.length > 0 && scanId !== undefined ? (
+          <a href={`#/scan/${scanId}/clean`} className="button">
+            Clean up pages
+          </a>
+        ) : null}
+      </ScreenTools>
+      <FlowSteps flow="scan" current="pages" />
+      <p className={page.status} role="status">
+        {progress || message}
+      </p>
+      <section className={page.group} aria-labelledby="scan-title">
+        <div className={page.row}>
           <button
             type="button"
             ref={chooseButton}
@@ -205,44 +220,33 @@ export default function Scan({ scanId: startId }: { scanId?: string }) {
           >
             {pages.length === 0 ? 'Choose a file' : 'Choose another file'}
           </button>
-          {pages.length > 0 && scanId !== undefined ? (
-            <a href={`#/scan/${scanId}/clean`} className="button">
-              Clean up pages
-            </a>
-          ) : null}
-          <a href="#/" className="button button-secondary">
-            Back to your songs
-          </a>
         </div>
-      </div>
-      <p className={styles.status} role="status">
-        {progress || message}
-      </p>
-      <section className={styles.panel} aria-labelledby="scan-title">
-        {pages.length === 0 ? (
-          <p className={styles.empty}>
-            Choose a PDF or photos of your sheet music. Every page shows up here. A scan can have up to{' '}
-            {MAX_SCAN_PAGES} pages.
-          </p>
-        ) : (
-          <ul className={styles.pages}>
-            {pages.map((thumb, index) => (
-              <li key={thumb.key} className={styles.page}>
-                <img className={styles.thumb} src={thumb.url} alt={`Sheet music page ${index + 1}`} />
-                <span className={styles.pageLabel}>Page {index + 1}</span>
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  aria-disabled={busy}
-                  aria-label={`Remove page ${index + 1}`}
-                  onClick={() => void remove(index)}
-                >
-                  Remove page
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <div className={styles.body}>
+          {pages.length === 0 ? (
+            <p className={styles.empty}>
+              Choose a PDF or photos of your sheet music. Every page shows up here. A scan can have up to{' '}
+              {MAX_SCAN_PAGES} pages.
+            </p>
+          ) : (
+            <ul className={styles.pages}>
+              {pages.map((thumb, index) => (
+                <li key={thumb.key} className={styles.page}>
+                  <img className={styles.thumb} src={thumb.url} alt={`Sheet music page ${index + 1}`} />
+                  <span className={styles.pageLabel}>Page {index + 1}</span>
+                  <button
+                    type="button"
+                    className={`button button-secondary ${page.soft}`}
+                    aria-disabled={busy}
+                    aria-label={`Remove page ${index + 1}`}
+                    onClick={() => void remove(index)}
+                  >
+                    Remove page
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
     </main>
   )

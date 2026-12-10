@@ -11,6 +11,10 @@ import {
   tiltFor,
   tiltWords
 } from '../scan/cleanPages'
+import { ScreenTitle, ScreenTools } from '../ShellSlots'
+import page from '../styles/page.module.css'
+import FlowSteps from './FlowSteps'
+import flow from './flow.module.css'
 import styles from './Clean.module.css'
 
 const MIME: Record<PageExtension, string> = {
@@ -261,110 +265,115 @@ export default function Clean({ scanId }: { scanId: string }) {
   }
 
   return (
-    <main className={styles.screen}>
-      <div className={styles.header}>
-        <h1 className={styles.title} id="clean-title">
-          Clean up pages
-        </h1>
-        <div className={styles.actions}>
-          <a href={`#/scan/${scanId}`} className="button button-secondary">
-            Back to pages
+    <main className={page.page}>
+      <ScreenTitle id="clean-title">Clean up pages</ScreenTitle>
+      <ScreenTools>
+        <a href={`#/scan/${scanId}`} className={`button button-secondary ${page.soft}`}>
+          Back to pages
+        </a>
+        {pages.length > 0 ? (
+          <a href={`#/scan/${scanId}/lines`} className="button">
+            Next: find the lines
           </a>
-          {pages.length > 0 ? (
-            <a href={`#/scan/${scanId}/lines`} className="button">
-              Next: find the lines
-            </a>
-          ) : null}
-        </div>
-      </div>
-      <p className={styles.status} role="status">
+        ) : null}
+      </ScreenTools>
+      <FlowSteps flow="scan" current="clean" />
+      <p className={page.status} role="status">
         {message}
       </p>
-      <section className={styles.panel} aria-labelledby="clean-title">
+      <section aria-labelledby="clean-title">
         {!loading && pages.length === 0 ? (
-          <p className={styles.empty}>There are no pages to clean up.</p>
+          <div className={page.group}>
+            <div className={flow.body}>
+              <p className={flow.empty}>There are no pages to clean up.</p>
+            </div>
+          </div>
         ) : (
           <ul className={styles.pages}>
-            {pages.map((page, index) => {
+            {pages.map((entry, index) => {
               const number = index + 1
               return (
-                <li key={page.originalUrl} className={styles.page}>
-                  <h2 className={styles.pageTitle}>Page {number}</h2>
-                  <div className={styles.pair}>
-                    <figure
-                      className={page.use === 'original' ? `${styles.figure} ${styles.chosen}` : styles.figure}
-                      data-chosen={page.use === 'original' ? 'true' : undefined}
-                    >
-                      <img
-                        className={styles.picture}
-                        src={page.originalUrl}
-                        alt={`Original of page ${number}`}
-                      />
-                      <figcaption className={styles.caption}>Original</figcaption>
-                    </figure>
-                    <figure
-                      className={page.use === 'cleaned' ? `${styles.figure} ${styles.chosen}` : styles.figure}
-                      data-chosen={page.use === 'cleaned' ? 'true' : undefined}
-                    >
-                      {page.cleanUrl ? (
+                <li key={entry.originalUrl} className={page.group}>
+                  <div className={page.row}>
+                    <h2 className={page.rowTitle}>Page {number}</h2>
+                    <p className={page.badge}>Using: {entry.use === 'cleaned' ? 'the cleaned page' : 'the original photo'}</p>
+                  </div>
+                  <div className={`${flow.body} ${flow.bodyColumn} ${styles.pageBody}`}>
+                    <div className={styles.pair}>
+                      <figure
+                        className={flow.choice}
+                        data-chosen={entry.use === 'original' ? 'true' : undefined}
+                      >
                         <img
-                          className={styles.picture}
-                          src={page.cleanUrl}
-                          alt={`Cleaned page ${number}`}
+                          className={`${flow.picture} ${styles.picture}`}
+                          src={entry.originalUrl}
+                          alt={`Original of page ${number}`}
                         />
-                      ) : (
-                        <div className={styles.waiting}>{page.working ? 'Cleaning…' : 'No cleaned page'}</div>
-                      )}
-                      <figcaption className={styles.caption}>Cleaned</figcaption>
-                    </figure>
+                        <figcaption className={flow.caption}>Original</figcaption>
+                      </figure>
+                      <figure
+                        className={flow.choice}
+                        data-chosen={entry.use === 'cleaned' ? 'true' : undefined}
+                      >
+                        {entry.cleanUrl ? (
+                          <img
+                            className={`${flow.picture} ${styles.picture}`}
+                            src={entry.cleanUrl}
+                            alt={`Cleaned page ${number}`}
+                          />
+                        ) : (
+                          <div className={styles.waiting}>{entry.working ? 'Cleaning…' : 'No cleaned page'}</div>
+                        )}
+                        <figcaption className={flow.caption}>Cleaned</figcaption>
+                      </figure>
+                    </div>
+                    <div className={styles.controlRow}>
+                      <div className={flow.controls}>
+                        <button
+                          type="button"
+                          className={`button button-secondary ${page.soft}`}
+                          aria-disabled={entry.working}
+                          aria-label={`Tilt left, page ${number}`}
+                          onClick={() => void nudge(index, -1)}
+                        >
+                          Tilt left
+                        </button>
+                        <button
+                          type="button"
+                          className={`button button-secondary ${page.soft}`}
+                          aria-disabled={entry.working}
+                          aria-label={`Tilt right, page ${number}`}
+                          onClick={() => void nudge(index, 1)}
+                        >
+                          Tilt right
+                        </button>
+                        <span className={styles.tilt}>{tiltWords(entry.offset)}</span>
+                      </div>
+                      <div className={flow.segmented} role="group" aria-label={`Picture to use, page ${number}`}>
+                        <button
+                          type="button"
+                          className={flow.segment}
+                          aria-disabled={entry.working}
+                          aria-pressed={entry.use === 'original'}
+                          aria-label={`Use original, page ${number}`}
+                          onClick={() => void chooseOriginal(index)}
+                        >
+                          Use original
+                        </button>
+                        <button
+                          type="button"
+                          className={flow.segment}
+                          aria-disabled={entry.working}
+                          aria-pressed={entry.use === 'cleaned'}
+                          aria-label={`Use cleaned, page ${number}`}
+                          onClick={() => void chooseCleaned(index)}
+                        >
+                          Use cleaned
+                        </button>
+                      </div>
+                    </div>
+                    {entry.note ? <p className={flow.note}>{entry.note}</p> : null}
                   </div>
-                  <div className={styles.controls}>
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      aria-disabled={page.working}
-                      aria-label={`Tilt left, page ${number}`}
-                      onClick={() => void nudge(index, -1)}
-                    >
-                      Tilt left
-                    </button>
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      aria-disabled={page.working}
-                      aria-label={`Tilt right, page ${number}`}
-                      onClick={() => void nudge(index, 1)}
-                    >
-                      Tilt right
-                    </button>
-                    <span className={styles.tilt}>{tiltWords(page.offset)}</span>
-                  </div>
-                  <div className={styles.controls}>
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      aria-disabled={page.working}
-                      aria-pressed={page.use === 'original'}
-                      aria-label={`Use original, page ${number}`}
-                      onClick={() => void chooseOriginal(index)}
-                    >
-                      Use original
-                    </button>
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      aria-disabled={page.working}
-                      aria-pressed={page.use === 'cleaned'}
-                      aria-label={`Use cleaned, page ${number}`}
-                      onClick={() => void chooseCleaned(index)}
-                    >
-                      Use cleaned
-                    </button>
-                  </div>
-                  <p className={styles.choice}>
-                    Using: {page.use === 'cleaned' ? 'the cleaned page' : 'the original photo'}
-                  </p>
-                  {page.note ? <p className={styles.note}>{page.note}</p> : null}
                 </li>
               )
             })}
