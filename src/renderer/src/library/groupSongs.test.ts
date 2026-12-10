@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SongSummary } from '../../../shared/songs'
-import { groupSongs } from './groupSongs'
+import { filterRows, groupSongs, libraryCounts, searchRows } from './groupSongs'
 
 const FULL = '11111111-1111-4111-8111-111111111111'
 const BASS = '22222222-2222-4222-8222-222222222222'
@@ -93,5 +93,37 @@ describe('groupSongs with a level it does not know', () => {
       { ...summary({ id: SOLO, title: 'Odd' }), level: 'bogus' as SongSummary['level'] }
     ])
     expect(rows[0].levels).toEqual([{ level: 'full', id: SOLO }])
+  })
+})
+
+describe('library filters and counts', () => {
+  const rows = groupSongs([
+    summary({ id: FULL, title: 'A scan', kind: 'sheet' }),
+    summary({ id: MELODY, title: 'B midi', kind: 'midi' }),
+    summary({ id: SOLO, title: 'C xml', kind: 'musicxml' }),
+    summary({ id: '55555555-5555-4555-8555-555555555555', title: 'D video', kind: 'video' })
+  ])
+
+  it('keeps a row for the filter that matches its source, and all rows for all', () => {
+    expect(filterRows(rows, 'all').map((r) => r.title)).toEqual(['A scan', 'B midi', 'C xml', 'D video'])
+    expect(filterRows(rows, 'scanned').map((r) => r.title)).toEqual(['A scan'])
+    expect(filterRows(rows, 'midi').map((r) => r.title)).toEqual(['B midi', 'C xml'])
+    expect(filterRows(rows, 'video').map((r) => r.title)).toEqual(['D video'])
+  })
+
+  it('counts families (not versions) per source, and all songs with the sample', () => {
+    expect(libraryCounts(rows)).toEqual({ all: 5, scanned: 1, midi: 2, video: 1 })
+    expect(libraryCounts([])).toEqual({ all: 1, scanned: 0, midi: 0, video: 0 })
+  })
+
+  it('searches the title or the composer, ignoring case and spaces at the ends', () => {
+    const withComposer = groupSongs([
+      summary({ id: FULL, title: 'Für Elise', composer: 'Ludwig van Beethoven' }),
+      summary({ id: SOLO, title: 'Minuet', composer: 'Petzold' })
+    ])
+    expect(searchRows(withComposer, ' beethoven ').map((r) => r.title)).toEqual(['Für Elise'])
+    expect(searchRows(withComposer, 'MINU').map((r) => r.title)).toEqual(['Minuet'])
+    expect(searchRows(withComposer, '')).toHaveLength(2)
+    expect(searchRows(withComposer, 'zzz')).toEqual([])
   })
 })

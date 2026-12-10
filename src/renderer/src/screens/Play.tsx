@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import type { MidiStatusReply } from '../../../shared/audio'
 import type { PlayLayout } from '../../../shared/layout'
-import { validateSong, type Finger, type Hand, type Song } from '../../../shared/song'
+import { validateSong, type Finger, type Hand, type Song, type SongLevel } from '../../../shared/song'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import FallingNotes from '../falling/FallingNotes'
 import { mergeLit } from '../keyboard/lit'
@@ -12,6 +13,7 @@ import Hands from '../keyboard/Hands'
 import { appStorage } from '../appStorage'
 import { loadHandsView, saveHandsView } from '../../../shared/handsView'
 import SheetView from '../sheet/SheetView'
+import { Icon } from '../icons'
 import { useWindowHeight } from '../useWindowHeight'
 import styles from './Play.module.css'
 import { EARLY_LINE, FIRST_TIME_LINE, firstTimeShown, loopLegend, NO_KEYS_LINE, NOT_SAVED_LINE, noPianoText, videoAdvice, waitedKeys, waitingText } from './playState'
@@ -34,6 +36,11 @@ const NOTHING_DOWN: KeysState = { down: new Set(), pedal: false }
 // What the Show hands switch and the hands hint say about the hands drawn over the keys.
 const HANDS_SENTENCE = 'Circles are fingertips with finger numbers. The bar is the palm. The ringed circle is the finger playing now.'
 const HANDS_DESCRIPTION_ID = 'play-hands-describe'
+
+// A title longer than this takes a row of its own in the toolbar (the controls go under it), so it wraps over few lines.
+const LONG_TITLE_CHARS = 26
+
+const LEVEL_LABEL: Record<SongLevel, string> = { melody: 'Melody', 'melody-bass': 'Melody and bass', full: 'Full' }
 
 // Under this window height the sheet strip cannot show a whole system and the falling notes too: a hint says so.
 const SHORT_WINDOW_PX = 800
@@ -90,25 +97,25 @@ export default function Play({ songId, start }: { songId?: string; start?: PlayS
   )
 }
 
-// The title line (a quiet way back, then the full title, which wraps) and, under it, the song's own controls.
-function Header({ title, replayId, children }: { title: string; replayId?: number; children?: ReactNode }) {
+// The toolbar: a way back (an arrow), the full title (it wraps) with a subtitle line, then the song's own controls
+// (the modes in the middle, the speed, layout and settings at the right end).
+function Header({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children?: ReactNode }) {
   return (
-    <>
-      <div className={styles.titleLine}>
-        <a href="#/" className={`button ${styles.back}`}>
-          Back to your songs
+    <header className={styles.toolbar}>
+      <div className={title.length > LONG_TITLE_CHARS ? `${styles.toolbarStart} ${styles.toolbarStartLong}` : styles.toolbarStart}>
+        <a href="#/" className={styles.back} title="Back to your songs">
+          <Icon name="back" size={20} />
+          <span className={styles.visuallyHidden}>Back to your songs</span>
         </a>
-        <h1 className={`${styles.title} ${title.length > 60 ? styles.titleLong : ''}`} id="play-title">
-          {title}
-        </h1>
-        {replayId !== undefined ? (
-          <a href={`#/replay/${replayId}`} className={`button button-secondary ${styles.replayLink}`}>
-            Replay this run
-          </a>
-        ) : null}
+        <div className={styles.titleBlock}>
+          <h1 className={`${styles.title} ${title.length > 60 ? styles.titleLong : ''}`} id="play-title">
+            {title}
+          </h1>
+          {subtitle}
+        </div>
       </div>
       {children}
-    </>
+    </header>
   )
 }
 
@@ -219,22 +226,35 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
   // The result card's loop button: only when there are slips and the loop is not already exactly on them.
   const slipBarsShown = shownResult !== undefined && loopTheseBarsShown(shownResult.slips, loop, barCount) ? shownResult.slips : undefined
   const loopButton = useRef<HTMLButtonElement>(null)
-  // The result card's loop button goes away with the result, so focus moves to the Loop button in the header.
+  // Hands, Loop and the rest are in the Settings panel. A button that goes away with the result moves the focus to the control it
+  // changed, so the panel is opened first (it must be showing for a button inside it to take the focus).
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const focusInSettings = (button: { current: HTMLButtonElement | null }): void => {
+    flushSync(() => setSettingsOpen(true))
+    button.current?.focus()
+  }
+  // The result card's loop button goes away with the result, so focus moves to the Loop button in Settings.
   const onLoopBars =
     slipBarsShown === undefined
       ? undefined
       : () => {
           run.loopTheseBars(slipBarsShown)
-          loopButton.current?.focus()
+          focusInSettings(loopButton)
         }
   // A next-step button goes away with the result, so focus moves to the control it changed: Hands, else Speed.
   const handsButton = useRef<HTMLButtonElement>(null)
   const speedButton = useRef<HTMLButtonElement>(null)
   const learnButton = useRef<HTMLButtonElement>(null)
   const playAlongButton = useRef<HTMLButtonElement>(null)
+  // The result card's Play again starts the same mode once more; the card goes away, so the focus goes to that mode.
+  const onPlayAgain = (mode: 'learn' | 'watch'): void => {
+    if (mode === 'learn') run.learn()
+    else run.watch()
+    ;(mode === 'learn' ? learnButton : playAlongButton).current?.focus()
+  }
   const onStep = (action: StepAction): void => {
     const changed = run.applyStep(action)
-    if (changed === 'hands') handsButton.current?.focus()
+    if (changed === 'hands') focusInSettings(handsButton)
     else if (changed === 'tempo') speedButton.current?.focus()
     else if (changed === 'mode') (action.mode === 'learn' ? learnButton : playAlongButton).current?.focus()
   }
@@ -274,10 +294,62 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
   )
   const lit = useMemo(() => mergeLit(keys.down, activity === 'finished' ? NO_SONG_LIT : songKeys, fadedHand), [keys.down, songKeys, fadedHand, activity])
 
+  // The subtitle: the version of the song and the state of the piano (one status message, said when it changes).
+  const info = [LEVEL_LABEL[song.level ?? 'full'], song.composer].filter((bit): bit is string => bit !== undefined && bit !== '')
+  const portName = piano?.ok === true ? piano.status.portName : undefined
+  const subtitle = (
+    <p className={styles.subtitle} data-subtitle="">
+      <span>{info.join(' · ')}</span>
+      <span role="status" title={connected ? undefined : pianoHelp(piano)}>
+        <span aria-hidden="true" className={connected ? styles.dotOn : styles.dotOff} />
+        {connected ? `${portName ?? 'Piano'} connected` : pianoLine(piano)}
+        {connected || pianoHelp(piano) === undefined ? null : <span className={styles.visuallyHidden}> {pianoHelp(piano)}</span>}
+      </span>
+    </p>
+  )
+  // What the legend says besides the two hands: the staves, the practice hand, the faded hand and the loop.
+  // In the sheet layouts the result row shares the status row with the legend, and needs the room: the words are left out then.
+  const legendNote = (shownResult !== undefined && layout !== 'falling'
+    ? []
+    : [
+        ...(layout === 'falling' ? [] : ['Top staff = right, bottom = left']),
+        ...(layout === 'sheet' && hands.choice !== 'both' ? [`Practicing: ${hands.choice} hand`] : []),
+        ...(fadedHand !== undefined && fallingShown ? [`Faded = ${fadedHand} hand (not practicing)`] : []),
+        ...(looping ? [loopLegend(loop)] : [])
+      ]
+  ).join(' · ')
+  const layoutSwitch = (
+    <div role="radiogroup" aria-label="Show" className={styles.segmented}>
+      {(
+        [
+          ['falling', 'Falling notes', 'falling'],
+          ['sheet', 'Sheet', 'sheet'],
+          ['both', 'Notes + sheet', 'split']
+        ] as const
+      ).map(([value, label, icon]) => (
+        <label key={value} className={styles.viewOption} title={label}>
+          <input
+            type="radio"
+            name="play-view"
+            value={value}
+            checked={layout === value}
+            onChange={() => chooseView(value)}
+            className={styles.viewInput}
+          />
+          <span className={styles.viewLabel}>
+            <Icon name={icon} size={20} />
+            <span className={styles.visuallyHidden}>{label}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  )
+
   return (
     <>
-      {/* The Falling notes layout has the link in its result card; the sheet layouts have no room in their result row, so it is here. */}
-      <Header title={song.title} replayId={layout === 'falling' ? undefined : replayRunId}>
+      {/* The "Replay this run" link is in the result card (Falling notes) or in the result row (the sheet layouts). */}
+      <Header title={song.title} subtitle={subtitle}>
+        <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.restart} learnButtonRef={learnButton} playAlongButtonRef={playAlongButton} />
         <PlayControls
           tempo={tempo}
           onTempo={run.changeTempo}
@@ -292,185 +364,172 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           onFinger={changeFinger}
           onResetBar={resetBarFingers}
           handHints={handHints}
+          settingsOpen={settingsOpen}
+          onSettingsOpen={setSettingsOpen}
+          layoutSwitch={layoutSwitch}
           loopButtonRef={loopButton}
           handsButtonRef={handsButton}
           speedButtonRef={speedButton}
-        />
-      </Header>
-      <SongStrip view={view} onListen={run.listen} onWatch={run.watch} onLearn={run.learn} onPause={run.pause} onRestart={run.restart} learnButtonRef={learnButton} playAlongButtonRef={playAlongButton}>
-        {layout !== 'sheet' ? (
-          <>
-            <label className={styles.handsToggle}>
-              <input
-                type="checkbox"
-                data-hands-toggle
-                checked={handsOn}
-                onChange={(e) => chooseHands(e.target.checked)}
-                className={styles.viewInput}
-                title={HANDS_SENTENCE}
-                aria-describedby={HANDS_DESCRIPTION_ID}
-              />
-              <span className={styles.viewLabel}>Show hands</span>
-            </label>
-            <span id={HANDS_DESCRIPTION_ID} className={styles.visuallyHidden}>
-              {HANDS_SENTENCE}
-            </span>
-          </>
-        ) : null}
-      </SongStrip>
-      <div className={styles.hintLine}>
-        <p
-          className={handsShown && handsFollow ? `${styles.hint} ${styles.hintOneLine}` : styles.hint}
-          title={handsShown && handsFollow ? HANDS_SENTENCE : undefined}
         >
-          <span id="play-hint-listen">Listen: hear the song.</span>{' '}
-          <span id="play-hint-play-along">Play along: you play the song yourself.</span>{' '}
-          <span id="play-hint-learn">Learn: waits for you.</span>
-          {/* A song read from a video can have small slips, so the first try is slow and with one hand. */}
-          {song.source.kind === 'video' ? (
+          {layout !== 'sheet' ? (
             <>
-              {' '}
-              <span id="play-hint-video">{videoAdvice(tempo.percent)}</span>
+              <label className={styles.handsToggle}>
+                <input
+                  type="checkbox"
+                  data-hands-toggle
+                  checked={handsOn}
+                  onChange={(e) => chooseHands(e.target.checked)}
+                  className={styles.viewInput}
+                  title={HANDS_SENTENCE}
+                  aria-describedby={HANDS_DESCRIPTION_ID}
+                />
+                <span className={styles.viewLabel}>Show hands</span>
+              </label>
+              <span id={HANDS_DESCRIPTION_ID} className={styles.visuallyHidden}>
+                {HANDS_SENTENCE}
+              </span>
             </>
           ) : null}
-          {/* What the circles and the bar on the keys mean: only while the hands are drawn for a run that is going. */}
-          {handsShown && handsFollow ? (
-            <>
-              {' '}
-              <span id="play-hint-hands">{HANDS_SENTENCE}</span>
-            </>
-          ) : null}
-        </p>
-        <p className={styles.compact}>
-          <span role="status" title={connected ? undefined : pianoHelp(piano)}>
-            {connected ? 'Piano connected.' : pianoLine(piano)}
-            {connected || pianoHelp(piano) === undefined ? null : <span className={styles.visuallyHidden}> {pianoHelp(piano)}</span>}
-          </span>
-          <span className={styles.sep} aria-hidden="true">
-            ·
-          </span>
-          <span aria-hidden="true" className={styles.glyph}>
-            {keys.pedal ? '●' : '○'}
-          </span>
-          {keys.pedal ? 'Pedal: down' : 'Pedal: up'}
+        </PlayControls>
+      </Header>
+      <div className={styles.content}>
+        <div className={styles.statusRow} data-status-row="">
+          <p
+            className={shownResult !== undefined ? styles.visuallyHidden : learnWaiting ? styles.waitLine : styles.soundReason}
+            data-chip={learnWaiting && shownResult === undefined ? '' : undefined}
+            role="status"
+          >
+            {learnWaiting ? (
+              <>
+                <span aria-hidden="true">{waitingText(waitForKey.waitingFor, shownTimed.notes, clock.nowSeconds())}</span>
+                {/* What a screen reader says: the same words with each sharp spelled out. */}
+                <span className={styles.visuallyHidden}> {waitingText(waitForKey.waitingFor, shownTimed.notes, clock.nowSeconds(), true)}</span>
+              </>
+            ) : shownResult !== undefined
+                ? finishAnnouncement(shownResult)
+                : noKeysPlayed
+                  ? `Song finished. ${NO_KEYS_LINE}`
+                  : earlyHint && activity === 'learn'
+                  ? EARLY_LINE
+                  : run.abandoned
+                    ? NOT_SAVED_LINE
+                  : blocked !== undefined && !pianoConnected
+                    ? noPianoText(blocked)
+                    : firstTimeShown({ savedSetting, started }) && song.source.kind !== 'video'
+                      ? FIRST_TIME_LINE
+                      : view.status}
+            {/* A step note that comes up during a run is said here, with the status; the finish announcement has its own. */}
+            {stepNoteShown !== undefined ? (
+              <span className={styles.visuallyHidden}> {stepNoteShown}</span>
+            ) : null}
+          </p>
+          {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} onLoopBars={onLoopBars} onStep={onStep} replayId={replayRunId} /> : null}
+          <ScoreBlock
+            hidden={shownResult !== undefined}
+            line={noKeysPlayed ? '' : showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? round : undefined, activity === 'learn' ? 'learn' : 'watch') : listenRound}
+          />
           {stepNoteShown !== undefined ? (
-            <span className={styles.sep} aria-hidden="true">
-              ·
+            <span aria-hidden="true" className={styles.matchLine}>
+              {stepNoteShown}
             </span>
           ) : null}
-          <span aria-hidden="true">{stepNoteShown ?? ''}</span>
-        </p>
-      </div>
-      <div className={styles.soundLine}>
-        <p className={shownResult !== undefined ? styles.visuallyHidden : learnWaiting ? styles.waitLine : styles.soundReason} role="status">
-          {learnWaiting ? (
-            <>
-              <span aria-hidden="true">{waitingText(waitForKey.waitingFor, shownTimed.notes, clock.nowSeconds())}</span>
-              {/* What a screen reader says: the same words with each sharp spelled out. */}
-              <span className={styles.visuallyHidden}> {waitingText(waitForKey.waitingFor, shownTimed.notes, clock.nowSeconds(), true)}</span>
-            </>
-          ) : shownResult !== undefined
-              ? finishAnnouncement(shownResult)
-              : noKeysPlayed
-                ? `Song finished. ${NO_KEYS_LINE}`
-                : earlyHint && activity === 'learn'
-                ? EARLY_LINE
-                : run.abandoned
-                  ? NOT_SAVED_LINE
-                : blocked !== undefined && !pianoConnected
-                  ? noPianoText(blocked)
-                  : firstTimeShown({ savedSetting, started }) && song.source.kind !== 'video'
-                    ? FIRST_TIME_LINE
-                    : view.status}
-          {/* A step note that comes up during a run is said here, with the status; the finish announcement has its own. */}
-          {stepNoteShown !== undefined ? (
-            <span className={styles.visuallyHidden}> {stepNoteShown}</span>
+          {view.soundLink || piano?.ok === false || noKeysPlayed ? (
+            <a href="#/sound" className="button button-secondary">
+              Open Sound
+            </a>
           ) : null}
-        </p>
-        {shownResult !== undefined && layout !== 'falling' ? <ResultRow result={shownResult} onLoopBars={onLoopBars} onStep={onStep} /> : null}
-        <ScoreBlock
-          hidden={shownResult !== undefined}
-          line={noKeysPlayed ? '' : showMatch ? matchStatusText(matching.summary, activity === 'finished', looping ? round : undefined, activity === 'learn' ? 'learn' : 'watch') : listenRound}
-        />
-        {view.soundLink || piano?.ok === false || noKeysPlayed ? (
-          <a href="#/sound" className="button button-secondary">
-            Open Sound
-          </a>
-        ) : null}
-        <div role="radiogroup" aria-label="Show" className={styles.viewSwitch}>
-          {(
-            [
-              ['falling', 'Falling notes'],
-              ['sheet', 'Sheet'],
-              ['both', 'Notes + sheet']
-            ] as const
-          ).map(([value, label]) => (
-            <label key={value} className={styles.viewOption}>
-              <input
-                type="radio"
-                name="play-view"
-                value={value}
-                checked={layout === value}
-                onChange={() => chooseView(value)}
-                className={styles.viewInput}
-              />
-              <span className={styles.viewLabel}>{label}</span>
-            </label>
-          ))}
+          <p className={styles.legend} id="play-legend">
+            {layout === 'sheet' ? null : (
+              <>
+                <span className={styles.legendItem} data-legend-item="">
+                  <span className={`${styles.shape} ${styles.shapeRight}`} data-legend-shape="square" aria-hidden="true" />
+                  Right (R)
+                </span>
+                <span className={styles.legendItem} data-legend-item="">
+                  <span className={`${styles.shape} ${styles.shapeLeft}`} data-legend-shape="diamond" aria-hidden="true" />
+                  Left (L)
+                </span>
+              </>
+            )}
+            {legendNote === '' ? null : (
+              <span className={styles.legendNote} title={legendNote}>
+                {legendNote}
+              </span>
+            )}
+            <span className={styles.legendItem} data-legend-item="">
+              <span className={`${styles.shape} ${keys.pedal ? styles.shapePedalDown : styles.shapePedalUp}`} data-legend-shape="circle" aria-hidden="true" />
+              {keys.pedal ? 'Pedal down' : 'Pedal up'}
+            </span>
+          </p>
         </div>
-      </div>
-      {plan.cut ? (
-        <p className={styles.compact}>Listen plays only the first part of this long song.</p>
-      ) : null}
+        <div className={styles.hintRow} data-hint-row="">
+          <p
+            className={handsShown && handsFollow ? `${styles.hint} ${styles.hintOneLine}` : styles.hint}
+            title={handsShown && handsFollow ? HANDS_SENTENCE : undefined}
+          >
+            <span id="play-hint-listen">Listen: hear the song.</span>{' '}
+            <span id="play-hint-play-along">Play along: you play the song yourself.</span>{' '}
+            <span id="play-hint-learn">Learn: waits for you.</span>
+            {/* A song read from a video can have small slips, so the first try is slow and with one hand. */}
+            {song.source.kind === 'video' ? (
+              <>
+                {' '}
+                <span id="play-hint-video">{videoAdvice(tempo.percent)}</span>
+              </>
+            ) : null}
+            {/* What the circles and the bar on the keys mean: only while the hands are drawn for a run that is going. */}
+            {handsShown && handsFollow ? (
+              <>
+                {' '}
+                <span id="play-hint-hands">{HANDS_SENTENCE}</span>
+              </>
+            ) : null}
+          </p>
+          <p className={styles.keysDown}>{activity === 'finished' ? '' : keysDownLine(keys)}</p>
+        </div>
+        {plan.cut ? (
+          <p className={styles.compact}>Listen plays only the first part of this long song.</p>
+        ) : null}
 
-      <div className={styles.bottom}>
-        <div className={styles.stage} data-stage>
-          <div className={styles.legendLine}>
-            <p className={styles.legend} id="play-legend">
-              {layout === 'sheet'
-                ? `Top staff = right, bottom = left${hands.choice === 'both' ? '' : ` · Practicing: ${hands.choice} hand`}`
-                : layout === 'both'
-                  ? 'Blue = right (R) · Orange = left (L) · Top staff = right, bottom = left'
-                  : 'Blue = right (R) · Orange = left (L)'}
-              {fadedHand !== undefined && fallingShown ? ` · Faded = ${fadedHand} hand (not practicing)` : ''}
-              {looping ? ` · ${loopLegend(loop)}` : ''}
-            </p>
-            <p className={styles.keysDown}>{activity === 'finished' ? '' : keysDownLine(keys)}</p>
-          </div>
-          {layout === 'both' ? (
-            <div
-              className={styles.bothSheet}
-              data-hint={shortWindow ? '' : undefined}
-              style={systemPx === undefined ? undefined : ({ '--sheet-system': `${Math.ceil(systemPx)}px` } as CSSProperties)}
-            >
+        <div className={styles.bottom}>
+          <div className={styles.stage} data-stage>
+            {layout === 'both' ? (
+              <div
+                className={styles.bothSheet}
+                data-hint={shortWindow ? '' : undefined}
+                style={systemPx === undefined ? undefined : ({ '--sheet-system': `${Math.ceil(systemPx)}px` } as CSSProperties)}
+              >
+                <SheetView
+                  song={song}
+                  clock={clock}
+                  fadedHand={fadedHand}
+                  learnActive={activity === 'learn'}
+                  onSystemHeight={setSystemPx}
+                  loopFromBar={looping ? loop.fromBar - 1 : undefined}
+                  loopToBar={looping ? loop.toBar - 1 : undefined}
+                />
+                {shortWindow ? <p className={styles.sheetHint}>Notes + sheet works best in a taller window.</p> : null}
+              </div>
+            ) : sheetShown ? (
               <SheetView
                 song={song}
                 clock={clock}
                 fadedHand={fadedHand}
                 learnActive={activity === 'learn'}
-                onSystemHeight={setSystemPx}
                 loopFromBar={looping ? loop.fromBar - 1 : undefined}
                 loopToBar={looping ? loop.toBar - 1 : undefined}
               />
-              {shortWindow ? <p className={styles.sheetHint}>Notes + sheet works best in a taller window.</p> : null}
-            </div>
-          ) : sheetShown ? (
-            <SheetView
-              song={song}
-              clock={clock}
-              fadedHand={fadedHand}
-              learnActive={activity === 'learn'}
-              loopFromBar={looping ? loop.fromBar - 1 : undefined}
-              loopToBar={looping ? loop.toBar - 1 : undefined}
-            />
-          ) : null}
-          {fallingShown ? (
-            <div className={layout === 'both' ? styles.bothFalling : styles.onlyFalling}>
-              {shownResult !== undefined && layout === 'falling' ? <ResultCard result={shownResult} onLoopBars={onLoopBars} onStep={onStep} replayId={replayRunId} /> : null}
-              <FallingNotes timed={shownTimed} clock={clock} onSounding={onSounding} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
-            </div>
-          ) : null}
-          <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} fingers={keyFingers} zones={zones} overlay={handsShown ? <Hands notes={shownTimed.notes} clock={clock} active={handsFollow} fadedHand={fadedHand} /> : undefined} />
+            ) : null}
+            {fallingShown ? (
+              <div className={layout === 'both' ? styles.bothFalling : styles.onlyFalling}>
+                {shownResult !== undefined && layout === 'falling' ? (
+                  <ResultCard result={shownResult} songTitle={song.title} onLoopBars={onLoopBars} onStep={onStep} onPlayAgain={onPlayAgain} replayId={replayRunId} />
+                ) : null}
+                <FallingNotes timed={shownTimed} clock={clock} onSounding={onSounding} endS={endLimit} onEnd={onEnd} marks={matching.marks} fadedHand={fadedHand} />
+              </div>
+            ) : null}
+            <Keyboard lit={lit} feedback={matching.keyMarks} feedbackSeq={matching.keySeq} fingers={keyFingers} zones={zones} overlay={handsShown ? <Hands notes={shownTimed.notes} clock={clock} active={handsFollow} fadedHand={fadedHand} /> : undefined} />
+          </div>
         </div>
       </div>
     </>

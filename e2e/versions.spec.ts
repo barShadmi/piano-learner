@@ -2,7 +2,7 @@ import { _electron as electron, expect, test } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { launch } from './helpers'
+import { launch, songRows } from './helpers'
 
 // ---- Simpler versions made by Claude ----
 
@@ -114,13 +114,17 @@ test('Make simpler versions on a library row makes Melody and Melody and bass, a
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
-    const row = window.getByRole('listitem').filter({ hasText: 'Canon test song' })
+    const row = songRows(window).filter({ hasText: 'Canon test song' })
     await expect(row).toBeVisible()
-    await expect(row.getByText('Claude Code makes these from your song. It uses your Claude plan.')).toBeVisible()
+    await expect(window.getByText('Simpler versions use your Claude plan')).toBeVisible()
+    // The link-style button carries the full note as its description.
+    await expect(row.getByRole('button', { name: 'Make simpler versions' })).toHaveAccessibleDescription(
+      'Claude Code makes these from your song. It uses your Claude plan.'
+    )
     await row.getByRole('button', { name: 'Make simpler versions' }).click()
 
-    const versions = row.getByRole('group', { name: 'Versions of Canon test song' })
-    await expect(versions.getByRole('link')).toHaveText(['Melody', 'Melody and bass', 'Full'], { timeout: 90_000 })
+    const versions = row.getByRole('radiogroup', { name: 'Level of Canon test song' })
+    await expect(versions.getByRole('radio')).toHaveText(['Melody', 'Melody and bass', 'Full'], { timeout: 90_000 })
     await expect(row.getByRole('button', { name: 'Make simpler versions' })).toHaveCount(0)
     await expect(row.getByRole('status')).toHaveText('The simpler versions are ready.')
 
@@ -133,7 +137,7 @@ test('Make simpler versions on a library row makes Melody and Melody and bass, a
       if (shots) await window.screenshot({ path: path.join(shots, `simplify-done-${theme}.png`) })
     }
 
-    await versions.getByRole('link', { name: 'Play Canon test song, Melody', exact: true }).click()
+    await row.getByRole('link', { name: 'Play Canon test song, Melody', exact: true }).click()
     await expect(window.getByRole('heading', { name: 'Canon test song', level: 1 })).toBeVisible()
   } finally {
     await app.close()
@@ -149,7 +153,7 @@ test('while Claude makes the simpler versions the row says so, and Stop ends it 
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
-    const row = window.getByRole('listitem').filter({ hasText: 'Canon test song' })
+    const row = songRows(window).filter({ hasText: 'Canon test song' })
     await expect(row).toBeVisible()
     await row.getByRole('button', { name: 'Make simpler versions' }).click()
 

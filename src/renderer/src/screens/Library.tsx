@@ -11,8 +11,64 @@ import {
 import type { ScanStep, UnfinishedScan } from '../../../shared/scans'
 import type { SongLevel } from '../../../shared/song'
 import type { SongSummary } from '../../../shared/songs'
-import { groupSongs, type LibraryRow } from '../library/groupSongs'
+import { filterRows, groupSongs, searchRows, type LibraryRow } from '../library/groupSongs'
+import { Icon, type IconName } from '../icons'
+import Menu from '../Menu'
+import type { LibraryFilter } from '../routes'
+import Shell from '../Shell'
+import a11y from '../styles/a11y.module.css'
 import styles from './Library.module.css'
+
+// The Library's own title for each filter; the window title stays "Your songs".
+const FILTER_TITLE: Record<LibraryFilter, string> = {
+  all: 'Your songs',
+  scanned: 'Scanned songs',
+  midi: 'MIDI & XML songs',
+  video: 'Songs from a video'
+}
+const FILTER_EMPTY: Record<LibraryFilter, string> = {
+  all: '',
+  scanned: 'No scanned songs yet.',
+  midi: 'No MIDI or MusicXML songs yet.',
+  video: 'No songs from a video yet.'
+}
+const SCAN_STEPS: ScanStep[] = ['pages', 'lines', 'read', 'check']
+
+// The icon of a song's source tile. The word for the source is in the details line next to it.
+const TILE_ICON: Record<SongSummary['kind'], IconName> = { sheet: 'scan', midi: 'note', musicxml: 'note', video: 'video' }
+const TILE_CLASS: Record<SongSummary['kind'], string> = {
+  sheet: styles.tileScan,
+  midi: styles.tileMidi,
+  musicxml: styles.tileMidi,
+  video: styles.tileVideo
+}
+
+const SAMPLE_ID = sampleJson.id
+const SAMPLE_NOTES = sampleJson.notes.length
+
+// The last practised run, as much of it as the Continue card shows.
+interface LastRun {
+  songId: string
+  mode: string
+  hands: string
+  tempoPercent: number
+  percent?: number
+}
+
+function lastRunOf(runs: unknown): LastRun | undefined {
+  if (!Array.isArray(runs) || runs.length === 0) return undefined
+  const run = runs[0] as Record<string, unknown>
+  if (typeof run.songId !== 'string' || typeof run.mode !== 'string' || typeof run.tempoPercent !== 'number') return undefined
+  const score = run.score as { pitchPercent?: unknown } | null | undefined
+  const last: LastRun = {
+    songId: run.songId,
+    mode: run.mode,
+    hands: typeof run.hands === 'string' ? run.hands : 'both',
+    tempoPercent: run.tempoPercent
+  }
+  if (score && typeof score.pitchPercent === 'number') last.percent = score.pitchPercent
+  return last
+}
 
 const LEVEL_LABEL: Record<SongLevel, string> = {
   melody: 'Melody',
@@ -118,7 +174,7 @@ function notesText(count: number): string {
 }
 
 // The bundled sample is always first in the list. It is not stored in the songs folder.
-export default function Library() {
+export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) {
   // undefined until the first answer from the main process.
   const [songs, setSongs] = useState<SongSummary[] | undefined>(undefined)
   const [listProblem, setListProblem] = useState<string | undefined>(undefined)
@@ -319,79 +375,344 @@ export default function Library() {
     })
   }
 
-  const rows = groupSongs(songs ?? [])
+  const [query, setQuery] = useState('')
+  // The level chosen on a family's row; the simplest level until one is chosen.
+  const [picked, setPicked] = useState<Record<string, SongLevel>>({})
+  const levelRadios = useRef(new Map<string, HTMLButtonElement>())
+  // The last finished run, for the Continue practising card. Not there without a history.
+  const [last, setLast] = useState<LastRun | undefined>(undefined)
+
+  useEffect(() => {
+    const ask = window.pianoLearner?.history?.listRuns
+    if (!ask) return
+    let alive = true
+    ask(undefined, 1).then(
+      (runs) => alive && setLast(lastRunOf(runs)),
+      () => undefined
+    )
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const allRows = groupSongs(songs ?? [])
+  const searching = query.trim() !== ''
+  const rows = searchRows(filterRows(allRows, filter), query)
+  const sampleShown = filter === 'all' && searchRows([{ groupId: SAMPLE_ID, title: sampleJson.title, composer: sampleJson.composer, kind: 'sheet', noteCount: SAMPLE_NOTES, levels: [] }], query).length > 0
+  const anyCanMake = rows.some(canMakeOf)
+
+  const selectedLevel = (row: LibraryRow): SongLevel => {
+    const chosen = picked[row.groupId]
+    return row.levels.some((item) => item.level === chosen) ? (chosen as SongLevel) : row.levels[0].level
+  }
+
+  const onLevelKey = (row: LibraryRow, event: React.KeyboardEvent): void => {
+    const move = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
+    if (move === 0) return
+    event.preventDefault()
+    const at = row.levels.findIndex((item) => item.level === selectedLevel(row))
+    const next = row.levels[(at + move + row.levels.length) % row.levels.length]
+    setPicked((old) => ({ ...old, [row.groupId]: next.level }))
+    levelRadios.current.get(`${row.groupId}:${next.level}`)?.focus()
+  }
+
+  // The Continue practising card: the song of the last run, found in the library (or the sample). Not shown when the song is gone.
+  const continueCard = ((): { title: string; href: string; resume: string; details: string } | undefined => {
+    if (!last || songs === undefined) return undefined
+    let title: string
+    let base: string
+    if (last.songId === SAMPLE_ID) {
+      title = sampleJson.title
+      base = '#/play'
+    } else {
+      const found = songs.find((song) => song.id === last.songId)
+      if (!found) return undefined
+      const row = allRows.find((item) => item.groupId === found.groupId)
+      title = `${row?.title ?? found.title}${found.level !== 'full' ? ` (${LEVEL_LABEL[found.level]})` : ''}`
+      base = `#/play/${found.id}`
+    }
+    const params: string[] = []
+    if (last.hands === 'right' || last.hands === 'left' || last.hands === 'both') params.push(`hands=${last.hands}`)
+    if (last.mode === 'learn') params.push('mode=learn')
+    const parts = [`${last.tempoPercent}% speed`]
+    if (last.percent !== undefined) parts.push(`${last.percent}% right${last.mode === 'learn' ? ' first time' : ''}`)
+    return {
+      title,
+      href: params.length > 0 ? `${base}?${params.join('&')}` : base,
+      resume: last.mode === 'learn' ? 'Resume Learn' : 'Practise again',
+      details: parts.join(' · ')
+    }
+  })()
+
+  const addMenu = (
+    <Menu
+      label="Add a song"
+      icon="plus"
+      items={[
+        { label: 'Import file', onSelect: importFile },
+        { label: 'Scan sheet music', href: '#/scan' },
+        { label: 'Import video', href: '#/video' }
+      ]}
+    />
+  )
+
+  const search = (
+    <label className={styles.search}>
+      <Icon name="search" />
+      <input
+        type="search"
+        className={styles.searchInput}
+        aria-label="Search songs"
+        placeholder="Title or composer"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+    </label>
+  )
 
   return (
-    <main className={styles.screen}>
-      <div className={styles.header}>
+    <Shell
+      active={filter}
+      songs={songs ?? []}
+      stickyToolbar
+      title={
         <h1 className={styles.title} id="songs-title" tabIndex={-1} ref={headingRef}>
-          Your songs
+          {FILTER_TITLE[filter]}
         </h1>
-        <div className={styles.actions}>
-          <button type="button" className="button" aria-disabled={importing} onClick={importFile}>
-            Import file
-          </button>
-          <a href="#/scan" className="button button-secondary">
-            Scan sheet music
-          </a>
-          <a href="#/video" className="button button-secondary">
-            Import video
-          </a>
-          <a href="#/sound" className="button button-secondary">
-            Sound
-          </a>
-          <a href="#/lessons" className="button button-secondary">
-            Beginner lessons
-          </a>
-          <a href="#/progress" className="button button-secondary">
-            Progress
-          </a>
-        </div>
-      </div>
-      <p className={styles.status} role="status" tabIndex={-1} ref={statusRef}>
-        {importing ? 'Importing…' : message}
-      </p>
-      {scans.length > 0 ? (
-        <section className={styles.panel} aria-labelledby="unfinished-title">
-          <h2 className={styles.sectionTitle} id="unfinished-title">
-            Not finished yet
-          </h2>
-          <ul className={styles.list}>
-            {scans.map((scan) => {
-              const name = scanName(scan)
-              // What a screen reader says for the buttons, so two scans with one name are told apart.
-              const label = `${name}${scan.title ? `, ${scanWhen(scan)}` : ''}, ${pagesText(scan.pageCount, scan.video)}, ${stepText(scan)}`
-              return (
-                <li key={scan.id} className={styles.row}>
-                  <span className={styles.rowTitle}>
-                    {name}
-                    <span className={styles.rowMeta}>
-                      {' '}
-                      {scan.title ? `· ${scanWhen(scan)} ` : ''}· {pagesText(scan.pageCount, scan.video)} · {stepText(scan)}
+      }
+      toolbar={
+        <>
+          {addMenu}
+          {search}
+        </>
+      }
+    >
+      <main className={styles.screen}>
+        <p className={styles.status} role="status" tabIndex={-1} ref={statusRef}>
+          {importing ? 'Importing…' : message}
+        </p>
+        {continueCard || scans.length > 0 ? (
+          <div className={styles.cards}>
+            {continueCard ? (
+              <section className={styles.card} aria-labelledby="continue-title">
+                <div className={styles.cardText}>
+                  <h2 className={styles.eyebrow} id="continue-title">
+                    Continue practising
+                  </h2>
+                  <p className={styles.cardTitle}>{continueCard.title}</p>
+                  <p className={styles.cardMeta}>{continueCard.details}</p>
+                </div>
+                <a href={continueCard.href} className={`button ${styles.resume}`} aria-label={`${continueCard.resume}: ${continueCard.title}`}>
+                  <Icon name="play" size={14} />
+                  {continueCard.resume}
+                </a>
+              </section>
+            ) : null}
+            {scans.length > 0 ? (
+              <section className={styles.scanCards} aria-labelledby="unfinished-title">
+                <h2 className={a11y.visuallyHidden} id="unfinished-title">
+                  Not finished yet
+                </h2>
+                <ul className={styles.cardList}>
+                  {scans.map((scan) => {
+                    const name = scanName(scan)
+                    // What a screen reader says for the buttons, so two scans with one name are told apart.
+                    const label = `${name}${scan.title ? `, ${scanWhen(scan)}` : ''}, ${pagesText(scan.pageCount, scan.video)}, ${stepText(scan)}`
+                    const step = SCAN_STEPS.indexOf(scan.step) + 1
+                    return (
+                      <li key={scan.id} className={styles.card}>
+                        <div className={styles.cardText}>
+                          <p className={styles.eyebrow}>Unfinished scan · Step {step} of {SCAN_STEPS.length}</p>
+                          <p className={styles.cardTitle}>{name}</p>
+                          <p className={styles.cardMeta}>
+                            {scan.title ? `${scanWhen(scan)} · ` : ''}
+                            {pagesText(scan.pageCount, scan.video)} · {stepText(scan)}
+                          </p>
+                          <div
+                            className={styles.bar}
+                            role="progressbar"
+                            aria-valuemin={0}
+                            aria-valuemax={SCAN_STEPS.length}
+                            aria-valuenow={step}
+                            aria-label={`Scan progress: step ${step} of ${SCAN_STEPS.length}`}
+                          >
+                            <div className={styles.barFill} style={{ width: `${(step / SCAN_STEPS.length) * 100}%` }} />
+                          </div>
+                        </div>
+                        <span className={styles.rowActions}>
+                          {confirmingScan === scan.id ? (
+                            <>
+                              <span className={styles.rowMeta}>Remove this scan? Its pages and everything read from it are deleted.</span>
+                              <button type="button" className="button" aria-label={`Yes, remove scan ${label}`} onClick={() => removeScan(scan)}>
+                                Yes, remove
+                              </button>
+                              <button
+                                type="button"
+                                className="button button-secondary"
+                                autoFocus
+                                aria-label={`Keep scan ${label}`}
+                                onClick={() => {
+                                  focusAfterScanKeep.current = scan.id
+                                  setConfirmingScan(undefined)
+                                }}
+                              >
+                                Keep
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <a
+                                href={`#/scan/${scan.id}/${STEP_ROUTE[scan.step]}`}
+                                className={`button button-secondary ${styles.softButton}`}
+                                aria-label={`Carry on with ${label}`}
+                              >
+                                Carry on
+                              </a>
+                              <Menu
+                                label={`More actions for scan ${label}`}
+                                icon="more"
+                                triggerRef={(el) => {
+                                  if (el) scanRemoveButtons.current.set(scan.id, el)
+                                  else scanRemoveButtons.current.delete(scan.id)
+                                }}
+                                items={[{ label: 'Remove', ariaLabel: `Remove scan ${label}`, onSelect: () => setConfirmingScan(scan.id) }]}
+                              />
+                            </>
+                          )}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            ) : null}
+          </div>
+        ) : null}
+        <section className={styles.panel} aria-labelledby="songs-title">
+          <div className={styles.tableHead}>
+            <span>Song</span>
+            {anyCanMake ? <span>Simpler versions use your Claude plan</span> : null}
+          </div>
+          <ul className={styles.list} aria-label="Songs">
+            {sampleShown ? (
+              <li className={styles.row}>
+                <span className={`${styles.tile} ${styles.tileMidi}`}>
+                  <Icon name="note" size={20} />
+                </span>
+                <div className={styles.rowText}>
+                  <div>
+                    <span className={styles.rowTitle} data-title="">
+                      {sampleJson.title}
                     </span>
+                    <span className={styles.rowMeta}> · Sample</span>
+                  </div>
+                  <div className={styles.rowMeta}>
+                    {sampleJson.composer} · {notesText(SAMPLE_NOTES)}
+                  </div>
+                </div>
+                <span className={styles.rowActions}>
+                  <a href="#/play" className={`button ${styles.softButton}`} aria-label={`Play ${sampleJson.title}`}>
+                    Play
+                  </a>
+                </span>
+              </li>
+            ) : null}
+            {rows.map((row) => {
+              const fullId = fullIdOf(row)
+              const runHere = run !== undefined && fullId !== undefined && run.songId === fullId
+              const endedHere = ended !== undefined && fullId !== undefined && ended.songId === fullId
+              const canMake = canMakeOf(row)
+              const busyElsewhere = run !== undefined && !runHere
+              const reasonId = `simplify-busy-${fullId}`
+              const noteId = `simplify-note-${fullId}`
+              const level = selectedLevel(row)
+              const playId = (row.levels.find((item) => item.level === level) ?? row.levels[0]).id
+              const details = [
+                row.composer,
+                KIND_LABEL[row.kind],
+                notesText(row.noteCount),
+                topLevelOf(row) !== 'full' ? `${LEVEL_LABEL[topLevelOf(row)]} only` : undefined
+              ].filter((part): part is string => part !== undefined)
+              return (
+                <li key={row.groupId} className={styles.row}>
+                  <span className={`${styles.tile} ${TILE_CLASS[row.kind]}`}>
+                    <Icon name={TILE_ICON[row.kind]} size={20} />
                   </span>
+                  <div className={styles.rowText}>
+                    <div>
+                      <span className={styles.rowTitle} data-title="">
+                        {row.title}
+                      </span>
+                    </div>
+                    <div className={styles.rowMeta}>
+                      {details.map((part, index) => (
+                        <span key={part}>
+                          {index > 0 ? ' · ' : ''}
+                          {part}
+                        </span>
+                      ))}
+                      {canMake && !runHere ? (
+                        <>
+                          {' · '}
+                          <button
+                            type="button"
+                            className={styles.linkButton}
+                            aria-disabled={busyElsewhere}
+                            aria-describedby={busyElsewhere ? `${noteId} ${reasonId}` : noteId}
+                            onClick={() => makeSimpler(row)}
+                          >
+                            Make simpler versions
+                          </button>
+                          <span id={noteId} className={a11y.visuallyHidden}>
+                            {MAKE_NOTE}
+                          </span>
+                        </>
+                      ) : null}
+                    </div>
+                    {runHere || endedHere || canMake ? (
+                      <div className={styles.simplify}>
+                        {runHere ? (
+                          <button type="button" className="button button-secondary" onClick={stopSimpler}>
+                            Stop making
+                          </button>
+                        ) : null}
+                        {busyElsewhere && canMake ? (
+                          <span id={reasonId} className={styles.rowMeta}>
+                            Another song is being made.
+                          </span>
+                        ) : null}
+                        <p
+                          role="status"
+                          aria-live="polite"
+                          tabIndex={-1}
+                          className={styles.simplifyStatus}
+                          ref={(el) => {
+                            if (el && fullId) statusLines.current.set(fullId, el)
+                            else if (fullId) statusLines.current.delete(fullId)
+                          }}
+                        >
+                          {runHere ? runningText(run) : endedHere ? ended.message : ''}
+                        </p>
+                      </div>
+                    ) : null}
+                  </div>
                   <span className={styles.rowActions}>
-                    {confirmingScan === scan.id ? (
+                    {confirming === row.groupId ? (
                       <>
                         <span className={styles.rowMeta}>
-                          Remove this scan? Its pages and everything read from it are deleted.
+                          {row.levels.length > 1 ? 'Remove this song and its simpler versions?' : 'Remove this song?'}
                         </span>
-                        <button
-                          type="button"
-                          className="button"
-                          aria-label={`Yes, remove scan ${label}`}
-                          onClick={() => removeScan(scan)}
-                        >
+                        <button type="button" className="button" aria-label={`Yes, remove ${row.title}`} onClick={() => removeSong(row)}>
                           Yes, remove
                         </button>
                         <button
                           type="button"
                           className="button button-secondary"
                           autoFocus
-                          aria-label={`Keep scan ${label}`}
+                          aria-label={`Keep ${row.title}`}
                           onClick={() => {
-                            focusAfterScanKeep.current = scan.id
-                            setConfirmingScan(undefined)
+                            focusAfterKeep.current = row.groupId
+                            setConfirming(undefined)
                           }}
                         >
                           Keep
@@ -399,25 +720,47 @@ export default function Library() {
                       </>
                     ) : (
                       <>
-                        <button
-                          type="button"
-                          className="button button-secondary"
-                          aria-label={`Remove scan ${label}`}
-                          ref={(el) => {
-                            if (el) scanRemoveButtons.current.set(scan.id, el)
-                            else scanRemoveButtons.current.delete(scan.id)
-                          }}
-                          onClick={() => setConfirmingScan(scan.id)}
-                        >
-                          Remove
-                        </button>
+                        {row.levels.length > 1 ? (
+                          <span role="radiogroup" aria-label={`Level of ${row.title}`} className={styles.segmented}>
+                            {row.levels.map((item) => {
+                              const on = item.level === level
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={on}
+                                  tabIndex={on ? 0 : -1}
+                                  className={on ? `${styles.segment} ${styles.segmentOn}` : styles.segment}
+                                  ref={(el) => {
+                                    if (el) levelRadios.current.set(`${row.groupId}:${item.level}`, el)
+                                    else levelRadios.current.delete(`${row.groupId}:${item.level}`)
+                                  }}
+                                  onClick={() => setPicked((old) => ({ ...old, [row.groupId]: item.level }))}
+                                  onKeyDown={(event) => onLevelKey(row, event)}
+                                >
+                                  {LEVEL_LABEL[item.level]}
+                                </button>
+                              )
+                            })}
+                          </span>
+                        ) : null}
                         <a
-                          href={`#/scan/${scan.id}/${STEP_ROUTE[scan.step]}`}
-                          className={`button button-secondary ${styles.playButton}`}
-                          aria-label={`Carry on with ${label}`}
+                          href={`#/play/${playId}`}
+                          className={`button ${styles.softButton}`}
+                          aria-label={row.levels.length > 1 ? `Play ${row.title}, ${LEVEL_LABEL[level]}` : `Play ${row.title}`}
                         >
-                          Carry on
+                          Play
                         </a>
+                        <Menu
+                          label={`More actions for ${row.title}`}
+                          icon="more"
+                          triggerRef={(el) => {
+                            if (el) removeButtons.current.set(row.groupId, el)
+                            else removeButtons.current.delete(row.groupId)
+                          }}
+                          items={[{ label: 'Remove', ariaLabel: `Remove ${row.title}`, onSelect: () => setConfirming(row.groupId) }]}
+                        />
                       </>
                     )}
                   </span>
@@ -425,174 +768,24 @@ export default function Library() {
               )
             })}
           </ul>
+          {listProblem ? <p className={styles.empty}>{listProblem}</p> : null}
+          {searching && rows.length === 0 && !sampleShown ? <p className={styles.empty}>No songs match “{query.trim()}”.</p> : null}
+          {!searching && filter !== 'all' && songs !== undefined && rows.length === 0 ? (
+            <p className={styles.empty}>{FILTER_EMPTY[filter]}</p>
+          ) : null}
+          {songs && songs.length === 0 && filter === 'all' && !searching ? (
+            <>
+              <p className={styles.empty}>
+                You have no songs of your own yet. In the + menu, choose Import file to add a MIDI or MusicXML file, Scan sheet music to
+                add a PDF or photos, or Import video to add a falling-note video.
+              </p>
+              <p className={styles.empty}>
+                New to the piano? Start with the lessons. <a href="#/lessons" className="button button-secondary">Beginner lessons</a>
+              </p>
+            </>
+          ) : null}
         </section>
-      ) : null}
-      <section className={styles.panel} aria-labelledby="songs-title">
-        <ul className={styles.list}>
-          <li className={styles.row}>
-            <span className={styles.rowTitle}>
-              {sampleJson.title}{' '}
-              <span className={styles.rowMeta}>Sample</span>
-            </span>
-            <a
-              href="#/play"
-              className={`button ${styles.playButton}`}
-              aria-label={`Play ${sampleJson.title}`}
-            >
-              Play
-            </a>
-          </li>
-          {rows.map((row) => (
-            <li key={row.groupId} className={styles.row}>
-              <span className={styles.rowTitle}>
-                {row.title}
-                {row.composer ? <span className={styles.rowMeta}> · {row.composer}</span> : null}
-                <span className={styles.rowMeta}>
-                  {' '}
-                  · {KIND_LABEL[row.kind]} · {notesText(row.noteCount)}
-                </span>
-                {topLevelOf(row) !== 'full' ? (
-                  <span className={styles.rowMeta}>
-                    {' '}
-                    · {LEVEL_LABEL[topLevelOf(row)]} only
-                  </span>
-                ) : null}
-              </span>
-              <span className={styles.rowActions}>
-                {confirming === row.groupId ? (
-                  <>
-                    <span className={styles.rowMeta}>
-                      {row.levels.length > 1
-                        ? 'Remove this song and its simpler versions?'
-                        : 'Remove this song?'}
-                    </span>
-                    <button
-                      type="button"
-                      className="button"
-                      aria-label={`Yes, remove ${row.title}`}
-                      onClick={() => removeSong(row)}
-                    >
-                      Yes, remove
-                    </button>
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      autoFocus
-                      aria-label={`Keep ${row.title}`}
-                      onClick={() => {
-                        focusAfterKeep.current = row.groupId
-                        setConfirming(undefined)
-                      }}
-                    >
-                      Keep
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      aria-label={`Remove ${row.title}`}
-                      ref={(el) => {
-                        if (el) removeButtons.current.set(row.groupId, el)
-                        else removeButtons.current.delete(row.groupId)
-                      }}
-                      onClick={() => setConfirming(row.groupId)}
-                    >
-                      Remove
-                    </button>
-                    {row.levels.length > 1 ? (
-                      <span role="group" aria-label={`Versions of ${row.title}`} className={styles.levels}>
-                        <span className={styles.rowMeta}>Play:</span>
-                        {row.levels.map(({ level, id }, index) => (
-                          <a
-                            key={id}
-                            href={`#/play/${id}`}
-                            className={
-                              index === 0 ? `button ${styles.playButton}` : `button button-secondary ${styles.playButton}`
-                            }
-                            aria-label={`Play ${row.title}, ${LEVEL_LABEL[level]}`}
-                          >
-                            {LEVEL_LABEL[level]}
-                          </a>
-                        ))}
-                      </span>
-                    ) : (
-                      <a
-                        href={`#/play/${row.levels[0].id}`}
-                        className={`button ${styles.playButton}`}
-                        aria-label={`Play ${row.title}`}
-                      >
-                        Play
-                      </a>
-                    )}
-                  </>
-                )}
-              </span>
-              {(() => {
-                const fullId = fullIdOf(row)
-                const runHere = run !== undefined && fullId !== undefined && run.songId === fullId
-                const endedHere = ended !== undefined && fullId !== undefined && ended.songId === fullId
-                const canMake = canMakeOf(row)
-                // The block is kept while this row's run is going, so its status is not lost when the list refreshes.
-                if (!runHere && !endedHere && !canMake) return null
-                const busyElsewhere = run !== undefined && !runHere
-                const reasonId = `simplify-busy-${fullId}`
-                return (
-                  <div className={styles.simplify}>
-                    {runHere ? (
-                      <button type="button" className="button button-secondary" onClick={stopSimpler}>
-                        Stop making
-                      </button>
-                    ) : canMake ? (
-                      <button
-                        type="button"
-                        className="button button-secondary"
-                        aria-disabled={busyElsewhere}
-                        aria-describedby={busyElsewhere ? reasonId : undefined}
-                        onClick={() => makeSimpler(row)}
-                      >
-                        Make simpler versions
-                      </button>
-                    ) : null}
-                    {canMake && !runHere ? <span className={styles.rowMeta}>{MAKE_NOTE}</span> : null}
-                    {busyElsewhere && canMake ? (
-                      <span id={reasonId} className={styles.rowMeta}>
-                        Another song is being made.
-                      </span>
-                    ) : null}
-                    <p
-                      role="status"
-                      aria-live="polite"
-                      tabIndex={-1}
-                      className={styles.simplifyStatus}
-                      ref={(el) => {
-                        if (el && fullId) statusLines.current.set(fullId, el)
-                        else if (fullId) statusLines.current.delete(fullId)
-                      }}
-                    >
-                      {runHere ? runningText(run) : endedHere ? ended.message : ''}
-                    </p>
-                  </div>
-                )
-              })()}
-            </li>
-          ))}
-        </ul>
-        {listProblem ? <p className={styles.empty}>{listProblem}</p> : null}
-        {songs && songs.length === 0 ? (
-          <>
-            <hr className={styles.separator} />
-            <p className={styles.empty}>
-              You have no songs of your own yet. Press Import file to add a MIDI or MusicXML file, or
-              Scan sheet music to add a PDF or photos, or Import video to add a falling-note video.
-            </p>
-            <p className={styles.empty}>
-              New to the piano? Start with the lessons. <a href="#/lessons" className="button button-secondary">Beginner lessons</a>
-            </p>
-          </>
-        ) : null}
-      </section>
-    </main>
+      </main>
+    </Shell>
   )
 }

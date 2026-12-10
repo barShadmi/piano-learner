@@ -1,4 +1,4 @@
-import { _electron as electron, type Page } from '@playwright/test'
+import { _electron as electron, expect, type Locator, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -78,4 +78,22 @@ export function pitchesOf(line: string): number[] {
     const acc = m[2] === '♯' || m[2] === '#' ? 1 : m[2] === '' ? 0 : -1
     return (Number(m[3]) + 1) * 12 + (BASE[m[1] ?? ''] ?? 0) + acc
   })
+}
+
+// The Library's "+" menu holds the three ways to add a song. Opens it and picks one.
+export async function chooseAdd(window: Page, item: 'Import file' | 'Scan sheet music' | 'Import video'): Promise<void> {
+  await window.getByRole('button', { name: 'Add a song' }).click()
+  await window.getByRole('menuitem', { name: item }).click()
+}
+
+// The rows of the Library's song table. (The sidebar has list items too, so a bare listitem would count them.)
+export function songRows(window: Page): Locator {
+  return window.getByRole('list', { name: 'Songs' }).getByRole('listitem')
+}
+
+// Hands, Loop, Fingers, Show hands and the step-up box are in the Settings panel of the Play screen. Opens it (when it is closed).
+export async function openSettings(window: Page): Promise<void> {
+  const button = window.getByRole('button', { name: 'Settings', exact: true })
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+  await expect(window.locator('#play-settings-panel')).toBeVisible()
 }

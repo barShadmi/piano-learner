@@ -7,7 +7,7 @@ test('the Updates box on the Sound screen says updates are checked in the instal
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
-    await window.getByRole('link', { name: 'Sound' }).click()
+    await window.getByRole('link', { name: /^Sound & Delay/ }).click()
     await expect(window.getByRole('heading', { name: 'Updates', level: 2 })).toBeVisible()
     // Not packaged here: only the sentence, no buttons.
     await expect(window.getByText('Updates are checked in the installed app.')).toBeVisible()

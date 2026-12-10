@@ -1,21 +1,14 @@
-import type { ReactNode, RefObject } from 'react'
+import { useRef, type RefObject } from 'react'
+import { Icon } from '../icons'
 import type { PlayView } from './playState'
 import styles from './Play.module.css'
-
-// A dot at the left edge of the button that is on. It sits in the padding, so the word stays centred and the
-// buttons never move. The pressed state is also in aria-pressed.
-function Dot({ on }: { on: boolean }) {
-  return on ? (
-    <span aria-hidden="true" className={styles.dot}>
-      ●
-    </span>
-  ) : null
-}
 
 const PLAY_ALONG_MEANING = 'Play along: you play the song yourself.'
 const NOTHING_PLAYING = 'Nothing is playing'
 
-// The row of song buttons: the three modes, Pause and Restart song.
+// The song buttons in the middle of the toolbar: the three modes as one segmented control (a radio group: the
+// mode that runs is the checked one), then Pause and Restart song as icon buttons with names.
+// The arrow keys only move the focus between the modes; Space or Enter starts the one that has it, because a mode starts a run.
 export default function SongStrip({
   view,
   onListen,
@@ -24,8 +17,7 @@ export default function SongStrip({
   onPause,
   onRestart,
   learnButtonRef,
-  playAlongButtonRef,
-  children
+  playAlongButtonRef
 }: {
   view: PlayView
   onListen: () => void
@@ -36,58 +28,55 @@ export default function SongStrip({
   /** The two mode buttons, so a next-step button can move the focus to the one it started. */
   learnButtonRef?: RefObject<HTMLButtonElement | null>
   playAlongButtonRef?: RefObject<HTMLButtonElement | null>
-  /** Shown after the buttons, at the right end of the row (the Hands switch). */
-  children?: ReactNode
 }) {
+  const group = useRef<HTMLDivElement>(null)
+  const modes = [
+    { label: 'Listen', checked: view.listenPressed, describedBy: 'play-hint-listen', onClick: onListen, ref: undefined, title: undefined },
+    { label: 'Play along', checked: view.watchPressed, describedBy: 'play-hint-play-along', onClick: onWatch, ref: playAlongButtonRef, title: PLAY_ALONG_MEANING },
+    { label: 'Learn', checked: view.learnPressed, describedBy: 'play-hint-learn', onClick: onLearn, ref: learnButtonRef, title: undefined }
+  ]
+  const moveFocus = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+    if (step === 0) return
+    const radios = [...(group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])]
+    const at = radios.indexOf(document.activeElement as HTMLButtonElement)
+    if (at < 0) return
+    e.preventDefault()
+    radios[(at + step + radios.length) % radios.length]?.focus()
+  }
   return (
     <div className={styles.songStrip}>
+      <div role="radiogroup" aria-label="Mode" className={styles.segmented} ref={group} onKeyDown={moveFocus}>
+        {modes.map((mode) => (
+          <button
+            key={mode.label}
+            ref={mode.ref}
+            type="button"
+            role="radio"
+            aria-checked={mode.checked}
+            aria-describedby={mode.describedBy}
+            title={mode.title}
+            className={mode.checked ? `${styles.segment} ${styles.segmentOn}` : styles.segment}
+            onClick={mode.onClick}
+          >
+            {mode.label}
+          </button>
+        ))}
+      </div>
       <button
         type="button"
-        className={view.listenClass}
-        aria-pressed={view.listenPressed}
-        aria-describedby="play-hint-listen"
-        onClick={onListen}
-      >
-        <Dot on={view.listenPressed} />
-        Listen
-      </button>
-      <button
-        ref={playAlongButtonRef}
-        type="button"
-        className={view.watchClass}
-        aria-pressed={view.watchPressed}
-        aria-describedby="play-hint-play-along"
-        title={PLAY_ALONG_MEANING}
-        onClick={onWatch}
-      >
-        <Dot on={view.watchPressed} />
-        Play along
-      </button>
-      <button
-        ref={learnButtonRef}
-        type="button"
-        className={view.learnClass}
-        aria-pressed={view.learnPressed}
-        aria-describedby="play-hint-learn"
-        onClick={onLearn}
-      >
-        <Dot on={view.learnPressed} />
-        Learn
-      </button>
-      <button
-        type="button"
-        className="button button-secondary"
+        aria-label="Pause"
+        className={styles.iconButton}
         aria-disabled={view.pauseDisabled}
-        title={view.pauseDisabled ? NOTHING_PLAYING : undefined}
+        title={view.pauseDisabled ? NOTHING_PLAYING : 'Pause'}
         aria-description={view.pauseDisabled ? NOTHING_PLAYING : undefined}
         onClick={onPause}
       >
-        Pause
+        <Icon name="pause" size={20} />
       </button>
-      <button type="button" className="button button-secondary" onClick={onRestart}>
-        Restart song
+      <button type="button" aria-label="Restart song" title="Restart song" className={styles.iconButton} onClick={onRestart}>
+        <Icon name="restart" size={20} />
       </button>
-      {children}
     </div>
   )
 }

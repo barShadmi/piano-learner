@@ -14,6 +14,7 @@ import { songNotesInSeconds } from '../../../shared/songTime'
 import { DEFAULT_VELOCITY, songEventsPlan } from '../falling/songEvents'
 import { leftHandHint, rightHandHint } from '../keyboard/zones'
 import Play from './Play'
+import { ResultCard } from './ScoreBlock'
 import { stepChange } from './usePlayRun'
 
 // These tests step fake time through whole runs; a busy machine can make them finish late.
@@ -221,7 +222,7 @@ describe('Play with a loop: Watch', () => {
     await run(5000)
     expect(round()).toBe(before)
     await click(buttonNamed('Restart song'))
-    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('false')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('false')
     await click(buttonNamed(/Play along$/))
     expect(round()).toBe(1)
   })
@@ -408,7 +409,7 @@ describe('Play with a loop: Listen', () => {
     await run(200)
     expect(playCalls).toHaveLength(1)
     expect(stopCalls).toBe(stopsBefore)
-    expect(buttonNamed(/Listen$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Listen$/).getAttribute('aria-checked')).toBe('true')
     expect(text()).toContain('Playing with sound.')
   })
 
@@ -514,7 +515,7 @@ describe('Play with a loop: changing the loop', () => {
     await run(5000)
     expect(round()).toBeUndefined()
     expect(text()).toContain('You play along. The song is silent.')
-    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('true')
   })
 
   it('turning the loop off while Learn waits keeps the place: the song does not jump back to its start', async () => {
@@ -579,7 +580,7 @@ describe('Play with a loop: changing the loop', () => {
     expect(loopSaved()).toEqual({ on: true, fromBar: 7, toBar: 8 })
     expect(round()).toBe(1)
     expect(text()).toContain('Round 1 · Right 0 · Missed 0 · Wrong keys 0')
-    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('true')
   })
 
   it('a new range while idle stays idle', async () => {
@@ -590,7 +591,7 @@ describe('Play with a loop: changing the loop', () => {
     expect(loopSaved()).toEqual({ on: true, fromBar: 3, toBar: 5 })
     await run(1000)
     expect(round()).toBeUndefined()
-    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('false')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('false')
     expect(buttonNamed('Pause').getAttribute('aria-disabled')).toBe('true')
   })
 
@@ -722,15 +723,15 @@ describe('Play: the score at the end of a run', () => {
     expect(listRunsCalls).toBe(0)
   })
 
-  it('in the sheet layouts the replay link is beside the title, not in the narrow result row', async () => {
+  it('in the sheet layouts the replay link is in the result row (the toolbar keeps its height), not beside the title', async () => {
     localStorage.setItem(`layout:${SONG}`, 'both')
     await showPlay()
     await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
     const link = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Replay this run')
     expect(link?.getAttribute('href')).toBe('#/replay/7')
-    expect(link?.closest('[data-result-row]')).toBeNull()
-    expect(link?.parentElement?.contains(host.querySelector('h1'))).toBe(true)
+    expect(link?.closest('header')).toBeNull()
+    expect(link?.parentElement?.parentElement?.querySelector('[data-result-row]')).not.toBeNull()
   })
 
   it('offers no replay link when the run was not saved', async () => {
@@ -761,9 +762,9 @@ describe('Play: the score at the end of a run', () => {
     expect(big?.textContent).toBe('0%')
     expect(text()).toContain('Right notes: 0 of')
     expect(text()).toContain('Try one hand first.')
-    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
-    expect(buttonNamed('Listen').getAttribute('aria-pressed')).toBe('false')
-    expect(buttonNamed(/^Learn/).getAttribute('aria-pressed')).toBe('false')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('true')
+    expect(buttonNamed('Listen').getAttribute('aria-checked')).toBe('false')
+    expect(buttonNamed(/^Learn/).getAttribute('aria-checked')).toBe('false')
   })
 
   // Learn through the whole song: press every key it waits for. Names from the falling notes' pitches.
@@ -860,7 +861,7 @@ describe('Play: the score at the end of a run', () => {
     expect(loopSaved()).toEqual({ on: true, fromBar: from, toBar: to })
     // A new Play along round starts in the loop: the result is gone and the round counter runs.
     expect(host.querySelector('[data-result-card]')).toBeNull()
-    expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Learn$/).getAttribute('aria-checked')).toBe('true')
     await until(() => round() === 1)
     expect(buttonNamed(/^Loop bars? \d+/)).toBeUndefined()
   })
@@ -988,7 +989,7 @@ describe('Play: the score at the end of a run', () => {
     expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toMatchObject({ percent: 50 })
     expect(JSON.parse(localStorage.getItem(`hands:${SONG}`)!)).toMatchObject({ choice: 'right' })
     expect(host.querySelector('[data-result-card]')).toBeNull()
-    expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Learn$/).getAttribute('aria-checked')).toBe('true')
   })
 
   it('after a clean Learn run with both hands at full speed the button starts Play along at 50% speed', async () => {
@@ -1000,8 +1001,8 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed('Play along at 50% speed'))
     expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toMatchObject({ percent: 50 })
     expect(host.querySelector('[data-result-card]')).toBeNull()
-    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
-    expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('false')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('true')
+    expect(buttonNamed(/Learn$/).getAttribute('aria-checked')).toBe('false')
   })
 
   it('after a next-step button changes only the speed, keyboard focus is on the Speed minus button', async () => {
@@ -1133,7 +1134,7 @@ describe('Play: the score at the end of a run', () => {
     expect(JSON.parse(localStorage.getItem(`hands:${SONG}`)!).choice).toBe('right')
     expect(JSON.parse(localStorage.getItem(`tempo:${SONG}`)!)).toMatchObject({ percent: 50 })
     expect(host.querySelector('[data-result-card]')).toBeNull()
-    expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Learn$/).getAttribute('aria-checked')).toBe('true')
   })
 
   it('the Fingers panel tells the left hand to let go of each note when its zone spans more than an octave, and not for the right hand alone', async () => {
@@ -1278,7 +1279,7 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed(/^Slower/))
     expect(host.querySelector('[data-result-card]')).toBeNull()
     expect(text()).not.toContain('Right notes: ')
-    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('false')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('false')
   })
 
   it('has one status message for the finish, and the card and the row are aria-hidden pictures of it', async () => {
@@ -1628,11 +1629,16 @@ describe('Play: layouts', () => {
 
   it('writes the legend for each layout', async () => {
     await showPlay()
-    expect(legend()).toBe('Blue = right (R) · Orange = left (L)')
+    // The hands are named with a word and a shape (colour is not the only sign); the pedal has its own item beside them.
+    expect(legend()).toContain('Right (R)')
+    expect(legend()).toContain('Left (L)')
+    expect(legend()).not.toContain('Top staff')
     await choose('Notes + sheet')
-    expect(legend()).toBe('Blue = right (R) · Orange = left (L) · Top staff = right, bottom = left')
+    expect(legend()).toContain('Right (R)')
+    expect(legend()).toContain('Top staff = right, bottom = left')
     await choose('Sheet')
-    expect(legend()).toBe('Top staff = right, bottom = left')
+    expect(legend()).toContain('Top staff = right, bottom = left')
+    expect(legend()).not.toContain('Right (R)')
   })
 
   it('keeps the faded hand and the loop in the Both legend', async () => {
@@ -1674,20 +1680,82 @@ describe('Play: layouts', () => {
 })
 
 describe('Play header and hint (B1, B2)', () => {
-  const practice = (): HTMLElement => host.querySelector<HTMLElement>('[role="group"][aria-label="Practice"]')!
   const before = (a: Element, b: Element): boolean => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
-  it('groups Speed, Speed up, Hands, Loop and Fingers in one Practice group', async () => {
+  const settings = (): HTMLElement => host.querySelector<HTMLElement>('#play-settings-panel')!
+  const settingsButton = (): HTMLButtonElement => buttonNamed('Settings')
+
+  it('keeps Speed up, Show hands, Hands, Loop and Fingers in the Settings panel, closed until the Settings button is pressed', async () => {
     await showPlay()
-    const group = practice()
-    expect(group).not.toBeNull()
-    expect(group.querySelector('[role="group"][aria-label="Speed"]')).not.toBeNull()
-    expect(group.querySelector('input[type="checkbox"]')).not.toBeNull()
-    expect(group.textContent).toContain('Speed up after 2 clean runs')
+    expect(settingsButton().getAttribute('aria-expanded')).toBe('false')
+    expect(settings().hidden).toBe(true)
+    await click(settingsButton())
+    expect(settingsButton().getAttribute('aria-expanded')).toBe('true')
+    expect(settings().hidden).toBe(false)
+    expect(settingsButton().getAttribute('aria-controls')).toBe('play-settings-panel')
+    expect(settings().textContent).toContain('Speed up after 2 clean runs')
+    expect(settings().textContent).toContain('Show hands')
     for (const name of [/^Hands/, /^Loop/, /^Fingers/]) {
-      expect([...group.querySelectorAll('button')].some((b) => name.test(b.textContent ?? ''))).toBe(true)
+      expect([...settings().querySelectorAll('button')].some((b) => name.test(b.textContent ?? ''))).toBe(true)
     }
-    expect(group.querySelector('a')).toBeNull()
+    // Speed stays in the toolbar, outside the panel.
+    expect(settings().contains(host.querySelector('[role="group"][aria-label="Speed"]'))).toBe(false)
+  })
+
+  it('closes the Settings panel with Escape (focus goes back to the button) and with a press elsewhere', async () => {
+    await showPlay()
+    await click(settingsButton())
+    await act(async () => {
+      settings().querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(settings().hidden).toBe(true)
+    expect(document.activeElement).toBe(settingsButton())
+    await click(settingsButton())
+    expect(settings().hidden).toBe(false)
+    await act(async () => {
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    })
+    expect(settings().hidden).toBe(true)
+  })
+
+  it('closes the Settings panel when Tab leaves its last control, even with no next stop to take the focus', async () => {
+    await showPlay()
+    await click(settingsButton())
+    const last = [...settings().querySelectorAll<HTMLElement>('button, input')].pop()!
+    last.focus()
+    await act(async () => {
+      last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    })
+    expect(settings().hidden).toBe(true)
+  })
+
+  it('Escape in an open Hands panel closes only that panel, the Settings panel stays', async () => {
+    await showPlay()
+    await click(settingsButton())
+    await click(buttonNamed(/^Hands: /))
+    expect(host.querySelector('#play-hands-panel')).not.toBeNull()
+    await act(async () => {
+      host.querySelector('#play-hands-panel')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(host.querySelector('#play-hands-panel')).toBeNull()
+    expect(settings().hidden).toBe(false)
+  })
+
+  it('the toolbar holds Back, the title with a subtitle, the three modes, Pause, Restart song, Speed, Show and Settings in that order', async () => {
+    await showPlay()
+    const bar = host.querySelector('header')!
+    const order = [
+      [...bar.querySelectorAll('a')].find((a) => a.textContent === 'Back to your songs')!,
+      bar.querySelector('h1')!,
+      bar.querySelector('[role="radiogroup"][aria-label="Mode"]')!,
+      buttonNamed('Pause'),
+      buttonNamed('Restart song'),
+      bar.querySelector('[role="group"][aria-label="Speed"]')!,
+      bar.querySelector('[role="radiogroup"][aria-label="Show"]')!,
+      settingsButton()
+    ]
+    for (const el of order) expect(bar.contains(el)).toBe(true)
+    for (let i = 1; i < order.length; i++) expect(before(order[i - 1], order[i]), String(i)).toBe(true)
   })
 
   it('shows the whole title with no cut-off tooltip, after a quiet Back link on the same line', async () => {
@@ -1698,15 +1766,16 @@ describe('Play header and hint (B1, B2)', () => {
     const back = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Back to your songs')!
     expect(back.classList.contains('button-secondary')).toBe(false)
     expect(before(back, h1)).toBe(true)
-    expect(before(h1, practice())).toBe(true)
   })
 
-  it('puts the hint right after the mode buttons and before the status line', async () => {
+  it('puts the status row under the toolbar and the hint under the status row', async () => {
     await showPlay()
-    const strip = buttonNamed(/^Listen$/).parentElement!
-    const hint = host.querySelector('#play-hint-listen')!.parentElement!
-    expect(strip.nextElementSibling).toBe(hint.parentElement)
-    expect(hint.parentElement!.nextElementSibling?.querySelector('[role="status"]')).not.toBeNull()
+    const bar = host.querySelector('header')!
+    const status = host.querySelector('[data-status-row]')!
+    const hint = host.querySelector('#play-hint-listen')!.closest('[data-hint-row]')!
+    expect(bar.nextElementSibling?.contains(status)).toBe(true)
+    expect(status.nextElementSibling).toBe(hint)
+    expect(status.querySelector('[role="status"]')).not.toBeNull()
   })
 })
 
@@ -1741,7 +1810,7 @@ describe('Play: a first open and no piano', () => {
     ;(window as unknown as { pianoLearner: { midi: { status: unknown } } }).pianoLearner.midi.status = () =>
       Promise.resolve({ ok: true, status: { connected: false } })
   }
-  const pressedOf = (name: RegExp): string | null => buttonNamed(name).getAttribute('aria-pressed')
+  const pressedOf = (name: RegExp): string | null => buttonNamed(name).getAttribute('aria-checked')
 
   it('opens a song with no saved setting at 50% with the step-up box on', async () => {
     await showPlay()
@@ -1839,7 +1908,7 @@ describe('Play: changing settings while a run is going (A5)', () => {
     expect(playCalls).toHaveLength(2)
     expect((playCalls[1][0] as unknown[]).length).toBeGreaterThan(0)
     expect((playCalls[1][0] as unknown[]).length).toBeLessThan(heard)
-    expect(buttonNamed(/Listen$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Listen$/).getAttribute('aria-checked')).toBe('true')
   })
 
   it('changeHands while Play along runs goes back to the start, idle, with the new hand', async () => {
@@ -1847,10 +1916,10 @@ describe('Play: changing settings while a run is going (A5)', () => {
     await showPlay()
     await click(buttonNamed(/Play along$/))
     await run(500)
-    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('true')
     await chooseHands('Left hand')
     expect(buttonNamed(/^Hands: Left/)).toBeDefined()
-    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('false')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('false')
     expect(playCalls).toHaveLength(0)
     expect(JSON.parse(localStorage.getItem(`hands:${SONG}`)!)).toMatchObject({ choice: 'left' })
   })
@@ -1861,7 +1930,7 @@ describe('Play: changing settings while a run is going (A5)', () => {
     await click(buttonNamed(/^Learn/))
     await until(() => text().includes('Waiting for you: F♯5 ('))
     await click(buttonNamed('Pause'))
-    expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Learn$/).getAttribute('aria-checked')).toBe('true')
     await click(buttonNamed(/Learn$/))
     await run(1500)
     expect(text()).toContain('Waiting for you: F♯5 (')
@@ -1938,26 +2007,27 @@ describe('Play: the taller-window hint and the sheet strip (B5)', () => {
 describe('Play: why a button is off (B6)', () => {
   const why = (b: HTMLElement): [string | null, string | null] => [b.getAttribute('title'), b.getAttribute('aria-description')]
 
-  it('Pause says nothing is playing while idle, and has no title once something plays', async () => {
+  it('Pause says nothing is playing while idle, and has only its name as title once something plays', async () => {
     await showPlay()
     expect(why(buttonNamed('Pause'))).toEqual(['Nothing is playing', 'Nothing is playing'])
     await click(buttonNamed(/Play along$/))
     await run(500)
-    expect(why(buttonNamed('Pause'))).toEqual([null, null])
+    // The tooltip of an icon button is its name; only the reason for being off is also the description.
+    expect(why(buttonNamed('Pause'))).toEqual(['Pause', null])
   })
 
-  it('the tempo + says it is at the top, the - says it is at the bottom, and neither speaks in between', async () => {
+  it('the tempo + says it is at the top, the - says it is at the bottom, and neither gives a reason in between', async () => {
     seed('tempo', { percent: 100, auto: false })
     await showPlay()
     expect(why(buttonNamed(/^Faster/))).toEqual(['Speed is already at the top', 'Speed is already at the top'])
-    expect(why(buttonNamed(/^Slower/))).toEqual([null, null])
+    expect(why(buttonNamed(/^Slower/))).toEqual(['Slower', null])
     await act(async () => root.unmount())
     root = createRoot(host)
     localStorage.clear()
     seed('tempo', { percent: 25, auto: false })
     await showPlay()
     expect(why(buttonNamed(/^Slower/))).toEqual(['Speed is already at the bottom', 'Speed is already at the bottom'])
-    expect(why(buttonNamed(/^Faster/))).toEqual([null, null])
+    expect(why(buttonNamed(/^Faster/))).toEqual(['Faster', null])
   })
 })
 
@@ -2007,13 +2077,13 @@ describe('a link that opens Play with a start flag', () => {
     await showPlay({ hands: 'right', mode: 'learn' })
     await run(100)
     expect(host.textContent).toContain('Hands: Right')
-    expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('true')
+    expect(buttonNamed(/Learn$/).getAttribute('aria-checked')).toBe('true')
   })
   it('does nothing extra without a flag', async () => {
     await showPlay()
     await run(100)
     expect(host.textContent).toContain('Hands: Both')
-    expect(buttonNamed(/Learn$/).getAttribute('aria-pressed')).toBe('false')
+    expect(buttonNamed(/Learn$/).getAttribute('aria-checked')).toBe('false')
   })
 })
 
@@ -2071,8 +2141,8 @@ describe('Listen with the sound off', () => {
     await showPlay()
     await click(listenButton())
     await run(500)
-    expect(listenButton().getAttribute('aria-pressed')).toBe('true')
-    expect(buttonNamed(/Play along$/).getAttribute('aria-pressed')).toBe('false')
+    expect(listenButton().getAttribute('aria-checked')).toBe('true')
+    expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('false')
     expect(text()).toContain('Sound is off. Press Open Sound to turn it on.')
     expect(text()).not.toContain('Missed')
     expect(host.querySelector('a[href="#/sound"]')?.textContent).toBe('Open Sound')
@@ -2089,7 +2159,7 @@ describe('Listen with the sound off', () => {
     expect(text()).not.toContain('0 of')
     expect(text()).not.toContain('No keys were played')
     expect(text()).not.toContain('Missed')
-    expect(listenButton().getAttribute('aria-pressed')).toBe('true')
+    expect(listenButton().getAttribute('aria-checked')).toBe('true')
     // Nothing was heard, so the end line does not say "again".
     expect(text()).toContain('Song finished with no sound. Press Open Sound, then Listen.')
     expect(text()).not.toContain('to hear it again')
@@ -2102,7 +2172,7 @@ describe('Listen with the sound off', () => {
     await showPlay()
     await click(listenButton())
     await run(5000)
-    expect(listenButton().getAttribute('aria-pressed')).toBe('true')
+    expect(listenButton().getAttribute('aria-checked')).toBe('true')
     expect(text()).toContain('No sound device.')
     expect(text()).not.toContain('Missed')
     await act(async () => falling.props!.onEnd())
@@ -2511,5 +2581,184 @@ describe('Play: the hands over the keyboard', () => {
     expect(rule).toMatch(/overflow:\s*hidden/)
     expect(rule).toMatch(/text-overflow:\s*ellipsis/)
     expect(rule).toMatch(/min-width:\s*0/)
+  })
+})
+
+describe('Play toolbar (restyle)', () => {
+  const group = (name: string): HTMLElement => host.querySelector<HTMLElement>(`[role="radiogroup"][aria-label="${name}"]`)!
+  const radioNamed = (name: string): HTMLButtonElement => [...group('Mode').querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((r) => r.textContent === name)!
+
+  it('the three modes are one radiogroup named Mode: Listen, Play along, Learn, and the one that runs is checked', async () => {
+    await showPlay()
+    expect([...group('Mode').querySelectorAll('[role="radio"]')].map((r) => r.textContent)).toEqual(['Listen', 'Play along', 'Learn'])
+    expect([...group('Mode').querySelectorAll('[role="radio"]')].map((r) => r.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
+    await click(radioNamed('Learn'))
+    expect(radioNamed('Learn').getAttribute('aria-checked')).toBe('true')
+    expect(radioNamed('Play along').getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('the arrow keys move the focus between the modes without starting one', async () => {
+    await showPlay()
+    radioNamed('Listen').focus()
+    await act(async () => {
+      radioNamed('Listen').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(radioNamed('Play along'))
+    await act(async () => {
+      radioNamed('Play along').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    })
+    expect(document.activeElement).toBe(radioNamed('Listen'))
+    expect(radioNamed('Play along').getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('Pause and Restart song are icon buttons with names, and Pause says why it is off', async () => {
+    await showPlay()
+    for (const name of ['Pause', 'Restart song']) {
+      const button = buttonNamed(name)
+      expect(button.getAttribute('aria-label')).toBe(name)
+      expect(button.querySelector('svg')).not.toBeNull()
+      expect(button.textContent).toBe('')
+    }
+    expect(buttonNamed('Pause').getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('shows the speed as a plain percent between minus and plus, and keeps the word Speed for a reader', async () => {
+    seed('tempo', { percent: 70, auto: true })
+    await showPlay()
+    const speed = host.querySelector('[role="group"][aria-label="Speed"]')!
+    expect(speed.querySelector('[data-speed-value]')?.textContent).toBe('Speed 70%')
+    expect([...speed.querySelectorAll('[data-speed-value] > *')].some((el) => el.textContent === 'Speed ')).toBe(true)
+    expect(speed.querySelector('[data-speed-value]')?.getAttribute('aria-hidden')).toBeNull()
+  })
+
+  it('has a subtitle under the title with the song version and the piano state, in one status message', async () => {
+    await showPlay()
+    const sub = host.querySelector('[data-subtitle]')!
+    expect(sub.previousElementSibling?.tagName).toBe('H1')
+    expect(sub.textContent).toContain('Full')
+    expect(sub.textContent).toContain('Yamaha P-121 connected')
+    expect(sub.querySelectorAll('[role="status"]')).toHaveLength(1)
+  })
+
+  it('the layout choice keeps its radiogroup Show, each radio named by its words, with an icon beside them', async () => {
+    await showPlay()
+    const radios = [...group('Show').querySelectorAll('label')]
+    expect(radios.map((l) => l.textContent)).toEqual(['Falling notes', 'Sheet', 'Notes + sheet'])
+    for (const label of radios) expect(label.querySelector('svg')).not.toBeNull()
+  })
+
+  it('the legend names each hand with a word and a different shape, and the pedal has its own item', async () => {
+    await showPlay()
+    const items = [...host.querySelectorAll('[data-legend-item]')]
+    expect(items.map((el) => el.textContent)).toEqual(['Right (R)', 'Left (L)', 'Pedal up'])
+    const shapes = items.slice(0, 2).map((el) => el.querySelector('[data-legend-shape]')?.getAttribute('data-legend-shape'))
+    expect(shapes[0]).toBeTruthy()
+    expect(shapes[1]).toBeTruthy()
+    expect(shapes[0]).not.toBe(shapes[1])
+  })
+
+  it('Waiting for you shows as a chip in the status row in Learn', async () => {
+    await showPlay()
+    await click(radioNamed('Learn'))
+    await until(() => text().includes('Waiting for you:'))
+    const chip = host.querySelector('[data-status-row] [role="status"]')!
+    expect(chip.getAttribute('data-chip')).toBe('')
+    expect(chip.textContent).toContain('Waiting for you:')
+  })
+
+  it('next-step focus opens the Settings panel so the changed Hands button can take it', async () => {
+    seed('tempo', { percent: 100, auto: true })
+    await showPlay()
+    await click(radioNamed('Play along'))
+    await act(async () => {
+      for (const l of midiListeners) l([{ kind: 'on', note: 100, velocity: 80, timeUs: 0 } as MidiEvent])
+    })
+    await act(async () => falling.props!.onEnd())
+    const step = host.querySelector<HTMLButtonElement>('[data-next-step]')
+    expect(step?.textContent).toMatch(/^Learn the (left|right) hand at 50% speed$/)
+    await click(step!)
+    expect(host.querySelector<HTMLElement>('#play-settings-panel')!.hidden).toBe(false)
+    expect(document.activeElement?.textContent).toContain('Hands: ')
+  })
+})
+
+describe('Play result card (restyle)', () => {
+  const finishLearn = async (): Promise<void> => {
+    const notes = falling.props!.timed.notes as unknown as Array<{ pitch: number }>
+    const byName = new Map(notes.map((n) => [noteName(n.pitch), n.pitch]))
+    let pressed = 0
+    for (let i = 0; i < 400 && pressed < notes.length; i++) {
+      await until(() => text().includes('Waiting for you:') || pressed >= notes.length, 60_000)
+      const m = /Waiting for you: ([^.]*?)\.(?!\d)/.exec(text())
+      if (!m) break
+      const names = m[1].replace(/ \([^)]*\)/g, '').split(/, | and /)
+      await press(...names.map((nm) => byName.get(nm)!))
+      pressed += names.length
+    }
+    await act(async () => falling.props!.onEnd())
+  }
+  const card = (): HTMLElement => host.querySelector<HTMLElement>('[data-result-card]')!
+
+  it('is a rounded card with a title, the song line, a ring with the percent, the hint strip and the buttons', async () => {
+    seed('tempo', { percent: 50, auto: false })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await finishLearn()
+    expect(card().querySelector('[data-result-title]')?.textContent).toBe('Clean run')
+    expect(card().querySelector('[data-result-sub]')?.textContent).toBe('Canon in D (opening) · Learn · 50% speed')
+    expect(card().querySelector('[data-figure] svg circle')).not.toBeNull()
+    expect(card().querySelector('[data-figure] [data-score-percent]')?.textContent).toBe('100%')
+    expect(card().querySelector('[data-hint-strip]')?.textContent).toContain('Clean run.')
+    expect(card().querySelector('[data-badge]')?.textContent).toBe('★ New best')
+  })
+
+  it('has a Play again button that starts the same mode again and clears the card', async () => {
+    seed('tempo', { percent: 50, auto: false })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await finishLearn()
+    const again = [...card().querySelectorAll('button')].find((b) => b.textContent === 'Play again')!
+    expect(again).toBeDefined()
+    await click(again)
+    expect(host.querySelector('[data-result-card]')).toBeNull()
+    expect(buttonNamed(/^Learn/).getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(buttonNamed(/^Learn/))
+  })
+
+  it('draws no ring arc at 0% (a round end would show a dot), and draws it above 0%', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await press(100)
+    await act(async () => falling.props!.onEnd())
+    expect(card().querySelector('[data-figure] [data-ring-arc]')).toBeNull()
+    expect(card().querySelector('[data-figure] svg circle')).not.toBeNull()
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    seed('tempo', { percent: 50, auto: false })
+    await showPlay()
+    await click(buttonNamed(/^Learn/))
+    await finishLearn()
+    expect(card().querySelector('[data-figure] [data-ring-arc]')).not.toBeNull()
+  })
+
+  it('makes Play again the filled main button when the card has no loop or next-step button', async () => {
+    const score = { mode: 'learn', total: 8, hit: 8, pitchPercent: 100, onTime: 0, early: 0, late: 0, wrong: 0, tempoPercent: 100 }
+    const result = { score, best: score, isNew: false, hands: 'both', stepNote: undefined, otherHandDone: false, auto: false, slips: undefined } as unknown as Parameters<typeof ResultCard>[0]['result']
+    await act(async () => {
+      root.render(<ResultCard result={result} songTitle="Song" onPlayAgain={() => undefined} />)
+    })
+    const buttons = [...host.querySelectorAll('button')]
+    expect(buttons.map((b) => b.textContent)).toEqual(['Play again'])
+    expect(buttons[0].classList.contains('button-secondary')).toBe(false)
+    expect(buttons[0].classList.contains('button')).toBe(true)
+  })
+
+  it('keeps the Replay this run link in the card, after the saved run', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    await press(100)
+    await act(async () => falling.props!.onEnd())
+    const link = [...card().querySelectorAll('a')].find((a) => a.textContent === 'Replay this run')
+    expect(link?.getAttribute('href')).toBe('#/replay/7')
   })
 })

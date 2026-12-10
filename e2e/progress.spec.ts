@@ -21,8 +21,7 @@ test('the Progress screen opens from the library and shows saved runs as a card,
     })
     expect(saved).toEqual([expect.any(Number), expect.any(Number)])
 
-    const link = window.getByRole('link', { name: 'Progress', exact: true })
-    await expect(link).toHaveClass(/button-secondary/)
+    const link = window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Progress', exact: true })
     await link.click()
 
     await expect(window.getByRole('heading', { name: 'Your progress', level: 1 })).toBeVisible()
@@ -71,7 +70,7 @@ test('the Progress screen says there are no runs yet, with a way back to the son
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
-    await window.getByRole('link', { name: 'Progress', exact: true }).click()
+    await window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Progress', exact: true }).click()
     await expect(window.getByText('No runs yet. Play a song to the end in Play along or Learn and it shows up here.')).toBeVisible()
     // One way back only, in the header.
     await expect(window.getByRole('main').getByRole('link')).toHaveCount(1)
@@ -145,7 +144,7 @@ test('Progress screenshots: a week of mixed runs, light and dark, numbers closed
     }
     await setClock(undefined)
 
-    await window.getByRole('link', { name: 'Progress', exact: true }).click()
+    await window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Progress', exact: true }).click()
     await expect(window.getByRole('heading', { name: 'Your progress', level: 1 })).toBeVisible()
     await expect(window.getByRole('heading', { level: 3 })).toHaveCount(3)
 

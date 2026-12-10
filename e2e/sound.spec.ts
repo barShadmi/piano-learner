@@ -10,14 +10,14 @@ test('the Sound screen opens from the library, says sound state, and goes back',
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
 
-    await expect(window.getByRole('button', { name: 'Import file' })).toBeVisible()
+    await expect(window.getByRole('button', { name: 'Add a song' })).toBeVisible()
     await expect.poll(() => window.evaluate(() => document.hasFocus())).toBe(true)
-    // Import file stays first in the Tab order; Scan sheet music and Import video are next, then the Sound link.
-    await window.keyboard.press('Tab')
-    await window.keyboard.press('Tab')
-    await window.keyboard.press('Tab')
-    await window.keyboard.press('Tab')
-    const soundLink = window.getByRole('link', { name: 'Sound' })
+    // The heading in the toolbar has the focus. The sidebar comes before the toolbar in reading order, so Shift+Tab goes
+    // back through the sidebar button and then to the last sidebar row, Sound & Delay.
+    await window.keyboard.press('Shift+Tab')
+    await expect(window.getByRole('button', { name: 'Sidebar' })).toBeFocused()
+    await window.keyboard.press('Shift+Tab')
+    const soundLink = window.getByRole('link', { name: /^Sound & Delay/ })
     await expect(soundLink).toBeFocused()
     await window.keyboard.press('Enter')
 
@@ -66,7 +66,7 @@ test('the Delay test opens from Sound, says there is no piano, and saves a repor
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
 
-    await window.getByRole('link', { name: 'Sound' }).click()
+    await window.getByRole('link', { name: /^Sound & Delay/ }).click()
     await window.getByRole('link', { name: 'Test the delay' }).click()
 
     await expect(window.getByRole('heading', { name: 'Delay test', level: 1 })).toBeVisible()
@@ -148,7 +148,7 @@ test('the sound settings are labelled, save at once, and are kept after a restar
     try {
       const window = await first.firstWindow()
       await window.waitForLoadState('domcontentloaded')
-      await window.getByRole('link', { name: 'Sound' }).click()
+      await window.getByRole('link', { name: /^Sound & Delay/ }).click()
       await expect(window.getByRole('heading', { name: 'Sound', level: 1 })).toBeVisible()
 
       for (const label of ['Output', 'Mode', 'Buffer', 'Volume']) {
@@ -168,7 +168,7 @@ test('the sound settings are labelled, save at once, and are kept after a restar
     try {
       const window = await second.firstWindow()
       await window.waitForLoadState('domcontentloaded')
-      await window.getByRole('link', { name: 'Sound' }).click()
+      await window.getByRole('link', { name: /^Sound & Delay/ }).click()
       await expect(window.getByLabel('Buffer', { exact: true })).toHaveValue('256')
     } finally {
       await second.close()

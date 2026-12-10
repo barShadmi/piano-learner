@@ -1,46 +1,161 @@
 .screen {
-  padding: var(--space-6);
+  --page-pad: var(--space-5);
+  padding: var(--space-5) var(--page-pad) var(--space-6);
 }
 
 @media (min-width: 1600px) {
   .screen {
-    padding: var(--space-7);
+    --page-pad: var(--space-6);
   }
 }
 
-.header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-4);
-}
-
+/* The title sits in the toolbar. */
 .title {
-  font-size: var(--text-2xl);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.2;
   margin: 0;
 }
 
-.panel {
-  margin-top: var(--space-6);
-  background: var(--surface);
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-height: 44px;
+  width: calc(var(--space-9) * 2 + var(--space-5));
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--surface-sunken);
   border: 1px solid var(--border);
-  border-radius: var(--radius-4);
-  padding: var(--space-5);
+  color: var(--text-muted);
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.searchInput::placeholder {
+  color: var(--text-muted);
 }
 
 .status {
   min-height: var(--space-5);
-  margin: var(--space-4) 0 0;
+  margin: 0 0 var(--space-3);
   font-size: var(--text-md);
   color: var(--text);
   overflow-wrap: anywhere;
+}
+
+.status:empty {
+  min-height: 0;
+  margin: 0;
+}
+
+/* Continue practising and the unfinished scans, side by side when there is room. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-9) * 3), 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.scanCards {
+  min-width: 0;
+}
+
+.cardList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+}
+
+.cardText {
+  flex: 1;
+  min-width: 0;
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.cardTitle {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cardMeta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.resume {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.bar {
+  height: var(--space-1);
+  margin-top: var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+/* The song table: one rounded group with a hairline. */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+  overflow: hidden;
+}
+
+.tableHead {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 
 .list {
@@ -52,65 +167,117 @@
 .row {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   align-items: center;
   gap: var(--space-4);
-  min-height: 44px;
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--border);
+  min-height: calc(var(--space-7) + var(--space-1));
+  padding: var(--space-3) var(--space-5);
 }
 
-.row:last-child {
-  border-bottom: none;
+.row + .row {
+  border-top: 1px solid var(--border);
+}
+
+/* The source tile: an icon on a rounded square. The word for the source is in the details line. */
+.tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: calc(var(--space-6) + var(--space-1));
+  height: calc(var(--space-6) + var(--space-1));
+  border-radius: var(--radius-2);
+}
+
+.tileScan {
+  background: var(--tile-scan);
+  color: var(--tile-scan-ink);
+}
+
+.tileVideo {
+  background: var(--tile-video);
+  color: var(--tile-video-ink);
+}
+
+.tileMidi {
+  background: var(--tile-midi);
+  color: var(--text-muted);
+}
+
+.rowText {
+  flex: 1;
+  min-width: 0;
 }
 
 .rowTitle {
-  min-width: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
+  font-weight: 600;
   color: var(--text);
   overflow-wrap: anywhere;
 }
 
-/* A long title wraps; the Play button keeps its size. */
-.playButton {
-  flex-shrink: 0;
-}
-
 .rowMeta {
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   color: var(--text-muted);
-}
-
-.separator {
-  border: none;
-  border-top: 1px solid var(--border);
-  margin: var(--space-4) 0 0;
 }
 
 .empty {
   font-size: var(--text-md);
   color: var(--text-muted);
-  margin: var(--space-4) 0 0;
+  margin: var(--space-4) var(--space-5);
 }
 
 .rowActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   flex-shrink: 0;
   gap: var(--space-3);
 }
 
-/* The level buttons of a family: Melody, Melody and bass, Full. Each is a 44 px hit area. */
-.levels {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+/* The soft Play and Carry on buttons: a tinted fill, ink text. */
+a.softButton {
+  min-height: 44px;
+  justify-content: center;
+  background: var(--surface-raised);
+  color: var(--text);
+  border-color: transparent;
+  font-weight: 600;
 }
 
-/* The simpler-versions block takes a line of its own under the row's title and buttons. */
+a.softButton:hover {
+  background: var(--surface-sunken);
+}
+
+/* Melody, Melody and bass, Full: a segmented control. The chosen segment is ink and bold, so it reads without colour. */
+.segmented {
+  display: inline-flex;
+  padding: var(--space-1);
+  gap: var(--space-1);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+}
+
+.segment {
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.segmentOn {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+/* The simpler-versions status sits under the details line. While idle it is an empty live region and takes no room. */
 .simplify {
-  flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -124,7 +291,24 @@
   overflow-wrap: anywhere;
 }
 
-.sectionTitle {
-  font-size: var(--text-xl);
-  margin: 0 0 var(--space-3);
+/* A text button that reads as a link, still a 44 px hit area. */
+button.linkButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  /* The 44 px hit area overlaps the line above and below, so the details line keeps its height. */
+  margin: calc(var(--space-3) * -1) 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+button.linkButton[aria-disabled='true'] {
+  color: var(--text-muted);
+  cursor: not-allowed;
 }
