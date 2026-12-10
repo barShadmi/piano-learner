@@ -3,7 +3,7 @@ import { Midi } from '@tonejs/midi'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { launch, connectFakePiano } from './helpers'
+import { launch, connectFakePiano, chooseAdd } from './helpers'
 
 // The falling notes keep up their frame rate: data-fps (written twice a second by the canvas wrapper) stays at 55 or more
 // while Learn's lead-in moves the notes, in the falling-notes layout and in Notes + sheet. A machine without a GPU
@@ -78,7 +78,7 @@ test(`Frame rate: every sample stays at ${FPS_MIN_BOUNDARY} or more and no gap p
     await window.waitForLoadState('domcontentloaded')
     await connectFakePiano(app)
     await window.setViewportSize({ width: 1280, height: 720 })
-    await window.getByRole('button', { name: 'Import file' }).click()
+    await chooseAdd(window, 'Import file')
     await expect(window.getByRole('status').filter({ hasText: 'Added' })).toBeVisible({ timeout: 20_000 })
     await window.getByRole('link', { name: 'Play Long song for frames', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)

@@ -2,6 +2,7 @@
 // A row shows the full version's title, composer, kind and note count, and lists the levels it has.
 import type { SongLevel } from '../../../shared/song'
 import type { SongSummary } from '../../../shared/songs'
+import type { LibraryFilter } from '../routes'
 
 // The order of the level buttons on a row: the simplest first.
 const LEVEL_ORDER: SongLevel[] = ['melody', 'melody-bass', 'full']
@@ -63,4 +64,28 @@ export function groupSongs(summaries: SongSummary[]): LibraryRow[] {
   return [...families.values()]
     .map((family) => rowOf(family))
     .sort((a, b) => a.title.localeCompare(b.title) || a.groupId.localeCompare(b.groupId))
+}
+
+/** Which rows a Library filter shows. The bundled sample is not a row, so it is handled by the screen. */
+export function filterRows(rows: LibraryRow[], filter: LibraryFilter): LibraryRow[] {
+  if (filter === 'all') return rows
+  const kinds: SongSummary['kind'][] = filter === 'scanned' ? ['sheet'] : filter === 'video' ? ['video'] : ['midi', 'musicxml']
+  return rows.filter((row) => kinds.includes(row.kind))
+}
+
+/** The numbers on the sidebar: songs per source (a family counts once). All also counts the bundled sample. */
+export function libraryCounts(rows: LibraryRow[]): Record<LibraryFilter, number> {
+  return {
+    all: rows.length + 1,
+    scanned: filterRows(rows, 'scanned').length,
+    midi: filterRows(rows, 'midi').length,
+    video: filterRows(rows, 'video').length
+  }
+}
+
+/** The rows whose title or composer contains the text (case does not matter). Empty text keeps every row. */
+export function searchRows(rows: LibraryRow[], query: string): LibraryRow[] {
+  const needle = query.trim().toLowerCase()
+  if (needle === '') return rows
+  return rows.filter((row) => `${row.title} ${row.composer ?? ''}`.toLowerCase().includes(needle))
 }

@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
-import { launch, TINY_PNG } from './helpers'
+import { launch, TINY_PNG, chooseAdd } from './helpers'
 
 // A PDF built by hand with one empty page per size, for the scan tests.
 function writePdfFixture(dir: string, name: string, sizes: Array<[number, number]>): string {
@@ -31,7 +31,7 @@ test('the Scan screen opens from the library and goes back', async () => {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
 
-    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await chooseAdd(window, 'Scan sheet music')
     await expect(window.getByRole('heading', { name: 'Scan sheet music', level: 1 })).toBeFocused()
     expect(await window.title()).toBe('Scan sheet music · PianoLearner')
     await expect(window.getByRole('button', { name: 'Choose a file' })).toBeVisible()
@@ -60,7 +60,7 @@ test('a PDF and a photo become pages in order, and Remove page takes one away', 
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
-    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await chooseAdd(window, 'Scan sheet music')
 
     await window.getByRole('button', { name: 'Choose a file' }).click()
     await expect(window.getByText('Page 3', { exact: true })).toBeVisible({ timeout: 30_000 })
@@ -113,7 +113,7 @@ test('a PDF that cannot be opened says so and adds no pages', async () => {
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
-    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await chooseAdd(window, 'Scan sheet music')
     await window.getByRole('button', { name: 'Choose a file' }).click()
     await expect(window.getByRole('status').filter({ hasText: 'This PDF could not be opened.' })).toBeVisible({
       timeout: 20_000
@@ -156,7 +156,7 @@ test('a broken PDF chosen with a photo keeps the photo and says why the PDF was 
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
-    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await chooseAdd(window, 'Scan sheet music')
     await window.getByRole('button', { name: 'Choose a file' }).click()
     await expect(window.getByText('Page 1', { exact: true })).toBeVisible({ timeout: 20_000 })
     await expect(window.getByRole('status').filter({ hasText: 'This PDF could not be opened.' })).toBeVisible()
@@ -179,7 +179,7 @@ test('a PDF page holding a JPEG 2000 picture is drawn with the picture, not blan
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
-    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await chooseAdd(window, 'Scan sheet music')
     await window.getByRole('button', { name: 'Choose a file' }).click()
     await expect(window.getByText('Page 1', { exact: true })).toBeVisible({ timeout: 30_000 })
     // The middle of the page is the grey of the picture (128), not the white of a blank page.
@@ -265,7 +265,7 @@ test('Clean up pages straightens a tilted photo, and Use original and the tilt b
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
-    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await chooseAdd(window, 'Scan sheet music')
     // No page yet: no clean-up button.
     await expect(window.getByRole('link', { name: 'Clean up pages' })).toHaveCount(0)
     await window.getByRole('button', { name: 'Choose a file' }).click()
@@ -430,7 +430,7 @@ test('Split into lines finds the lines, lets Bar fix them, and keeps them', asyn
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
-    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await chooseAdd(window, 'Scan sheet music')
     await window.getByRole('button', { name: 'Choose a file' }).click()
     await expect(window.getByText('Page 1', { exact: true })).toBeVisible({ timeout: 30_000 })
     await window.getByRole('link', { name: 'Clean up pages' }).click()
@@ -553,7 +553,7 @@ test('Read the music reads each line with the fake Claude, can stop, retry, and 
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
-    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await chooseAdd(window, 'Scan sheet music')
     await window.getByRole('button', { name: 'Choose a file' }).click()
     await expect(window.getByText('Page 1', { exact: true })).toBeVisible({ timeout: 30_000 })
     await window.getByRole('link', { name: 'Clean up pages' }).click()
@@ -680,7 +680,7 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     const window = await app.firstWindow()
     await window.setViewportSize({ width: 1280, height: 800 }).catch(() => undefined)
     await window.waitForLoadState('domcontentloaded')
-    await window.getByRole('link', { name: 'Scan sheet music' }).click()
+    await chooseAdd(window, 'Scan sheet music')
     await window.getByRole('button', { name: 'Choose a file' }).click()
     await expect(window.getByText('Page 1', { exact: true })).toBeVisible({ timeout: 30_000 })
     await window.getByRole('link', { name: 'Clean up pages' }).click()

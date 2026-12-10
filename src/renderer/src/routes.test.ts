@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { documentTitle, lessonIdFor, playStartFor, replayIdFor, scanIdFor, screenFor, songIdFor, videoIdFor } from './routes'
+import { documentTitle, libraryFilterFor, shellNavFor, lessonIdFor, playStartFor, replayIdFor, scanIdFor, screenFor, songIdFor, videoIdFor } from './routes'
 
 describe('documentTitle', () => {
   it('names the screen and the app for each screen', () => {
@@ -252,5 +252,41 @@ describe('the replay route', () => {
   it('keeps a bad id on the Replay screen so it can say so in words', () => {
     expect(screenFor('#/replay/abc')).toBe('replay')
     expect(screenFor('#/replay')).toBe('replay')
+  })
+})
+
+describe('library filters', () => {
+  it('shows the library for each filter route', () => {
+    for (const hash of ['#/library/scanned', '#/library/midi', '#/library/video']) expect(screenFor(hash)).toBe('library')
+  })
+  it('reads the filter from the hash, all for the start page and anything unknown', () => {
+    expect(libraryFilterFor('')).toBe('all')
+    expect(libraryFilterFor('#/')).toBe('all')
+    expect(libraryFilterFor('#/library/scanned')).toBe('scanned')
+    expect(libraryFilterFor('#/library/midi')).toBe('midi')
+    expect(libraryFilterFor('#/library/video')).toBe('video')
+    expect(libraryFilterFor('#/library/nope')).toBe('all')
+    expect(screenFor('#/library/nope')).toBe('not-found')
+  })
+})
+
+describe('shellNavFor', () => {
+  it('gives the browsing screens a sidebar, with the row to mark as current', () => {
+    expect(shellNavFor('lessons')).toBe('lessons')
+    expect(shellNavFor('progress')).toBe('progress')
+    expect(shellNavFor('sound')).toBe('sound')
+    expect(shellNavFor('latency')).toBe('sound')
+    expect(shellNavFor('video')).toBeNull()
+    for (const screen of ['scan', 'clean', 'lines', 'read', 'review', 'video-calibrate', 'video-scan'] as const) {
+      expect(shellNavFor(screen), screen).toBeNull()
+    }
+  })
+
+  it('gives no sidebar to Play, Lesson and Replay, which keep the full width', () => {
+    for (const screen of ['play', 'lesson', 'replay', 'not-found'] as const) expect(shellNavFor(screen), screen).toBeUndefined()
+  })
+
+  it('leaves the library to draw its own shell', () => {
+    expect(shellNavFor('library')).toBeUndefined()
   })
 })

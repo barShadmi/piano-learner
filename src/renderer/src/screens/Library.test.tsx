@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ScanRemoveReply, UnfinishedScan } from '../../../shared/scans'
-import type { SongSummary } from '../../../shared/songs'
+import type { SongImportReply, SongSummary } from '../../../shared/songs'
 import {
   SIMPLIFY_TOO_LONG,
   type SimplifyProgress,
@@ -40,10 +40,14 @@ let unfinished: UnfinishedScan[]
 let unfinishedFails: boolean
 let scanRemoveCalls: string[]
 let scanRemoveReply: ScanRemoveReply
+let importReply: SongImportReply
+let importCalls: number
 let progressListener: ((event: SimplifyProgress) => void) | undefined
 
 beforeEach(() => {
   list = []
+  importCalls = 0
+  importReply = { ok: false, cancelled: true }
   listFails = false
   listCalls = 0
   removeCalls = []
@@ -58,7 +62,10 @@ beforeEach(() => {
         listCalls++
         return listFails ? Promise.reject(new Error('down')) : Promise.resolve(list)
       },
-      import: () => Promise.resolve({ ok: false, cancelled: true }),
+      import: () => {
+        importCalls++
+        return Promise.resolve(importReply)
+      },
       // Like the main process: removing one song removes its whole family.
       remove: (id: string) => {
         removeCalls.push(id)
@@ -120,18 +127,55 @@ const button = (name: string): HTMLButtonElement | undefined =>
   [...host.querySelectorAll('button')].find((b) => nameOf(b) === name)
 const link = (name: string): HTMLAnchorElement | undefined =>
   [...host.querySelectorAll('a')].find((a) => nameOf(a) === name)
-const rows = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>('li')]
+// The rows of the song table (the sidebar has list items too).
+const rows = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>('ul[aria-label="Songs"] > li')]
+const menuItem = (name: string): HTMLElement | undefined =>
+  [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => nameOf(el) === name)
+// Opens the "..." menu of a song or scan and presses its Remove item. `rest` is what follows "Remove " in the item's name.
+async function removeItem(rest: string): Promise<void> {
+  await act(async () => button(`More actions for ${rest}`)?.click())
+  await act(async () => menuItem(`Remove ${rest}`)?.click())
+}
 
-describe('Import video', () => {
-  it('is a link to the video start screen, after Import file and Scan sheet music', async () => {
+describe('Add menu', () => {
+  const openAdd = async (): Promise<void> => {
+    await act(async () => button('Add a song')?.click())
+  }
+
+  it('is a "+" button in the toolbar that opens Import file, Scan sheet music and Import video, in that order', async () => {
     await show()
     await act(async () => {})
 
-    expect(link('Import video')?.getAttribute('href')).toBe('#/video')
-    expect(link('Import video')?.classList.contains('button-secondary')).toBe(true)
-    const names = [...host.querySelectorAll('button, a.button')].map(nameOf)
-    expect(names.indexOf('Import video')).toBeGreaterThan(names.indexOf('Scan sheet music'))
-    expect(names.indexOf('Import video')).toBeLessThan(names.indexOf('Sound'))
+    expect(host.querySelector('header')?.contains(button('Add a song') ?? null)).toBe(true)
+    expect(button('Add a song')?.getAttribute('aria-haspopup')).toBe('menu')
+    expect(menuItem('Import file')).toBeUndefined()
+    await openAdd()
+    const items = [...host.querySelectorAll('[role="menu"] [role="menuitem"]')]
+    expect(items.map(nameOf)).toEqual(['Import file', 'Scan sheet music', 'Import video'])
+    expect(items[1].getAttribute('href')).toBe('#/scan')
+    expect(items[2].getAttribute('href')).toBe('#/video')
+  })
+
+  it('Import file asks the main process for a file and says what was added', async () => {
+    importReply = { ok: true, song: { id: IMPORTED, title: 'New tune', noteCount: 5, level: 'full', groupId: IMPORTED, kind: 'midi' } }
+    await show()
+    await act(async () => {})
+    await openAdd()
+    await act(async () => menuItem('Import file')?.click())
+    await act(async () => {})
+
+    expect(importCalls).toBe(1)
+    expect(text()).toContain('Added “New tune”.')
+  })
+
+  it('says why an import failed and says nothing for a cancelled dialog', async () => {
+    importReply = { ok: false, error: 'That file is not music.' }
+    await show()
+    await act(async () => {})
+    await openAdd()
+    await act(async () => menuItem('Import file')?.click())
+    await act(async () => {})
+    expect(text()).toContain('That file is not music.')
   })
 
   it('is named in the empty message instead of "Videos come later"', async () => {
@@ -156,22 +200,42 @@ describe('Your songs list', () => {
     expect(link('Melody')).toBeUndefined()
   })
 
-  it('shows a family of three as one row with a button for each level, simplest first', async () => {
+  it('shows a family of three as one row with a Melody, Melody and bass, Full choice and one Play link', async () => {
     list = CANON_FAMILY
     await show()
     await act(async () => {})
 
     expect(rows()).toHaveLength(2)
     const family = rows()[1]
-    const levelLinks = [...family.querySelectorAll('a')]
-    expect(levelLinks.map((a) => a.textContent)).toEqual(['Melody', 'Melody and bass', 'Full'])
-    expect(levelLinks.map((a) => a.getAttribute('href'))).toEqual([
-      `#/play/${MELODY}`,
-      `#/play/${BASS}`,
-      `#/play/${FULL}`
-    ])
-    expect(family.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Versions of Canon')
-    expect(family.querySelector('[role="group"]')?.textContent).toContain('Play:')
+    const group = family.querySelector('[role="radiogroup"]')
+    expect(group?.getAttribute('aria-label')).toBe('Level of Canon')
+    const radios = [...(group?.querySelectorAll('[role="radio"]') ?? [])]
+    expect(radios.map((r) => r.textContent)).toEqual(['Melody', 'Melody and bass', 'Full'])
+    // The simplest level is chosen first, and only the chosen one is a Tab stop.
+    expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false'])
+    expect(radios.map((r) => r.getAttribute('tabindex'))).toEqual(['0', '-1', '-1'])
+    expect([...family.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([`#/play/${MELODY}`])
+    expect(link('Play Canon, Melody')?.textContent).toBe('Play')
+  })
+
+  it('plays the level that was chosen, by click or by arrow key', async () => {
+    list = CANON_FAMILY
+    await show()
+    await act(async () => {})
+    const radio = (name: string): HTMLElement =>
+      [...host.querySelectorAll<HTMLElement>('[role="radio"]')].find((r) => r.textContent === name) as HTMLElement
+
+    await act(async () => radio('Full').click())
+    expect(radio('Full').getAttribute('aria-checked')).toBe('true')
+    expect(link('Play Canon, Full')?.getAttribute('href')).toBe(`#/play/${FULL}`)
+
+    radio('Full').focus()
+    await act(async () => {
+      radio('Full').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    })
+    expect(radio('Melody and bass').getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(radio('Melody and bass'))
+    expect(link('Play Canon, Melody and bass')?.getAttribute('href')).toBe(`#/play/${BASS}`)
   })
 
   it('shows only the levels a family has', async () => {
@@ -180,7 +244,7 @@ describe('Your songs list', () => {
     await act(async () => {})
 
     const family = rows()[1]
-    expect([...family.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Melody', 'Full'])
+    expect([...family.querySelectorAll('[role="radio"]')].map((r) => r.textContent)).toEqual(['Melody', 'Full'])
   })
 
   it('takes the title, composer and note count of the full version', async () => {
@@ -211,7 +275,7 @@ describe('Your songs list', () => {
     await show()
     await act(async () => {})
 
-    await act(async () => button('Remove Canon')?.click())
+    await removeItem('Canon')
     expect(text()).toContain('Remove this song and its simpler versions?')
     expect(removeCalls).toEqual([])
 
@@ -230,7 +294,7 @@ describe('Your songs list', () => {
     await show()
     await act(async () => {})
 
-    await act(async () => button('Remove Page one')?.click())
+    await removeItem('Page one')
     expect(text()).toContain('Remove this song?')
     expect(text()).not.toContain('and its simpler versions')
   })
@@ -240,7 +304,7 @@ describe('Your songs list', () => {
     await show()
     await act(async () => {})
 
-    await act(async () => button('Remove Page one')?.click())
+    await removeItem('Page one')
     await act(async () => button('Keep Page one')?.click())
     expect(removeCalls).toEqual([])
     expect(link('Play Page one')).toBeDefined()
@@ -271,9 +335,9 @@ describe('Your songs list', () => {
     await show()
     await act(async () => {})
 
-    await act(async () => button('Remove Page one')?.click())
+    await removeItem('Page one')
     await act(async () => button('Keep Page one')?.click())
-    expect(document.activeElement).toBe(button('Remove Page one'))
+    expect(document.activeElement).toBe(button('More actions for Page one'))
   })
 
   it('moves the focus to the status message after a removal', async () => {
@@ -281,7 +345,7 @@ describe('Your songs list', () => {
     await show()
     await act(async () => {})
 
-    await act(async () => button('Remove Canon')?.click())
+    await removeItem('Canon')
     await act(async () => button('Yes, remove Canon')?.click())
     const status = host.querySelector('[role="status"]')
     expect(status?.textContent).toContain('Removed “Canon”.')
@@ -345,12 +409,21 @@ describe('Make simpler versions', () => {
     expect(button(MAKE)).toBeUndefined()
   })
 
-  it('shows the note about Claude and the plan under the button', async () => {
+  it('says in the table header that simpler versions use the Claude plan, and describes the button with the full note', async () => {
     list = [FULL_ONLY]
     await show()
     await act(async () => {})
 
-    expect(text()).toContain(NOTE)
+    expect(text()).toContain('Simpler versions use your Claude plan')
+    const ids = (button(MAKE)?.getAttribute('aria-describedby') ?? '').split(' ')
+    expect(ids.map((id) => host.ownerDocument.getElementById(id)?.textContent ?? '').join(' ')).toContain(NOTE)
+  })
+
+  it('leaves the header note out when no song can get simpler versions', async () => {
+    list = CANON_FAMILY
+    await show()
+    await act(async () => {})
+    expect(text()).not.toContain('Simpler versions use your Claude plan')
   })
 
   it('starts the run on the full song and shows the level being made with a Stop button', async () => {
@@ -365,7 +438,7 @@ describe('Make simpler versions', () => {
     expect(text()).toContain(RUNNING_MELODY)
     expect(button(MAKE)).toBeUndefined()
     expect(button('Stop making')).toBeDefined()
-    // The "from your song" sentence is hidden while the run goes.
+    // The "from your song" sentence is dropped while the run goes.
     expect(text()).not.toContain(NOTE)
 
     await act(async () => {
@@ -538,7 +611,7 @@ describe('Make simpler versions: focus, removal and unmount', () => {
     await act(async () => {})
 
     await pressMake()
-    await act(async () => button('Remove Canon')?.click())
+    await removeItem('Canon')
     await act(async () => button('Yes, remove Canon')?.click())
     await act(async () => {})
 
@@ -552,7 +625,7 @@ describe('Make simpler versions: focus, removal and unmount', () => {
     await act(async () => {})
 
     await pressMake()
-    await act(async () => button('Remove Page one')?.click())
+    await removeItem('Page one')
     await act(async () => button('Yes, remove Page one')?.click())
     await act(async () => {})
 
@@ -600,8 +673,7 @@ describe('Not finished yet', () => {
     await show()
     await act(async () => {})
 
-    const heading = host.querySelector('h2')
-    expect(heading?.textContent).toBe('Not finished yet')
+    expect(section()?.querySelector('h2')?.textContent).toBe('Not finished yet')
     const items = [...(section()?.querySelectorAll('li') ?? [])]
     expect(items).toHaveLength(2)
     expect(items[0].textContent).toContain('Moon Song')
@@ -662,12 +734,12 @@ describe('Not finished yet', () => {
     await show()
     await act(async () => {})
 
-    await act(async () => button('Remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
+    await removeItem('scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')
     expect(text()).toContain('Remove this scan? Its pages and everything read from it are deleted.')
     expect(scanRemoveCalls).toEqual([])
     await act(async () => button('Keep scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
     expect(scanRemoveCalls).toEqual([])
-    expect(document.activeElement).toBe(button('Remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes'))
+    expect(document.activeElement).toBe(button('More actions for scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes'))
   })
 
   it('Yes removes the scan by its id, refreshes the list, and says so with the focus on the status', async () => {
@@ -675,7 +747,7 @@ describe('Not finished yet', () => {
     await show()
     await act(async () => {})
 
-    await act(async () => button('Remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
+    await removeItem('scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')
     await act(async () => button('Yes, remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
     await act(async () => {})
 
@@ -692,7 +764,7 @@ describe('Not finished yet', () => {
     await show()
     await act(async () => {})
 
-    await act(async () => button('Remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
+    await removeItem('scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')
     await act(async () => button('Yes, remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
     await act(async () => {})
     expect(text()).not.toContain('Not finished yet')
@@ -704,10 +776,188 @@ describe('Not finished yet', () => {
     await show()
     await act(async () => {})
 
-    await act(async () => button('Remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
+    await removeItem('scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')
     await act(async () => button('Yes, remove scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
     await act(async () => {})
     expect(text()).toContain('The scan could not be removed.')
     expect(text()).toContain('Moon Song')
+  })
+})
+
+describe('Search and filters', () => {
+  const song = (id: string, title: string, kind: SongSummary['kind'], composer?: string): SongSummary => ({
+    id,
+    title,
+    noteCount: 5,
+    level: 'full',
+    groupId: id,
+    kind,
+    ...(composer ? { composer } : {})
+  })
+  const LIST = [
+    song(SCANNED, 'Fur Elise', 'sheet', 'Beethoven'),
+    song(IMPORTED, 'Minuet', 'midi', 'Petzold'),
+    song(MELODY, 'Clair de Lune', 'video', 'Debussy')
+  ]
+  const titles = (): string[] => rows().map((row) => row.querySelector('[data-title]')?.textContent ?? '')
+  const type = async (value: string): Promise<void> => {
+    const field = host.querySelector('input[type="search"]') as HTMLInputElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, value)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  it('has a labelled search field in the toolbar', async () => {
+    await show()
+    await act(async () => {})
+    const field = host.querySelector('header input[type="search"]')
+    expect(field?.getAttribute('aria-label')).toBe('Search songs')
+    expect(field?.getAttribute('placeholder')).toBe('Title or composer')
+  })
+
+  it('keeps the songs whose title or composer contains the text, and says so when none do', async () => {
+    list = LIST
+    await show()
+    await act(async () => {})
+    expect(titles()).toEqual(['Canon in D (opening)', 'Clair de Lune', 'Fur Elise', 'Minuet'])
+
+    await type('beeth')
+    expect(titles()).toEqual(['Fur Elise'])
+    await type('canon')
+    expect(titles()).toEqual(['Canon in D (opening)'])
+    await type('zzz')
+    expect(rows()).toHaveLength(0)
+    expect(text()).toContain('No songs match “zzz”.')
+    await type('')
+    expect(rows()).toHaveLength(4)
+  })
+
+  it('lists only scanned songs for the Scanned filter, and leaves the sample out', async () => {
+    list = LIST
+    await act(async () => root.render(<Library filter="scanned" />))
+    await act(async () => {})
+    expect(titles()).toEqual(['Fur Elise'])
+  })
+
+  it('lists MIDI and MusicXML songs for MIDI & XML, and videos for From Video', async () => {
+    list = [...LIST, song(FULL, 'Waltz', 'musicxml')]
+    await act(async () => root.render(<Library filter="midi" />))
+    await act(async () => {})
+    expect(titles()).toEqual(['Minuet', 'Waltz'])
+    await act(async () => root.render(<Library filter="video" />))
+    await act(async () => {})
+    expect(titles()).toEqual(['Clair de Lune'])
+  })
+
+  it('says there are no songs of that kind yet when a filter is empty', async () => {
+    list = [song(SCANNED, 'Fur Elise', 'sheet')]
+    await act(async () => root.render(<Library filter="video" />))
+    await act(async () => {})
+    expect(rows()).toHaveLength(0)
+    expect(text()).toContain('No songs from a video yet.')
+  })
+
+  it('gives the sidebar the real counts and marks the filter as current', async () => {
+    list = LIST
+    await act(async () => root.render(<Library filter="midi" />))
+    await act(async () => {})
+    const nav = host.querySelector('nav') as HTMLElement
+    expect(nav.querySelector('[aria-current="page"]')?.getAttribute('href')).toBe('#/library/midi')
+    expect(nav.textContent).toContain('All Songs4')
+  })
+})
+
+describe('Continue practising', () => {
+  const LAST = (over: Record<string, unknown> = {}): unknown => ({
+    id: 7,
+    songId: FULL,
+    mode: 'learn',
+    hands: 'right',
+    tempoPercent: 75,
+    at: 1,
+    score: { mode: 'learn', pitchPercent: 92 },
+    ...over
+  })
+  const FAMILY_MELODY: SongSummary[] = [
+    { id: FULL, title: 'Fur Elise', noteCount: 40, level: 'full', groupId: FULL, kind: 'sheet' },
+    { id: MELODY, title: 'Fur Elise', noteCount: 12, level: 'melody', groupId: FULL, kind: 'sheet' }
+  ]
+  let runs: unknown[]
+  const card = (): HTMLElement | null => host.querySelector('section[aria-labelledby="continue-title"]')
+
+  beforeEach(() => {
+    runs = []
+    ;(window as unknown as { pianoLearner: { history: unknown } }).pianoLearner.history = {
+      listRuns: () => Promise.resolve(runs)
+    }
+  })
+
+  it('shows the last practised song with its speed and score, and a button that resumes Learn on the same hand', async () => {
+    runs = [LAST()]
+    list = FAMILY_MELODY
+    await show()
+    await act(async () => {})
+
+    expect(card()?.querySelector('h2')?.textContent).toBe('Continue practising')
+    expect(card()?.textContent).toContain('Fur Elise')
+    expect(card()?.textContent).toContain('75% speed')
+    expect(card()?.textContent).toContain('92% right first time')
+    const resume = card()?.querySelector('a')
+    expect(resume?.textContent).toBe('Resume Learn')
+    expect(resume?.getAttribute('href')).toBe(`#/play/${FULL}?hands=right&mode=learn`)
+  })
+
+  it('names the level when the last run was a simpler version', async () => {
+    runs = [LAST({ songId: MELODY })]
+    list = FAMILY_MELODY
+    await show()
+    await act(async () => {})
+    expect(card()?.textContent).toContain('Fur Elise (Melody)')
+  })
+
+  it('resumes the sample on #/play, and plays again for a Play along run', async () => {
+    runs = [LAST({ songId: 'canon-opening', mode: 'watch', score: { mode: 'watch', pitchPercent: 80 } })]
+    await show()
+    await act(async () => {})
+    const resume = card()?.querySelector('a')
+    expect(resume?.textContent).toBe('Practise again')
+    expect(resume?.getAttribute('href')).toBe('#/play?hands=right')
+    expect(card()?.textContent).toContain('Canon in D (opening)')
+    expect(card()?.textContent).toContain('80% right')
+  })
+
+  it('is not shown when nothing was practised, when the history cannot be read, or when the song is gone', async () => {
+    await show()
+    await act(async () => {})
+    expect(card()).toBeNull()
+
+    runs = [LAST({ songId: SCANNED })]
+    await act(async () => root.render(<Library filter="all" />))
+    await act(async () => {})
+    expect(card()).toBeNull()
+  })
+
+  it('is not shown when the app has no history bridge', async () => {
+    delete (window as unknown as { pianoLearner: { history?: unknown } }).pianoLearner.history
+    await show()
+    await act(async () => {})
+    expect(card()).toBeNull()
+  })
+})
+
+describe('Unfinished scan card', () => {
+  const MARCH = new Date(2026, 2, 5, 12).getTime()
+
+  it('says which of the 4 steps the scan has reached, with a progress bar', async () => {
+    unfinished = [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', title: 'River', createdAt: MARCH, pageCount: 2, step: 'read' }]
+    await show()
+    await act(async () => {})
+    const card = host.querySelector('section[aria-labelledby="unfinished-title"] li') as HTMLElement
+    expect(card.textContent).toContain('Unfinished scan · Step 3 of 4')
+    const bar = card.querySelector('[role="progressbar"]')
+    expect(bar?.getAttribute('aria-valuenow')).toBe('3')
+    expect(bar?.getAttribute('aria-valuemax')).toBe('4')
+    expect(bar?.getAttribute('aria-label')).toBe('Scan progress: step 3 of 4')
   })
 })

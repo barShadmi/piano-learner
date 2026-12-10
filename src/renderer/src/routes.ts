@@ -28,6 +28,7 @@ export type Screen =
 export function screenFor(fullHash: string): Screen {
   const hash = withoutQuery(fullHash)
   if (hash === '' || hash === '#' || hash === '#/') return 'library'
+  if (LIBRARY_FILTER_HASHES.includes(hash)) return 'library'
   if (hash === '#/sound') return 'sound'
   if (hash === '#/latency') return 'latency'
   if (hash === '#/play') return 'play'
@@ -46,6 +47,44 @@ export function screenFor(fullHash: string): Screen {
     return hash.endsWith('/review') ? 'review' : 'scan'
   }
   return 'not-found'
+}
+
+/** Which songs the Library lists: all, or only those scanned, imported as MIDI or MusicXML, or read from a video. */
+export type LibraryFilter = 'all' | 'scanned' | 'midi' | 'video'
+
+const LIBRARY_FILTER_HASHES = ['#/library/scanned', '#/library/midi', '#/library/video']
+
+// '#/library/scanned' gives 'scanned' and so on; the start page and anything else gives 'all'.
+export function libraryFilterFor(hash: string): LibraryFilter {
+  const match = /^#\/library\/(scanned|midi|video)$/.exec(hash)
+  return match === null ? 'all' : (match[1] as LibraryFilter)
+}
+
+/** A sidebar row. */
+export type ShellNav = 'all' | 'scanned' | 'midi' | 'video' | 'lessons' | 'progress' | 'sound'
+
+// The screens that sit in the shell (sidebar and toolbar), and the sidebar row each marks as current (null: none).
+// Undefined means the screen has no sidebar: Play, Lesson and Replay keep the full width, and the Library draws its own shell.
+export function shellNavFor(screen: Screen): ShellNav | null | undefined {
+  switch (screen) {
+    case 'lessons':
+    case 'progress':
+    case 'sound':
+      return screen
+    case 'latency':
+      return 'sound'
+    case 'video':
+    case 'scan':
+    case 'clean':
+    case 'lines':
+    case 'read':
+    case 'review':
+    case 'video-calibrate':
+    case 'video-scan':
+      return null
+    default:
+      return undefined
+  }
 }
 
 // The name shown in the window title for each screen.

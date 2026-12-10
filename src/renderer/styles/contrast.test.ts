@@ -59,6 +59,15 @@ describe.each(Object.entries(themes))('%s theme contrast', (_name, tokens) => {
     ['--correct', '--bg'],
     ['--wrong', '--surface'],
     ['--wrong', '--bg'],
+    ['--text', '--bg-sidebar'],
+    ['--text-muted', '--bg-sidebar'],
+    ['--text', '--pill'],
+    ['--text-muted', '--pill'],
+    ['--text', '--surface-sunken'],
+    ['--text-muted', '--surface-sunken'],
+    ['--tile-scan-ink', '--tile-scan'],
+    ['--tile-video-ink', '--tile-video'],
+    ['--text-muted', '--tile-midi'],
   ])('%s on %s is at least 4.5:1', (fg, bg) => {
     expect(ratio(tokens, fg, bg)).toBeGreaterThanOrEqual(4.5)
   })
@@ -66,6 +75,30 @@ describe.each(Object.entries(themes))('%s theme contrast', (_name, tokens) => {
   it.each(['--hand-right', '--hand-left'])('%s on --surface and --bg is at least 3:1', (fg) => {
     expect(ratio(tokens, fg, '--surface')).toBeGreaterThanOrEqual(3)
     expect(ratio(tokens, fg, '--bg')).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('warm palette (sampled from the reference Library picture)', () => {
+  it('sets the light page, sidebar, card, ink and muted text', () => {
+    expect(light['--bg']).toBe('#fbfaf7')
+    expect(light['--bg-sidebar']).toBe('#f4f2ed')
+    expect(light['--surface']).toBe('#ffffff')
+    expect(light['--surface-raised']).toBe('#f2f2f1')
+    expect(light['--surface-sunken']).toBe('#eeede8')
+    expect(light['--pill']).toBe('#dedcd7')
+    expect(light['--text']).toBe('#1c1b19')
+    expect(light['--text-muted']).toBe('#57554f')
+  })
+  it('has a warm dark set for every new surface token', () => {
+    for (const name of ['--bg', '--bg-sidebar', '--surface', '--surface-raised', '--surface-sunken', '--pill', '--border', '--text', '--text-muted', '--tile-scan', '--tile-scan-ink', '--tile-video', '--tile-video-ink', '--tile-midi']) {
+      expect(dark[name], name).not.toBe(light[name])
+    }
+  })
+  it('keeps the hand, correct and wrong colours', () => {
+    expect(light['--hand-right']).toBe('#0a63d6')
+    expect(light['--hand-left']).toBe('#c2410c')
+    expect(light['--correct']).toBe('#137c3a')
+    expect(light['--wrong']).toBe('#c4204a')
   })
 })
 

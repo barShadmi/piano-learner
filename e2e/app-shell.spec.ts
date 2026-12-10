@@ -14,20 +14,76 @@ test('the app opens to the Your songs screen', async () => {
   }
 })
 
-test('the Import file button is on and reachable by keyboard', async () => {
+test('the Add menu is reachable by keyboard and offers Import file first', async () => {
   const app = await launch()
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
 
-    const importButton = window.getByRole('button', { name: 'Import file' })
-    await expect(importButton).toBeVisible()
-    await expect(importButton).not.toHaveAttribute('aria-disabled', 'true')
-
-    await expect(window.getByRole('button', { name: 'Import file' })).toBeVisible()
+    const add = window.getByRole('button', { name: 'Add a song' })
+    await expect(add).toBeVisible()
+    await expect(add).toHaveAttribute('aria-expanded', 'false')
     await expect.poll(() => window.evaluate(() => document.hasFocus())).toBe(true)
+    // The page heading has the focus on load, and it is in the toolbar: the next Tab stop is the + button.
     await window.keyboard.press('Tab')
-    await expect(importButton).toBeFocused()
+    await expect(add).toBeFocused()
+    await window.keyboard.press('Enter')
+    await expect(add).toHaveAttribute('aria-expanded', 'true')
+    await expect(window.getByRole('menuitem', { name: 'Import file' })).toBeFocused()
+    await expect(window.getByRole('menuitem')).toHaveText(['Import file', 'Scan sheet music', 'Import video'])
+    await window.keyboard.press('Escape')
+    await expect(window.getByRole('menu')).toHaveCount(0)
+    await expect(add).toBeFocused()
+  } finally {
+    await app.close()
+  }
+})
+
+test('the sidebar lists the places, marks the current one, and the toolbar button folds it away', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+
+    const nav = window.getByRole('navigation', { name: 'Main' })
+    await expect(nav.getByRole('link')).toHaveCount(7)
+    await expect(nav.getByRole('link', { name: /^All Songs/ })).toHaveAttribute('aria-current', 'page')
+    for (const link of await nav.getByRole('link').all()) {
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+
+    const toggle = window.getByRole('button', { name: 'Sidebar' })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(nav).toHaveCount(0)
+    // A folded sidebar stays folded on the next screen.
+    await window.evaluate(() => {
+      location.hash = '#/lessons'
+    })
+    await expect(window.getByRole('heading', { name: 'Beginner lessons', level: 1 })).toBeVisible()
+    await expect(window.getByRole('button', { name: 'Sidebar' })).toHaveAttribute('aria-expanded', 'false')
+    await window.getByRole('button', { name: 'Sidebar' }).click()
+    await window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Progress/ }).click()
+    await expect(window.getByRole('heading', { name: 'Your progress', level: 1 })).toBeFocused()
+    await expect(window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Progress/ })).toHaveAttribute('aria-current', 'page')
+  } finally {
+    await app.close()
+  }
+})
+
+test('Play, Lesson and Replay keep the full width: no sidebar', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    for (const hash of ['#/play', '#/lessons/middle-c', '#/replay']) {
+      await window.evaluate((h) => {
+        location.hash = h
+      }, hash)
+      await expect(window.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(window.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
+    }
   } finally {
     await app.close()
   }

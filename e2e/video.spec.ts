@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { launch } from './helpers'
+import { chooseAdd, launch } from './helpers'
 
 // Only the screens are checked here. The file picker is never opened, and nothing is downloaded.
 test('the Video screen opens from the library with its two choices, and goes back', async () => {
@@ -8,11 +8,7 @@ test('the Video screen opens from the library with its two choices, and goes bac
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
 
-    const importLink = window.getByRole('link', { name: 'Import video', exact: true })
-    await expect(importLink).toHaveClass(/button-secondary/)
-    const box = await importLink.boundingBox()
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
-    await importLink.click()
+    await chooseAdd(window, 'Import video')
 
     await expect(window.getByRole('heading', { name: 'Import video', level: 1 })).toBeFocused()
     expect(await window.title()).toBe('Import video · PianoLearner')

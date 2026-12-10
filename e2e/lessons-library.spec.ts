@@ -1,10 +1,10 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { Midi } from '@tonejs/midi'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { LESSONS } from '../src/shared/lessons'
-import { launch, TINY_PNG } from './helpers'
+import { chooseAdd, launch, songRows, TINY_PNG } from './helpers'
 
 test('Beginner lessons open from the library, Middle C goes through with Skip, and the list shows it done', async () => {
   const app = await launch()
@@ -30,9 +30,9 @@ test('Beginner lessons open from the library, Middle C goes through with Skip, a
     )
     await shoot('library-lessons')
 
-    // The library link is an outline button, after Scan sheet music and Sound.
-    const lessonsLink = window.getByRole('link', { name: 'Beginner lessons', exact: true }).first()
-    await expect(lessonsLink).toHaveClass(/button-secondary/)
+    // The Lessons row of the sidebar says how many are done (none yet).
+    const lessonsLink = window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Lessons/ })
+    await expect(lessonsLink).toContainText(`0 / ${LESSONS.length}`)
     await lessonsLink.click()
     await expect(window.getByRole('heading', { name: 'Beginner lessons', level: 1 })).toBeVisible()
     await expect(window.getByRole('heading', { name: 'Beginner lessons', level: 1 })).toBeFocused()
@@ -109,18 +109,18 @@ test('Import file adds a MIDI song to the library, and it opens on Play', async 
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
 
-    await window.getByRole('button', { name: 'Import file' }).click()
+    await chooseAdd(window, 'Import file')
     await expect(window.getByRole('status').filter({ hasText: 'Added “E2E Tune”.' })).toBeVisible({
       timeout: 20_000
     })
 
     // The sample is always first, and the new song is in the list with a Play link.
-    const row = window.getByRole('listitem').filter({ hasText: 'E2E Tune' })
+    const row = songRows(window).filter({ hasText: 'E2E Tune' })
     await expect(row).toBeVisible()
     await expect(window.getByRole('link', { name: 'Play E2E Tune', exact: true })).toBeVisible()
     await expect(window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true })).toBeVisible()
-    await expect(window.getByRole('listitem').first()).toContainText('Canon in D (opening)')
-    await expect(window.getByRole('listitem').first()).toContainText('Sample')
+    await expect(songRows(window).first()).toContainText('Canon in D (opening)')
+    await expect(songRows(window).first()).toContainText('Sample')
 
     // Screenshots of the library with the sample and one imported song, in both themes.
     const shots = process.env['LIBRARY_SHOTS']
@@ -148,11 +148,11 @@ test('a file that cannot be imported says why in the library', async () => {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
 
-    await window.getByRole('button', { name: 'Import file' }).click()
+    await chooseAdd(window, 'Import file')
     await expect(
       window.getByRole('status').filter({ hasText: 'This kind of file cannot be imported yet.' })
     ).toBeVisible({ timeout: 20_000 })
-    await expect(window.getByRole('listitem')).toHaveCount(1)
+    await expect(songRows(window)).toHaveCount(1)
   } finally {
     await app.close()
     fs.rmSync(fixtures, { recursive: true, force: true })
@@ -212,16 +212,41 @@ test('a family of versions is one row with a button per level, opens a level, an
       await window.setViewportSize({ width: 1280, height: 800 })
 
       // The sample and three rows: the family is one row, not three.
-      await expect(window.getByRole('listitem')).toHaveCount(4)
-      const family = window.getByRole('listitem').filter({ hasText: 'Cradle Song' })
+      await expect(songRows(window)).toHaveCount(4)
+      const family = songRows(window).filter({ hasText: 'Cradle Song' })
       await expect(family).toHaveCount(1)
       await expect(family).toContainText('Anna Lee')
       await expect(family).toContainText('Imported')
       await expect(family).toContainText('72 notes')
-      const versions = window.getByRole('group', { name: 'Versions of Cradle Song' })
-      await expect(versions.getByRole('link')).toHaveText(['Melody', 'Melody and bass', 'Full'])
-      await expect(window.getByRole('listitem').filter({ hasText: 'Scanned Page' })).toContainText('Scanned')
-      await expect(window.getByRole('listitem').filter({ hasText: 'Imported Tune' })).toContainText('Imported')
+      const levels = window.getByRole('radiogroup', { name: 'Level of Cradle Song' })
+      await expect(levels.getByRole('radio')).toHaveText(['Melody', 'Melody and bass', 'Full'])
+      // The simplest level is chosen first. Choosing Full changes where Play goes.
+      await expect(levels.getByRole('radio', { name: 'Melody', exact: true })).toBeChecked()
+      await levels.getByRole('radio', { name: 'Full' }).click()
+      await expect(window.getByRole('link', { name: 'Play Cradle Song, Full', exact: true })).toHaveAttribute('href', `#/play/${FULL}`)
+      await levels.getByRole('radio', { name: 'Melody', exact: true }).click()
+      await expect(songRows(window).filter({ hasText: 'Scanned Page' })).toContainText('Scanned')
+      await expect(songRows(window).filter({ hasText: 'Imported Tune' })).toContainText('Imported')
+
+      // After a practice run the Library offers to carry on with that song, on the same hand.
+      await window.evaluate(
+        async ([songId]) => {
+          const bridge = (globalThis as unknown as { pianoLearner: { history: { addRun(run: unknown): Promise<number | undefined> } } }).pianoLearner.history
+          await bridge.addRun({
+            songId,
+            mode: 'learn',
+            hands: 'right',
+            tempoPercent: 75,
+            score: { mode: 'learn', total: 10, hit: 10, pitchPercent: 92, tempoPercent: 75 }
+          })
+        },
+        [MELODY]
+      )
+      await window.reload()
+      const resume = window.getByRole('region', { name: 'Continue practising' })
+      await expect(resume).toContainText('Cradle Song (Melody)')
+      await expect(resume).toContainText('75% speed · 92% right first time')
+      await expect(resume.getByRole('link')).toHaveAttribute('href', `#/play/${MELODY}?hands=right&mode=learn`)
 
       // Screenshots of the library with the sample, a scanned song, an imported song and a family of three.
       const shots = process.env['LIBRARY_SHOTS']
@@ -240,13 +265,14 @@ test('a family of versions is one row with a button per level, opens a level, an
       await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
 
       // Remove the family: one confirmation that says so, then the whole family is gone.
-      await window.getByRole('button', { name: 'Remove Cradle Song' }).click()
+      await window.getByRole('button', { name: 'More actions for Cradle Song' }).click()
+      await window.getByRole('menuitem', { name: 'Remove Cradle Song' }).click()
       await expect(window.getByText('Remove this song and its simpler versions?')).toBeVisible()
       await window.getByRole('button', { name: 'Yes, remove Cradle Song' }).click()
       await expect(window.getByRole('status').filter({ hasText: 'Removed “Cradle Song”.' })).toBeVisible()
-      await expect(window.getByRole('listitem').filter({ hasText: 'Cradle Song' })).toHaveCount(0)
-      await expect(window.getByRole('listitem').filter({ hasText: 'Scanned Page' })).toBeVisible()
-      await expect(window.getByRole('listitem')).toHaveCount(3)
+      await expect(songRows(window).filter({ hasText: 'Cradle Song' })).toHaveCount(0)
+      await expect(songRows(window).filter({ hasText: 'Scanned Page' })).toBeVisible()
+      await expect(songRows(window)).toHaveCount(3)
       expect(fs.readdirSync(path.join(userData, 'songs')).sort()).toEqual(
         [`${IMPORTED}.json`, `${SCANNED}.json`].sort()
       )
@@ -257,6 +283,12 @@ test('a family of versions is one row with a button per level, opens a level, an
     fs.rmSync(userData, { recursive: true, force: true })
   }
 })
+
+// Opens the "..." menu of an unfinished scan and presses Remove.
+async function removeScan(item: Locator): Promise<void> {
+  await item.getByRole('button', { name: /^More actions for scan / }).click()
+  await item.getByRole('menuitem', { name: /^Remove scan / }).click()
+}
 
 test('unfinished scans are listed, carried on, kept or removed, and a saved song takes its scan away', async () => {
   test.setTimeout(60_000)
@@ -328,7 +360,7 @@ test('unfinished scans are listed, carried on, kept or removed, and a saved song
 
       // Keep leaves the scan on disk.
       const pagesItem = items.filter({ hasText: 'Next: find the lines' })
-      await pagesItem.getByRole('button', { name: /^Remove scan / }).click()
+      await removeScan(pagesItem)
       await expect(
         window.getByText('Remove this scan? Its pages and everything read from it are deleted.')
       ).toBeVisible()
@@ -337,7 +369,7 @@ test('unfinished scans are listed, carried on, kept or removed, and a saved song
       expect(fs.existsSync(path.join(scans, PAGES_ONLY))).toBe(true)
 
       // Yes deletes the folder.
-      await pagesItem.getByRole('button', { name: /^Remove scan / }).click()
+      await removeScan(pagesItem)
       await pagesItem.getByRole('button', { name: /^Yes, remove scan / }).click()
       await expect(items).toHaveCount(1)
       await expect(window.getByRole('status').filter({ hasText: 'Removed “Scan from' })).toBeVisible()
@@ -345,10 +377,7 @@ test('unfinished scans are listed, carried on, kept or removed, and a saved song
       expect(fs.existsSync(path.join(scans, READ_ONE))).toBe(true)
 
       // Removing the last one takes the section away.
-      await items
-        .first()
-        .getByRole('button', { name: /^Remove scan / })
-        .click()
+      await removeScan(items.first())
       await items
         .first()
         .getByRole('button', { name: /^Yes, remove scan / })

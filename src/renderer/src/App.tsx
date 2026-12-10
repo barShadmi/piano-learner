@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import Clean from './screens/Clean'
 import Latency from './screens/Latency'
 import Lesson from './screens/Lesson'
@@ -16,7 +16,8 @@ import Sound from './screens/Sound'
 import Video from './screens/Video'
 import VideoCalibrate from './screens/VideoCalibrate'
 import VideoScan from './screens/VideoScan'
-import { documentTitle, lessonIdFor, playStartFor, replayIdFor, scanIdFor, screenFor, songIdFor, videoIdFor } from './routes'
+import Shell from './Shell'
+import { documentTitle, lessonIdFor, libraryFilterFor, playStartFor, replayIdFor, scanIdFor, screenFor, shellNavFor, songIdFor, videoIdFor } from './routes'
 
 export default function App() {
   const [hash, setHash] = useState(window.location.hash)
@@ -28,23 +29,35 @@ export default function App() {
   }, [])
 
   const screen = screenFor(hash)
+  const lastScreen = useRef<string | undefined>(undefined)
 
   // On every route change (including the first load): set the window title and move focus
   // to the screen's h1 so a screen reader announces the new screen. If focus is already inside
-  // this screen, leave it where it is.
+  // this screen, leave it where it is. The Library's h1 is in the toolbar, so the toolbar counts as part of the screen.
   useEffect(() => {
     document.title = documentTitle(screen)
-    const heading = document.querySelector<HTMLHeadingElement>('main h1')
+    const sameScreen = lastScreen.current === screen
+    lastScreen.current = screen
+    const heading = document.querySelector<HTMLHeadingElement>('main h1, header h1')
     if (!heading) return
     const active = document.activeElement
-    if (active && heading.closest('main')?.contains(active)) return
+    if (active && heading.closest('main, header')?.contains(active)) return
+    // Choosing another filter in the sidebar stays on the Library: the focus stays on the sidebar link.
+    if (sameScreen && screen === 'library' && active?.closest('nav')) return
     heading.tabIndex = -1
     // The h1 is a focus target only, not a control: no outline on it.
     heading.style.outline = 'none'
     heading.focus({ preventScroll: true })
   }, [hash, screen])
 
-  if (screen === 'library') return <Library />
+  // The Library draws its own shell (it feeds the toolbar). Play, Lesson and Replay have no sidebar.
+  if (screen === 'library') return <Library filter={libraryFilterFor(hash)} />
+  const nav = shellNavFor(screen)
+  const content = screenElement(screen, hash)
+  return nav === undefined ? content : <Shell active={nav}>{content}</Shell>
+}
+
+function screenElement(screen: ReturnType<typeof screenFor>, hash: string): ReactElement {
   if (screen === 'sound') return <Sound />
   if (screen === 'latency') return <Latency />
   if (screen === 'play') return <Play key={songIdFor(hash) ?? 'sample'} songId={songIdFor(hash)} start={playStartFor(hash)} />

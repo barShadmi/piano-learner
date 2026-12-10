@@ -30,8 +30,10 @@
 Electron + TypeScript + React + Vite for the screens. Rust audio engine (cpal for WASAPI/ASIO output, midir for MIDI) loaded as a Node addon with napi-rs. PixiJS for falling notes. OpenSheetMusicDisplay for the sheet. SQLite for history. Bundled Python helper (OpenCV, fingering) from phase 3. Vitest for unit tests, Playwright for Electron for app tests. electron-builder for the Windows installer, built by GitHub Actions on every PR.
 
 ## Design rules
-- Apple HIG style (plan: `docs/plans/restyle/hig.md`). Grouped surfaces: soft grey page, white (dark: near black) rounded groups with thin separators, not heavy borders. Quiet controls, so the sheet, keys and falling notes are the star. One soft shadow (`--shadow-float`) for floating things only.
+- Apple-style look, following Bar's three reference pictures (plan: `docs/plans/restyle/hig.md`, Revision 1). Warm paper palette: warm off-white page and sidebar, white rounded cards and tables with a hairline border, ink (near black) buttons, soft grey secondary buttons. Quiet controls, so the sheet, keys and falling notes are the star. One soft shadow (`--shadow-float`) for floating things only (menus, dialogs).
+- Browsing screens (Library, Lessons, Progress, Sound, Delay test, Video and the scan steps) sit in the shell (`Shell.tsx`): a collapsible sidebar and a toolbar. Play, Lesson and Replay keep the full width and have no sidebar.
 - Use only the tokens in `src/renderer/styles/tokens.css`. No new colours, spacing, radius, type or shadow values.
+- Surface tokens (sampled from the reference Library picture; each has a warm dark twin): `--bg` page, `--bg-sidebar` sidebar and table header, `--surface` cards, `--surface-raised` soft buttons and tracks, `--surface-sunken` search field, `--pill` the selected sidebar row, `--border` hairlines. Source icon tiles in the song table: `--tile-scan`/`--tile-scan-ink`, `--tile-video`/`--tile-video-ink`, `--tile-midi` (the icon shape and the word for the source say the same, so colour is not the only signal).
 - Right hand and left hand each have one colour token; right and wrong notes have their own tokens. Colour is never the only signal: also use shape, label or position.
 - Spacing scale: 4 8 12 16 24 32 48 64 96. Radii: 6 10 14 20 full (groups 14, buttons 10).
 - Type scale: 12 13 15 17 22 34 (`--text-xs` to `--text-2xl`); weight does the hierarchy.

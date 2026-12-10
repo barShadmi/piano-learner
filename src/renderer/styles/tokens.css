@@ -4,12 +4,25 @@
 :root {
   color-scheme: light;
   /* Surfaces and text (light) */
-  --bg: #f2f2f7;
+  /* Warm paper palette, sampled from Bar's reference Library picture. */
+  --bg: #fbfaf7;
+  --bg-sidebar: #f4f2ed;
   --surface: #ffffff;
-  --surface-raised: #e5e5ea;
-  --border: #d1d1d6;
-  --text: #000000;
-  --text-muted: #5f5f63;
+  --surface-raised: #f2f2f1;
+  /* Sunken fields (search) and quiet lanes. */
+  --surface-sunken: #eeede8;
+  /* The selected sidebar row and other chosen pills. */
+  --pill: #dedcd7;
+  --border: #e0deda;
+  --text: #1c1b19;
+  --text-muted: #57554f;
+
+  /* Source icon tiles in the song table. Shape (the icon) and the word beside it carry the meaning too. */
+  --tile-scan: #e4e9fa;
+  --tile-scan-ink: #2f5bdc;
+  --tile-video: #f8e8e1;
+  --tile-video-ink: #b43a0a;
+  --tile-midi: #f2f2f1;
 
   /* Accent: ink, so blue and orange mean only the hands. */
   --accent: var(--text);
@@ -78,12 +91,21 @@
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg: #000000;
-  --surface: #1c1c1e;
-  --surface-raised: #2c2c2e;
-  --border: #38383a;
-  --text: #ffffff;
-  --text-muted: #98989f;
+  --bg: #161512;
+  --bg-sidebar: #1d1c19;
+  --surface: #232220;
+  --surface-raised: #2e2d2a;
+  --surface-sunken: #1a1916;
+  --pill: #3a3935;
+  --border: #3b3a36;
+  --text: #f0efeb;
+  --text-muted: #b3b0a8;
+
+  --tile-scan: #1f2a4a;
+  --tile-scan-ink: #8fb0ff;
+  --tile-video: #3a2418;
+  --tile-video-ink: #ff9f5a;
+  --tile-midi: #2e2d2a;
 
   --accent: var(--text);
   --on-accent: var(--surface);

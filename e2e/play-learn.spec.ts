@@ -3,7 +3,7 @@ import { Midi } from '@tonejs/midi'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { launch, connectFakePiano, pinFullSpeed, pressKeys, releaseKeys, pitchesOf } from './helpers'
+import { launch, connectFakePiano, pinFullSpeed, pressKeys, releaseKeys, pitchesOf, chooseAdd } from './helpers'
 
 test('the Play screen opens from the library, shows 88 keys, and goes back by keyboard', async () => {
   const app = await launch()
@@ -1559,7 +1559,7 @@ test('at the smallest window the falling notes area is at least 250 px tall', as
     await app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0].setContentSize(1024, 640)
     })
-    await window.getByRole('button', { name: 'Import file' }).click()
+    await chooseAdd(window, 'Import file')
     await expect(window.getByRole('status').filter({ hasText: 'Added' })).toBeVisible({ timeout: 20_000 })
     await window.getByRole('link', { name: `Play ${LONG_TITLE}`, exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
@@ -1624,7 +1624,7 @@ test('at 1100x640 and +1 zoom the Practice controls and the song buttons each st
   try {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
-    await window.getByRole('button', { name: 'Import file' }).click()
+    await chooseAdd(window, 'Import file')
     await expect(window.getByRole('status').filter({ hasText: 'Added' })).toBeVisible({ timeout: 20_000 })
     await window.getByRole('link', { name: `Play ${LONG_TITLE}`, exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
