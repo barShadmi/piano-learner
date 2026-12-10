@@ -401,7 +401,7 @@ export default function Library() {
                       <>
                         <button
                           type="button"
-                          className="button button-secondary"
+                          className={`button button-secondary ${styles.plain}`}
                           aria-label={`Remove scan ${label}`}
                           ref={(el) => {
                             if (el) scanRemoveButtons.current.set(scan.id, el)
@@ -491,7 +491,7 @@ export default function Library() {
                   <>
                     <button
                       type="button"
-                      className="button button-secondary"
+                      className={`button button-secondary ${styles.plain}`}
                       aria-label={`Remove ${row.title}`}
                       ref={(el) => {
                         if (el) removeButtons.current.set(row.groupId, el)
