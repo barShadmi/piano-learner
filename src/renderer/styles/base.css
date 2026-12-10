@@ -29,9 +29,9 @@ button {
 }
 
 .button-secondary {
-  background: var(--surface);
+  background: var(--surface-raised);
   color: var(--text);
-  border-color: var(--border-strong);
+  border-color: var(--border);
 }
 
 a.button {

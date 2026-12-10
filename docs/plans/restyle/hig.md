@@ -25,11 +25,11 @@ The skill `dickwu/apple-design-skill` could not be installed or read from this p
 | `--surface-raised` | #e5e5ea | #2c2c2e | pressed, chips |
 | `--border` | #d1d1d6 | #38383a | separators |
 | `--text` | #000000 | #ffffff | |
-| `--text-muted` | #6c6c70 | #98989f | meets 4.5:1 on surface |
-| `--accent` | #1c1c1e ink | #ffffff | UI tint stays ink so blue keeps meaning "right hand" |
+| `--text-muted` | #5f5f63 | #98989f | meets 4.5:1 on bg, surface and surface-raised |
+| `--accent` | #000000 ink | #ffffff | UI tint stays ink so blue keeps meaning "right hand" |
 | `--hand-right` | #0a63d6 | #64a8ff | adjusted to read next to ink |
 | `--hand-left` | #c2410c | #ff9f5a | unchanged |
-| `--correct` | #1f8a3d | #30d158 | |
+| `--correct` | #137c3a | #30d158 | |
 | `--wrong` | #c4204a | #ff6b8a | stays rose, away from orange |
 
 Contrast is re-measured for every pair in a token test; any pair under 4.5:1 (text) or 3:1 (shapes) fails CI.
