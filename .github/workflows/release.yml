@@ -103,6 +103,9 @@ jobs:
           root=$(dirname "$(dirname "$header")")
           ls "$root"
           echo "CPAL_ASIO_DIR=$(cygpath -w "$root")" >> "$GITHUB_ENV"
+          # The SDK's asiodrivers.h includes "host/pc/asiolist.h", so the SDK root must be on the include path.
+          # A fresh build (no cached asio-sys) failed on the newer Windows runner without this.
+          echo "CXXFLAGS=/I$(cygpath -w "$root")" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
