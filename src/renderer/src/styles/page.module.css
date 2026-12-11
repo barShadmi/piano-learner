@@ -178,6 +178,21 @@ a.soft:hover {
   background: var(--surface-sunken);
 }
 
+/* A soft specular edge on the top, the glass touch for small controls, only inside the Shell (the Shell root has data-glass); Lesson, Replay and Play stay solid. No blur: they sit on solid cards. */
+:global([data-glass]) button.soft,
+:global([data-glass]) a.soft,
+:global([data-glass]) .segmented {
+  box-shadow: var(--glass-highlight);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :global([data-glass]) button.soft,
+  :global([data-glass]) a.soft,
+  :global([data-glass]) .segmented {
+    box-shadow: none;
+  }
+}
+
 /* A soft button that is off reads as off without colour: the weight drops and the words go muted. */
 button.soft[aria-disabled='true'],
 button.soft:disabled {

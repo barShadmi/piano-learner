@@ -5,12 +5,20 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-height: 100vh;
+  /* The quiet wash under the glass (fixed, so it stays put while the screen scrolls beneath the glass). */
+  background: var(--bg-wash), var(--bg);
+  background-attachment: fixed;
 }
 
 /* A narrow window (or a zoomed one): a slimmer sidebar leaves the screen more room. */
 @media (max-width: 1000px) {
   .shell {
-    --sidebar-width: calc(var(--space-9) * 2);
+    --sidebar-width: calc(var(--space-9) * 2 + var(--space-3));
+  }
+
+  /* Less side padding, so a label such as Lessons or Sound & Delay wraps only at its spaces. */
+  .sidebar {
+    padding: var(--space-4) var(--space-2);
   }
 }
 
@@ -20,16 +28,99 @@
 
 .sidebar {
   position: sticky;
-  top: 0;
+  top: var(--space-3);
   align-self: start;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  /* An inset floating panel: a gap all round, rounded. */
+  height: calc(100vh - var(--space-5));
+  margin: var(--space-3) 0 var(--space-3) var(--space-3);
   overflow-y: auto;
   padding: var(--space-4) var(--space-3);
   background: var(--bg-sidebar);
-  border-right: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-4);
+}
+
+/* The appearance choice sits at the foot of the sidebar, under the links. */
+.appearance {
+  margin-top: auto;
+  padding-top: var(--space-4);
+}
+
+.appearanceLabel {
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* Automatic, Light, Dark: one frame, the chosen part filled with ink (and bold, so it reads without colour). */
+.appearanceGroup {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+}
+
+/* On the glass sidebar the track is glass too (no blur of its own); the chosen part stays solid ink. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .appearanceGroup {
+    background: var(--glass-bg);
+    box-shadow: var(--glass-highlight);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .appearanceGroup {
+    background: var(--surface-raised);
+    box-shadow: none;
+  }
+}
+
+.segment {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-2);
+  color: var(--text);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.segment:hover {
+  background: var(--surface-sunken);
+}
+
+.segmentChosen,
+.segmentChosen:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+/* The radio is kept for the keyboard and screen readers; the label shows the focus ring. Arrow keys move the choice. */
+.segmentInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.segment:has(.segmentInput:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* The appearance choice sits at the foot of the sidebar, under the links. */
@@ -211,18 +302,59 @@
   box-sizing: border-box;
   min-height: var(--toolbar-height);
   padding: var(--space-2) var(--space-5);
-  /* Opaque first, so a browser without blur still has a solid bar. */
+  /* A bar inset from the window edges, rounded. Opaque first, so a browser without blur still has a solid bar. */
+  margin: var(--space-3) var(--space-3) 0;
   background: var(--bg);
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(var(--space-5));
-  backdrop-filter: saturate(180%) blur(var(--space-5));
-  border-bottom: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-4);
 }
 
 .sticky {
   position: sticky;
-  top: 0;
+  top: var(--space-3);
   z-index: 2;
+}
+
+/* Liquid glass: only where the browser can blur. The screen scrolls beneath the toolbar; the sidebar floats over the wash. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sidebar {
+    background: var(--glass-bg);
+    border-color: var(--glass-edge);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+
+  .toolbar {
+    background: var(--glass-bg);
+    border-color: var(--glass-edge);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+}
+
+/* Reduce transparency: solid surfaces, no blur, no wash. */
+@media (prefers-reduced-transparency: reduce) {
+  .shell {
+    background: var(--bg);
+  }
+
+  .sidebar {
+    background: var(--bg-sidebar);
+    border-color: var(--border);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .toolbar {
+    background: var(--bg);
+    border-color: var(--border);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 .toggle {

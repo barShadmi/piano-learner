@@ -87,6 +87,20 @@
 
   /* Depth: one level, for floating things only */
   --shadow-float: 0 8px 30px rgba(0, 0, 0, 0.12);
+
+  /* Liquid glass: frosted, translucent chrome that floats above the content (sidebar, toolbar, menus). Content stays solid.
+     The alphas are high enough that text and muted text keep 4.5:1 over the worst backdrop: ink or black under the light glass, white under the dark glass (see contrast.test.ts). */
+  --glass-bg: rgba(255, 255, 255, 0.82);
+  --glass-bg-strong: rgba(255, 255, 255, 0.92);
+  /* The specular light edge: bright on a glass over the wash. */
+  --glass-edge: rgba(255, 255, 255, 0.85);
+  /* Top highlight alone, for small controls (soft buttons, segmented tracks). */
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 0 0 1px rgba(28, 27, 25, 0.06), 0 8px 30px rgba(0, 0, 0, 0.1);
+  --glass-blur: blur(24px) saturate(180%);
+  /* A quiet warm wash behind the browsing screens, so the blur has something to refract. Kept off the bottom edge. */
+  --bg-wash: radial-gradient(900px 520px at 8% -8%, rgba(255, 214, 170, 0.34), transparent 70%),
+    radial-gradient(800px 480px at 96% -4%, rgba(196, 214, 255, 0.3), transparent 70%);
 }
 
 [data-theme='dark'] {
@@ -128,4 +142,12 @@
   --border-strong: var(--text-muted);
 
   --shadow-float: 0 8px 30px rgba(0, 0, 0, 0.5);
+
+  --glass-bg: rgba(35, 34, 32, 0.88);
+  --glass-bg-strong: rgba(35, 34, 32, 0.94);
+  --glass-edge: rgba(255, 255, 255, 0.16);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.4), 0 8px 30px rgba(0, 0, 0, 0.5);
+  --bg-wash: radial-gradient(900px 520px at 8% -8%, rgba(255, 170, 100, 0.12), transparent 70%),
+    radial-gradient(800px 480px at 96% -4%, rgba(110, 150, 255, 0.12), transparent 70%);
 }
