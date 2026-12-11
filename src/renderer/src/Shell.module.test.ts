@@ -41,9 +41,8 @@ describe('Shell.module.css', () => {
   it('writes no loose colours', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,6}\b|rgba?\(/i)
   })
-  it('takes no extra room for a compact bar (just the 44 px sidebar button)', () => {
-    expect(rule('.compact')).toMatch(/min-height:\s*0/)
-    expect(rule('.compact')).toMatch(/padding-block:\s*0/)
+  it('has one toolbar height: no compact bar rule', () => {
+    expect(css).not.toContain('.compact')
   })
   it('makes the sidebar slimmer in a narrow window', () => {
     expect(css).toMatch(/@media \(max-width: 1000px\)\s*\{\s*\.shell\s*\{\s*--sidebar-width:\s*calc\(var\(--space-9\) \* 2\)/)

@@ -79,6 +79,11 @@ test('the Delay test opens from Sound, says there is no piano, and saves a repor
     await expect(window.getByRole('button', { name: 'Start over' })).toHaveAttribute('aria-disabled', 'true')
     await expect(window.getByRole('button', { name: 'Save report' })).toHaveAttribute('aria-disabled', 'true')
     await expect(window.getByText('Play a key first.', { exact: true })).toBeVisible()
+    // The hint sits in the card, on the same row as Save report (not in a line under the card).
+    const hintBox = (await window.getByText('Play a key first.', { exact: true }).boundingBox())!
+    const saveBox = (await window.getByRole('button', { name: 'Save report' }).boundingBox())!
+    expect(Math.abs(hintBox.y + hintBox.height / 2 - (saveBox.y + saveBox.height / 2)), 'the hint is beside Save report').toBeLessThan(saveBox.height)
+    expect(hintBox.x + hintBox.width).toBeLessThanOrEqual(saveBox.x + saveBox.width)
 
     const saved = await window.evaluate(async () => {
       const latency = (

@@ -104,7 +104,7 @@ const SCREEN_NAMES: Record<Screen, string> = {
   progress: 'Your progress',
   lesson: 'Lesson',
   video: 'Import video',
-  'video-calibrate': 'Mark the keyboard',
+  'video-calibrate': 'Mark the keys',
   'video-scan': 'Read the video',
   replay: 'Replay',
   'not-found': 'Screen not found'

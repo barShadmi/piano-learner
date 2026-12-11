@@ -1,4 +1,5 @@
 // The size of the keyboard (the usual sizes, or the lowest and highest key typed in) and its check text.
+import page from '../styles/page.module.css'
 import styles from './VideoCalibrate.module.css'
 import { KEY_PRESETS } from './videoCalibration'
 
@@ -25,19 +26,22 @@ export default function KeyRangeFields({ firstText, lastText, first, last, range
     <>
       <fieldset className={styles.group}>
         <legend className={styles.legend}>How many keys does the video show?</legend>
-        <div className={styles.presets}>
-          {KEY_PRESETS.map((preset) => (
-            <label key={preset.keys} className={styles.choice} htmlFor={`keys-${preset.keys}`}>
-              <input
-                id={`keys-${preset.keys}`}
-                type="radio"
-                name="keys"
-                checked={first === preset.first && last === preset.last}
-                onChange={() => onPreset(preset.first, preset.last)}
-              />
-              {preset.keys} keys
-            </label>
-          ))}
+        <div className={`${page.segmented} ${styles.presets}`}>
+          {KEY_PRESETS.map((preset) => {
+            const chosen = first === preset.first && last === preset.last
+            return (
+              <label key={preset.keys} className={`${page.segment} ${chosen ? page.segmentOn : ''} ${styles.choice}`} htmlFor={`keys-${preset.keys}`}>
+                <input
+                  id={`keys-${preset.keys}`}
+                  type="radio"
+                  name="keys"
+                  checked={chosen}
+                  onChange={() => onPreset(preset.first, preset.last)}
+                />
+                {preset.keys} keys
+              </label>
+            )
+          })}
         </div>
         {rangeOk ? null : (
           <p className={styles.problem} id={PROBLEM_ID}>

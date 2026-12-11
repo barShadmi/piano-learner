@@ -12,7 +12,11 @@ const files = {
   replay: read('./Replay.module.css'),
   settings: read('./SoundSettings.module.css'),
   updates: read('./UpdatesBox.module.css'),
-  latency: read('./Latency.module.css')
+  latency: read('./Latency.module.css'),
+  library: read('./Library.module.css'),
+  flow: read('./flow.module.css'),
+  calibrate: read('./VideoCalibrate.module.css'),
+  base: read('../../styles/base.css')
 }
 const rule = (css: string, selector: string): string => {
   const start = css.indexOf(`\n${selector} {`)
@@ -39,6 +43,13 @@ describe('the grouped look (page.module.css)', () => {
   it('keeps soft buttons, selects and the switch row at least 44 px', () => {
     expect(rule(files.page, 'button.soft,\na.soft')).toMatch(/min-height:\s*44px/)
     expect(rule(files.page, '.select')).toMatch(/min-height:\s*44px/)
+  })
+  it('styles the select itself: no native arrow, the raised fill, a chevron drawn in the muted text token', () => {
+    const select = rule(files.page, '.select')
+    expect(select).toMatch(/appearance:\s*none/)
+    expect(select).toMatch(/background-color:\s*var\(--surface-raised\)/)
+    expect(select).toMatch(/background-image:[^;]*var\(--text-muted\)/)
+    expect(select).toMatch(/padding:[^;]*var\(--space-6\) var\(--space-2\) var\(--space-3\)/)
   })
   it('draws the switch from a native checkbox: ink track when on, a knob that moves, a ring for forced colours', () => {
     expect(rule(files.page, '.switch')).toMatch(/appearance:\s*none/)
@@ -70,11 +81,6 @@ describe('the screens', () => {
   it('Progress makes Show the numbers a 44 px row', () => {
     expect(rule(files.progress, '.summary')).toMatch(/min-height:\s*44px/)
   })
-  it('Replay chooses its speed with a segmented control: ink for the one in use, 44 px segments', () => {
-    expect(rule(files.replay, '.speedOn')).toMatch(/background:\s*var\(--accent\)[\s\S]*color:\s*var\(--on-accent\)/)
-    expect(rule(files.replay, '.segment')).toMatch(/min-height:\s*44px/)
-    expect(rule(files.replay, '.speeds')).toMatch(/background:\s*var\(--surface-raised\)/)
-  })
   it('Replay lists the mistakes as one group of rows with hairlines', () => {
     expect(rule(files.replay, '.markList')).toMatch(/border-radius:\s*var\(--radius-3\)/)
     expect(rule(files.replay, '.markList li + li')).toMatch(/border-top:\s*1px solid var\(--border\)/)
@@ -101,5 +107,30 @@ describe('no loose colours or sizes', () => {
       expect(css, name).not.toMatch(/border-radius:\s*\d+px/)
       expect(css, name).not.toMatch(/font-size:\s*\d+px/)
     }
+  })
+})
+
+describe('one weight, one soft button, one segmented control', () => {
+  it('draws every .button semibold', () => {
+    expect(rule(files.base, '.button')).toMatch(/font-weight:\s*600/)
+  })
+  it('has the segmented control once, in page.module.css: ink when chosen, semibold always, and no dot', () => {
+    expect(files.page).toMatch(/\n\.segmented\s*\{/)
+    expect(rule(files.page, '.segment')).toMatch(/font-weight:\s*600/)
+    expect(rule(files.page, '.segment')).toMatch(/min-height:\s*44px/)
+    expect(rule(files.page, '.segmentOn')).toMatch(/background:\s*var\(--accent\)/)
+    expect(files.page).not.toContain('●')
+    for (const name of ['library', 'flow', 'replay', 'calibrate'] as const) {
+      expect(files[name], name).not.toMatch(/\.segmented\s*\{/)
+      expect(files[name], name).not.toMatch(/\.segment(On)?\s*\{/)
+      expect(files[name], name).not.toContain('●')
+    }
+  })
+  it('has the soft button once (.soft in page.module.css), not again in the Library', () => {
+    expect(files.library).not.toContain('softButton')
+  })
+  it('has no dead rules for swatches or separators', () => {
+    expect(files.calibrate).not.toMatch(/\.swatches\b/)
+    expect(files.calibrate).not.toMatch(/\.sep\b/)
   })
 })

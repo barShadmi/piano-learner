@@ -210,9 +210,9 @@ describe('Play with a loop: Watch', () => {
     await click(buttonNamed(/Play along$/))
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('Song finished')
-    expect(text()).not.toContain('Right notes')
+    expect(text()).not.toContain('Notes right')
     expect(round()).toBeUndefined()
-    expect(text()).toContain('No keys were played. Try Learn: it waits for you. If you were playing, check Sound.')
+    expect(text()).toContain('No keys were played. Try Learn: it waits for you. If you were playing, check Sound & Delay.')
   })
 
   it('Pause and Restart song work in a loop, and Restart song goes back to round 1 at the section start', async () => {
@@ -750,7 +750,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
-    expect(statPairs().find(([label]) => label === 'Right notes')?.[1]).toMatch(/^0 of \d+$/)
+    expect(statPairs().find(([label]) => label === 'Notes right')?.[1]).toMatch(/^0 of \d+$/)
     expect(statPairs()).toContainEqual(['Wrong keys', '1'])
     expect(text()).toContain('On time: none played.')
     expect(text()).toContain('Best run: none yet (needs 80% notes right and 60% on time).')
@@ -818,7 +818,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed(/^Learn/))
     await act(async () => falling.props!.onEnd())
-    expect(text()).toContain('No keys were played. Try Learn: it waits for you. If you were playing, check Sound.')
+    expect(text()).toContain('No keys were played. Try Learn: it waits for you. If you were playing, check Sound & Delay.')
     expect(host.querySelector('[data-result-card]')).toBeNull()
   })
 
@@ -1386,7 +1386,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed('Listen'))
     await act(async () => falling.props!.onEnd())
-    expect(text()).not.toContain('Right notes')
+    expect(text()).not.toContain('Notes right')
     expect(text()).not.toContain('best')
     expect(storedBest('watch')).toBeNull()
     expect(storedBest('learn')).toBeNull()
@@ -1397,7 +1397,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed(/Play along$/))
     await until(() => round() === 2)
-    expect(text()).not.toContain('Right notes')
+    expect(text()).not.toContain('Notes right')
     expect(storedBest('watch')).toBeNull()
   })
 
@@ -1408,7 +1408,7 @@ describe('Play: the score at the end of a run', () => {
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('Best run: none yet')
     await click(buttonNamed('Restart song'))
-    expect(text()).not.toContain('Right notes')
+    expect(text()).not.toContain('Notes right')
     expect(text()).not.toContain('Best run')
     await click(buttonNamed(/Play along$/))
     await press(100)
@@ -1416,7 +1416,7 @@ describe('Play: the score at the end of a run', () => {
     expect(text()).toContain('Best run: none yet')
     await click(buttonNamed(/^Loop: /))
     await click(host.querySelector('#play-loop-panel input[role="switch"]') as HTMLElement)
-    expect(text()).not.toContain('Right notes')
+    expect(text()).not.toContain('Notes right')
     expect(text()).not.toContain('Best run')
     await click(buttonNamed(/^Learn/))
     expect(text()).not.toContain('Best Play along run')
@@ -2053,7 +2053,7 @@ describe('the Open Sound link', () => {
   it('is shown when the piano could not be checked', async () => {
     pianoAnswers({ ok: false, error: 'no' })
     await showPlay()
-    expect(soundLink()?.textContent).toBe('Open Sound')
+    expect(soundLink()?.textContent).toBe('Open Sound & Delay')
   })
   it('is shown after a run in which no key was played', async () => {
     await showPlay()
@@ -2061,7 +2061,7 @@ describe('the Open Sound link', () => {
     await click(buttonNamed(/Play along$/))
     await act(async () => falling.props!.onEnd())
     expect(text()).toContain('No keys were played')
-    expect(soundLink()?.textContent).toBe('Open Sound')
+    expect(soundLink()?.textContent).toBe('Open Sound & Delay')
   })
 })
 
@@ -2149,9 +2149,9 @@ describe('Listen with the sound off', () => {
     await run(500)
     expect(listenButton().getAttribute('aria-checked')).toBe('true')
     expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('false')
-    expect(text()).toContain('Sound is off. Press Open Sound to turn it on.')
+    expect(text()).toContain('Sound is off. Press Open Sound & Delay to turn it on.')
     expect(text()).not.toContain('Missed')
-    expect(host.querySelector('a[href="#/sound"]')?.textContent).toBe('Open Sound')
+    expect(host.querySelector('a[href="#/sound"]')?.textContent).toBe('Open Sound & Delay')
     expect(playCalls).toHaveLength(0)
   })
 
@@ -2167,9 +2167,9 @@ describe('Listen with the sound off', () => {
     expect(text()).not.toContain('Missed')
     expect(listenButton().getAttribute('aria-checked')).toBe('true')
     // Nothing was heard, so the end line does not say "again".
-    expect(text()).toContain('Song finished with no sound. Press Open Sound, then Listen.')
+    expect(text()).toContain('Song finished with no sound. Press Open Sound & Delay, then Listen.')
     expect(text()).not.toContain('to hear it again')
-    expect(host.querySelector('a[href="#/sound"]')?.textContent).toBe('Open Sound')
+    expect(host.querySelector('a[href="#/sound"]')?.textContent).toBe('Open Sound & Delay')
   })
 
   it('does the same when the engine refuses the song', async () => {
@@ -2183,9 +2183,9 @@ describe('Listen with the sound off', () => {
     expect(text()).not.toContain('Missed')
     await act(async () => falling.props!.onEnd())
     // Same end as a Listen with the sound off: the line says what to do, and links to Open Sound.
-    expect(text()).toContain('Song finished with no sound. Press Open Sound, then Listen.')
+    expect(text()).toContain('Song finished with no sound. Press Open Sound & Delay, then Listen.')
     expect(text()).not.toContain('to hear it again')
-    expect(host.querySelector('a[href="#/sound"]')?.textContent).toBe('Open Sound')
+    expect(host.querySelector('a[href="#/sound"]')?.textContent).toBe('Open Sound & Delay')
   })
 })
 
@@ -2953,12 +2953,12 @@ describe('Play: the result card shows label and value pairs', () => {
     expect(host.querySelector('[data-caption]')?.textContent).toBe('Learn waits for you, so timing is not scored.')
   })
 
-  it('has Right notes, On time and Wrong keys for Play along', async () => {
+  it('has Notes right, On time and Wrong keys for Play along', async () => {
     const result = learnResult({ mode: 'watch', firstTry: undefined, hit: 40, total: 48, onTime: 36, early: 2, late: 2, timingPercent: 90, wrong: 1 })
     await act(async () => {
       root.render(<ResultCard result={result} songTitle="Song" />)
     })
-    expect(pairs()).toEqual([['Right notes', '40 of 48'], ['On time', '36 of 40 (90%)'], ['Early or late', '2 early, 2 late'], ['Wrong keys', '1']])
+    expect(pairs()).toEqual([['Notes right', '40 of 48'], ['On time', '36 of 40 (90%)'], ['Early or late', '2 early, 2 late'], ['Wrong keys', '1']])
     expect(host.querySelector('[data-caption]')).toBeNull()
   })
 

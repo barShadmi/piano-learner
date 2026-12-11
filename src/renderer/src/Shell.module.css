@@ -129,8 +129,11 @@
   border: 2px solid var(--text-muted);
 }
 
+/* The screen's room, for the screens that lay themselves out by it (a container query) instead of by the window: the
+   sidebar takes part of the window, so the window width says little about the room the screen has. */
 .body {
   min-width: 0;
+  container-type: inline-size;
 }
 
 .toolbar {
@@ -147,12 +150,6 @@
   -webkit-backdrop-filter: saturate(180%) blur(var(--space-5));
   backdrop-filter: saturate(180%) blur(var(--space-5));
   border-bottom: 1px solid var(--border);
-}
-
-/* A screen with no title and no controls of its own: the bar holds only the sidebar button, so it takes just that room. */
-.compact {
-  min-height: 0;
-  padding-block: 0;
 }
 
 .sticky {

@@ -11,14 +11,6 @@
   }
 }
 
-/* The title sits in the toolbar. */
-.title {
-  font-size: var(--text-lg);
-  font-weight: 600;
-  line-height: 1.2;
-  margin: 0;
-}
-
 .search {
   display: flex;
   align-items: center;
@@ -268,47 +260,6 @@
   justify-content: flex-end;
   flex-shrink: 0;
   gap: var(--space-3);
-}
-
-/* The soft Play and Carry on buttons: a tinted fill, ink text. */
-a.softButton {
-  min-height: 44px;
-  justify-content: center;
-  background: var(--surface-raised);
-  color: var(--text);
-  border-color: transparent;
-  font-weight: 600;
-}
-
-a.softButton:hover {
-  background: var(--surface-sunken);
-}
-
-/* Melody, Melody and bass, Full: a segmented control. The chosen segment is ink and bold, so it reads without colour. */
-.segmented {
-  display: inline-flex;
-  padding: var(--space-1);
-  gap: var(--space-1);
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-3);
-}
-
-.segment {
-  min-height: 44px;
-  padding: 0 var(--space-4);
-  border: none;
-  border-radius: var(--radius-2);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-.segmentOn {
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
 }
 
 /* The simpler-versions status sits under the details line. While idle it is an empty live region and takes no room. */

@@ -123,9 +123,14 @@ export function noteColumn(key: { x: number; width: number }, whitePx: number): 
   return { x: key.x * whitePx + 1, width: Math.max(2, key.width * whitePx - 2) }
 }
 
+/** The width of the thin stripe that tells the hand when only the finger digit fits in a note (the same 2 px as the falling notes, see falling/label.ts). */
+export const DIGIT_STRIPE_PX = 2
+
 /**
- * The hand letter and finger of a note ("R2", "L"): inside the note when it is tall enough (16 px) and wide enough, the letter
- * alone when only that fits, else beside the note so the hand is never told by colour alone. `widthOf` measures a text.
+ * The hand letter and finger of a note ("R2", "L"): inside the note when it is tall enough (16 px) and wide enough. When
+ * only the finger digit fits (a black key is narrow), the digit stays inside with a stripe on the hand's own edge
+ * (right edge for the right hand), as on the falling notes: the finger is never dropped. A note with no finger shows the
+ * letter alone. Else the label sits beside the note, so the hand is never told by colour alone. `widthOf` measures a text.
  */
 export function noteLabel(
   widthOf: (text: string) => number,
@@ -133,14 +138,19 @@ export function noteLabel(
   noteHeight: number,
   hand: 'left' | 'right',
   finger: number | undefined
-): { where: 'inside' | 'beside'; text: string } {
+): { where: 'inside' | 'beside'; text: string; stripe?: 'left' | 'right' } {
   const letter = hand === 'right' ? 'R' : 'L'
   const full = `${letter}${finger ?? ''}`
   if (noteHeight >= MIN_NOTE_PX) {
-    const fits = [full, letter].find((text) => widthOf(text) <= noteWidth)
-    if (fits !== undefined) return { where: 'inside', text: fits }
+    if (widthOf(full) <= noteWidth) return { where: 'inside', text: full }
+    if (finger !== undefined && widthOf(String(finger)) <= noteWidth - DIGIT_STRIPE_PX) return { where: 'inside', text: String(finger), stripe: hand }
   }
   return { where: 'beside', text: full }
+}
+
+/** The marks Bar sees: a Learn run waits for the right key, so it has no early or late and its replay never uses those words. */
+export function marksFor<M extends { kind: string }>(mode: string, marks: readonly M[]): M[] {
+  return mode === 'learn' ? marks.filter((m) => m.kind !== 'early' && m.kind !== 'late') : [...marks]
 }
 
 export interface Box {
@@ -154,7 +164,7 @@ const CHIP_GAP = 4
 export const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
 /**
- * Where a word chip goes beside a note: to its right, else to its left, else above it. Never over a box in `avoid`, never
+ * Where a word chip goes beside a note: to its right, else to its left, else above it. Never over a box in `avoid` (nor within 4 px of one), never
  * outside the lane and never higher than 4 px from its top. Undefined (no chip) when none of the three is free.
  */
 export function placeChip(size: { w: number; h: number }, anchor: Box, bounds: { width: number; top: number; bottom: number }, avoid: readonly Box[]): { x: number; y: number } | undefined {
@@ -167,7 +177,8 @@ export function placeChip(size: { w: number; h: number }, anchor: Box, bounds: {
   for (const at of tries) {
     if (at.x < 0 || at.x + size.w > bounds.width || at.y < bounds.top || at.y + size.h > bounds.bottom) continue
     const box = { x: at.x, y: at.y, w: size.w, h: size.h }
-    if (!avoid.some((other) => overlaps(box, other))) return at
+    // A note must be at least CHIP_GAP away, so a word never touches a note.
+    if (!avoid.some((other) => overlaps(box, { x: other.x - CHIP_GAP, y: other.y - CHIP_GAP, w: other.w + CHIP_GAP * 2, h: other.h + CHIP_GAP * 2 }))) return at
   }
   return undefined
 }

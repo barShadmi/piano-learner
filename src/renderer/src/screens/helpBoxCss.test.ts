@@ -18,7 +18,7 @@ describe('the key help box in the calibration screen', () => {
 
   it('takes a full row of its own when it is open', () => {
     expect(rule('.details[open]')).toContain('flex: 1 0 100%')
-    expect(rule('.names')).toContain('flex-wrap: nowrap')
-    expect(rule('.names:has(> .details[open])')).toContain('flex-wrap: wrap')
+    // The controls column is narrow, so the row always wraps: closed, the toggle drops under the fields only when it does not fit.
+    expect(rule('.names')).toContain('flex-wrap: wrap')
   })
 })

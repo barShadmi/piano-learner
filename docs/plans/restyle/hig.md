@@ -1,6 +1,6 @@
 # Restyle plan: Apple Human Interface Guidelines look
 
-Bar asked for a full restyle (2026-12-10): new colours, type sizes and shapes on every screen. This plan sets the new rules. It replaces the "Design rules" in `CLAUDE.md` once Bar agrees.
+Bar asked for a full restyle (2026-12-10): new colours, type sizes and shapes on every screen. This plan sets the new rules. Its rules are now in the "Design rules" of `CLAUDE.md`, and the values are in `src/renderer/styles/tokens.css`, which is the one source of truth (the table below is a copy of it; Revision 1 at the end explains why the palette is warm and not grey).
 
 ## Source and limits
 The skill `dickwu/apple-design-skill` could not be installed or read from this project, so this plan follows Apple's public HIG principles from general knowledge, not that skill's text. If Bar later runs its install command on his PC, the review step can be repeated with it.
@@ -17,20 +17,31 @@ The skill `dickwu/apple-design-skill` could not be installed or read from this p
 3. **Depth: layers, not lines.** One soft shadow level for floating things (menus, dialogs), none on flat groups.
 4. **Plain type scale.** Fewer, larger steps; weight (regular, medium, semibold) does the hierarchy, not colour.
 
-## New tokens (replace values; names stay where possible so code keeps working)
+## New tokens (the warm values now in `tokens.css`; names stay so code keeps working)
+Colour tokens, light and dark. The first four surfaces were sampled from Bar's reference Library picture (Revision 1).
 | Token | Light | Dark | Note |
 |---|---|---|---|
-| `--bg` | #f2f2f7 | #000000 | grouped background |
-| `--surface` | #ffffff | #1c1c1e | groups, cards |
-| `--surface-raised` | #e5e5ea | #2c2c2e | pressed, chips |
-| `--border` | #d1d1d6 | #38383a | separators |
-| `--text` | #000000 | #ffffff | |
-| `--text-muted` | #5f5f63 | #98989f | meets 4.5:1 on bg, surface and surface-raised |
-| `--accent` | #000000 ink | #ffffff | UI tint stays ink so blue keeps meaning "right hand" |
-| `--hand-right` | #0a63d6 | #64a8ff | adjusted to read next to ink |
-| `--hand-left` | #c2410c | #ff9f5a | unchanged |
-| `--correct` | #137c3a | #30d158 | |
-| `--wrong` | #c4204a | #ff6b8a | stays rose, away from orange |
+| `--bg` | #fbfaf7 | #161512 | page |
+| `--bg-sidebar` | #f4f2ed | #1d1c19 | sidebar and table header |
+| `--surface` | #ffffff | #232220 | cards, tables |
+| `--surface-raised` | #f2f2f1 | #2e2d2a | soft buttons, tracks |
+| `--surface-sunken` | #eeede8 | #1a1916 | search field, quiet lanes, hover |
+| `--pill` | #dedcd7 | #3a3935 | the selected sidebar row |
+| `--border` | #e0deda | #3b3a36 | hairlines |
+| `--border-strong` | = `--text-muted` | = `--text-muted` | text field edges, key edges (3:1) |
+| `--text` | #1c1b19 | #f0efeb | |
+| `--text-muted` | #57554f | #b3b0a8 | meets 4.5:1 on bg, surface and surface-raised |
+| `--accent` | = `--text` (ink) | = `--text` | UI tint stays ink so blue and orange mean only the hands |
+| `--on-accent` | = `--surface` | = `--surface` | text on ink |
+| `--hand-right` | #0a63d6 | #64a8ff | right hand, blue |
+| `--hand-left` | #c2410c | #ff9f5a | left hand, orange |
+| `--hand-right-soft` / `--hand-left-soft` | #d9e8fb / #fbe3d2 | #1b2a44 / #3a2818 | soft fills behind a hand |
+| `--correct` / `--correct-soft` | #137c3a / #dcf3e3 | #30d158 / #12331c | right notes |
+| `--wrong` / `--wrong-soft` | #c4204a / #fbe1e7 | #ff6b8a / #3a1c26 | wrong notes, stays rose, away from orange |
+| `--tile-scan` / `--tile-scan-ink` | #e4e9fa / #2f5bdc | #1f2a4a / #8fb0ff | scan icon tile |
+| `--tile-video` / `--tile-video-ink` | #f8e8e1 / #b43a0a | #3a2418 / #ff9f5a | video icon tile |
+| `--tile-midi` | #f2f2f1 | #2e2d2a | imported file tile |
+| `--key-white` / `--key-black` / `--key-border` | #ffffff / #1c1b19 / #b9b7ae | #e9e8e4 / #0c0c0f / #4a4a55 | keyboard |
 
 Contrast is re-measured for every pair in a token test; any pair under 4.5:1 (text) or 3:1 (shapes) fails CI.
 

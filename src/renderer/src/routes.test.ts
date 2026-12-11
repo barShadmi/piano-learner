@@ -16,7 +16,7 @@ describe('documentTitle', () => {
     expect(documentTitle('progress')).toBe('Your progress · PianoLearner')
     expect(documentTitle('lesson')).toBe('Lesson · PianoLearner')
     expect(documentTitle('video')).toBe('Import video · PianoLearner')
-    expect(documentTitle('video-calibrate')).toBe('Mark the keyboard · PianoLearner')
+    expect(documentTitle('video-calibrate')).toBe('Mark the keys · PianoLearner')
     expect(documentTitle('video-scan')).toBe('Read the video · PianoLearner')
     expect(documentTitle('replay')).toBe('Replay · PianoLearner')
     expect(documentTitle('not-found')).toBe('Screen not found · PianoLearner')

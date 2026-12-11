@@ -12,11 +12,15 @@ import type { ScanStep, UnfinishedScan } from '../../../shared/scans'
 import type { SongLevel } from '../../../shared/song'
 import type { SongSummary } from '../../../shared/songs'
 import { filterRows, groupSongs, searchRows, type LibraryRow } from '../library/groupSongs'
+import { LEVEL_LABEL } from '../library/levelLabel'
+import { FLOWS, scanStepNumber } from './flowSteps'
 import { Icon, type IconName } from '../icons'
 import Menu from '../Menu'
 import type { LibraryFilter } from '../routes'
 import Shell from '../Shell'
+import { ScreenTitle, ScreenTools } from '../ShellSlots'
 import a11y from '../styles/a11y.module.css'
+import page from '../styles/page.module.css'
 import styles from './Library.module.css'
 
 // The toolbar title is the name of the selected sidebar row (see SECTIONS in Shell.tsx).
@@ -34,11 +38,9 @@ const FILTER_EMPTY: Record<LibraryFilter, string> = {
 }
 // The same list of songs for the shell while the real one is not read yet, so the shell does not count again.
 const NO_SONGS: SongSummary[] = []
-// The same five steps as the chips on the scan screens (Pages, Clean up, Lines, Read, Check), so the numbers agree.
-// Clean up is never the furthest step a scan has reached (it is saved as pages), but it still counts in the numbering.
-const SCAN_STEPS: Array<ScanStep | 'clean'> = ['pages', 'clean', 'lines', 'read', 'check']
-// A video import has its own four steps (Video, Keys, Read, Check). Its draft is saved, so it is always at Check.
-const VIDEO_STEP_COUNT = 4
+// The steps are counted as the chips on the scan and video screens count them (screens/flowSteps.ts).
+// A video import's draft is saved, so it is always at its last step (Check).
+const VIDEO_STEP_COUNT = FLOWS.video.length
 
 // The icon of a song's source tile. The word for the source is in the details line next to it.
 const TILE_ICON: Record<SongSummary['kind'], IconName> = { sheet: 'scan', midi: 'note', musicxml: 'note', video: 'video' }
@@ -74,12 +76,6 @@ function lastRunOf(runs: unknown): LastRun | undefined {
   }
   if (score && typeof score.pitchPercent === 'number') last.percent = score.pitchPercent
   return last
-}
-
-const LEVEL_LABEL: Record<SongLevel, string> = {
-  melody: 'Melody',
-  'melody-bass': 'Melody and bass',
-  full: 'Full'
 }
 
 const MAKE_NOTE = 'Claude Code makes these from your song. It uses your Claude plan.'
@@ -483,23 +479,15 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
   )
 
   return (
-    <Shell
-      active={filter}
-      songs={songs ?? NO_SONGS}
-      stickyToolbar
-      title={
-        <h1 className={styles.title} id="songs-title" tabIndex={-1} ref={headingRef}>
+    <Shell active={filter} songs={songs ?? NO_SONGS} stickyToolbar>
+      <main className={styles.screen}>
+        <ScreenTitle id="songs-title" headingRef={headingRef}>
           {FILTER_TITLE[filter]}
-        </h1>
-      }
-      toolbar={
-        <>
+        </ScreenTitle>
+        <ScreenTools>
           {addMenu}
           {search}
-        </>
-      }
-    >
-      <main className={styles.screen}>
+        </ScreenTools>
         <p className={styles.status} role="status" tabIndex={-1} ref={statusRef}>
           {importing ? 'Importing…' : message}
         </p>
@@ -530,8 +518,8 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
                     const name = scanName(scan)
                     // What a screen reader says for the buttons, so two scans with one name are told apart.
                     const label = `${name}${scan.title ? `, ${scanWhen(scan)}` : ''}, ${pagesText(scan.pageCount, scan.video)}, ${stepText(scan)}`
-                    const stepCount = scan.video ? VIDEO_STEP_COUNT : SCAN_STEPS.length
-                    const step = scan.video ? VIDEO_STEP_COUNT : SCAN_STEPS.indexOf(scan.step) + 1
+                    const stepCount = scan.video ? VIDEO_STEP_COUNT : FLOWS.scan.length
+                    const step = scan.video ? VIDEO_STEP_COUNT : scanStepNumber(scan.step)
                     return (
                       <li key={scan.id} className={styles.card}>
                         <div className={styles.cardText}>
@@ -576,7 +564,7 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
                             <>
                               <a
                                 href={`#/scan/${scan.id}/${STEP_ROUTE[scan.step]}`}
-                                className={`button button-secondary ${styles.softButton}`}
+                                className={`button button-secondary ${page.soft}`}
                                 aria-label={`Carry on with ${label}`}
                               >
                                 Carry on
@@ -623,7 +611,7 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
                   </div>
                 </div>
                 <span className={styles.rowActions}>
-                  <a href="#/play" className={`button ${styles.softButton}`} aria-label={`Play ${sampleJson.title}`}>
+                  <a href="#/play" className={`button button-secondary ${page.soft}`} aria-label={`Play ${sampleJson.title}`}>
                     Play
                   </a>
                   {/* Where the other rows have their menu, so every Play button lines up. */}
@@ -739,7 +727,7 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
                     ) : (
                       <>
                         {row.levels.length > 1 ? (
-                          <span role="radiogroup" aria-label={`Level of ${row.title}`} className={styles.segmented}>
+                          <span role="radiogroup" aria-label={`Level of ${row.title}`} className={page.segmented}>
                             {row.levels.map((item) => {
                               const on = item.level === level
                               return (
@@ -749,7 +737,7 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
                                   role="radio"
                                   aria-checked={on}
                                   tabIndex={on ? 0 : -1}
-                                  className={on ? `${styles.segment} ${styles.segmentOn}` : styles.segment}
+                                  className={on ? `${page.segment} ${page.segmentOn}` : page.segment}
                                   ref={(el) => {
                                     if (el) levelRadios.current.set(`${row.groupId}:${item.level}`, el)
                                     else levelRadios.current.delete(`${row.groupId}:${item.level}`)
@@ -765,7 +753,7 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
                         ) : null}
                         <a
                           href={`#/play/${playId}`}
-                          className={`button ${styles.softButton}`}
+                          className={`button button-secondary ${page.soft}`}
                           aria-label={row.levels.length > 1 ? `Play ${row.title}, ${LEVEL_LABEL[level]}` : `Play ${row.title}`}
                         >
                           Play

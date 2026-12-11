@@ -114,7 +114,7 @@ describe('createAudioController', () => {
   it('plays the test tone only when sound is on', async () => {
     const engine = fakeEngine()
     const c = createAudioController({ engine })
-    expect(c.testTone({})).toEqual({ ok: false, error: 'Sound is off. Press Open Sound to turn it on.' })
+    expect(c.testTone({})).toEqual({ ok: false, error: 'Sound is off. Press Open Sound & Delay to turn it on.' })
     expect(engine.toneCalls).toBe(0)
     await c.start({})
     expect(c.testTone({})).toEqual({ ok: true })
@@ -839,7 +839,7 @@ describe('createAudioController song player', () => {
   it('says sound is not on yet instead of playing into nothing', () => {
     const song = fakeSong()
     const c = createAudioController({ engine: { ...fakeEngine(), ...song } })
-    expect(c.playSong(songEvents, 0)).toEqual({ ok: false, error: 'Sound is off. Press Open Sound to turn it on.' })
+    expect(c.playSong(songEvents, 0)).toEqual({ ok: false, error: 'Sound is off. Press Open Sound & Delay to turn it on.' })
     expect(song.played).toEqual([])
   })
 
@@ -864,7 +864,7 @@ describe('createAudioController song player', () => {
 
   it('says the sound engine is missing when there is none', () => {
     const c = createAudioController({ loadError: 'No engine here.' })
-    expect(c.playSong(songEvents, 0)).toEqual({ ok: false, error: 'Sound is off. Press Open Sound to turn it on.' })
+    expect(c.playSong(songEvents, 0)).toEqual({ ok: false, error: 'Sound is off. Press Open Sound & Delay to turn it on.' })
     expect(c.songPosition()).toEqual({ ok: false, error: 'No engine here.' })
     expect(c.stopSong()).toEqual({ ok: true })
   })

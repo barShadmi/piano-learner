@@ -116,21 +116,16 @@ const SECTIONS: { id: string; title: string; items: Item[] }[] = [
 interface ShellProps {
   /** The sidebar row to mark as the current one, or null when the screen is none of them. */
   active: NavId | null
-  /** The screen's heading, shown at the left of the toolbar. A screen without one keeps its own heading in its page. */
-  title?: ReactNode
-  /** Controls at the right of the toolbar. */
-  toolbar?: ReactNode
   /** The Library's song list, when the screen already has it. Otherwise the shell asks for it. */
   songs?: SongSummary[]
   /** True keeps the toolbar at the top while the page scrolls. */
   stickyToolbar?: boolean
-  /** True when the screen draws its h1 into the toolbar with ScreenTitle, so the bar is the normal height. */
-  titled?: boolean
   children: ReactNode
 }
 
 // The frame of the browsing screens: a sidebar of places, a toolbar, and the screen. Play, Lesson and Replay do not use it.
-export default function Shell({ active, title, toolbar, songs, stickyToolbar, titled, children }: ShellProps) {
+// The toolbar's title and controls are drawn into it by the screen itself (ScreenTitle and ScreenTools in ShellSlots).
+export default function Shell({ active, songs, stickyToolbar, children }: ShellProps) {
   const [open, setOpen] = useState(readOpen)
   const list = useSongs(songs)
   // Grouped and counted again only when the list itself changes, not on every redraw of the screen.
@@ -207,7 +202,7 @@ export default function Shell({ active, title, toolbar, songs, stickyToolbar, ti
         </aside>
       ) : null}
       <div className={styles.body}>
-        <header className={[styles.toolbar, stickyToolbar ? styles.sticky : '', title === undefined && !toolbar && !titled ? styles.compact : ''].filter(Boolean).join(' ')}>
+        <header className={stickyToolbar ? `${styles.toolbar} ${styles.sticky}` : styles.toolbar}>
           <button
             type="button"
             className={styles.toggle}
@@ -217,12 +212,8 @@ export default function Shell({ active, title, toolbar, songs, stickyToolbar, ti
           >
             <Icon name="sidebar" size={20} />
           </button>
-          <div className={styles.title} ref={attachTitle}>
-            {title}
-          </div>
-          <div className={styles.tools} ref={attachTools}>
-            {toolbar}
-          </div>
+          <div className={styles.title} ref={attachTitle} />
+          <div className={styles.tools} ref={attachTools} />
         </header>
         <SlotsContext.Provider value={slots}>{children}</SlotsContext.Provider>
       </div>

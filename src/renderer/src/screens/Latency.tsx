@@ -209,6 +209,11 @@ export default function Latency() {
           ) : null}
 
           <div className={page.row}>
+            {keyTimed ? null : (
+              <p className={page.rowNote} id="play-first-hint">
+                {PLAY_A_KEY_FIRST}
+              </p>
+            )}
             <div className={page.actions}>
               <button
                 type="button"
@@ -231,11 +236,6 @@ export default function Latency() {
             </div>
           </div>
         </div>
-        {keyTimed ? null : (
-          <p className={page.footer} id="play-first-hint">
-            {PLAY_A_KEY_FIRST}
-          </p>
-        )}
         <p className={page.footer} role="status">
           {message}
         </p>

@@ -84,8 +84,10 @@ const show = async (runId: number | typeof NO_ID = 5): Promise<void> => {
 }
 const text = (): string => host.textContent ?? ''
 const slider = (): HTMLInputElement => host.querySelector('input[type="range"]')!
+// A button is found by its name: the label when it has one (the round Play button is an icon), else its words.
+const nameOf = (b: Element): string => b.getAttribute('aria-label') ?? b.textContent ?? ''
 const button = (name: RegExp | string): HTMLButtonElement =>
-  [...host.querySelectorAll('button')].find((b) => (typeof name === 'string' ? b.textContent === name : name.test(b.textContent ?? '')))!
+  [...host.querySelectorAll('button')].find((b) => (typeof name === 'string' ? nameOf(b) === name : name.test(nameOf(b))))!
 const markButtons = (): HTMLButtonElement[] => [...host.querySelectorAll<HTMLButtonElement>('[data-mark-list] button')]
 const press = async (key: string): Promise<void> => {
   await act(async () => {
@@ -186,6 +188,32 @@ describe('Replay: a saved run', () => {
     expect(legend).toContain(MARK_GLYPH.early)
     expect(legend).toContain(MARK_GLYPH.late)
     expect(legend).not.toContain('Bar =')
+  })
+
+  it('has Play as a round icon button named Play, then Pause, and ink is left to the chosen speed', async () => {
+    await show()
+    const play = button('Play')
+    expect(play.textContent).toBe('')
+    expect(play.querySelector('svg')).not.toBeNull()
+    expect(play.className).not.toMatch(/(^|\s)button(\s|$)/)
+    expect(play.className).toContain('playButton')
+    await act(async () => play.click())
+    expect(button('Pause').querySelector('svg')).not.toBeNull()
+  })
+
+  it('says nothing about early or late for a Learn run: no marks, no words, no arrows in the legend', async () => {
+    run = makeRun(MIXED, { mode: 'learn', score: { pitchPercent: 90, mode: 'learn' } })
+    await show()
+    const items = markButtons().map((b) => b.textContent ?? '')
+    expect(items).toHaveLength(2)
+    expect(items.join(' ')).not.toMatch(/early|late/i)
+    expect(text()).toContain('1 note missed, 1 wrong key.')
+    expect(text()).toContain('Mistakes (2)')
+    const legend = host.querySelector('[data-legend]')?.textContent ?? ''
+    expect(legend).not.toMatch(/early|late/)
+    expect(legend).toContain('Dashed box')
+    for (const lane of lanes.props.filter((p) => p.kind === 'played')) expect(lane.marks.map((m) => m.kind).sort()).toEqual(['missed', 'wrong'])
+    expect(text()).not.toMatch(/Left arrow|Right arrow/)
   })
 
   it('has a visible "Replay speed" label and the buttons "100% speed" and "50% speed"', async () => {

@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { flushSync } from 'react-dom'
 import type { MidiStatusReply } from '../../../shared/audio'
 import type { PlayLayout } from '../../../shared/layout'
-import { validateSong, type Finger, type Hand, type Song, type SongLevel } from '../../../shared/song'
+import { validateSong, type Finger, type Hand, type Song } from '../../../shared/song'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import FallingNotes from '../falling/FallingNotes'
+import { LEVEL_LABEL } from '../library/levelLabel'
 import { mergeLit } from '../keyboard/lit'
 import { applyEvents, keysDownLine, type KeysState } from '../keyboard/keysDown'
 import { leftHandHint, rightHandHint } from '../keyboard/zones'
@@ -47,7 +48,6 @@ const HANDS_CAPTION = 'Circles on the keys show your fingers.'
 // A title longer than this takes a row of its own in the toolbar (the controls go under it), so it wraps over few lines.
 const LONG_TITLE_CHARS = 26
 
-const LEVEL_LABEL: Record<SongLevel, string> = { melody: 'Melody version', 'melody-bass': 'Melody and bass version', full: 'Full version' }
 
 // Under this window height the sheet strip cannot show a whole system and the falling notes too: a hint says so.
 const SHORT_WINDOW_PX = 800
@@ -322,7 +322,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
   const lit = useMemo(() => mergeLit(keys.down, activity === 'finished' ? NO_SONG_LIT : songKeys, fadedHand), [keys.down, songKeys, fadedHand, activity])
 
   // The subtitle: the version of the song and the state of the piano (one status message, said when it changes).
-  const info = [LEVEL_LABEL[song.level ?? 'full'], song.composer].filter((bit): bit is string => bit !== undefined && bit !== '')
+  const info = [`${LEVEL_LABEL[song.level ?? 'full']} version`, song.composer].filter((bit): bit is string => bit !== undefined && bit !== '')
   const portName = piano?.ok === true ? piano.status.portName : undefined
   // One line, so the toolbar never changes height: a long line is cut with an ellipsis and its whole text is the title (and the reader's copy).
   const pianoText = connected ? `${portName ?? 'Piano'} connected` : pianoLine(piano)
@@ -483,7 +483,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           ) : null}
           {view.soundLink || piano?.ok === false || noKeysPlayed ? (
             <a href="#/sound" className="button button-secondary">
-              Open Sound
+              Open Sound & Delay
             </a>
           ) : null}
           {/* The current Hands and Loop choices; each opens the same menu as the button in Settings. In the sheet layouts the result row

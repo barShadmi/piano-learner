@@ -89,7 +89,7 @@ describe('playView', () => {
   })
   it('says the sound was off, with the Open Sound link, when a Listen with no sound has finished', () => {
     const v = playView({ activity: 'finished', mode: 'listen', silentEnd: true })
-    expect(SILENT_END_LINE).toBe('Song finished with no sound. Press Open Sound, then Listen.')
+    expect(SILENT_END_LINE).toBe('Song finished with no sound. Press Open Sound & Delay, then Listen.')
     expect(v.status).toBe(SILENT_END_LINE)
     expect(v.soundLink).toBe(true)
     expect(v.listenPressed).toBe(true)
@@ -122,7 +122,7 @@ describe('soundIsRunning', () => {
     expect(soundIsRunning({ phase: 'failed' })).toBe(false)
   })
   it('says how to turn the sound on', () => {
-    expect(SOUND_OFF).toBe('Sound is off. Press Open Sound to turn it on.')
+    expect(SOUND_OFF).toBe('Sound is off. Press Open Sound & Delay to turn it on.')
   })
 })
 
@@ -262,7 +262,7 @@ describe('noPianoText', () => {
 
 describe('NO_KEYS_LINE', () => {
   it('says no keys were played, points to Learn and to Sound', () => {
-    expect(NO_KEYS_LINE).toBe('No keys were played. Try Learn: it waits for you. If you were playing, check Sound.')
+    expect(NO_KEYS_LINE).toBe('No keys were played. Try Learn: it waits for you. If you were playing, check Sound & Delay.')
   })
 })
 

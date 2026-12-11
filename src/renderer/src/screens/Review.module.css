@@ -53,6 +53,19 @@
   gap: var(--space-3);
 }
 
+/* The controls of the top are in groups (listen, check the notes, undo), a hairline between neighbours that sit on one row. */
+.controlGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.controlGroup + .controlGroup {
+  border-left: 1px solid var(--border);
+  padding-left: var(--space-3);
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -204,7 +217,7 @@
   color: var(--text-muted);
 }
 
-/* A note. The hand is the colour of the left edge and the row it sits in. A note Claude was not sure about
+/* A note. The hand is the soft fill and the row it sits in (Right hand, Left hand). A note Claude was not sure about
    has a dashed outline and a "?" as well. */
 .chip {
   font: inherit;
@@ -218,24 +231,20 @@
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-left-width: var(--space-1);
   border-radius: var(--radius-2);
   cursor: pointer;
 }
 
 .chip[data-hand='right'] {
   background: var(--hand-right-soft);
-  border-left-color: var(--hand-right);
 }
 
 .chip[data-hand='left'] {
   background: var(--hand-left-soft);
-  border-left-color: var(--hand-left);
 }
 
 .chip[data-unsure='true'] {
   border-style: dashed;
-  border-left-style: solid;
 }
 
 /* The chosen note has a thicker border and bold words, so it differs from the focus ring (an outline). */

@@ -5,6 +5,7 @@ import {
   fitSpan,
   jumpTimeFor,
   keyStepFor,
+  marksFor,
   movedText,
   noteLabel,
   noteBox,
@@ -174,8 +175,15 @@ describe('noteLabel', () => {
   it('puts the hand letter and the finger inside a note that is tall and wide enough', () => {
     expect(noteLabel(width, 20, 30, 'right', 2)).toEqual({ where: 'inside', text: 'R2' })
   })
-  it('keeps only the letter inside a narrower note', () => {
-    expect(noteLabel(width, 12, 30, 'left', 3)).toEqual({ where: 'inside', text: 'L' })
+  it('keeps the finger number inside a narrower note (a black key) with a stripe on the hand edge, as the falling notes do', () => {
+    expect(noteLabel(width, 12, 30, 'left', 3)).toEqual({ where: 'inside', text: '3', stripe: 'left' })
+    expect(noteLabel(width, 12, 30, 'right', 2)).toEqual({ where: 'inside', text: '2', stripe: 'right' })
+  })
+  it('keeps only the letter inside a narrow note that has no finger', () => {
+    expect(noteLabel(width, 12, 30, 'left', undefined)).toEqual({ where: 'inside', text: 'L' })
+  })
+  it('puts the whole label beside a note too narrow even for the digit', () => {
+    expect(noteLabel(width, 9, 30, 'right', 2)).toEqual({ where: 'beside', text: 'R2' })
   })
   it('puts the label inside a note exactly as tall as the shortest note drawn (16 px)', () => {
     expect(noteLabel(width, 20, 16, 'right', 2)).toEqual({ where: 'inside', text: 'R2' })
@@ -197,8 +205,14 @@ describe('placeChip', () => {
     expect(placeChip(size, anchor, bounds, [{ x: 100, y: 50, w: 20, h: 60 }])).toEqual({ x: 36, y: 60 })
   })
   it('tries above when both sides are in the way', () => {
-    const got = placeChip(size, anchor, bounds, [{ x: 100, y: 58, w: 20, h: 60 }, { x: 20, y: 58, w: 50, h: 60 }])
+    const got = placeChip(size, anchor, bounds, [{ x: 100, y: 60, w: 20, h: 60 }, { x: 20, y: 60, w: 50, h: 60 }])
     expect(got).toEqual({ x: 80, y: 36 })
+  })
+  it('keeps a gap of 4 px from a note: a chip that would touch one goes to the next place', () => {
+    // A note 3 px right of the chip's first place: too close, so the chip goes left.
+    expect(placeChip(size, anchor, bounds, [{ x: 143, y: 50, w: 20, h: 60 }])).toEqual({ x: 36, y: 60 })
+    // A note exactly 4 px away leaves the gap that is wanted.
+    expect(placeChip(size, anchor, bounds, [{ x: 144, y: 50, w: 20, h: 60 }])).toEqual({ x: 100, y: 60 })
   })
   it('skips the chip when no place is free', () => {
     const wall = [{ x: 0, y: 0, w: 200, h: 150 }]
@@ -227,5 +241,21 @@ describe('syncScroll', () => {
     const b = { get scrollLeft() { return 40 }, set scrollLeft(v: number) { writes.push(v) } } as HTMLElement
     syncScroll(a, [a, b])
     expect(writes).toEqual([])
+  })
+})
+
+describe('marksFor (a Learn run waits for the key, so it has no timing words)', () => {
+  const marks = [
+    { kind: 'missed' as const, atS: 1, pitch: 60, words: 'You did not play C4 here.' },
+    { kind: 'early' as const, atS: 2, pitch: 62, words: 'You played D4 0.3 seconds early.' },
+    { kind: 'late' as const, atS: 3, pitch: 64, words: 'You played E4 0.4 seconds late.' },
+    { kind: 'wrong' as const, atS: 4, pitch: 65, words: 'You played F4 where it was not asked.' }
+  ]
+  it('drops early and late for a Learn run', () => {
+    expect(marksFor('learn', marks).map((m) => m.kind)).toEqual(['missed', 'wrong'])
+  })
+  it('keeps every mark for a Play along run', () => {
+    expect(marksFor('watch', marks)).toHaveLength(4)
+    expect(marksFor('play', marks)).toHaveLength(4)
   })
 })

@@ -6,6 +6,7 @@ import { LESSONS } from '../../shared/lessons'
 import type { LatencyReply } from '../../shared/latency'
 import type { SongSummary } from '../../shared/songs'
 import Shell from './Shell'
+import { ScreenTitle, ScreenTools } from './ShellSlots'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -181,20 +182,28 @@ describe('Shell toolbar', () => {
     expect(host.querySelector('nav')).toBeNull()
   })
 
-  it('shows the title and the toolbar controls it is given, in a header before the screen', async () => {
-    await show({ title: <h1>Your songs</h1>, toolbar: <button type="button">Add</button> })
+  it('is the one way to fill the toolbar: the screen draws its title and tools with ScreenTitle and ScreenTools, in a header before it', async () => {
+    await act(async () => {
+      root.render(
+        <Shell active="all">
+          <main>
+            <ScreenTitle id="songs-title">Your songs</ScreenTitle>
+            <ScreenTools>
+              <button type="button">Add</button>
+            </ScreenTools>
+          </main>
+        </Shell>
+      )
+    })
     const header = host.querySelector('header') as HTMLElement
     expect(header.querySelector('h1')?.textContent).toBe('Your songs')
     expect(header.textContent).toContain('Add')
     expect(header.compareDocumentPosition(host.querySelector('main') as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(host.querySelector('main h1')).toBeNull()
   })
 
-  it('has a compact bar when the screen gives no title and no controls, and a normal one when it does', async () => {
+  it('has one toolbar height whatever the screen gives it (no compact bar)', async () => {
     await show()
-    expect((host.querySelector('header') as HTMLElement).className).toContain('compact')
-    await act(async () => root.unmount())
-    root = createRoot(host)
-    await show({ title: <h1>Your songs</h1> })
     expect((host.querySelector('header') as HTMLElement).className).not.toContain('compact')
   })
 })

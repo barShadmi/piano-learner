@@ -384,10 +384,10 @@ test('Listen asks for the song to be heard; with no sound it says why and the fa
 
     // This container has no sound card, so the engine is not on and the song cannot be heard.
     await window.getByRole('radio', { name: 'Listen', exact: true }).click()
-    await expect(window.getByRole('status').filter({ hasText: 'Sound is off. Press Open Sound to turn it on.' })).toBeVisible({
+    await expect(window.getByRole('status').filter({ hasText: 'Sound is off. Press Open Sound & Delay to turn it on.' })).toBeVisible({
       timeout: 10_000
     })
-    await expect(window.getByRole('link', { name: 'Open Sound' })).toHaveAttribute('href', '#/sound')
+    await expect(window.getByRole('link', { name: 'Open Sound & Delay' })).toHaveAttribute('href', '#/sound')
     // The song runs without sound: Listen stays the mode that is on (no Play along, no score) and Pause works.
     await expect(window.getByRole('radio', { name: 'Listen', exact: true })).toHaveAttribute('aria-checked', 'true')
     await expect(window.getByRole('radio', { name: 'Play along', exact: true })).toHaveAttribute('aria-checked', 'false')
@@ -1558,8 +1558,8 @@ test('Watch during Listen silences it: a waiting start is cancelled and no sound
     await expect(window.getByRole('status').filter({ hasText: 'Playing with sound.' })).toHaveCount(0)
     // Real time must pass: a message that must NOT appear has no event to wait for (the engine answers within a second or two).
     await window.waitForTimeout(3000)
-    await expect(window.getByRole('status').filter({ hasText: 'Sound is off. Press Open Sound to turn it on.' })).toHaveCount(0)
-    await expect(window.getByRole('link', { name: 'Open Sound' })).toHaveCount(0)
+    await expect(window.getByRole('status').filter({ hasText: 'Sound is off. Press Open Sound & Delay to turn it on.' })).toHaveCount(0)
+    await expect(window.getByRole('link', { name: 'Open Sound & Delay' })).toHaveCount(0)
   } finally {
     await app.close()
   }
@@ -1577,12 +1577,12 @@ test('Watch clears the sound message that Listen showed', async () => {
     await expect(window.getByRole('heading', { name: 'Canon in D (opening)', level: 1 })).toBeVisible()
 
     await window.getByRole('radio', { name: 'Listen', exact: true }).click()
-    await expect(window.getByRole('status').filter({ hasText: 'Sound is off. Press Open Sound to turn it on.' })).toBeVisible({
+    await expect(window.getByRole('status').filter({ hasText: 'Sound is off. Press Open Sound & Delay to turn it on.' })).toBeVisible({
       timeout: 10_000
     })
     await window.getByRole('radio', { name: 'Play along', exact: true }).click()
-    await expect(window.getByRole('status').filter({ hasText: 'Sound is off. Press Open Sound to turn it on.' })).toHaveCount(0)
-    await expect(window.getByRole('link', { name: 'Open Sound' })).toHaveCount(0)
+    await expect(window.getByRole('status').filter({ hasText: 'Sound is off. Press Open Sound & Delay to turn it on.' })).toHaveCount(0)
+    await expect(window.getByRole('link', { name: 'Open Sound & Delay' })).toHaveCount(0)
   } finally {
     await app.close()
   }
@@ -1639,12 +1639,12 @@ test('at the smallest window the falling notes area is at least 250 px tall', as
     await expect.poll(area, { timeout: 10_000 }).toBe(idle)
     // A failed Listen shows its reason and the Open Sound link: the area must not move.
     await window.getByRole('radio', { name: 'Listen', exact: true }).click()
-    await expect(window.getByRole('link', { name: 'Open Sound' })).toBeVisible({ timeout: 10_000 })
+    await expect(window.getByRole('link', { name: 'Open Sound & Delay' })).toBeVisible({ timeout: 10_000 })
     expect(await area()).toBe(idle)
     // A long engine message (69 characters) still fits on its one row.
     await window
       .getByRole('status')
-      .filter({ hasText: 'Sound is off. Press Open Sound to turn it on.' })
+      .filter({ hasText: 'Sound is off. Press Open Sound & Delay to turn it on.' })
       .evaluate((el) => {
         el.textContent = 'Your saved sound output was not found, so the default output is used.'
       })

@@ -50,10 +50,23 @@
   color: var(--accent);
 }
 
-/* The marking screen needs every pixel of a short window for its controls: the chips stay out of it there. */
+/* The one-line form of the steps, for the screen that hides the chips in a short window (it is out of the page otherwise). */
+.stepLine {
+  display: none;
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* The marking screen needs every pixel of a short window for its controls: the chips give way to the one line there. */
 @media (max-height: 820px) {
   .hideShort {
     display: none;
+  }
+
+  .stepLine {
+    display: block;
   }
 }
 
@@ -170,34 +183,3 @@
   color: var(--text-muted);
 }
 
-/* A choice of two or three, like the segmented controls of Library and Replay: the chosen segment is ink and bold. */
-.segmented {
-  display: inline-flex;
-  padding: var(--space-1);
-  gap: var(--space-1);
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-3);
-}
-
-button.segment {
-  box-sizing: border-box;
-  min-height: 44px;
-  padding: 0 var(--space-4);
-  border: none;
-  border-radius: var(--radius-2);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-button.segment[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-button.segment[aria-disabled='true'] {
-  cursor: not-allowed;
-}

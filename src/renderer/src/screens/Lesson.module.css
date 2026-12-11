@@ -122,6 +122,15 @@
   border-top: 1px solid var(--border);
 }
 
+/* The main action (Next, or Skip and Next) is at the right end of the footer; Back stays at the far left. */
+.actionsMain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
 .litKeys {
   margin: 0;
   max-width: 64ch;

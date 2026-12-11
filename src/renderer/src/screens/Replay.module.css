@@ -1,16 +1,9 @@
-/* At least one screen high. In a window tall enough (720 px) it is exactly one screen, so the page does not scroll: the toolbar,
-   the controls and the lanes take what they need and the list of mistakes the rest. A shorter window scrolls instead of squeezing. */
+/* At least one screen high. The page grows with the list of mistakes and scrolls as a whole: the list has no scrollbar of its own. */
 .screen {
   box-sizing: border-box;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-}
-
-@media (min-height: 720px) {
-  .screen {
-    height: 100vh;
-  }
 }
 
 /* Under the toolbar (ScreenBar). */
@@ -63,17 +56,24 @@
   min-width: 44px;
 }
 
-.speeds {
+.playButton {
   display: inline-flex;
-  padding: var(--space-1);
-  gap: var(--space-1);
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
   background: var(--surface-raised);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-3);
+  color: var(--text);
+  cursor: pointer;
 }
 
-.playButton {
-  min-width: var(--space-9);
+.playButton:hover {
+  background: var(--surface-sunken);
 }
 
 .speedBox {
@@ -85,34 +85,6 @@
 .speedLabel {
   font-size: var(--text-sm);
   color: var(--text-muted);
-}
-
-/* A segmented control, like the Melody / Full one in the library: the speed in use is ink, with a dot, so it is not only colour. */
-.segment {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 var(--space-4);
-  border: none;
-  border-radius: var(--radius-2);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-.speedOn {
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-
-.speedOn::before {
-  /* The empty text after the slash keeps the dot out of the button's name for a screen reader. */
-  content: '●' / '';
 }
 
 .slider {
@@ -191,10 +163,8 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  flex: 1 1 0;
-  /* Room for three rows (44 px each), so the list is never squeezed to nothing. */
-  min-height: calc(44px * 3 + 2px);
-  overflow-y: auto;
+  /* Clips the hover fill at the rounded corners; it never scrolls. */
+  overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-3);
@@ -243,7 +213,7 @@
   font-weight: 600;
 }
 
-/* The list clips its edges, so the ring goes inside the row. */
+/* The list rounds its corners, so the ring goes inside the row. */
 .markButton:focus-visible {
   outline-offset: -2px;
 }

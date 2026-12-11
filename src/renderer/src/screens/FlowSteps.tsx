@@ -1,58 +1,53 @@
 import a11y from '../styles/a11y.module.css'
 import styles from './flow.module.css'
+import { FLOWS, type Flow, type Step } from './flowSteps'
 
-type Step = { id: string; word: string }
+export type { Flow }
+/** The id of a step of one flow, so a screen cannot name a step its flow does not have. */
+export type StepId<F extends Flow> = (typeof FLOWS)[F][number]['id']
 
-// The steps of the two ways a song gets into the library. Every one of them ends at the review screen.
-const FLOWS = {
-  scan: [
-    { id: 'pages', word: 'Pages' },
-    { id: 'clean', word: 'Clean up' },
-    { id: 'lines', word: 'Lines' },
-    { id: 'read', word: 'Read' },
-    { id: 'review', word: 'Check' }
-  ],
-  video: [
-    { id: 'video', word: 'Video' },
-    { id: 'mark', word: 'Keys' },
-    { id: 'read', word: 'Read' },
-    { id: 'review', word: 'Check' }
-  ]
-} as const satisfies Record<string, readonly Step[]>
-
-export type Flow = keyof typeof FLOWS
-
-interface Props {
-  flow: Flow
-  /** The id of the step the screen is: 'pages', 'clean', 'lines', 'read' or 'review' (scan); 'video', 'mark', 'read' or 'review' (video). */
-  current: string
-  /** True hides the chips in a short window, for the screen that needs every pixel of height. */
-  hideShort?: boolean
-}
+type Props = {
+  [F in Flow]: {
+    flow: F
+    /** The step the screen is. */
+    current: StepId<F>
+    /** True for an empty or error screen: nothing before this step was done, so no earlier step gets a tick. */
+    empty?: boolean
+    /** True hides the chips in a short window and shows "Step 2 of 4: Mark the keys" in one line instead, for the screen that needs every pixel of height. */
+    hideShort?: boolean
+  }
+}[Flow]
 
 // Where Bar is in the way in, as chips with words: a number, or a tick once the step is done, and the step's name.
 // The current one is ink and bold and says so to a screen reader; the done ones carry a tick and the word "done".
-export default function FlowSteps({ flow, current, hideShort }: Props) {
+export default function FlowSteps({ flow, current, empty, hideShort }: Props) {
   const steps: readonly Step[] = FLOWS[flow]
   const at = steps.findIndex((step) => step.id === current)
   return (
-    <ol className={hideShort ? `${styles.steps} ${styles.hideShort}` : styles.steps} aria-label="Steps">
-      {steps.map((step, index) => {
-        const done = index < at
-        return (
-          <li key={step.id} className={styles.step} aria-current={index === at ? 'step' : undefined}>
-            {done ? (
-              <span className={styles.stepMark} aria-hidden="true">
-                ✓
-              </span>
-            ) : (
-              <span className={styles.stepMark}>{index + 1}</span>
-            )}
-            <span>{step.word}</span>
-            {done ? <span className={a11y.visuallyHidden}>, done</span> : null}
-          </li>
-        )
-      })}
-    </ol>
+    <>
+      <ol className={hideShort ? `${styles.steps} ${styles.hideShort}` : styles.steps} aria-label="Steps">
+        {steps.map((step, index) => {
+          const done = !empty && index < at
+          return (
+            <li key={step.id} className={styles.step} aria-current={index === at ? 'step' : undefined}>
+              {done ? (
+                <span className={styles.stepMark} aria-hidden="true">
+                  ✓
+                </span>
+              ) : (
+                <span className={styles.stepMark}>{index + 1}</span>
+              )}
+              <span>{step.word}</span>
+              {done ? <span className={a11y.visuallyHidden}>, done</span> : null}
+            </li>
+          )
+        })}
+      </ol>
+      {hideShort ? (
+        <p className={styles.stepLine} data-step-line="">
+          Step {at + 1} of {steps.length}: {steps[at].word}
+        </p>
+      ) : null}
+    </>
   )
 }

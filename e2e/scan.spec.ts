@@ -806,7 +806,7 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     // Save to your songs puts the song in the library.
     await window.getByLabel('Title').fill('Screen test song')
     await window.getByLabel('Composer').fill('Bar')
-    await window.getByRole('button', { name: 'Save to your songs' }).click()
+    await window.getByRole('button', { name: 'Save to your songs' }).first().click()
     await expect(window.getByRole('heading', { name: 'Your songs', level: 1 })).toBeVisible({ timeout: 30_000 })
     await expect(window.getByText('Screen test song')).toBeVisible()
     await expect(window.getByRole('link', { name: 'Play Screen test song' })).toBeVisible()

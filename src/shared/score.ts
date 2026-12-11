@@ -83,7 +83,7 @@ function percent(part: number, whole: number): number {
  * Learn: the notes whose first key press was right. A score saved before the count existed has none: each wrong key
  * spoiled at most one note, so the right notes minus the wrong keys is the most that can be said for sure.
  */
-function firstTryOf(score: Pick<RunScore, 'hit' | 'wrong' | 'firstTry'>): number {
+export function firstTryOf(score: Pick<RunScore, 'hit' | 'wrong' | 'firstTry'>): number {
   return score.firstTry ?? Math.max(0, score.hit - score.wrong)
 }
 

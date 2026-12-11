@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -178,6 +180,29 @@ describe('a lesson', () => {
     expect(back.textContent).toBe('Back to lessons')
     expect(header.textContent).toContain('Step 2 of 4')
     expect(host.textContent?.split('Step 2 of 4')).toHaveLength(2)
+  })
+
+  it('puts Back at the far left of the footer and the main action (Skip, Next) in a group at the right', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    await click('Next')
+    const footer = button('Back').parentElement as HTMLElement
+    expect(footer.firstElementChild).toBe(button('Back'))
+    const main = footer.querySelector('[data-main-actions]') as HTMLElement
+    expect(main).not.toBeNull()
+    expect(main.contains(button('Next'))).toBe(true)
+    expect(main.contains(button('Back'))).toBe(false)
+    expect(footer.lastElementChild).toBe(main)
+    const css = readFileSync(join(process.cwd(), 'src/renderer/src/screens/Lesson.module.css'), 'utf8')
+    expect(css).toMatch(/\.actionsMain\s*\{[^}]*margin-left:\s*auto/)
+  })
+
+  it('on the finished screen puts All lessons at the left and the next lesson (the main action) at the right', async () => {
+    await show(<Lesson lessonId="middle-c" />)
+    for (const name of ['Next', 'Next', 'Skip this step', 'Finish lesson']) await click(name)
+    const footer = button('All lessons').parentElement as HTMLElement
+    expect(footer.firstElementChild).toBe(button('All lessons'))
+    expect((footer.lastElementChild as HTMLElement).hasAttribute('data-main-actions')).toBe(true)
+    expect(footer.lastElementChild?.textContent).toBe('Next lesson')
   })
 
   it('keeps the toolbar on the finished screen, with the lesson title as its h1', async () => {

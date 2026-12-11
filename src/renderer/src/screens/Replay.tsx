@@ -10,7 +10,8 @@ import { validateSong, type Song } from '../../../shared/song'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import ScreenBar from './ScreenBar'
 import ReplayLane, { type ReplayTime } from './ReplayLane'
-import { clockText, jumpTimeFor, keyStepFor, movedText, pitchSpan, runLine, sliderText } from './replayView'
+import { clockText, jumpTimeFor, keyStepFor, marksFor, movedText, pitchSpan, runLine, sliderText } from './replayView'
+import { Icon } from '../icons'
 import page from '../styles/page.module.css'
 import a11yStyles from '../styles/a11y.module.css'
 import styles from './Replay.module.css'
@@ -139,13 +140,16 @@ function ReplayRun({ run, song, onMoved }: { run: HistoryRunDetail; song: Song; 
   // The same fingered song Play shows: the suggested fingers, with Bar's own choices on top.
   const fingered = useMemo(() => fingerSong(song, loadFingers(appStorage(), song.id)), [song])
   const replay = useMemo(() => buildReplay(fingered, detail, run.tempoPercent), [fingered, detail, run.tempoPercent])
+  // A Learn run waits for the right key, so it has no early or late: its replay never says those words or draws those arrows.
+  const timing = run.mode !== 'learn'
+  const marks = useMemo(() => marksFor(run.mode, replay.marks), [run.mode, replay.marks])
   // A one-hand run did not ask for the other hand: that hand's notes are dim and carry no "missed" mark.
   const fadedHand = run.hands === 'right' ? 'left' : run.hands === 'left' ? 'right' : undefined
   const span = useMemo(() => pitchSpan([...replay.lanes.correct, ...replay.lanes.played]), [replay])
   const ghosts = useMemo(() => {
-    const missed = new Set(replay.marks.filter((m) => m.kind === 'missed').map((m) => m.noteId))
+    const missed = new Set(marks.filter((m) => m.kind === 'missed').map((m) => m.noteId))
     return replay.lanes.correct.filter((n) => missed.has(n.id))
-  }, [replay])
+  }, [replay, marks])
   const total = replay.durationS
 
   const time = useRef<ReplayTime>({ nowS: 0, listeners: new Set(), scrollers: new Set() })
@@ -212,17 +216,17 @@ function ReplayRun({ run, song, onMoved }: { run: HistoryRunDetail; song: Song; 
   return (
     <>
       <p className={styles.line}>{runLine(run)}</p>
-      <p className={styles.summary}>{summaryWords(replay.marks)}</p>
+      <p className={styles.summary}>{summaryWords(marks)}</p>
 
       <div className={styles.transport}>
-        <button type="button" className={`button ${styles.control} ${styles.playButton}`} onClick={toggle}>
-          {playing ? 'Pause' : 'Play'}
+        <button type="button" className={`${styles.control} ${styles.playButton}`} aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}>
+          <Icon name={playing ? 'pause' : 'play'} size={20} />
         </button>
         <div className={styles.speedBox}>
           <span id={speedLabel} className={styles.speedLabel}>
             Replay speed
           </span>
-          <div role="group" aria-labelledby={speedLabel} className={styles.speeds}>
+          <div role="group" aria-labelledby={speedLabel} className={page.segmented}>
             {(
               [
                 [100, '100% speed'],
@@ -232,7 +236,7 @@ function ReplayRun({ run, song, onMoved }: { run: HistoryRunDetail; song: Song; 
               <button
                 key={value}
                 type="button"
-                className={`${styles.segment} ${speed === value ? styles.speedOn : ''}`}
+                className={speed === value ? `${page.segment} ${page.segmentOn}` : page.segment}
                 aria-pressed={speed === value}
                 onClick={() => setSpeed(value)}
               >
@@ -272,21 +276,26 @@ function ReplayRun({ run, song, onMoved }: { run: HistoryRunDetail; song: Song; 
             kind="played"
             notes={replay.lanes.played}
             ghosts={ghosts}
-            marks={replay.marks}
+            marks={marks}
             span={span}
             fadedHand={fadedHand}
             time={time}
-            label={`What you played: ${replay.lanes.played.filter((n) => n.press === undefined).length} notes right, ${replay.marks.length} mistakes marked`}
+            label={`What you played: ${replay.lanes.played.filter((n) => n.press === undefined).length} notes right, ${marks.length} mistakes marked`}
           />
         </section>
       </div>
       <p className={styles.legend} data-legend="">
-        Right hand (blue, R) · Left hand (orange, L) · Number = finger · <span className={styles.dashedBox} aria-hidden="true" /> Dashed box = missed · {MARK_GLYPH.wrong} Cross = wrong key ·{' '}
-        {MARK_GLYPH.early} Left arrow = early · {MARK_GLYPH.late} Right arrow = late
+        Right hand (blue, R) · Left hand (orange, L) · Number = finger · <span className={styles.dashedBox} aria-hidden="true" /> Dashed box = missed · {MARK_GLYPH.wrong} Cross = wrong key
+        {timing ? (
+          <>
+            {' · '}
+            {MARK_GLYPH.early} Left arrow = early · {MARK_GLYPH.late} Right arrow = late
+          </>
+        ) : null}
       </p>
 
-      <h2 className={styles.listTitle}>Mistakes ({replay.marks.length})</h2>
-      {replay.marks.length === 0 ? <p className={styles.status}>No mistakes in this run.</p> : <MarkList marks={replay.marks} total={total} onJump={jump} />}
+      <h2 className={styles.listTitle}>Mistakes ({marks.length})</h2>
+      {marks.length === 0 ? <p className={styles.status}>No mistakes in this run.</p> : <MarkList marks={marks} total={total} onJump={jump} />}
     </>
   )
 }

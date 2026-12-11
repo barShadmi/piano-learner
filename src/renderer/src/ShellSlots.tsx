@@ -2,7 +2,7 @@
 // The shell makes two empty containers when it is built and puts them in the toolbar; ScreenTitle and ScreenTools
 // draw into them with a portal. Because the containers exist from the first render, the h1 is in the page when the app
 // moves focus to it. Without a shell (a screen shown alone, as in a unit test) both draw in the page instead.
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import page from './styles/page.module.css'
 
@@ -23,10 +23,10 @@ export function makeSlots(titleClass: string, toolsClass: string): Slots {
 }
 
 /** The screen's one h1. In the shell it sits in the toolbar. */
-export function ScreenTitle({ id, children }: { id?: string; children: ReactNode }) {
+export function ScreenTitle({ id, headingRef, children }: { id?: string; headingRef?: Ref<HTMLHeadingElement>; children: ReactNode }) {
   const slots = useContext(SlotsContext)
   const heading = (
-    <h1 className={page.title} id={id}>
+    <h1 className={page.title} id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
       {children}
     </h1>
   )

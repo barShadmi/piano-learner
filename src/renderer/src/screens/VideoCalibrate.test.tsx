@@ -135,8 +135,15 @@ const text = (): string => host.textContent ?? ''
 const button = (name: string): HTMLButtonElement | undefined =>
   [...host.querySelectorAll('button')].find((b) => (b.textContent ?? '') === name)
 const slider = (name: string): HTMLElement => host.querySelector(`[role="slider"][aria-label="${name}"]`) as HTMLElement
+// The name of a label, without the On or Off word that sits beside a switch (it is hidden from screen readers).
+const labelText = (label: HTMLLabelElement | undefined): string | undefined => {
+  if (!label) return undefined
+  const copy = label.cloneNode(true) as HTMLElement
+  copy.querySelectorAll('[data-switch-word]').forEach((word) => word.remove())
+  return copy.textContent ?? undefined
+}
 const input = (label: string): HTMLInputElement =>
-  [...host.querySelectorAll('input')].find((i) => i.labels?.[0]?.textContent === label) as HTMLInputElement
+  [...host.querySelectorAll('input')].find((i) => labelText(i.labels?.[0]) === label) as HTMLInputElement
 const status = (): string => host.querySelector('[role="status"]')?.textContent ?? ''
 
 async function setValue(el: HTMLInputElement, value: string): Promise<void> {
@@ -212,6 +219,8 @@ describe('Video calibration: the picture', () => {
     await show()
     expect(status()).toBe('That video is not available any more. Choose it again.')
     expect(host.querySelector('a[href="#/video"]')).not.toBeNull()
+    // The video was not chosen, so the step before this one is not shown as done.
+    expect(host.querySelector('ol[aria-label="Steps"]')?.textContent).not.toContain('done')
   })
 
   it('says why a frame could not be read, and keeps the screen', async () => {
@@ -335,6 +344,18 @@ describe('Video calibration: undo a click-move of an edge', () => {
 describe('Video calibration: zoom in on the keys', () => {
   const zoomBox = (): HTMLInputElement => input('Zoom in on the keys')
   const stageZoomed = (): string | null => host.querySelector('[data-stage]')?.getAttribute('data-zoomed') ?? null
+
+  it('is the shared switch in a row that is the label, with the word On or Off beside it', async () => {
+    await show()
+    const row = zoomBox().closest('label') as HTMLElement
+    expect(row).not.toBeNull()
+    expect(zoomBox().className).toContain('switch')
+    const word = row.querySelector('[data-switch-word]') as HTMLElement
+    expect(word.textContent).toBe('Off')
+    expect(word.getAttribute('aria-hidden')).toBe('true')
+    await act(async () => zoomBox().click())
+    expect(row.querySelector('[data-switch-word]')?.textContent).toBe('On')
+  })
 
   it('has an unchecked toggle that magnifies the stage and back, from the keyboard', async () => {
     await show()
@@ -701,13 +722,29 @@ describe('Video calibration: a hand colour that cannot work', () => {
 })
 
 describe('Video calibration: the help and the words', () => {
-  it('numbers the steps and tells how to check the key range', async () => {
+  it('names the four blocks without numbers (the step is "Step 2 of 4"), and calls the screen Mark the keys', async () => {
     await show()
-    expect(text()).toContain('1. Put the box on the keys')
-    expect(text()).toContain('2. Say which keys it shows')
-    expect(text()).toContain('3. Pick the hand colours')
-    expect(text()).toContain('4. Read the notes')
+    const headings = [...host.querySelectorAll('h2')].map((h) => h.textContent)
+    expect(headings).toEqual(['Put the box on the keys', 'Say which keys it shows', 'Pick the hand colours', 'Read the notes'])
+    expect(text()).toContain('Step 2 of 4: Mark the keys')
+    expect(host.querySelector('[id="calibrate-title"]')?.textContent ?? text()).toContain('Mark the keys')
+    expect(text()).not.toContain('Mark the keyboard')
     expect(text()).not.toContain('Count the keys')
+  })
+
+  it('draws the 88, 76, 61 and 49 key choice as the shared segmented control, still real radio buttons', async () => {
+    await show()
+    const radios = [...host.querySelectorAll<HTMLInputElement>('fieldset input[type="radio"]')]
+    const group = radios[0].closest('[class*="segmented"]') as HTMLElement
+    expect(group).not.toBeNull()
+    expect(group.querySelectorAll('input[type="radio"]')).toHaveLength(4)
+    expect(radios.map((r) => r.labels?.[0]?.textContent)).toEqual(['88 keys', '76 keys', '61 keys', '49 keys'])
+    expect(radios.map((r) => r.checked)).toEqual([true, false, false, false])
+    // The chosen segment carries the ink class, the others do not.
+    const on = (r: HTMLInputElement): boolean => (r.labels?.[0] as HTMLElement).className.includes('segmentOn')
+    expect(radios.map(on)).toEqual([true, false, false, false])
+    await act(async () => radios[2].click())
+    expect(radios.map(on)).toEqual([false, false, true, false])
   })
 
   it('shows the key question as a visible legend and only the key count after it', async () => {
@@ -720,9 +757,8 @@ describe('Video calibration: the help and the words', () => {
     expect(rule('legend')).not.toContain('clip-path')
     expect(rule('summary')).toContain('underline')
     expect(css).toMatch(/\.summary::before\s*\{[^}]*content:/)
-    // Preset labels stay on one line, all four in one row.
+    // The preset labels stay on one line, all four in one segmented control.
     expect(rule('choice')).toContain('white-space: nowrap')
-    expect(rule('presets')).toContain('repeat(4')
     expect(text()).toContain(
       'Check: each C label should sit on the white key just left of a pair of black keys, and the thin lines should match the key edges. If they drift apart, choose another number of keys or move the box.'
     )

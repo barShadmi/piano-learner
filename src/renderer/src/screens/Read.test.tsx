@@ -144,6 +144,22 @@ describe('Read screen', () => {
     expect(host.querySelector('h1')?.textContent).toBe('Read the music')
   })
 
+  it('ticks no earlier step when the scan is missing or has no lines', async () => {
+    pages = { ok: false, error: 'gone' } as unknown as LinesListReply
+    await show()
+    expect(host.querySelector('ol[aria-label="Steps"]')?.textContent).not.toContain('done')
+    pages = { ok: true, pages: [] }
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    await show()
+    expect(host.querySelector('ol[aria-label="Steps"]')?.textContent).not.toContain('done')
+  })
+
+  it('ticks the earlier steps when there are lines to read', async () => {
+    await show()
+    expect(host.querySelector('ol[aria-label="Steps"]')?.textContent).toContain('done')
+  })
+
   it('says the plan note and the number of lines', async () => {
     await show()
     expect(text()).toContain('Reading uses your Claude plan. Each line takes about a minute. A 6-page song takes about 20 minutes. You can leave this screen open.')

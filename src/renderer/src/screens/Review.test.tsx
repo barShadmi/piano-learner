@@ -329,6 +329,7 @@ describe('Review screen', () => {
     resultReply = { ok: true, result: null, running: false }
     await show()
     expect(text()).toContain('No notes were read yet')
+    expect(host.querySelector('ol[aria-label="Steps"]')?.textContent).not.toContain('done')
     const link = [...host.querySelectorAll('a')].find((a) => a.getAttribute('href') === `#/scan/${SCAN}/read`)
     expect(link).toBeDefined()
     expect(button('Save to your songs')).toBeUndefined()
@@ -567,6 +568,25 @@ describe('Review screen', () => {
     expect(saved.at(-1)!.song.title).toBe('Canon')
     expect(reviewedCalls).toEqual([{ scanId: SCAN, title: 'Canon', composer: 'Pachelbel' }])
     expect(window.location.hash).toBe('#/')
+  })
+
+  it('has the ink Save to your songs button at the top right too, and both save the same way', async () => {
+    await show()
+    const saves = [...host.querySelectorAll('button')].filter((b) => nameOf(b) === 'Save to your songs')
+    expect(saves).toHaveLength(2)
+    // The first is in the toolbar tools (beside the way back), the second ends the form.
+    expect(saves[0].closest('main')?.contains(saves[0])).toBe(true)
+    expect(saves[0].compareDocumentPosition(saves[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(saves[0].className).toBe('button')
+    await act(async () => saves[0].click())
+    expect(reviewedCalls).toHaveLength(1)
+    expect(window.location.hash).toBe('#/')
+  })
+
+  it('has no Save button in the toolbar while there is nothing to save', async () => {
+    resultReply = { ok: true, result: null, running: false }
+    await show()
+    expect(button('Save to your songs')).toBeUndefined()
   })
 
   it('keeps Bar on the screen and says why when the song could not be saved', async () => {

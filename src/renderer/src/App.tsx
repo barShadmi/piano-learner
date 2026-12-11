@@ -56,7 +56,7 @@ export default function App() {
   // Every screen in the shell draws its own h1 in the toolbar (ScreenTitle). The ones with no sidebar row of their own
   // (the scan and video steps) let the toolbar scroll away, so a long page and its sticky editor keep the room.
   return (
-    <Shell active={nav} titled stickyToolbar={nav !== null}>
+    <Shell active={nav} stickyToolbar={nav !== null}>
       {content}
     </Shell>
   )

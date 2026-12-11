@@ -129,7 +129,7 @@ export default function Review({ scanId }: { scanId: string }) {
   if (phase === 'empty' || !history) {
     return (
       <main className={page.page}>
-        <ReviewHeader back={back} isVideo={isVideo} />
+        <ReviewHeader back={back} isVideo={isVideo} empty />
         <section className={styles.panel}>
           <p className={styles.note} role="status">
             {message || 'No notes were read yet. Read the music first, then come back here to check the notes.'}
@@ -352,7 +352,7 @@ export default function Review({ scanId }: { scanId: string }) {
 
   return (
     <main className={page.page}>
-      <ReviewHeader back={back} isVideo={isVideo} />
+      <ReviewHeader back={back} isVideo={isVideo} onSave={() => void save()} saving={saving} />
       <p className={page.status} role="status">
         {message}
       </p>

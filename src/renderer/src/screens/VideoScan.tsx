@@ -178,7 +178,7 @@ export default function VideoScan({ videoId }: { videoId: string }) {
           {saveFailed ? <BackLink to="#/">Back to your songs</BackLink> : null}
         </div>
       </ScreenTools>
-      <FlowSteps flow="video" current="read" />
+      <FlowSteps flow="video" current="read" empty={!calibration} />
       <p className={running ? `${page.status} ${styles.srOnly}` : page.status} role="status">
         {status}
       </p>

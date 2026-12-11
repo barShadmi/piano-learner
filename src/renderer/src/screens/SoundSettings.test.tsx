@@ -76,12 +76,27 @@ describe('SoundSettings volume', () => {
     await show()
     await act(async () => {})
     const box = host.querySelector<HTMLInputElement>('input[type="checkbox"]') as HTMLInputElement
-    const label = host.querySelector(`label[for="${box.id}"]`) as HTMLElement
-    const word = (box.parentElement as HTMLElement).querySelector('[data-switch-word]') as HTMLElement
+    // The whole row is the label, so the click target is the row and not only the small switch.
+    const row = box.closest('label') as HTMLElement
+    expect(row).not.toBeNull()
+    expect(row.className).toContain('row')
+    const word = row.querySelector('[data-switch-word]') as HTMLElement
     expect(word.textContent).toBe('Off')
     expect(word.getAttribute('aria-hidden')).toBe('true')
     // The word is hidden from assistive tech, so the name stays the label text only.
-    expect(label.textContent).toBe("Let the piano's own speakers play too")
+    expect(row.querySelector('[data-switch-label]')?.textContent).toBe("Let the piano's own speakers play too")
+    expect(host.querySelector(`label[for="${box.id}"]`)).toBeNull()
+  })
+
+  it('turns the speakers on when the row (not only the switch) is pressed', async () => {
+    await show()
+    await act(async () => {})
+    const box = host.querySelector<HTMLInputElement>('input[type="checkbox"]') as HTMLInputElement
+    expect(box.checked).toBe(false)
+    await act(async () => {
+      ;(box.closest('label')?.querySelector('[data-switch-label]') as HTMLElement).click()
+    })
+    expect(sets.at(-1)?.settings.pianoSpeakers).toBe(true)
   })
 
   it('keeps the slider where it is when a save reply arrives during a volume move', async () => {
