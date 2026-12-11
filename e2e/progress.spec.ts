@@ -190,7 +190,8 @@ test('"Replay your last run" on a Progress card opens that run in Replay, and th
 
     const link = window.getByRole('link', { name: 'Replay your last run: Canon in D (opening), Play along, both hands' })
     await expect(link).toBeVisible()
-    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    // The card is still rising in (a transform), so measure the layout height, not the drawn one.
+    expect(await link.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44)
     await link.click()
 
     await expect(window.getByRole('heading', { name: 'Replay: Canon in D (opening)', level: 1 })).toBeVisible()
