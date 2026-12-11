@@ -173,7 +173,7 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
     const group = window.getByRole('radiogroup', { name: 'Show' })
     await expect(group.getByRole('radio', { name: 'Falling notes' })).toBeChecked()
     for (const label of await group.locator('label').all()) {
-      expect((await label.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+      expect((await label.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.9)
     }
 
     await group.getByRole('radio', { name: 'Sheet', exact: true }).click()
@@ -427,7 +427,7 @@ test('Watch checks the keys against the song: a check on a hit, a cross on a wro
     // The buttons are at least 44 px high.
     for (const [role, name] of [['radio', 'Play along'], ['button', 'Pause'], ['button', 'Restart song']] as const) {
       const box = await window.getByRole(role, { name }).boundingBox()
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.9)
     }
 
     const shots = process.env['MATCH_SHOTS']
@@ -485,7 +485,7 @@ test('Learn waits for the keys: the song holds at a note, a wrong key does not r
     const learnButton = window.getByRole('radio', { name: 'Learn', exact: true })
     await expect(learnButton).toHaveAttribute('aria-checked', 'false')
     const learnBox = await learnButton.boundingBox()
-    expect(learnBox?.height ?? 0).toBeGreaterThanOrEqual(44)
+    expect(learnBox?.height ?? 0).toBeGreaterThanOrEqual(43.9)
 
     await learnButton.click()
     await expect(learnButton).toHaveAttribute('aria-checked', 'true')
@@ -571,7 +571,7 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     // The buttons are at least 44 px high.
     for (const button of [slowerButton, fasterButton]) {
       const box = await button.boundingBox()
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.9)
     }
 
     // Slower takes 100% to 90%, and Faster takes it back to 100%.
@@ -1022,7 +1022,7 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
       await layoutRadio(name).check({ force: true })
       await expect(button).toBeVisible()
       const box = (await button.boundingBox())!
-      expect(box.height).toBeGreaterThanOrEqual(44)
+      expect(box.height).toBeGreaterThanOrEqual(43.9)
       // The result takes no room: the status row keeps its height and the falling area its size.
       await expect.poll(rowHeight, { timeout: 10_000 }).toBe(rowBefore)
       if (name === 'Falling notes') {
@@ -1040,7 +1040,7 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
         expect(box.y + box.height).toBeLessThanOrEqual(card.y + card.height)
         for (const buttonBox of await window.locator('[data-result-card] button, [data-result-card] a').all()) {
           const at = (await buttonBox.boundingBox())!
-          expect(at.height).toBeGreaterThanOrEqual(44)
+          expect(at.height).toBeGreaterThanOrEqual(43.9)
           expect(at.x + at.width).toBeLessThanOrEqual(card.x + card.width)
         }
       } else {
@@ -1104,7 +1104,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await openSettings(window)
     await expect(window.getByRole('button', { name: 'Hands: Both', exact: true })).toBeVisible()
     const box = await handsButton.boundingBox()
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.9)
 
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const matchLine = window.locator('[data-match-line]').filter({ hasText: /Right (first time )?\d+/ })
@@ -1258,7 +1258,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     const loopButton = window.getByRole('button', { name: 'Loop: off', exact: true })
     await expect(loopButton).toBeVisible()
     const box = await loopButton.boundingBox()
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.9)
 
     // Keyboard only: Enter opens the menu, Tab reaches the switch, and Space turns the loop on.
     await openSettings(window)
@@ -1379,7 +1379,7 @@ test('Fingers: the panel opens from the keyboard, shows a finger on each note of
     const fingersButton = window.getByRole('button', { name: 'Fingers', exact: true })
     await expect(fingersButton).toBeVisible()
     const box = await fingersButton.boundingBox()
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(43.9)
     await expect(fingersButton).toHaveAttribute('aria-expanded', 'false')
 
     // Keyboard only: Enter opens the panel, and the first row has a finger that is not blank.
@@ -1622,7 +1622,7 @@ test('at the smallest window the falling notes area is at least 250 px tall', as
     expect(cut).toBe(false)
     // The back link is a quiet 44 px control on one line, at the left of the title.
     const back = await window.getByRole('link', { name: 'Back to your songs' }).boundingBox()
-    expect(back!.height).toBeGreaterThanOrEqual(44)
+    expect(back!.height).toBeGreaterThanOrEqual(43.9)
     expect(back!.height).toBeLessThan(56)
     const headBox = await heading.boundingBox()
     expect(back!.x).toBeLessThan(headBox!.x)

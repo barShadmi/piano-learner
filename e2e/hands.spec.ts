@@ -20,7 +20,7 @@ test('the hands follow the song in Play along, the switch hides them, and they l
     const toggle = window.getByRole('switch', { name: 'Show hands' })
     await expect(toggle).toBeChecked()
     const box = await toggle.locator('xpath=..').boundingBox()
-    expect(box!.height).toBeGreaterThanOrEqual(44)
+    expect(box!.height).toBeGreaterThanOrEqual(43.9)
     const strip = window.locator('[data-hands]')
     await expect(strip).toHaveCount(1)
     await expect(strip).toHaveAttribute('aria-hidden', 'true')

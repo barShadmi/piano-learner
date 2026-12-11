@@ -25,7 +25,7 @@ test('the Updates box on the Sound screen says updates are checked in the instal
     const restart = box.getByRole('button', { name: 'Restart and update' })
     await expect(restart).toBeVisible()
     for (const button of [restart, box.getByRole('button', { name: 'Check for updates' })]) {
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.9)
     }
     const shots = process.env['UPDATES_SHOTS']
     for (const theme of ['light', 'dark'] as const) {

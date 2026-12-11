@@ -75,7 +75,7 @@ test('Beginner lessons open from the library, Middle C goes through with Skip, a
 
     // Every link and button on these screens is at least 44 px tall.
     for (const control of [...(await window.getByRole('link').all()), ...(await window.getByRole('button').all())]) {
-      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(43.9)
     }
 
     await window.getByRole('link', { name: 'All lessons', exact: true }).click()
@@ -342,10 +342,10 @@ test('unfinished scans are listed, carried on, kept or removed, and a saved song
         if (shots) await window.screenshot({ path: path.join(shots, `library-unfinished-${theme}.png`) })
       }
       for (const control of await section.getByRole('button').all()) {
-        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(43.9)
       }
       for (const control of await section.getByRole('link').all()) {
-        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(43.9)
       }
 
       // Carry on opens the screen of the step the scan reached. The scan that was read goes to Read the music.

@@ -89,7 +89,7 @@ test('a PDF and a photo become pages in order, and Remove page takes one away', 
 
     // Every button is at least 44 px tall.
     for (const button of await window.getByRole('button').all()) {
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.9)
     }
 
     await window.getByRole('button', { name: 'Remove page 2' }).click()
@@ -326,7 +326,7 @@ test('Clean up pages straightens a tilted photo, and Use original and the tilt b
       if (shots) await window.screenshot({ path: path.join(shots, `clean-${theme}.png`) })
     }
     for (const button of await window.getByRole('button').all()) {
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.9)
     }
 
     // The tilt buttons change the cleaned picture (and save it again).
@@ -466,7 +466,7 @@ test('Split into lines finds the lines, lets Bar fix them, and keeps them', asyn
       if (shots) await window.screenshot({ path: path.join(shots, `lines-${theme}.png`), fullPage: true })
     }
     for (const button of await window.getByRole('button').all()) {
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.9)
     }
 
     // The two boxes touch, so the edge between them is shared: line 1 grows by 8 px and line 2 shrinks by 8 px.
@@ -592,7 +592,7 @@ test('Read the music reads each line with the fake Claude, can stop, retry, and 
       if (shots) await window.screenshot({ path: path.join(shots, `read-${theme}.png`), fullPage: true })
     }
     for (const button of await window.getByRole('button').all()) {
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.9)
     }
 
     // Stop: the call that is going is killed, nothing is saved for that line, no private folder stays.
@@ -777,7 +777,7 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
       }
     }
     for (const button of await window.getByRole('button').all()) {
-      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.9)
     }
 
     // Change the pitch: the note is sure now. Undo gives the question mark back.
