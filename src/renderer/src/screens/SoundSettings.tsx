@@ -4,7 +4,7 @@ import type { SettingsSetReply, SoundSettings as Settings } from '../../../share
 import styles from './SoundSettings.module.css'
 import page from '../styles/page.module.css'
 import { modeLabel } from '../../../shared/modes'
-import { BUFFER_HINT, bufferLabel, modeChoices, outputChoices, outputFamily } from './soundText'
+import { BUFFER_HINT, EXCLUSIVE_NOTE, bufferLabel, modeChoices, outputChoices, outputFamily } from './soundText'
 
 const bufferChoices = [64, 128, 256, 512] as const
 
@@ -149,6 +149,7 @@ export default function SoundSettings({ settingsNote, onState }: Props) {
 
   const modes = modeChoices(outputs, settings.backend)
   const outputOptions = outputChoices(outputs, settings.backend, settings.deviceId)
+  const takesWholeDevice = settings.backend === 'wasapi-exclusive' || settings.backend === 'asio'
   const volumePercent = Math.round(settings.volume * 100)
 
   return (
@@ -187,6 +188,7 @@ export default function SoundSettings({ settingsNote, onState }: Props) {
           <select
             id="sound-mode"
             className={page.select}
+            aria-describedby={takesWholeDevice ? 'sound-mode-hint' : undefined}
             value={settings.backend}
             onChange={(event) => {
               const backend = event.target.value as Backend
@@ -201,6 +203,11 @@ export default function SoundSettings({ settingsNote, onState }: Props) {
               </option>
             ))}
           </select>
+          {takesWholeDevice ? (
+            <p className={`${page.rowNote} ${styles.hint}`} id="sound-mode-hint">
+              {EXCLUSIVE_NOTE}
+            </p>
+          ) : null}
         </div>
 
         <div className={page.row}>

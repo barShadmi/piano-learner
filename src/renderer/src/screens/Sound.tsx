@@ -101,7 +101,7 @@ export default function Sound() {
   // While sound is still opening or the piano sound is still loading (each can take a
   // while), keep asking.
   useEffect(() => {
-    if (state.phase !== 'starting' && state.piano !== 'loading') return
+    if (state.phase !== 'starting' && state.piano !== 'loading' && !state.pausedInBackground) return
     let cancelled = false
     const timer = setTimeout(() => {
       window.pianoLearner.audio.state().then(

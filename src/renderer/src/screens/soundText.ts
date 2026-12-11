@@ -8,7 +8,7 @@ export function statusLine(state: AudioState): string {
     case 'starting':
       return state.piano === 'loading' ? 'Getting the piano sound ready…' : 'Starting sound…'
     case 'off':
-      return 'Sound is off.'
+      return state.pausedInBackground ? 'Sound is paused while the app is in the background.' : 'Sound is off.'
     case 'failed':
       return 'Sound could not start.'
     case 'on': {
@@ -117,6 +117,10 @@ export function modeChoices(outputs: readonly OutputDevice[], current: Backend):
   const listed = new Set<string>(outputs.map((output) => output.backend))
   return modeOrder.filter((backend) => listed.has(backend) || backend === current)
 }
+
+// The note under Mode for the modes that take the whole output (Fastest and ASIO), in plain words.
+export const EXCLUSIVE_NOTE =
+  'Other apps like Netflix or YouTube cannot use this output while PianoLearner is in front. When you switch to another window, PianoLearner lets go of it. To watch while you practise, choose Shared with other apps.'
 
 // The hint under the Buffer field, in plain words.
 export const BUFFER_HINT = 'Smaller is faster. If you hear crackles, pick a bigger one.'
