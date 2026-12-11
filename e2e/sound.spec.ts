@@ -13,9 +13,12 @@ test('the Sound screen opens from the library, says sound state, and goes back',
     await expect(window.getByRole('button', { name: 'Add a song' })).toBeVisible()
     await expect.poll(() => window.evaluate(() => document.hasFocus())).toBe(true)
     // The heading in the toolbar has the focus. The sidebar comes before the toolbar in reading order, so Shift+Tab goes
-    // back through the sidebar button and then to the last sidebar row, Sound & Delay.
+    // back through the sidebar button, then the Appearance choice (one stop for the whole group), then the last
+    // sidebar row, Sound & Delay.
     await window.keyboard.press('Shift+Tab')
     await expect(window.getByRole('button', { name: 'Hide sidebar' })).toBeFocused()
+    await window.keyboard.press('Shift+Tab')
+    await expect(window.getByRole('radiogroup', { name: 'Appearance' }).first().getByRole('radio', { checked: true })).toBeFocused()
     await window.keyboard.press('Shift+Tab')
     const soundLink = window.getByRole('link', { name: /^Sound & Delay/ })
     await expect(soundLink).toBeFocused()
