@@ -166,6 +166,7 @@ const DEFAULT_LIST_LIMIT = 100
 const MAX_LIST_LIMIT = 500
 const MAX_SONG_ID_CHARS = 200
 // No time zone is more than 14 hours from UTC.
+const MAX_TIME_ZONE_NAME = 64
 const MAX_OFFSET_MINUTES = 14 * 60
 
 // Bar's saved settings and his run history (the SQLite file). Every argument is checked here, and a database
@@ -231,13 +232,13 @@ export function registerHistoryIpc(db: HistoryDb): void {
     }
   })
   ipcMain.handle('history:progress', (_event, input: unknown): ProgressData => {
-    const { offsetMinutes } = (typeof input === 'object' && input !== null ? input : {}) as { offsetMinutes?: unknown }
+    const { offsetMinutes, timeZone } = (typeof input === 'object' && input !== null ? input : {}) as { offsetMinutes?: unknown; timeZone?: unknown }
     const offset =
       typeof offsetMinutes === 'number' && Number.isInteger(offsetMinutes) && Math.abs(offsetMinutes) <= MAX_OFFSET_MINUTES
         ? offsetMinutes
         : 0
     try {
-      return db.progress(offset)
+      return typeof timeZone === 'string' && timeZone.length > 0 && timeZone.length <= MAX_TIME_ZONE_NAME ? db.progress(offset, timeZone) : db.progress(offset)
     } catch (error) {
       console.error('The progress could not be read:', error)
       return { rows: [], firstDays: [] }

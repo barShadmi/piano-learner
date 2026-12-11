@@ -408,6 +408,49 @@ describe('historyDb', () => {
       expect(db.progress(-120).firstDays).toEqual([{ songId: 's1', day: '2025-03-11' }])
     })
 
+    it('puts each run on its own local day across a daylight-saving change when given the time zone', () => {
+      db = openHistoryDb(file)
+      // Berlin moves its clocks on 30 March 2025: before it local time is UTC+1, after it UTC+2. One fixed offset (the winter one) cannot get both right.
+      save(Date.UTC(2025, 2, 29, 23, 30), {}, 50) // 00:30 on the 30th in Berlin
+      save(Date.UTC(2025, 2, 30, 22, 30), {}, 60) // 00:30 on the 31st in Berlin (23:30 on the 30th by the winter offset)
+      const { rows, firstDays } = db.progress(-60, 'Europe/Berlin')
+      expect(rows.map((r) => r.day)).toEqual(['2025-03-30', '2025-03-31'])
+      expect(firstDays).toEqual([{ songId: 's1', day: '2025-03-30' }])
+    })
+
+    it('keeps the fixed offset when the time zone is not one it knows', () => {
+      db = openHistoryDb(file)
+      save(Date.UTC(2025, 2, 10, 23, 30), {}, 50)
+      expect(db.progress(-120, 'Not/AZone').rows[0].day).toBe('2025-03-11')
+    })
+
+    it('gives the newest run that has a replay for each row, and none when no run of it has one', () => {
+      db = openHistoryDb(file)
+      const detail = { notes: [], wrong: [] }
+      save(NOON, { detail }, 50)
+      save(NOON + HOUR, { detail }, 60)
+      save(NOON + 2 * HOUR, {}, 70) // newest, but has no replay
+      save(NOON + 3 * HOUR, { hands: 'right' }, 40)
+      const { rows } = db.progress(0)
+      const both = rows.find((r) => r.hands === 'both')!
+      expect(both.lastRunId).toBe(db.listRuns('s1', 10).find((r) => r.score && (r.score as { pitchPercent: number }).pitchPercent === 60)!.id)
+      expect(rows.find((r) => r.hands === 'right')!.lastRunId).toBeUndefined()
+    })
+
+    it('breaks a tie of the newest run the same way inside a day and across days: the later time, then the higher id', () => {
+      db = openHistoryDb(file)
+      const detail = { notes: [], wrong: [] }
+      // The same moment twice (two runs saved at once): the higher id is the newer, on one day and across two.
+      save(NOON, { detail }, 50)
+      save(NOON, { detail }, 60)
+      const ids = db.listRuns('s1', 10).map((r) => r.id)
+      expect(db.progress(0).rows[0].lastRunId).toBe(Math.max(...ids))
+      save(NOON + 30 * HOUR, { detail }, 40)
+      save(NOON + 30 * HOUR, { detail }, 45)
+      const newest = Math.max(...db.listRuns('s1', 10).map((r) => r.id))
+      expect(db.progress(0).rows.map((r) => r.lastRunId)).toEqual([ids[0] < ids[1] ? ids[1] : ids[0], newest])
+    })
+
     it('skips runs whose score has an unknown shape, and keeps going', () => {
       db = openHistoryDb(file)
       vi.setSystemTime(NOON)

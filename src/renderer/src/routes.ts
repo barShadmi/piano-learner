@@ -118,7 +118,7 @@ export function documentTitle(screen: Screen): string {
 // The hash without a '?query' part. Only the Play route uses a query (see playStartFor); every other hash is unchanged.
 function withoutQuery(hash: string): string {
   const at = hash.indexOf('?')
-  return at !== -1 && (hash.startsWith('#/play?') || hash.startsWith('#/play/')) ? hash.slice(0, at) : hash
+  return at !== -1 && (hash.startsWith('#/play?') || hash.startsWith('#/play/') || hash.startsWith('#/replay/')) ? hash.slice(0, at) : hash
 }
 
 /** What a link to the Play screen asks for in its query: the hands to practise and the mode to start. Read once by Play. */
@@ -169,7 +169,16 @@ export function videoIdFor(hash: string): string | undefined {
 
 // The run id in '#/replay/<run id>' (a whole number from 1), or undefined for anything else. The Replay screen says so in words.
 export function replayIdFor(hash: string): number | undefined {
-  const match = /^#\/replay\/([1-9][0-9]*)$/.exec(hash)
+  const match = /^#\/replay\/([1-9][0-9]*)$/.exec(withoutQuery(hash))
   const id = match === null ? undefined : Number(match[1])
   return id !== undefined && Number.isSafeInteger(id) ? id : undefined
+}
+
+/** The screens a replay link may say it came from, so the Replay screen can go back there. Anything else is ignored. */
+export type ReplayFrom = 'progress'
+
+/** 'progress' for '#/replay/<run id>?from=progress'; undefined for any other (or no) `from`. */
+export function replayFromFor(hash: string): ReplayFrom | undefined {
+  if (!hash.startsWith('#/replay/') || withoutQuery(hash) === hash) return undefined
+  return new URLSearchParams(hash.slice(hash.indexOf('?') + 1)).get('from') === 'progress' ? 'progress' : undefined
 }

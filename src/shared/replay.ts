@@ -36,7 +36,7 @@ export interface LaneNote {
 
 /** One mistake, placed in time, with a sentence for Bar. */
 export interface Mark {
-  kind: 'missed' | 'early' | 'late' | 'wrong'
+  kind: 'missed' | 'early' | 'late' | 'again' | 'wrong'
   atS: number
   pitch: number
   noteId?: string
@@ -60,9 +60,9 @@ const LATE_S = 0.5
 const NEAR_S = 0.5
 
 /** The word for each kind of mark, in the lanes, the list and the legend. */
-export const MARK_WORDS: Record<Mark['kind'], string> = { missed: 'Missed', early: 'Early', late: 'Late', wrong: 'Wrong key' }
-/** The one shape for each kind: a dashed box (missed, drawn as a box and so not a character), a left arrow (early), a right arrow (late), a cross (wrong key). */
-export const MARK_GLYPH: Record<Exclude<Mark['kind'], 'missed'>, string> = { early: '◂', late: '▸', wrong: '✕' }
+export const MARK_WORDS: Record<Mark['kind'], string> = { missed: 'Missed', early: 'Early', late: 'Late', again: 'Played again', wrong: 'Wrong key' }
+/** The one shape for each kind: a dashed box (missed, drawn as a box and so not a character), a left arrow (early), a right arrow (late), a round arrow (played again), a cross (wrong key). */
+export const MARK_GLYPH: Record<Exclude<Mark['kind'], 'missed'>, string> = { early: '◂', late: '▸', again: '↻', wrong: '✕' }
 
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
@@ -114,6 +114,8 @@ function wrongKeyMark(timed: readonly TimedNote[], status: ReadonlyMap<string, s
   if (t < 0) return { kind: 'early', words: `You played ${name} before the song started.`, hand: (early ?? same)?.hand ?? split }
   if (sounding) return { kind: 'wrong', words: `You played ${name} again while it was still sounding.`, hand: sounding.hand }
   if (early) return { kind: 'early', words: `You played ${name} ${secondsWords(real(early.startS - t))} early.`, hand: early.hand }
+  // Just after a note that was hit: Bar played the key again, which is not a late press of that note.
+  if (late && status.get(late.id) === 'hit') return { kind: 'again', words: `You played ${name} again, just after it ended.`, hand: late.hand }
   if (late) return { kind: 'late', words: `You played ${name} ${secondsWords(real(t - late.startS))} late.`, hand: late.hand, late }
   let wanted: TimedNote | undefined
   let nearest = NEAR_S
@@ -179,10 +181,16 @@ export function buildReplay(song: Song, detail: RunDetail | undefined, tempoPerc
     }
   }
 
+  // Missed notes that a late press has already taken over: they have their one late mark.
+  const merged = new Set<string>()
   wrong.forEach((w, i) => {
     if (typeof w !== 'object' || w === null || !isNumber(w.p) || !isNumber(w.t)) return
     const startS = at(w.t)
-    const said = wrongKeyMark(timed, status, w.p, w.t, at)
+    let said = wrongKeyMark(timed, status, w.p, w.t, at)
+    // The note already has its one late mark: a further press of the key is the key played again.
+    if (said.late !== undefined && merged.has(said.late.id)) {
+      said = { kind: 'again', words: `You played ${noteName(w.p)} again.`, hand: said.hand }
+    }
     const press: LaneNote = { id: `wrong-${i}`, pitch: w.p, hand: said.hand, startS, endS: startS + WRONG_NOTE_S, press: said.kind }
     if (said.kind === 'wrong') press.wrong = true
     played.push(press)
@@ -191,6 +199,7 @@ export function buildReplay(song: Song, detail: RunDetail | undefined, tempoPerc
     const missedAt = target !== undefined && status.get(target.id) === 'missed' ? marks.findIndex((m) => m.kind === 'missed' && m.noteId === target.id) : -1
     if (target !== undefined && missedAt >= 0) {
       marks.splice(missedAt, 1)
+      merged.add(target.id)
       marks.push({ kind: 'late', atS: startS, pitch: w.p, noteId: target.id, words: `${noteName(w.p)} was ${secondsWords(at(w.t - target.startS))} late, too late to count.` })
       return
     }
@@ -211,11 +220,13 @@ export function summaryWords(marks: readonly Mark[]): string {
   const missed = count('missed')
   const early = count('early')
   const late = count('late')
+  const again = count('again')
   const wrong = count('wrong')
   const parts: string[] = []
   if (missed > 0) parts.push(`${missed} ${missed === 1 ? 'note' : 'notes'} missed`)
   if (early > 0) parts.push(`${early} early`)
   if (late > 0) parts.push(`${late} late`)
+  if (again > 0) parts.push(`${again} played again`)
   if (wrong > 0) parts.push(`${wrong} wrong ${wrong === 1 ? 'key' : 'keys'}`)
   return parts.length === 0 ? 'No mistakes.' : `${parts.join(', ')}.`
 }

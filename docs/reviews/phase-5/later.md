@@ -1,17 +1,13 @@
 # Phase 5 leftovers (open Polish items)
 - Hands: during the thumb-under glide (120 ms, --dur-fast) two fingertips still pass through each other, so a number can be covered for that moment. The tips are not reordered in the DOM (reordering cancels their transform transitions, so pressed tips jump instead of gliding). Settled positions do not overlap (fanTips keeps a tip width plus the gap).
 - Replay: part-way (loop) runs are not dimmed in "The song" lane (no start data saved); finger numbers only fit on wide windows (16 px columns).
-- "Replay your last run" link on Progress cards not yet added.
 - Replay: "Hear it" for each lane through the native engine (teacher).
 - Perf: record 10 s of Play along frame times with hands on; move addRun off the main thread if it ever shows up.
 - Words: the Updates box lives on the screen called "Sound"; consider renaming it "Sound and settings".
 - Stopped runs are not saved (Play now says so); saving part-way runs is a possible later change.
 - TODO (release): pin every third-party action in `.github/workflows/release.yml` and `ci.yml` to a full commit SHA with the tag in a comment (`gh api repos/<owner>/<repo>/git/ref/tags/<tag> --jq .object.sha`, dereference annotated tags via `git/tags/<sha>`). Not done: no GitHub API access in the session that fixed group D.
 - TODO (release): add `sha256sum -c` of the Steinberg ASIO SDK zip in `ci.yml` and `release.yml` once its SHA-256 is known (download it on a PC with internet access and run `sha256sum asiosdk.zip`). Not done: the proxy blocked www.steinberg.net.
-- Replay: an early/late press takes its hand from pitch (below C4 = left), not from the song note it matches.
-- Day buckets in the Progress SQL use one time-zone offset for all days (an hour off around a daylight-saving change).
 - Release hardening: pin third-party actions by commit SHA; check the ASIO SDK zip against a SHA-256 (neither could be done from this sandbox).
-- Replay: a key pressed just after a hit note ended is called "late" (should be "played again"); a second late press of an already merged missed note adds a second late mark.
 - Updates: "Checked a moment ago." stays until the next status change; Progress dot shapes are per setup, not one fixed shape per speed (the key under each chart tells which).
 - Progress/replay counts: the Play result card counts early/late presses as wrong keys, the replay lists them as early/late (matcher should decide once).
 - Hands: while a pressed fingertip glides up (120 ms) it still covers the key's letter for that moment.

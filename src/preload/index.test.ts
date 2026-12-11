@@ -88,7 +88,7 @@ interface HistoryBridge {
   addRun(run: unknown): Promise<number | undefined>
   listRuns(songId?: string, limit?: number): Promise<unknown[]>
   getRun(id: number): Promise<unknown>
-  progress(offsetMinutes: number): Promise<unknown>
+  progress(offsetMinutes: number, timeZone?: string): Promise<unknown>
 }
 
 interface UpdatesBridge {
@@ -333,6 +333,13 @@ describe('history bridge', () => {
   it('progress asks history:progress with the time zone offset', async () => {
     await history.progress(-120)
     expect(bridge.invoke).toHaveBeenLastCalledWith('history:progress', { offsetMinutes: -120 })
+  })
+})
+
+describe('history bridge time zone', () => {
+  it('sends the time zone name too when it is given', async () => {
+    await history.progress(-60, 'Europe/Berlin')
+    expect(bridge.invoke).toHaveBeenLastCalledWith('history:progress', { offsetMinutes: -60, timeZone: 'Europe/Berlin' })
   })
 })
 

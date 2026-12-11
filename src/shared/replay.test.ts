@@ -218,6 +218,40 @@ describe('buildReplay: a press too late for a missed note', () => {
   })
 })
 
+describe('buildReplay: a key pressed again just after a hit note ended', () => {
+  const detail: RunDetail = { notes: [{ id: 'b', s: 'hit', d: 0 }], wrong: [{ p: 62, t: 1.3 }] }
+  it('is played again, not late', () => {
+    const r = buildReplay(song, detail, 100)
+    expect(r.marks).toHaveLength(1)
+    expect(r.marks[0]).toMatchObject({ kind: 'again', pitch: 62, words: 'You played D4 again, just after it ended.' })
+    expect(r.lanes.played.find((n) => n.id === 'wrong-0')).toMatchObject({ press: 'again' })
+    expect(r.lanes.played.find((n) => n.id === 'wrong-0')!.wrong).toBeUndefined()
+  })
+  it('is played again at 0.5 s after the note ended and late a hair after, in the song seconds', () => {
+    // D4 ends at 1.0 s.
+    const at = (t: number) => buildReplay(song, { notes: [{ id: 'b', s: 'hit', d: 0 }], wrong: [{ p: 62, t }] }, 100).marks[0]!.kind
+    expect(at(1.5)).toBe('again')
+    expect(at(1.501)).toBe('wrong')
+  })
+  it('is counted in words of its own', () => {
+    expect(summaryWords(buildReplay(song, detail, 100).marks)).toBe('1 played again.')
+  })
+})
+
+describe('buildReplay: a second late press of a merged missed note', () => {
+  const detail: RunDetail = { notes: [{ id: 'b', s: 'missed' }], wrong: [{ p: 62, t: 1.1 }, { p: 62, t: 1.3 }] }
+  it('adds no second late mark', () => {
+    const { marks } = buildReplay(song, detail, 100)
+    expect(marks.filter((m) => m.kind === 'late')).toHaveLength(1)
+    expect(marks.filter((m) => m.kind === 'missed')).toHaveLength(0)
+    expect(marks.map((m) => m.kind).sort()).toEqual(['again', 'late'])
+  })
+  it('says it in words that stand alone, since a Learn run hides the late press', () => {
+    const again = buildReplay(song, detail, 100).marks.find((m) => m.kind === 'again')!
+    expect(again.words).toBe('You played D4 again.')
+  })
+})
+
 describe('buildReplay: an early or late press is a played note, not a wrong key', () => {
   const played = (p: number, t: number) => buildReplay(song, { notes: [], wrong: [{ p, t }] }, 100).lanes.played[0]!
   it('draws an early press as a normal played note carrying the early kind, with no cross', () => {
@@ -241,16 +275,16 @@ describe('buildReplay: an early or late press is a played note, not a wrong key'
 
 describe('the shapes of the marks', () => {
   it('has one word and one glyph for each kind, the same everywhere', () => {
-    expect(MARK_WORDS).toEqual({ missed: 'Missed', early: 'Early', late: 'Late', wrong: 'Wrong key' })
-    expect(MARK_GLYPH).toEqual({ early: '◂', late: '▸', wrong: '✕' })
+    expect(MARK_WORDS).toEqual({ missed: 'Missed', early: 'Early', late: 'Late', again: 'Played again', wrong: 'Wrong key' })
+    expect(MARK_GLYPH).toEqual({ early: '◂', late: '▸', again: '↻', wrong: '✕' })
   })
 })
 
 describe('summaryWords', () => {
   const mark = (kind: Mark['kind']): Mark => ({ kind, atS: 0, pitch: 60, words: '' })
   it('counts each kind in plain words', () => {
-    const marks = [mark('missed'), mark('missed'), mark('missed'), mark('late'), mark('late'), mark('wrong')]
-    expect(summaryWords(marks)).toBe('3 notes missed, 2 late, 1 wrong key.')
+    const marks = [mark('missed'), mark('missed'), mark('missed'), mark('late'), mark('late'), mark('again'), mark('wrong')]
+    expect(summaryWords(marks)).toBe('3 notes missed, 2 late, 1 played again, 1 wrong key.')
   })
   it('uses the singular and lists early notes', () => {
     expect(summaryWords([mark('missed'), mark('early'), mark('wrong'), mark('wrong')])).toBe('1 note missed, 1 early, 2 wrong keys.')
