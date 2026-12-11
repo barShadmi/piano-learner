@@ -37,6 +37,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-3);
   box-shadow: var(--shadow-float);
+  transform-origin: top right;
 }
 
 /* Liquid glass, the stronger kind, so the words stay clear over whatever is beneath. */
@@ -80,4 +81,22 @@
 .item:hover,
 .item:focus-visible {
   background: var(--surface-raised);
+}
+
+/* Opens with a small pop out of the button: a little smaller and clear, then full size. It closes at once. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes menu-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .menu {
+    animation: menu-pop var(--dur-fast) var(--ease);
+  }
 }

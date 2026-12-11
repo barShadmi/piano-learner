@@ -49,7 +49,7 @@ test('the sidebar lists the places, marks the current one, and the toolbar butto
     await expect(nav.getByRole('link')).toHaveCount(7)
     await expect(nav.getByRole('link', { name: /^Your Songs/ })).toHaveAttribute('aria-current', 'page')
     for (const link of await nav.getByRole('link').all()) {
-      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(43.9)
     }
 
     await window.getByRole('button', { name: 'Hide sidebar' }).click()

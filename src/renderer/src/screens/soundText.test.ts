@@ -20,6 +20,14 @@ import {
 } from './soundText'
 import type { OutputDevice } from '../../../shared/audio'
 
+describe('statusLine paused in the background', () => {
+  it('says sound is paused while the app is in the background', () => {
+    expect(statusLine({ phase: 'off', piano: 'ready', pausedInBackground: true })).toBe(
+      'Sound is paused while the app is in the background.'
+    )
+  })
+})
+
 describe('statusLine', () => {
   it('says what is happening for each phase', () => {
     expect(statusLine({ phase: 'starting', piano: 'ready' })).toBe('Starting sound…')

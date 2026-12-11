@@ -18,6 +18,7 @@ import VideoCalibrate from './screens/VideoCalibrate'
 import VideoScan from './screens/VideoScan'
 import Shell from './Shell'
 import { keepsFocus } from './routeFocus'
+import { useRouteEnter } from './routeEnter'
 import { documentTitle, lessonIdFor, libraryFilterFor, playStartFor, replayFromFor, replayIdFor, scanIdFor, screenFor, shellNavFor, songIdFor, videoIdFor } from './routes'
 
 export default function App() {
@@ -30,6 +31,8 @@ export default function App() {
   }, [])
 
   const screen = screenFor(hash)
+  // The key of the screen that has just come in (none on the first load), so its content fades and rises in once.
+  const enter = useRouteEnter(screen)
   const lastScreen = useRef<string | undefined>(undefined)
 
   // On every route change (including the first load): set the window title and move focus
@@ -49,14 +52,14 @@ export default function App() {
   }, [hash, screen])
 
   // The Library draws its own shell (it feeds the toolbar). Play, Lesson and Replay have no sidebar.
-  if (screen === 'library') return <Library filter={libraryFilterFor(hash)} />
+  if (screen === 'library') return <Library filter={libraryFilterFor(hash)} enter={enter} />
   const nav = shellNavFor(screen)
   const content = screenElement(screen, hash)
   if (nav === undefined) return content
   // Every screen in the shell draws its own h1 in the toolbar (ScreenTitle). The ones with no sidebar row of their own
   // (the scan and video steps) let the toolbar scroll away, so a long page and its sticky editor keep the room.
   return (
-    <Shell active={nav} stickyToolbar={nav !== null}>
+    <Shell active={nav} stickyToolbar={nav !== null} enter={enter}>
       {content}
     </Shell>
   )

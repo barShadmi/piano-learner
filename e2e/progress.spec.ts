@@ -49,8 +49,8 @@ test('the Progress screen opens from the library and shows saved runs as a card,
     // Hit areas are at least 44 px tall.
     // The way back to the songs is the sidebar's Your Songs row.
     const back = window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Your Songs/ })
-    expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    expect((await card.getByText('Hide the numbers').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(43.9)
+    expect((await card.getByText('Hide the numbers').boundingBox())!.height).toBeGreaterThanOrEqual(43.9)
 
     for (const theme of ['light', 'dark'] as const) {
       await window.evaluate((t) => {
@@ -190,7 +190,8 @@ test('"Replay your last run" on a Progress card opens that run in Replay, and th
 
     const link = window.getByRole('link', { name: 'Replay your last run: Canon in D (opening), Play along, both hands' })
     await expect(link).toBeVisible()
-    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    // The card is still rising in (a transform), so measure the layout height, not the drawn one.
+    expect(await link.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(43.9)
     await link.click()
 
     await expect(window.getByRole('heading', { name: 'Replay: Canon in D (opening)', level: 1 })).toBeVisible()

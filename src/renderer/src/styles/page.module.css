@@ -247,6 +247,7 @@ a.textLink {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 
 .segment:hover {

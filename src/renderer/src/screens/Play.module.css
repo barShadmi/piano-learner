@@ -1277,3 +1277,26 @@
 .visuallyHidden {
   composes: visuallyHidden from '../styles/a11y.module.css';
 }
+
+/* The result card rises in under the veil, and the New best badge a beat later: opacity and a short rise, no more.
+   Only when the card appears (it is drawn once per finished run), and only for people who have not asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--space-2));
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .resultCard {
+    animation: rise-in var(--dur) var(--ease);
+  }
+
+  .badge {
+    animation: rise-in var(--dur) var(--ease) var(--dur-fast) backwards;
+  }
+}

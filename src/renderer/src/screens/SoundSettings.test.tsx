@@ -71,6 +71,39 @@ async function pickBuffer(frames: number) {
   })
 }
 
+const EXCLUSIVE_NOTE =
+  'Other apps like Netflix or YouTube cannot use this output while PianoLearner is in front. When you switch to another window, PianoLearner lets go of it. To watch while you practise, choose Shared with other apps.'
+
+describe('SoundSettings exclusive note', () => {
+  it('says other apps cannot use the output when Fastest (exclusive) is chosen', async () => {
+    await show()
+    await act(async () => {})
+    expect(host.textContent).toContain(EXCLUSIVE_NOTE)
+  })
+
+  it('says it for ASIO too', async () => {
+    saved.backend = 'asio'
+    try {
+      await show()
+      await act(async () => {})
+      expect(host.textContent).toContain(EXCLUSIVE_NOTE)
+    } finally {
+      saved.backend = 'wasapi-exclusive'
+    }
+  })
+
+  it('does not say it for Shared with other apps', async () => {
+    saved.backend = 'wasapi-shared'
+    try {
+      await show()
+      await act(async () => {})
+      expect(host.textContent).not.toContain('Netflix')
+    } finally {
+      saved.backend = 'wasapi-exclusive'
+    }
+  })
+})
+
 describe('SoundSettings volume', () => {
   it('shows On or Off in words next to the speakers switch, without changing its name', async () => {
     await show()
