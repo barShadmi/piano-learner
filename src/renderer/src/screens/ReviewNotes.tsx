@@ -37,10 +37,10 @@ export default function ReviewNotes({ groups, name, shown, selectedId, firstTab,
             data-sounding={shown?.bar === group.measure ? 'true' : undefined}
           >
             <h3 className={styles.barTitle}>
+              Bar {group.measure + 1}
               <span className={styles.soundMark} aria-hidden="true" data-sounding-mark="">
                 ▶
               </span>
-              Bar {group.measure + 1}
             </h3>
             {(['right', 'left'] as const).map((hand) => {
               const notes = hand === 'right' ? group.right : group.left

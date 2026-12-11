@@ -17,7 +17,7 @@ test('the hands follow the song in Play along, the switch hides them, and they l
 
     // The switch is on to begin with, at least 44 px, and the strip is there but empty until a run.
     await openSettings(window)
-    const toggle = window.getByRole('checkbox', { name: 'Show hands' })
+    const toggle = window.getByRole('switch', { name: 'Show hands' })
     await expect(toggle).toBeChecked()
     const box = await toggle.locator('xpath=..').boundingBox()
     expect(box!.height).toBeGreaterThanOrEqual(44)
@@ -65,7 +65,7 @@ test('the hands follow the song in Play along, the switch hides them, and they l
     await layoutRadio('Sheet').check({ force: true })
     await expect(window.locator('[data-hands]')).toHaveCount(0)
     await openSettings(window)
-    await expect(window.getByRole('checkbox', { name: 'Show hands' })).toHaveCount(0)
+    await expect(window.getByRole('switch', { name: 'Show hands' })).toHaveCount(0)
     await layoutRadio('Notes + sheet').check({ force: true })
     await expect(window.locator('[data-hands]')).toHaveCount(1)
     const both = (await window.locator('[data-hands]').boundingBox())!
@@ -86,7 +86,7 @@ test('the hands follow the song in Play along, the switch hides them, and they l
     await window.getByRole('link', { name: 'Back to your songs' }).click()
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await openSettings(window)
-    await expect(window.getByRole('checkbox', { name: 'Show hands' })).not.toBeChecked()
+    await expect(window.getByRole('switch', { name: 'Show hands' })).not.toBeChecked()
     await expect(window.locator('[data-hands]')).toHaveCount(0)
   } finally {
     await app.close()

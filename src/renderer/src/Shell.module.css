@@ -57,6 +57,7 @@
 
 /* A row is a 44 px link. The current one has a pill. */
 .item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -79,15 +80,27 @@
   font-weight: 600;
 }
 
+/* A long label wraps onto a second line instead of being cut. */
 .label {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+/* The current row also has a bar at its left edge, so it reads without colour (the pill alone is under 3:1). */
+.item[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: var(--space-2);
+  bottom: var(--space-2);
+  left: var(--space-1);
+  width: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--text);
 }
 
 .count {
+  flex-shrink: 0;
   font-size: var(--text-sm);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
@@ -95,6 +108,7 @@
 
 .sound {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: var(--space-2);
 }
@@ -115,14 +129,18 @@
   border: 2px solid var(--text-muted);
 }
 
+/* The screen's room, for the screens that lay themselves out by it (a container query) instead of by the window: the
+   sidebar takes part of the window, so the window width says little about the room the screen has. */
 .body {
   min-width: 0;
+  container-type: inline-size;
 }
 
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-2) var(--space-4);
   box-sizing: border-box;
   min-height: var(--toolbar-height);
   padding: var(--space-2) var(--space-5);
@@ -132,12 +150,6 @@
   -webkit-backdrop-filter: saturate(180%) blur(var(--space-5));
   backdrop-filter: saturate(180%) blur(var(--space-5));
   border-bottom: 1px solid var(--border);
-}
-
-/* A screen with no title and no controls of its own: the bar holds only the sidebar button, so it takes just that room. */
-.compact {
-  min-height: 0;
-  padding-block: 0;
 }
 
 .sticky {
@@ -166,12 +178,13 @@
 }
 
 .title {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
 .tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }

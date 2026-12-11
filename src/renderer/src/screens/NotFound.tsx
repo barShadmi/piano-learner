@@ -7,7 +7,7 @@ export default function NotFound() {
       <ScreenTitle>Screen not found</ScreenTitle>
       <div className={page.group}>
         <div className={`${page.row} ${page.stack}`}>
-          <p className={page.big}>This screen doesn't exist yet.</p>
+          <p className={page.big}>This screen does not exist yet.</p>
           <a href="#/" className="button">
             Back to your songs
           </a>

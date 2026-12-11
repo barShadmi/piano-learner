@@ -237,7 +237,7 @@ export function createSimplifyRunner(deps: SimplifyRunnerDeps): SimplifyRunner {
       envelope.structuredOutput !== undefined && envelope.structuredOutput !== null
         ? envelope.structuredOutput
         : jsonFromText(envelope.result)
-    if (value === undefined) return { kind: 'retry', error: 'Claude Code did not give the answer as JSON.' }
+    if (value === undefined) return { kind: 'retry', error: 'Claude Code gave an answer the app could not read. Try again.' }
     return { kind: 'value', value }
   }
 

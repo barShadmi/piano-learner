@@ -277,7 +277,7 @@ export default function Clean({ scanId }: { scanId: string }) {
           </a>
         ) : null}
       </ScreenTools>
-      <FlowSteps flow="scan" current="clean" />
+      <FlowSteps flow="scan" current="clean" empty={!loading && pages.length === 0} />
       <p className={page.status} role="status">
         {message}
       </p>
@@ -349,10 +349,10 @@ export default function Clean({ scanId }: { scanId: string }) {
                         </button>
                         <span className={styles.tilt}>{tiltWords(entry.offset)}</span>
                       </div>
-                      <div className={flow.segmented} role="group" aria-label={`Picture to use, page ${number}`}>
+                      <div className={page.segmented} role="group" aria-label={`Picture to use, page ${number}`}>
                         <button
                           type="button"
-                          className={flow.segment}
+                          className={entry.use === 'original' ? `${page.segment} ${page.segmentOn}` : page.segment}
                           aria-disabled={entry.working}
                           aria-pressed={entry.use === 'original'}
                           aria-label={`Use original, page ${number}`}
@@ -362,7 +362,7 @@ export default function Clean({ scanId }: { scanId: string }) {
                         </button>
                         <button
                           type="button"
-                          className={flow.segment}
+                          className={entry.use === 'cleaned' ? `${page.segment} ${page.segmentOn}` : page.segment}
                           aria-disabled={entry.working}
                           aria-pressed={entry.use === 'cleaned'}
                           aria-label={`Use cleaned, page ${number}`}

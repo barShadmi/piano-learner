@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import { MARK_WORDS, type LaneNote, type Mark } from '../../../shared/replay'
 import { isBlack } from '../../../shared/pianoKeys'
 import { keyboardLayout, type KeyLayout } from '../keyboard/layout'
-import { fitSpan, noteBox, noteColumn, noteLabel, overlaps, placeChip, syncScroll, whiteKeyCount, windowOf, type Box } from './replayView'
+import { DIGIT_STRIPE_PX, fitSpan, noteBox, noteColumn, noteLabel, overlaps, placeChip, syncScroll, whiteKeyCount, windowOf, type Box } from './replayView'
 import styles from './Replay.module.css'
 
 /** The replay's clock, shared by both lanes: the time now, and the lanes to redraw each frame while it moves. */
@@ -306,7 +306,12 @@ function drawLane(el: HTMLCanvasElement, pic: Picture, nowS: number, theme: Them
     const label = noteLabel(measure, width, height, n.hand, n.finger)
     if (label.where === 'inside') {
       ctx.fillStyle = theme.surface
-      ctx.fillText(label.text, x + width / 2, rect.bottom - (STEP_3 + STEP_1) / 2)
+      // Only the finger digit fits (a black key is narrow): a thin stripe on the hand's own edge tells the hand, and the digit sits in the room left.
+      const stripe = label.stripe
+      if (stripe !== undefined) ctx.fillRect(stripe === 'right' ? x + width - DIGIT_STRIPE_PX : x, rect.top, DIGIT_STRIPE_PX, height)
+      const shift = stripe === 'left' ? DIGIT_STRIPE_PX : 0
+      const room = stripe === undefined ? width : width - DIGIT_STRIPE_PX
+      ctx.fillText(label.text, x + shift + room / 2, rect.bottom - (STEP_3 + STEP_1) / 2)
     } else {
       beside.push({ text: label.text, w: measure(label.text), anchor: { x, y: rect.bottom - chipTextH, w: width, h: chipTextH } })
     }

@@ -292,12 +292,12 @@ describe('best run needs 80% right', () => {
   })
 
   it('says there is no best yet when there is none', () => {
-    expect(bestText(undefined, false, 'both')).toBe('Best run: none yet (needs 80% right and 60% on time).')
+    expect(bestText(undefined, false, 'both')).toBe('Best run: none yet (needs 80% notes right and 60% on time).')
   })
 
   it('finishAnnouncement says it too, and the row has no star', () => {
     const run = score({ total: 10, hit: 5, pitchPercent: 50 })
-    expect(finishAnnouncement(runResult({ score: run, hands: 'both' }))).toContain('Best run: none yet (needs 80% right and 60% on time).')
+    expect(finishAnnouncement(runResult({ score: run, hands: 'both' }))).toContain('Best run: none yet (needs 80% notes right and 60% on time).')
     expect(rowLine(run, false).star).toBe('')
   })
 })
@@ -437,13 +437,13 @@ describe('saveBest', () => {
 describe('bestText', () => {
   it('says New best for a Watch run that beat the old one', () => {
     expect(bestText(score({ pitchPercent: 92, timingPercent: 80, tempoPercent: 70 }), true, 'both')).toBe(
-      'New best! 92% right, 80% on time, at 70% speed.'
+      'New best! 92% notes right, 80% on time, at 70% speed.'
     )
   })
 
   it('names the old Watch best without New best', () => {
     expect(bestText(score({ pitchPercent: 92, timingPercent: 80, tempoPercent: 70 }), false, 'both')).toBe(
-      'Best Play along run: 92% right, 80% on time, at 70% speed.'
+      'Best Play along run: 92% notes right, 80% on time, at 70% speed.'
     )
   })
 
@@ -461,7 +461,7 @@ describe('bestText', () => {
 
   it('shows 0% on time for a Watch best with no note hit', () => {
     expect(bestText(score({ pitchPercent: 0, timingPercent: undefined, tempoPercent: 70 }), true, 'both')).toBe(
-      'New best! 0% right, 0% on time, at 70% speed.'
+      'New best! 0% notes right, 0% on time, at 70% speed.'
     )
   })
 })
@@ -586,15 +586,15 @@ describe('scoreParts', () => {
     expect(text).not.toContain('Clean run.')
   })
 
-  it('Play along has two figures with captions, right notes and on time; Learn has one', () => {
+  it('Play along has two figures with captions, notes right and on time; Learn has one', () => {
     const run = scoreRun(watchSummary(), 'watch', 100)!
     expect(scoreParts(run).figures).toEqual([
-      { value: '86%', caption: 'right notes' },
+      { value: '86%', caption: 'notes right' },
       { value: '83%', caption: 'on time' }
     ])
     const none = scoreRun(watchSummary({ hit: 0, onTime: 0, early: 0, late: 0 }), 'watch', 100)!
     expect(scoreParts(none).figures).toEqual([
-      { value: '0%', caption: 'right notes' },
+      { value: '0%', caption: 'notes right' },
       { value: '0%', caption: 'on time' }
     ])
     expect(scoreParts(scoreRun(learnSummary({ total: 8, hit: 8, wrong: 37, firstTry: 2 }), 'learn', 100)!).figures).toEqual([
@@ -605,7 +605,7 @@ describe('scoreParts', () => {
   it('gives the on-time note for Play along, and says so when no note was played', () => {
     const run = scoreRun(watchSummary(), 'watch', 100)!
     expect(scoreParts(run).timing).toBe('On time: 10 of 12 (83%). Early 1, late 1.')
-    expect(scoreParts(run).counts).toBe('Right notes: 12 of 14. Wrong keys: 1.')
+    expect(scoreParts(run).counts).toBe('Notes right: 12 of 14. Wrong keys: 1.')
     const none = scoreRun(watchSummary({ hit: 0, onTime: 0, early: 0, late: 0 }), 'watch', 100)!
     expect(scoreParts(none).timing).toBe('On time: none played.')
     expect(scoreParts(none).percent).toBe('0%')
@@ -976,7 +976,7 @@ describe('nextStep short line for the narrow result row', () => {
 describe('rowLine: the first line of the narrow result row', () => {
   it('Play along says the percent right and on time in one short line, and a star for a new best', () => {
     const run = score({ mode: 'watch', total: 10, hit: 10, pitchPercent: 100, onTime: 0, timingPercent: 0 })
-    expect(rowLine(run, false)).toEqual({ star: '', percent: '100%', text: ' right · 0% on time' })
+    expect(rowLine(run, false)).toEqual({ star: '', percent: '100%', text: ' notes right · 0% on time' })
     expect(rowLine(run, true).star).toBe('★ ')
   })
 

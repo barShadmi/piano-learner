@@ -87,18 +87,10 @@ describe('FingersMenu', () => {
     expect(panel()).toBeNull()
   })
 
-  it('docks to the right edge of the stage, so it does not cover the lanes where the notes fall', async () => {
-    const stage = document.createElement('div')
-    stage.setAttribute('data-stage', '')
-    stage.getBoundingClientRect = () => ({ top: 100, bottom: 700, left: 100, right: window.innerWidth - 40, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
-    document.body.append(stage)
-    try {
-      await open()
-      expect(panel()!.style.right).toBe('40px')
-      expect(panel()!.style.left).toBe('auto')
-    } finally {
-      stage.remove()
-    }
+  it('opens in the page flow inside its own box, with nothing placed over the notes', async () => {
+    await open()
+    const style = panel()!.style
+    expect([style.top, style.left, style.right, style.maxHeight, style.maxWidth]).toEqual(['', '', '', '', ''])
   })
 
   it('says a sharp note as a word in the select name, and keeps the sign in the visible text', async () => {

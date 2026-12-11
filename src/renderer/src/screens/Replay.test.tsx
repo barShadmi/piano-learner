@@ -84,8 +84,10 @@ const show = async (runId: number | typeof NO_ID = 5): Promise<void> => {
 }
 const text = (): string => host.textContent ?? ''
 const slider = (): HTMLInputElement => host.querySelector('input[type="range"]')!
+// A button is found by its name: the label when it has one (the round Play button is an icon), else its words.
+const nameOf = (b: Element): string => b.getAttribute('aria-label') ?? b.textContent ?? ''
 const button = (name: RegExp | string): HTMLButtonElement =>
-  [...host.querySelectorAll('button')].find((b) => (typeof name === 'string' ? b.textContent === name : name.test(b.textContent ?? '')))!
+  [...host.querySelectorAll('button')].find((b) => (typeof name === 'string' ? nameOf(b) === name : name.test(nameOf(b))))!
 const markButtons = (): HTMLButtonElement[] => [...host.querySelectorAll<HTMLButtonElement>('[data-mark-list] button')]
 const press = async (key: string): Promise<void> => {
   await act(async () => {
@@ -98,7 +100,7 @@ describe('Replay: a saved run', () => {
     await show()
     expect(getRunIds).toEqual([5])
     expect(host.querySelector('h1')?.textContent).toBe(`Replay: ${SONG.title}`)
-    expect(text()).toContain('4 Dec 2026 · Play along · Both hands · Speed 100% · 90% right')
+    expect(text()).toContain('4 Dec 2026 · Play along · Both hands · Speed 100% · 90% notes right')
     expect([...host.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(expect.arrayContaining(['The song', 'What you played']))
     expect(lanes.props.map((p) => p.kind).sort()).toEqual(['played', 'song'])
   })
@@ -188,13 +190,39 @@ describe('Replay: a saved run', () => {
     expect(legend).not.toContain('Bar =')
   })
 
-  it('has a visible "Replay speed" label and the buttons "Normal" and "Half speed"', async () => {
+  it('has Play as a round icon button named Play, then Pause, and ink is left to the chosen speed', async () => {
+    await show()
+    const play = button('Play')
+    expect(play.textContent).toBe('')
+    expect(play.querySelector('svg')).not.toBeNull()
+    expect(play.className).not.toMatch(/(^|\s)button(\s|$)/)
+    expect(play.className).toContain('playButton')
+    await act(async () => play.click())
+    expect(button('Pause').querySelector('svg')).not.toBeNull()
+  })
+
+  it('says nothing about early or late for a Learn run: no marks, no words, no arrows in the legend', async () => {
+    run = makeRun(MIXED, { mode: 'learn', score: { pitchPercent: 90, mode: 'learn' } })
+    await show()
+    const items = markButtons().map((b) => b.textContent ?? '')
+    expect(items).toHaveLength(2)
+    expect(items.join(' ')).not.toMatch(/early|late/i)
+    expect(text()).toContain('1 note missed, 1 wrong key.')
+    expect(text()).toContain('Mistakes (2)')
+    const legend = host.querySelector('[data-legend]')?.textContent ?? ''
+    expect(legend).not.toMatch(/early|late/)
+    expect(legend).toContain('Dashed box')
+    for (const lane of lanes.props.filter((p) => p.kind === 'played')) expect(lane.marks.map((m) => m.kind).sort()).toEqual(['missed', 'wrong'])
+    expect(text()).not.toMatch(/Left arrow|Right arrow/)
+  })
+
+  it('has a visible "Replay speed" label and the buttons "100% speed" and "50% speed"', async () => {
     await show()
     const labelId = host.querySelector('[role="group"]')?.getAttribute('aria-labelledby')
     expect(labelId).toBeTruthy()
     expect(document.getElementById(labelId!)?.textContent).toBe('Replay speed')
-    expect(button('Normal').getAttribute('aria-pressed')).toBe('true')
-    expect(button('Half speed').getAttribute('aria-pressed')).toBe('false')
+    expect(button('100% speed').getAttribute('aria-pressed')).toBe('true')
+    expect(button('50% speed').getAttribute('aria-pressed')).toBe('false')
   })
 
   it('makes the way back an arrow in the toolbar, named in words', async () => {
@@ -233,7 +261,7 @@ describe('Replay: a saved run', () => {
     expect(slider().getAttribute('aria-valuetext')).toMatch(/^0:00 of /)
   })
 
-  it('Play moves the time on, Pause stops it, and Half speed moves it half as fast', async () => {
+  it('Play moves the time on, Pause stops it, and 50% speed moves it half as fast', async () => {
     await show()
     expect(button('Play').getAttribute('aria-pressed')).toBeNull()
     await act(async () => button('Play').click())
@@ -250,9 +278,9 @@ describe('Replay: a saved run', () => {
     expect(slider().value).toBe(at)
 
     await press('Home')
-    await act(async () => button('Half speed').click())
-    expect(button('Half speed').getAttribute('aria-pressed')).toBe('true')
-    expect(button('Normal').getAttribute('aria-pressed')).toBe('false')
+    await act(async () => button('50% speed').click())
+    expect(button('50% speed').getAttribute('aria-pressed')).toBe('true')
+    expect(button('100% speed').getAttribute('aria-pressed')).toBe('false')
     await act(async () => button('Play').click())
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000)
@@ -347,7 +375,7 @@ describe('Replay: when there is nothing to show', () => {
     run = makeRun(MIXED, { songId: '11111111-1111-4111-8111-111111111111' })
     songReply = { ok: false, error: 'No such song.' }
     await show()
-    expect(text()).toContain("This song was deleted, so this run can't be replayed.")
+    expect(text()).toContain('This song was deleted, so this run cannot be replayed.')
     expect(host.querySelector('a[href="#/"]')).not.toBeNull()
   })
 

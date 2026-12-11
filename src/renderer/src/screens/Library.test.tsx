@@ -409,21 +409,23 @@ describe('Make simpler versions', () => {
     expect(button(MAKE)).toBeUndefined()
   })
 
-  it('says in the table header that simpler versions use the Claude plan, and describes the button with the full note', async () => {
+  it('says next to the Make simpler versions button that it uses the Claude plan, not in the table header, and describes the button with the full note', async () => {
     list = [FULL_ONLY]
     await show()
     await act(async () => {})
 
-    expect(text()).toContain('Simpler versions use your Claude plan')
+    expect(host.querySelector('[class*="tableHead"]')?.textContent).not.toContain('Claude')
+    const line = button(MAKE)?.parentElement as HTMLElement
+    expect(line.textContent).toContain('Uses your Claude plan')
     const ids = (button(MAKE)?.getAttribute('aria-describedby') ?? '').split(' ')
     expect(ids.map((id) => host.ownerDocument.getElementById(id)?.textContent ?? '').join(' ')).toContain(NOTE)
   })
 
-  it('leaves the header note out when no song can get simpler versions', async () => {
+  it('leaves the plan note out when no song can get simpler versions', async () => {
     list = CANON_FAMILY
     await show()
     await act(async () => {})
-    expect(text()).not.toContain('Simpler versions use your Claude plan')
+    expect(text()).not.toContain('Claude plan')
   })
 
   it('starts the run on the full song and shows the level being made with a Stop button', async () => {
@@ -602,7 +604,7 @@ describe('Make simpler versions: focus, removal and unmount', () => {
     expect(other).toHaveLength(1)
     const ids = (other[0].getAttribute('aria-describedby') ?? '').split(' ')
     const reason = ids.map((id) => host.ownerDocument.getElementById(id)?.textContent ?? '').join(' ')
-    expect(reason).toContain('Another song is being made.')
+    expect(reason).toContain('Simpler versions of another song are being made. Wait for them to finish.')
   })
 
   it('removing the song being made stops the run first, then removes the song', async () => {
@@ -735,7 +737,7 @@ describe('Not finished yet', () => {
     await act(async () => {})
 
     await removeItem('scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')
-    expect(text()).toContain('Remove this scan? Its pages and everything read from it are deleted.')
+    expect(text()).toContain('Remove this scan, its pages and everything read from it?')
     expect(scanRemoveCalls).toEqual([])
     await act(async () => button('Keep scan Moon Song, 5 March 2026, 12:00, 3 pages, Next: finish checking the notes')?.click())
     expect(scanRemoveCalls).toEqual([])
@@ -840,7 +842,7 @@ describe('Search and filters', () => {
     expect(titles()).toEqual(['Fur Elise'])
   })
 
-  it('lists MIDI and MusicXML songs for MIDI & XML, and videos for From Video', async () => {
+  it('lists MIDI and MusicXML songs for Imported, and videos for From a video', async () => {
     list = [...LIST, song(FULL, 'Waltz', 'musicxml')]
     await act(async () => root.render(<Library filter="midi" />))
     await act(async () => {})
@@ -858,13 +860,49 @@ describe('Search and filters', () => {
     expect(text()).toContain('No songs from a video yet.')
   })
 
+  it('names the toolbar title like the sidebar row that is selected', async () => {
+    for (const [filter, name] of [['all', 'Your Songs'], ['scanned', 'Scanned'], ['midi', 'Imported'], ['video', 'From a video']] as const) {
+      await act(async () => root.render(<Library filter={filter} />))
+      await act(async () => {})
+      expect(host.querySelector('h1')?.textContent).toBe(name)
+      expect(host.querySelector('nav [aria-current="page"]')?.getAttribute('aria-label')).toMatch(new RegExp(`^${name},`))
+    }
+  })
+
+  it('offers the matching button in an empty filter view', async () => {
+    list = []
+    await act(async () => root.render(<Library filter="scanned" />))
+    await act(async () => {})
+    const scan = [...host.querySelectorAll('main a')].find((a) => a.textContent === 'Scan sheet music')
+    expect(scan?.getAttribute('href')).toBe('#/scan')
+
+    await act(async () => root.render(<Library filter="midi" />))
+    await act(async () => {})
+    expect(text()).toContain('No imported songs yet.')
+    await act(async () => [...host.querySelectorAll('main button')].find((b) => b.textContent === 'Import file')?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(importCalls).toBe(1)
+
+    await act(async () => root.render(<Library filter="video" />))
+    await act(async () => {})
+    const video = [...host.querySelectorAll('main a')].find((a) => a.textContent === 'Import video')
+    expect(video?.getAttribute('href')).toBe('#/video')
+  })
+
+  it('keeps the Play buttons in line: the sample row also has a slot where the other rows have their menu', async () => {
+    list = LIST
+    await show()
+    await act(async () => {})
+    const sample = host.querySelector('ul[aria-label="Songs"] li') as HTMLElement
+    expect(sample.querySelector('[data-menu-slot]')).not.toBeNull()
+  })
+
   it('gives the sidebar the real counts and marks the filter as current', async () => {
     list = LIST
     await act(async () => root.render(<Library filter="midi" />))
     await act(async () => {})
     const nav = host.querySelector('nav') as HTMLElement
     expect(nav.querySelector('[aria-current="page"]')?.getAttribute('href')).toBe('#/library/midi')
-    expect(nav.textContent).toContain('All Songs4')
+    expect(nav.textContent).toContain('Your Songs4')
   })
 })
 
@@ -904,7 +942,9 @@ describe('Continue practising', () => {
     expect(card()?.textContent).toContain('75% speed')
     expect(card()?.textContent).toContain('92% right first time')
     const resume = card()?.querySelector('a')
-    expect(resume?.textContent).toBe('Resume Learn')
+    expect(resume?.textContent).toBe('Carry on')
+    expect(resume?.getAttribute('aria-label')).toBe('Carry on with Fur Elise, Learn')
+    expect(card()?.textContent).toContain('Learn')
     expect(resume?.getAttribute('href')).toBe(`#/play/${FULL}?hands=right&mode=learn`)
   })
 
@@ -921,10 +961,10 @@ describe('Continue practising', () => {
     await show()
     await act(async () => {})
     const resume = card()?.querySelector('a')
-    expect(resume?.textContent).toBe('Practise again')
+    expect(resume?.textContent).toBe('Carry on')
     expect(resume?.getAttribute('href')).toBe('#/play?hands=right')
     expect(card()?.textContent).toContain('Canon in D (opening)')
-    expect(card()?.textContent).toContain('80% right')
+    expect(card()?.textContent).toContain('80% notes right')
   })
 
   it('is not shown when nothing was practised, when the history cannot be read, or when the song is gone', async () => {
@@ -959,5 +999,24 @@ describe('Unfinished scan card', () => {
     expect(bar?.getAttribute('aria-valuenow')).toBe('4')
     expect(bar?.getAttribute('aria-valuemax')).toBe('5')
     expect(bar?.getAttribute('aria-label')).toBe('Scan progress: step 4 of 5')
+  })
+
+  it('counts a video import in its own four steps, and calls it an unfinished video', async () => {
+    unfinished = [{ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', title: 'Tutorial', createdAt: MARCH, pageCount: 0, step: 'check', video: true }]
+    await show()
+    await act(async () => {})
+    const card = host.querySelector('section[aria-labelledby="unfinished-title"] li') as HTMLElement
+    expect(card.textContent).toContain('Unfinished video · Step 4 of 4')
+    expect(card.querySelector('[role="progressbar"]')?.getAttribute('aria-valuemax')).toBe('4')
+  })
+
+  it('asks about a video in its own words when removing it', async () => {
+    unfinished = [{ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', title: 'Tutorial', createdAt: MARCH, pageCount: 0, step: 'check', video: true }]
+    await show()
+    await act(async () => {})
+    const more = [...host.querySelectorAll('button')].find((b) => b.getAttribute('aria-label')?.startsWith('More actions for scan Tutorial'))
+    await act(async () => more?.click())
+    await act(async () => (host.querySelector('[role="menuitem"]') as HTMLElement).click())
+    expect(text()).toContain('Remove this video and everything read from it?')
   })
 })

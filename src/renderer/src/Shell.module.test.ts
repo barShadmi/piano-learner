@@ -17,6 +17,14 @@ describe('Shell.module.css', () => {
     expect(rule('.item')).toMatch(/min-height:\s*44px/)
     expect(rule(".item[aria-current='page']")).toMatch(/background:\s*var\(--pill\)/)
   })
+  it('gives the current row a bar that does not depend on colour, and lets long labels wrap', () => {
+    expect(rule(".item[aria-current='page']::before")).toMatch(/background:\s*var\(--text\)/)
+    expect(rule('.label')).not.toMatch(/nowrap|ellipsis/)
+  })
+  it('lets the toolbar wrap in a narrow or zoomed window', () => {
+    expect(rule('.toolbar')).toMatch(/flex-wrap:\s*wrap/)
+    expect(rule('.tools')).toMatch(/flex-wrap:\s*wrap/)
+  })
   it('makes the sidebar button a 44 px hit area', () => {
     expect(rule('.toggle')).toMatch(/width:\s*44px/)
     expect(rule('.toggle')).toMatch(/height:\s*44px/)
@@ -33,9 +41,8 @@ describe('Shell.module.css', () => {
   it('writes no loose colours', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,6}\b|rgba?\(/i)
   })
-  it('takes no extra room for a compact bar (just the 44 px sidebar button)', () => {
-    expect(rule('.compact')).toMatch(/min-height:\s*0/)
-    expect(rule('.compact')).toMatch(/padding-block:\s*0/)
+  it('has one toolbar height: no compact bar rule', () => {
+    expect(css).not.toContain('.compact')
   })
   it('makes the sidebar slimmer in a narrow window', () => {
     expect(css).toMatch(/@media \(max-width: 1000px\)\s*\{\s*\.shell\s*\{\s*--sidebar-width:\s*calc\(var\(--space-9\) \* 2\)/)

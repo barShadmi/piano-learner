@@ -41,10 +41,10 @@ describe('statusLine', () => {
           outputLatencyMs: 2.66
         }
       })
-    ).toBe('Sound is on. Headphones (Realtek), Fastest (exclusive), 128 samples, about 2.7 ms.')
+    ).toBe('Sound is on: Headphones (Realtek), Fastest (exclusive), about 2.7 ms delay.')
   })
 
-  it('names the sample rate and format when the engine knows them', () => {
+  it('leaves out the sample rate, format and samples: they say nothing to a beginner', () => {
     expect(
       statusLine({
         phase: 'on',
@@ -58,10 +58,10 @@ describe('statusLine', () => {
           outputLatencyMs: 10.7
         }
       })
-    ).toBe('Sound is on. Headset, Fastest (exclusive), 48 kHz, 16-bit, 512 samples, about 10.7 ms.')
+    ).toBe('Sound is on: Headset, Fastest (exclusive), about 10.7 ms delay.')
   })
 
-  it('shows a rate such as 44.1 kHz without extra zeros', () => {
+  it('names the device and the mode, and no delay when it is not known (44.1 kHz)', () => {
     expect(
       statusLine({
         phase: 'on',
@@ -75,7 +75,7 @@ describe('statusLine', () => {
           outputLatencyMs: 0
         }
       })
-    ).toBe('Sound is on. Speakers, Shared with other apps, 44.1 kHz, 32-bit float, 480 samples.')
+    ).toBe('Sound is on: Speakers, Shared with other apps.')
   })
 
   it('does not claim a delay when it is not known', () => {
@@ -91,7 +91,7 @@ describe('statusLine', () => {
           outputLatencyMs: 0
         }
       })
-    ).toBe('Sound is on. Speakers, Standard mode, 256 samples.')
+    ).toBe('Sound is on: Speakers, Standard mode.')
   })
 })
 
@@ -134,7 +134,7 @@ describe('pianoLine', () => {
 
   it('says it is still looking before the first answer, and that it cannot check', () => {
     expect(pianoLine(undefined)).toBe('Looking for the piano…')
-    expect(pianoLine({ ok: false, error: 'No engine.' })).toBe("Can't reach the piano. Open Sound.")
+    expect(pianoLine({ ok: false, error: 'No engine.' })).toBe('Cannot reach the piano. Open Sound & Delay.')
     expect(pianoLine({ ok: false, error: 'No engine.' }, true)).toBe(
       'The piano could not be checked. Check the USB cable and that the piano is on, then press Reconnect piano.'
     )
@@ -249,11 +249,13 @@ describe('fallbackLine', () => {
 })
 
 describe('bufferLabel', () => {
-  it('gives the samples and the about-time at 48000 Hz', () => {
-    expect(bufferLabel(64)).toBe('64 samples, about 1.3 ms')
-    expect(bufferLabel(128)).toBe('128 samples, about 2.7 ms')
-    expect(bufferLabel(256)).toBe('256 samples, about 5.3 ms')
-    expect(bufferLabel(512)).toBe('512 samples, about 10.7 ms')
+  it('names the size in words with the about-time at 48000 Hz', () => {
+    expect(bufferLabel(64)).toBe('Smallest (about 1.3 ms)')
+    expect(bufferLabel(128)).toBe('Small (about 2.7 ms)')
+    expect(bufferLabel(256)).toBe('Medium (about 5.3 ms)')
+    expect(bufferLabel(512)).toBe('Large (about 10.7 ms)')
+    // A size the list does not name keeps its number.
+    expect(bufferLabel(1024)).toBe('1024 samples, about 21.3 ms')
   })
 })
 

@@ -151,10 +151,10 @@ describe('buildReplay: words for a wrong key', () => {
   const wrongMark = (p: number, t: number, tempo = 100) => buildReplay(song, { notes: [], wrong: [{ p, t }] }, tempo).marks[0]!
   it('says a key of a note that comes within a second was too early, with the seconds', () => {
     // D4 (62) is in the song from 0.5 s: a press of it at 0.2 s came 0.3 s early.
-    expect(wrongMark(62, 0.2)).toMatchObject({ kind: 'early', words: 'You played D4 0.3 seconds too early.' })
+    expect(wrongMark(62, 0.2)).toMatchObject({ kind: 'early', words: 'You played D4 0.3 seconds early.' })
   })
   it('says a key of a note that has only just gone by was too late, with the seconds since it began', () => {
-    expect(wrongMark(62, 1.3)).toMatchObject({ kind: 'late', words: 'You played D4 0.8 seconds too late.' })
+    expect(wrongMark(62, 1.3)).toMatchObject({ kind: 'late', words: 'You played D4 0.8 seconds late.' })
   })
   it('calls any press under 0 early, before the song started, even for a key the song does not open with', () => {
     expect(wrongMark(62, -0.3)).toMatchObject({ kind: 'early', words: 'You played D4 before the song started.' })
@@ -168,7 +168,7 @@ describe('buildReplay: words for a wrong key', () => {
     expect(wrongMark(70, 5)).toMatchObject({ kind: 'wrong', words: 'You played A♯4 where the song has no note.' })
   })
   it('judges in the song seconds, so half speed finds the same note, and says the seconds of the run', () => {
-    expect(wrongMark(62, 0.4, 50)).toMatchObject({ kind: 'early', words: 'You played D4 0.2 seconds too early.' })
+    expect(wrongMark(62, 0.4, 50)).toMatchObject({ kind: 'early', words: 'You played D4 0.2 seconds early.' })
   })
   it('writes seconds in full and one second in the singular', () => {
     const detail: RunDetail = { notes: [{ id: 'a', s: 'hit', d: 1 }, { id: 'b', s: 'hit', d: -0.3 }], wrong: [] }

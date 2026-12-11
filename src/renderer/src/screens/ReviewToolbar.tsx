@@ -44,30 +44,34 @@ export default function ReviewToolbar({ history, lineIndex, badge, problems, lis
         })}
       </nav>
       <div className={styles.controls}>
-        <button type="button" className="button button-secondary" aria-pressed={listening === 'line'} onClick={() => onListen('line')}>
-          Listen to this line
-        </button>
-        <button type="button" className="button button-secondary" aria-pressed={listening === 'song'} onClick={() => onListen('song')}>
-          Listen to the whole song
-        </button>
-        <button type="button" className="button button-secondary" aria-disabled={!listening} onClick={onStop}>
-          Stop
-        </button>
-      </div>
-      <div className={styles.controls}>
-        <p className={styles.progress}>Notes to check: {problems}</p>
-        <button type="button" className="button button-secondary" aria-disabled={problems === 0} onClick={() => onJump(-1)}>
-          Previous note to check
-        </button>
-        <button type="button" className="button button-secondary" aria-disabled={problems === 0} onClick={() => onJump(1)}>
-          Next note to check
-        </button>
-        <button type="button" className="button button-secondary" aria-disabled={!canUndo(history)} onClick={onUndo}>
-          Undo
-        </button>
-        <button type="button" className="button button-secondary" aria-disabled={!canRedo(history)} onClick={onRedo}>
-          Redo
-        </button>
+        <div className={styles.controlGroup} role="group" aria-label="Listen">
+          <button type="button" className="button button-secondary" aria-pressed={listening === 'line'} onClick={() => onListen('line')}>
+            Listen to this line
+          </button>
+          <button type="button" className="button button-secondary" aria-pressed={listening === 'song'} onClick={() => onListen('song')}>
+            Listen to the whole song
+          </button>
+          <button type="button" className="button button-secondary" aria-disabled={!listening} onClick={onStop}>
+            Stop
+          </button>
+        </div>
+        <div className={styles.controlGroup} role="group" aria-label="Check the notes">
+          <p className={styles.progress}>Notes to check: {problems}</p>
+          <button type="button" className="button button-secondary" aria-disabled={problems === 0} onClick={() => onJump(-1)}>
+            Previous note to check
+          </button>
+          <button type="button" className="button button-secondary" aria-disabled={problems === 0} onClick={() => onJump(1)}>
+            Next note to check
+          </button>
+        </div>
+        <div className={styles.controlGroup} role="group" aria-label="Undo">
+          <button type="button" className="button button-secondary" aria-disabled={!canUndo(history)} onClick={onUndo}>
+            Undo
+          </button>
+          <button type="button" className="button button-secondary" aria-disabled={!canRedo(history)} onClick={onRedo}>
+            Redo
+          </button>
+        </div>
       </div>
     </div>
   )

@@ -1,15 +1,14 @@
 import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Hand } from '../../../shared/song'
 import type { HandChoice, HandsSetting, OtherHand } from '../../../shared/hands'
+import { handsChipLabel } from './playState'
 import styles from './Play.module.css'
-import { usePanelPlacement } from './usePanelPlacement'
 
 const HAND_OPTIONS: ReadonlyArray<readonly [HandChoice, string]> = [
   ['both', 'Both hands'],
   ['right', 'Right hand'],
   ['left', 'Left hand']
 ]
-const HAND_SHORT: Record<HandChoice, string> = { both: 'Both', right: 'Right', left: 'Left' }
 const OTHER_OPTIONS: ReadonlyArray<readonly [OtherHand, string]> = [
   ['hear', 'Hear it'],
   ['mute', 'Mute it']
@@ -59,18 +58,16 @@ function Segmented<T extends string>({
 // "Hands: Right" in the header, next to the tempo. It opens a small panel over the falling notes (no row of its
 // own: the notes need every pixel) with the two choices: which hand Bar practises, and whether the other hand is
 // heard in Listen. Escape, a click elsewhere, moving focus away, or the button again closes it.
-// `belowId` is the element the panel opens under (the legend), so the panel never covers the controls above it.
+// The panel opens in the Settings panel, under the row of the three buttons, so there is one box and nothing floats over the notes.
 function HandsMenu({
   hands,
   onChange,
-  belowId,
   noNotesFor,
   handHints,
   buttonRef
 }: {
   hands: HandsSetting
   onChange: (next: HandsSetting) => void
-  belowId?: string
   /** Hands the song has no notes for. Such a hand cannot be picked (unless it is the one already chosen). */
   noNotesFor?: readonly Hand[]
   /** One line per hand, left first; empty or missing: none. Shown in the panel, which is drawn over the notes and takes no room. */
@@ -89,7 +86,6 @@ function HandsMenu({
   const ownButton = useRef<HTMLButtonElement>(null)
   const button = buttonRef ?? ownButton
 
-  const placement = usePanelPlacement(open, button, belowId)
 
   useEffect(() => {
     if (!open) return
@@ -123,13 +119,13 @@ function HandsMenu({
         aria-controls={open ? 'play-hands-panel' : undefined}
         onClick={() => setOpen((now) => !now)}
       >
-        Hands: {HAND_SHORT[hands.choice]}
+        {handsChipLabel(hands.choice)}
         <span aria-hidden="true" className={styles.caret}>
           {open ? '▴' : '▾'}
         </span>
       </button>
       {open ? (
-        <div id="play-hands-panel" role="group" aria-label="Hands" tabIndex={-1} className={styles.handsPanel} style={placement}>
+        <div id="play-hands-panel" role="group" aria-label="Hands" tabIndex={-1} className={styles.handsPanel}>
           <div className={styles.handsRow}>
             <span className={styles.handsLabel} id="play-hands-label">
               Which hand

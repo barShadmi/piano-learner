@@ -84,6 +84,11 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     let window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
+    // VIDEO_WIDE_FONT=1 runs the whole test with a wider fallback font and a little letter spacing (a PC without the usual font),
+    // injected as a style tag so tokens.css stays as it is. The layout must hold with it too.
+    if (process.env['VIDEO_WIDE_FONT']) {
+      await window.addStyleTag({ content: '* { font-family: "DejaVu Sans", Verdana, sans-serif !important; letter-spacing: 0.02em; }' })
+    }
 
     // 1. The start screen, then the file button (the test hook answers instead of the dialog).
     await window.evaluate(() => {
@@ -100,7 +105,7 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     await window.getByRole('button', { name: 'Choose a video file' }).click()
 
     // 2. The marking screen: the picture comes from the real helper.
-    await expect(window.getByRole('heading', { name: 'Mark the keyboard', level: 1 })).toBeVisible({ timeout: 30_000 })
+    await expect(window.getByRole('heading', { name: 'Mark the keys', level: 1 })).toBeVisible({ timeout: 30_000 })
     await expect(window.getByRole('slider', { name: 'Keyboard left edge' })).toBeVisible()
     await expect(window.getByRole('slider', { name: 'Keyboard left edge' })).toHaveAttribute('aria-valuemax', '1280', { timeout: 30_000 })
     // The box starts as the bottom fifth of the picture.
@@ -237,7 +242,8 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     await window.getByLabel('Lowest key').fill('B1')
     await expect(problem).toHaveCount(0)
 
-    // Everything is reachable without scrolling at the small window sizes, also at 110% zoom.
+    // At each size and zoom: the layout is right, the controls are reachable (scrolling where the window is too small), and the
+    // Tab key never leaves a control hidden under the sticky bar of the "Read the notes" button.
     for (const [w, h, zoom] of [
       [1280, 800, 1],
       [1280, 800, 1.1],
@@ -270,25 +276,86 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
         'Keyboard top edge',
         'Keyboard bottom edge'
       ]
-      const boxes = [
-        ...(await Promise.all(names.map(async (name) => [name, await slider(name).boundingBox()] as const))),
-        ['First note', await window.getByLabel('Lowest key').boundingBox()] as const,
-        ['This is a right hand note', await window.getByRole('button', { name: 'Pick the right hand colour' }).boundingBox()] as const,
-        ['This is a left hand note', await window.getByRole('button', { name: 'Pick the left hand colour' }).boundingBox()] as const,
-        ['Left swatch', await window.locator('[data-hand="left"]').boundingBox()] as const,
-        ['Read the notes', await window.getByRole('button', { name: 'Read the notes' }).boundingBox()] as const
+      const targets: Array<[string, Locator]> = [
+        ...names.map((name) => [name, slider(name)] as [string, Locator]),
+        ['First note', window.getByLabel('Lowest key')],
+        ['This is a right hand note', window.getByRole('button', { name: 'Pick the right hand colour' })],
+        ['This is a left hand note', window.getByRole('button', { name: 'Pick the left hand colour' })],
+        ['Left swatch', window.locator('[data-hand="left"]')],
+        ['Read the notes', window.getByRole('button', { name: 'Read the notes' })]
       ]
-      const report = `${w}x${h} zoom ${zoom}: viewport ${viewport.w}x${viewport.h}; ` +
-        boxes.map(([name, b]) => `${name} y ${b ? Math.round(b.y) : '?'}..${b ? Math.round(b.y + b.height) : '?'}`).join('; ')
-      console.log(report)
-      for (const [name, b] of boxes) {
+      // The layout follows the room the shell leaves the screen (a container query), not the window: with the sidebar
+      // open a window under 900 + 256 px wide gets the stacked layout (picture above the controls).
+      const layout = await window.evaluate(() => {
+        const grid = document.querySelector('main > div[class*="layout"]') as HTMLElement
+        const main = document.querySelector('main') as HTMLElement
+        return {
+          columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+          mainTop: getComputedStyle(main).paddingTop,
+          container: document.querySelector('main')!.parentElement!.clientWidth
+        }
+      })
+      const stacked = layout.container < 900
+      expect(layout.columns, `${w}x${h} zoom ${zoom}: content ${layout.container} px wide is ${stacked ? 'stacked' : 'two columns'}`).toBe(stacked ? 1 : 2)
+      // The short-window rules win over the base rules (they used to sit before them and never applied): 8 px (--space-2).
+      if (viewport.h <= 820) expect(layout.mainTop, `${w}x${h} zoom ${zoom}: the short-window padding applies`).toBe('8px')
+      // The picture is wide enough to read the C labels, in both layouts.
+      const picture = (await window.locator('canvas[role="img"]').boundingBox())!
+      console.log(`${w}x${h} zoom ${zoom}: ${stacked ? 'stacked' : 'two columns'}, content ${layout.container}, picture ${Math.round(picture.width)}x${Math.round(picture.height)}`)
+      expect(picture.width, `${w}x${h} zoom ${zoom}: the picture is at least 480 px wide`).toBeGreaterThanOrEqual(480)
+      const report = `${w}x${h} zoom ${zoom}: viewport ${viewport.w}x${viewport.h}`
+      // At 1280x800 everything fits without scrolling. In a smaller room the page scrolls, but the button that goes on
+      // stays in view at the bottom edge (it is sticky), and every other control can be scrolled to.
+      const fitsWithoutScrolling = w === 1280 && h === 800 && zoom === 1
+      for (const [name, target] of targets) {
+        await window.evaluate(() => globalThis.scrollTo(0, 0))
+        const here = await target.boundingBox()
+        const mustBeInView = fitsWithoutScrolling || name === 'Read the notes'
+        if (!mustBeInView && here && here.y + here.height > viewport.h) await target.scrollIntoViewIfNeeded()
+        const b = await target.boundingBox()
         expect(b, `${name} at ${report}`).not.toBeNull()
         expect(b!.height, `${name} has a real height: ${report}`).toBeGreaterThan(0)
-        expect(b!.y + b!.height, `${name} is above the bottom edge: ${report}`).toBeLessThanOrEqual(viewport.h)
+        expect(b!.y, `${name} is below the top edge: ${report}`).toBeGreaterThanOrEqual(0)
+        // With margin: the sticky bar keeps 8 px (--space-2) clear of the bottom edge.
+        expect(b!.y + b!.height, `${name} is above the bottom edge: ${report}`).toBeLessThanOrEqual(viewport.h - (name === 'Read the notes' ? 8 : 0))
         expect(b!.x + b!.width, `${name} is inside the width: ${report}`).toBeLessThanOrEqual(viewport.w)
       }
-      const picture = await window.locator('canvas[role="img"]').boundingBox()
-      console.log(`${w}x${h} zoom ${zoom}: picture ${Math.round(picture!.width)}x${Math.round(picture!.height)}`)
+      await window.evaluate(() => globalThis.scrollTo(0, 0))
+
+      // Tab through every control of the screen: each focused control is fully inside the window and not covered by the bar.
+      // Start on the sidebar button in the toolbar: the next Tab stops are the controls of the screen, in order.
+      await window.getByRole('button', { name: /sidebar$/ }).focus()
+      const seen: string[] = []
+      for (let i = 0; i < 80; i++) {
+        await window.keyboard.press('Tab')
+        const at = await window.evaluate(() => {
+          const el = document.activeElement as HTMLElement | null
+          if (!el || el === document.body) return undefined
+          const bar = document.querySelector('[class*="readBar"]')?.getBoundingClientRect()
+          const r = el.getBoundingClientRect()
+          return {
+            name: el.getAttribute('aria-label') ?? el.id ?? el.textContent?.slice(0, 30) ?? el.tagName,
+            inMain: !!el.closest('main'),
+            inBar: !!el.closest('[class*="readBar"]'),
+            top: r.top,
+            bottom: r.bottom,
+            bar: bar ? { top: bar.top, bottom: bar.bottom } : undefined
+          }
+        })
+        if (!at || !at.inMain) {
+          if (seen.length > 0) break
+          continue
+        }
+        seen.push(at.name)
+        if (at.inBar) continue
+        const where = `${w}x${h} zoom ${zoom}: Tab stop ${seen.length} (${at.name})`
+        expect(at.top, `${where} is inside the window (top)`).toBeGreaterThanOrEqual(0)
+        expect(at.bottom, `${where} is inside the window (bottom)`).toBeLessThanOrEqual(viewport.h)
+        if (at.bar) expect(at.bottom, `${where} is not under the Read the notes bar`).toBeLessThanOrEqual(at.bar.top + 0.5)
+      }
+      console.log(`${w}x${h} zoom ${zoom}: tab stops ${seen.join(" | ")}`)
+      expect(seen.length, `${w}x${h} zoom ${zoom}: Tab reached the controls`).toBeGreaterThan(8)
+      await window.evaluate(() => globalThis.scrollTo(0, 0))
     }
     // Back to the 61 key choice for the scan.
     await window.getByLabel('61 keys').check()
@@ -418,7 +485,7 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     // 8. Give it a name and save: the song is in the library, the unfinished scan is gone, and its Play screen
     // gives the advice for a song read from a video.
     await window.getByLabel('Title').fill('Video demo tune')
-    await window.getByRole('button', { name: 'Save to my songs' }).click()
+    await window.getByRole('button', { name: 'Save to your songs' }).first().click()
     await expect(window.getByRole('heading', { name: 'Your songs', level: 1 })).toBeVisible({ timeout: 20_000 })
     await expect(window.getByRole('link', { name: 'Play Video demo tune', exact: true })).toBeVisible()
     await expect(window.getByRole('heading', { name: 'Not finished yet' })).toHaveCount(0)

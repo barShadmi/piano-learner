@@ -164,18 +164,30 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
               <p className={styles.text}>You finished “{lesson.title}”.</p>
             </div>
             <div className={styles.actions}>
-              {next ? (
-                <a href={`#/lessons/${next}`} className="button">
-                  Next lesson
-                </a>
-              ) : lesson.practice ? (
-                <a href={lesson.practice.href} className="button">
-                  {lesson.practice.label}
-                </a>
-              ) : null}
-              <a href="#/lessons" className={next || lesson.practice ? `button button-secondary ${page.soft}` : 'button'}>
-                All lessons
-              </a>
+              {next || lesson.practice ? (
+                <>
+                  <a href="#/lessons" className={`button button-secondary ${page.soft}`}>
+                    All lessons
+                  </a>
+                  <div className={styles.actionsMain} data-main-actions="">
+                    {next ? (
+                      <a href={`#/lessons/${next}`} className="button">
+                        Next lesson
+                      </a>
+                    ) : lesson.practice ? (
+                      <a href={lesson.practice.href} className="button">
+                        {lesson.practice.label}
+                      </a>
+                    ) : null}
+                  </div>
+                </>
+              ) : (
+                <div className={styles.actionsMain} data-main-actions="">
+                  <a href="#/lessons" className="button">
+                    All lessons
+                  </a>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -285,14 +297,16 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
             >
               Back
             </button>
-            {step.play && !canGoOn ? (
-              <button type="button" className={`button button-secondary ${page.soft}`} onClick={goOn}>
-                Skip this step
+            <div className={styles.actionsMain} data-main-actions="">
+              {step.play && !canGoOn ? (
+                <button type="button" className={`button button-secondary ${page.soft}`} onClick={goOn}>
+                  Skip this step
+                </button>
+              ) : null}
+              <button type="button" className="button" disabled={!canGoOn} aria-disabled={!canGoOn} onClick={goOn}>
+                {isLast ? 'Finish lesson' : 'Next'}
               </button>
-            ) : null}
-            <button type="button" className="button" disabled={!canGoOn} aria-disabled={!canGoOn} onClick={goOn}>
-              {isLast ? 'Finish lesson' : 'Next'}
-            </button>
+            </div>
           </div>
         </div>
       </div>

@@ -332,10 +332,11 @@ export default function Lines({ scanId }: { scanId: string }) {
           </a>
         ) : null}
       </ScreenTools>
-      <FlowSteps flow="scan" current="lines" />
+      <FlowSteps flow="scan" current="lines" empty={loaded && pageCount === 0} />
       <p className={page.status} role="status">
         {message}
       </p>
+      {pageCount > 0 ? <p className={`${flow.note} ${styles.explain}`}>A line is one row of music, both hands together. Each press moves an edge.</p> : null}
       <section className={page.group} aria-labelledby="lines-title">
         {pageCount === 0 ? (
           <div className={flow.body}>
@@ -407,7 +408,6 @@ export default function Lines({ scanId }: { scanId: string }) {
                   Find the lines again
                 </button>
               </div>
-              <p className={flow.note}>A line is one row of music, both hands together. Each press moves an edge.</p>
               {note ? <p className={flow.note}>{note}</p> : null}
               {loaded && lines.length === 0 && !busy ? <p className={flow.note}>{NO_LINES}</p> : null}
             </div>

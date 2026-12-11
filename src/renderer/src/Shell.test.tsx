@@ -6,6 +6,7 @@ import { LESSONS } from '../../shared/lessons'
 import type { LatencyReply } from '../../shared/latency'
 import type { SongSummary } from '../../shared/songs'
 import Shell from './Shell'
+import { ScreenTitle, ScreenTools } from './ShellSlots'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -62,12 +63,15 @@ async function show(props: Partial<React.ComponentProps<typeof Shell>> = {}): Pr
 
 const links = (): HTMLAnchorElement[] => [...host.querySelectorAll<HTMLAnchorElement>('nav a')]
 const linkFor = (label: string): HTMLAnchorElement | undefined => links().find((a) => a.textContent?.startsWith(label))
-const toggle = (): HTMLButtonElement => host.querySelector('header button[aria-expanded]') as HTMLButtonElement
+const toggle = (): HTMLButtonElement => host.querySelector('header button[aria-controls], header button[aria-label$="sidebar"]') as HTMLButtonElement
 
 describe('Shell sidebar', () => {
   it('has the sections Library, Practice and Instrument with real links to the routes', async () => {
     await show()
-    expect([...host.querySelectorAll('nav h2')].map((h) => h.textContent)).toEqual(['Library', 'Practice', 'Instrument'])
+    // The section titles are labels of lists, not headings: the page's one h1 comes first.
+    expect(host.querySelectorAll('nav h2')).toHaveLength(0)
+    const lists = [...host.querySelectorAll('nav ul[aria-labelledby]')]
+    expect(lists.map((ul) => document.getElementById(ul.getAttribute('aria-labelledby') as string)?.textContent)).toEqual(['Library', 'Practice', 'Instrument'])
     expect(links().map((a) => a.getAttribute('href'))).toEqual([
       '#/',
       '#/library/scanned',
@@ -78,10 +82,10 @@ describe('Shell sidebar', () => {
       '#/sound'
     ])
     expect(links().map((a) => a.children[1].textContent)).toEqual([
-      'All Songs',
+      'Your Songs',
       'Scanned',
-      'MIDI & XML',
-      'From Video',
+      'Imported',
+      'From a video',
       'Lessons',
       'Progress',
       'Sound & Delay'
@@ -91,18 +95,18 @@ describe('Shell sidebar', () => {
   it('counts the real song list: families by source, All with the sample', async () => {
     await show()
     const count = (label: string): string => linkFor(label)?.querySelector('[data-count]')?.textContent ?? ''
-    expect(count('All Songs')).toBe('5')
+    expect(count('Your Songs')).toBe('5')
     expect(count('Scanned')).toBe('1')
-    expect(count('MIDI & XML')).toBe('2')
-    expect(count('From Video')).toBe('1')
+    expect(count('Imported')).toBe('2')
+    expect(count('From a video')).toBe('1')
     expect(listCalls).toBe(1)
   })
 
   it('uses the list a screen already has, and asks for no second one', async () => {
     await show({ songs: SONGS.slice(0, 2) })
     expect(listCalls).toBe(0)
-    expect(linkFor('All Songs')?.querySelector('[data-count]')?.textContent).toBe('3')
-    expect(linkFor('MIDI & XML')?.querySelector('[data-count]')?.textContent).toBe('1')
+    expect(linkFor('Your Songs')?.querySelector('[data-count]')?.textContent).toBe('3')
+    expect(linkFor('Imported')?.querySelector('[data-count]')?.textContent).toBe('1')
   })
 
   it('shows lessons done out of all, from the saved progress', async () => {
@@ -118,21 +122,22 @@ describe('Shell sidebar', () => {
     expect(links().filter((a) => a.hasAttribute('aria-current'))).toEqual([])
   })
 
-  it('says the sound is on with a dot, words and the measured delay', async () => {
+  it('says the sound is on with a dot and the measured delay', async () => {
     await show()
     const row = linkFor('Sound & Delay') as HTMLAnchorElement
     expect(row.textContent).toContain('6.2 ms')
-    expect(row.textContent).toContain('Sound is on')
     expect(row.querySelector('[data-dot="on"]')).not.toBeNull()
+    expect(row.getAttribute('aria-label')).toBe('Sound & Delay, sound is on, delay 6.2 ms')
   })
 
-  it('says the sound is off, with a different dot shape, when no output runs', async () => {
+  it('says the sound is off with the word Off and a ring, and no delay, when no output runs', async () => {
     latency = { ok: true, summary: { count: 0, medianMs: 0, p95Ms: 0, maxMs: 0, outputMs: 0, bufferFrames: 0, sampleRate: 0, backend: '', underruns: 0 } }
     await show()
     const row = linkFor('Sound & Delay') as HTMLAnchorElement
-    expect(row.textContent).toContain('Sound is off')
+    expect(row.textContent).toContain('Off')
     expect(row.textContent).not.toContain(' ms')
     expect(row.querySelector('[data-dot="off"]')).not.toBeNull()
+    expect(row.getAttribute('aria-label')).toBe('Sound & Delay, sound is off')
   })
 
   it('shows just the label when the app has no delay figure', async () => {
@@ -141,20 +146,29 @@ describe('Shell sidebar', () => {
     const row = linkFor('Sound & Delay') as HTMLAnchorElement
     expect(row.textContent?.trim()).toBe('Sound & Delay')
     expect(row.querySelector('[data-dot]')).toBeNull()
+    expect(row.getAttribute('aria-label')).toBe('Sound & Delay')
+  })
+
+  it('puts the hidden words in the link names: songs, lessons done', async () => {
+    window.localStorage.setItem('pianoLearner.lessons.v1', JSON.stringify([LESSONS[0].id]))
+    await show()
+    expect(linkFor('Your Songs')?.getAttribute('aria-label')).toBe('Your Songs, 5 songs')
+    expect(linkFor('Scanned')?.getAttribute('aria-label')).toBe('Scanned, 1 song')
+    expect(linkFor('Imported')?.getAttribute('aria-label')).toBe('Imported, 2 songs')
+    expect(linkFor('Lessons')?.getAttribute('aria-label')).toBe(`Lessons, 1 of ${LESSONS.length} done`)
   })
 })
 
 describe('Shell toolbar', () => {
-  it('has a sidebar button that says whether the sidebar is open, and closing removes the links from the page', async () => {
+  it('has a sidebar button named for what it does next, and closing removes the links from the page', async () => {
     await show()
-    expect(toggle().getAttribute('aria-expanded')).toBe('true')
     expect(toggle().getAttribute('aria-controls')).toBe(host.querySelector('aside')?.id)
-    expect(toggle().getAttribute('aria-label')).toBe('Sidebar')
+    expect(toggle().getAttribute('aria-label')).toBe('Hide sidebar')
     await act(async () => toggle().click())
-    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+    expect(toggle().getAttribute('aria-label')).toBe('Show sidebar')
     expect(host.querySelector('nav')).toBeNull()
     await act(async () => toggle().click())
-    expect(toggle().getAttribute('aria-expanded')).toBe('true')
+    expect(toggle().getAttribute('aria-label')).toBe('Hide sidebar')
     expect(links()).toHaveLength(7)
   })
 
@@ -164,24 +178,32 @@ describe('Shell toolbar', () => {
     act(() => root.unmount())
     root = createRoot(host)
     await show()
-    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+    expect(toggle().getAttribute('aria-label')).toBe('Show sidebar')
     expect(host.querySelector('nav')).toBeNull()
   })
 
-  it('shows the title and the toolbar controls it is given, in a header before the screen', async () => {
-    await show({ title: <h1>Your songs</h1>, toolbar: <button type="button">Add</button> })
+  it('is the one way to fill the toolbar: the screen draws its title and tools with ScreenTitle and ScreenTools, in a header before it', async () => {
+    await act(async () => {
+      root.render(
+        <Shell active="all">
+          <main>
+            <ScreenTitle id="songs-title">Your songs</ScreenTitle>
+            <ScreenTools>
+              <button type="button">Add</button>
+            </ScreenTools>
+          </main>
+        </Shell>
+      )
+    })
     const header = host.querySelector('header') as HTMLElement
     expect(header.querySelector('h1')?.textContent).toBe('Your songs')
     expect(header.textContent).toContain('Add')
     expect(header.compareDocumentPosition(host.querySelector('main') as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(host.querySelector('main h1')).toBeNull()
   })
 
-  it('has a compact bar when the screen gives no title and no controls, and a normal one when it does', async () => {
+  it('has one toolbar height whatever the screen gives it (no compact bar)', async () => {
     await show()
-    expect((host.querySelector('header') as HTMLElement).className).toContain('compact')
-    await act(async () => root.unmount())
-    root = createRoot(host)
-    await show({ title: <h1>Your songs</h1> })
     expect((host.querySelector('header') as HTMLElement).className).not.toContain('compact')
   })
 })

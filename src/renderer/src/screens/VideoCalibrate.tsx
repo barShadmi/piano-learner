@@ -172,11 +172,11 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
 
   return (
     <main className={`${page.page} ${styles.screen}`}>
-      <ScreenTitle id="calibrate-title">Mark the keyboard</ScreenTitle>
+      <ScreenTitle id="calibrate-title">Mark the keys</ScreenTitle>
       <ScreenTools>
-        <BackLink to="#/video">Back to the video choice</BackLink>
+        <BackLink to="#/video">Back to video</BackLink>
       </ScreenTools>
-      <FlowSteps flow="video" current="mark" hideShort />
+      <FlowSteps flow="video" current="mark" empty={lost} hideShort />
       {lost ? (
         <div className={`${page.group} ${styles.lost}`}>
           <div className={`${page.row} ${page.stack}`}>
@@ -192,7 +192,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
         <div className={styles.layout}>
           <section className={styles.panel} aria-labelledby="calibrate-picture">
             <h2 className={styles.panelTitle} id="calibrate-picture">
-              1. Put the box on the keys
+              Put the box on the keys
             </h2>
             <p className={styles.hint}>
               Drag a handle, or click one and use the arrow keys. Or click the picture to move the nearest edge. The top line
@@ -204,8 +204,13 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
               </p>
             ) : null}
             <label className={styles.zoomToggle}>
-              <input type="checkbox" checked={zoomed} onChange={(event) => setZoomed(event.target.checked)} />
-              Zoom in on the keys
+              <span id="zoom-keys-label">Zoom in on the keys</span>
+              <span className={styles.switchBox}>
+                <span className={page.switchWord} data-switch-word="" aria-hidden="true">
+                  {zoomed ? 'On' : 'Off'}
+                </span>
+                <input type="checkbox" className={page.switch} aria-labelledby="zoom-keys-label" checked={zoomed} onChange={(event) => setZoomed(event.target.checked)} />
+              </span>
             </label>
             <CalibrationStage
               frame={frame}
@@ -225,7 +230,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
             />
             <div className={styles.momentRow}>
               <label className={styles.moment} htmlFor="video-moment">
-                Moment in the video
+                Time in the video
               </label>
               <span className={styles.moment}>{momentText}</span>
             </div>
@@ -245,40 +250,46 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
             </p>
           </section>
           <section className={styles.panel} aria-labelledby="calibrate-marks">
-            <h2 className={styles.panelTitle} id="calibrate-marks">
-              2. Say which keys it shows
-            </h2>
-            <KeyRangeFields
-              firstText={firstText}
-              lastText={lastText}
-              first={first}
-              last={last}
-              rangeOk={rangeOk}
-              onFirst={setFirstText}
-              onLast={setLastText}
-              onPreset={(from, to) => {
-                setFirstText(noteName(from))
-                setLastText(noteName(to))
-              }}
-            />
-            <h2 className={styles.panelTitle}>3. Pick the hand colours</h2>
-            <HandColourPicker hands={hands} picking={picking} onStart={pick.startPicking} buttons={pick.buttons} />
-            <div className={styles.statusRow}>
-              {statusLine}
-              {handles.undo ? (
-                <button type="button" className={`button button-secondary ${styles.undo}`} onClick={handles.undoMove}>
-                  Undo
-                </button>
-              ) : null}
+            <div className={styles.block}>
+              <h2 className={styles.panelTitle} id="calibrate-marks">
+                Say which keys it shows
+              </h2>
+              <KeyRangeFields
+                firstText={firstText}
+                lastText={lastText}
+                first={first}
+                last={last}
+                rangeOk={rangeOk}
+                onFirst={setFirstText}
+                onLast={setLastText}
+                onPreset={(from, to) => {
+                  setFirstText(noteName(from))
+                  setLastText(noteName(to))
+                }}
+              />
             </div>
+            <div className={styles.block}>
+              <h2 className={styles.panelTitle}>Pick the hand colours</h2>
+              <HandColourPicker hands={hands} picking={picking} onStart={pick.startPicking} buttons={pick.buttons} />
+              <div className={styles.statusRow}>
+                {statusLine}
+                {handles.undo ? (
+                  <button type="button" className={`button button-secondary ${styles.undo}`} onClick={handles.undoMove}>
+                    Undo
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </section>
+          <div className={styles.readBar}>
             <div className={styles.readRow}>
-              <h2 className={styles.panelTitle}>4. Read the notes</h2>
+              <h2 className={styles.panelTitle}>Read the notes</h2>
               <button type="button" className="button" aria-disabled={!ready} onClick={readNotes}>
-                Read the notes
+                Next: read the notes
               </button>
             </div>
             {todoText ? <p className={styles.hint}>Still to do: {todoText}.</p> : null}
-          </section>
+          </div>
         </div>
       )}
     </main>

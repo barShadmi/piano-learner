@@ -410,7 +410,7 @@ export function createAudioController(
     },
 
     testTone(args: ToneArgs): TestToneReply {
-      if (!engine || current.phase !== 'on') return { ok: false, error: 'Sound is off. Press Open Sound to turn it on.' }
+      if (!engine || current.phase !== 'on') return { ok: false, error: 'Sound is off. Press Open Sound & Delay to turn it on.' }
       try {
         engine.playTestTone(args.frequencyHz, args.seconds)
         return { ok: true }
@@ -487,7 +487,7 @@ export function createAudioController(
     // Listen mode. The engine plays the song; these only start it, stop it and read where it is.
     // The events were checked in the main process before they got here.
     playSong(events: SongEvent[], fromMs: number, loop?: SongLoop): SongReply {
-      if (!engine || current.phase !== 'on') return { ok: false, error: 'Sound is off. Press Open Sound to turn it on.' }
+      if (!engine || current.phase !== 'on') return { ok: false, error: 'Sound is off. Press Open Sound & Delay to turn it on.' }
       if (typeof engine.playSong !== 'function') return { ok: false, error: songMissing }
       try {
         engine.playSong(events, fromMs, loop?.startMs, loop?.endMs)

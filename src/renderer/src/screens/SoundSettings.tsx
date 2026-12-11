@@ -249,10 +249,10 @@ export default function SoundSettings({ settingsNote, onState }: Props) {
           </div>
         </div>
 
-        <div className={page.row}>
-          <label className={styles.label} htmlFor="sound-speakers">
+        <label className={`${page.row} ${styles.switchRow}`}>
+          <span className={styles.label} id="sound-speakers-label" data-switch-label="">
             Let the piano&apos;s own speakers play too
-          </label>
+          </span>
           <span className={styles.switchBox}>
             <span className={page.switchWord} data-switch-word="" aria-hidden="true">
               {settings.pianoSpeakers ? 'On' : 'Off'}
@@ -260,12 +260,13 @@ export default function SoundSettings({ settingsNote, onState }: Props) {
             <input
               id="sound-speakers"
               type="checkbox"
+              aria-labelledby="sound-speakers-label"
               className={page.switch}
               checked={settings.pianoSpeakers}
               onChange={(event) => change({ pianoSpeakers: event.target.checked })}
             />
           </span>
-        </div>
+        </label>
       </div>
 
       <p className={page.footer} role="status">

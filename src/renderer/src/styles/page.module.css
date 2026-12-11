@@ -204,6 +204,53 @@ a.textLink {
   color: var(--text-muted);
 }
 
+/* A segmented control (a choice of two to four, one chosen): the chosen segment is ink, so it reads without colour or a dot,
+   and every segment is semibold. Used by the Library level, the Replay speed, the cleaned or original page and the key count. */
+.segmented {
+  display: inline-flex;
+  padding: var(--space-1);
+  gap: var(--space-1);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+}
+
+.segment {
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius-2);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segment:hover {
+  background: var(--surface-sunken);
+}
+
+.segmentOn {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.segmentOn:hover {
+  background: var(--accent);
+}
+
+.segment[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
 /* A state label: a shape and a word in a pill, so colour is never the only signal. */
 .badge {
   display: inline-flex;
@@ -243,7 +290,7 @@ a.textLink {
 }
 
 /* A native checkbox drawn as a switch. The knob's side says on or off, and the on track is ink, so it reads without colour.
-   The row around it is the label, so the hit area is the whole row (52 px high). */
+   Where the row around it is a <label> (Sound), the hit area is the whole row (52 px high). */
 .switch {
   appearance: none;
   position: relative;
@@ -304,16 +351,23 @@ a.textLink {
   }
 }
 
-/* A native select, quiet: 44 px high, a hairline, the soft fill. */
+/* A native select, quiet: 44 px high, a hairline, the soft fill, and a chevron drawn from two token-coloured triangles
+   (the browser's own arrow is switched off, so both themes look the same). */
 .select {
+  appearance: none;
   box-sizing: border-box;
   flex: 0 1 calc(var(--space-9) * 3);
   min-width: 0;
   min-height: 44px;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-6) var(--space-2) var(--space-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-2);
-  background: var(--surface-raised);
+  background-color: var(--surface-raised);
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position: calc(100% - var(--space-4) - var(--space-1)) 50%, calc(100% - var(--space-4)) 50%;
+  background-size: var(--space-1) var(--space-1), var(--space-1) var(--space-1);
+  background-repeat: no-repeat;
   color: var(--text);
   font: inherit;
+  cursor: pointer;
 }

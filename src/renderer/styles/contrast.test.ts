@@ -72,6 +72,22 @@ describe.each(Object.entries(themes))('%s theme contrast', (_name, tokens) => {
     expect(ratio(tokens, fg, bg)).toBeGreaterThanOrEqual(4.5)
   })
 
+  // Shapes (an input's edge, a ring, a bar, a dot) need 3:1 against what is behind them.
+  it.each([
+    ['--border-strong', '--surface'],
+    ['--border-strong', '--surface-raised'],
+    ['--border-strong', '--surface-sunken'],
+    ['--border-strong', '--bg'],
+    ['--border-strong', '--bg-sidebar'],
+    ['--accent', '--surface-raised'],
+    ['--hand-right', '--hand-right-soft'],
+    ['--hand-left', '--hand-left-soft'],
+    ['--correct', '--bg-sidebar'],
+    ['--text', '--pill'],
+  ])('shapes: %s on %s is at least 3:1', (fg, bg) => {
+    expect(ratio(tokens, fg, bg)).toBeGreaterThanOrEqual(3)
+  })
+
   it.each(['--hand-right', '--hand-left'])('%s on --surface and --bg is at least 3:1', (fg) => {
     expect(ratio(tokens, fg, '--surface')).toBeGreaterThanOrEqual(3)
     expect(ratio(tokens, fg, '--bg')).toBeGreaterThanOrEqual(3)

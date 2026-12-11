@@ -185,7 +185,7 @@ export default function Read({ scanId }: { scanId: string }) {
       <ScreenTitle id="read-title">Read the music</ScreenTitle>
       <ScreenTools>
         <a href={`#/scan/${scanId}/lines`} className={soft}>
-          Back to the lines
+          Back to lines
         </a>
         {done > 0 ? (
           <a href={`#/scan/${scanId}/review`} className="button">
@@ -193,7 +193,7 @@ export default function Read({ scanId }: { scanId: string }) {
           </a>
         ) : null}
       </ScreenTools>
-      <FlowSteps flow="scan" current="read" />
+      <FlowSteps flow="scan" current="read" empty={loaded && total === 0} />
       <p className={page.status} role="status">
         {message || checkText}
       </p>

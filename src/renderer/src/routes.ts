@@ -91,8 +91,8 @@ export function shellNavFor(screen: Screen): ShellNav | null | undefined {
 
 // The name shown in the window title for each screen.
 const SCREEN_NAMES: Record<Screen, string> = {
-  library: 'Your songs',
-  sound: 'Sound',
+  library: 'Your Songs',
+  sound: 'Sound & Delay',
   latency: 'Delay test',
   play: 'Play',
   scan: 'Scan sheet music',
@@ -104,7 +104,7 @@ const SCREEN_NAMES: Record<Screen, string> = {
   progress: 'Your progress',
   lesson: 'Lesson',
   video: 'Import video',
-  'video-calibrate': 'Mark the keyboard',
+  'video-calibrate': 'Mark the keys',
   'video-scan': 'Read the video',
   replay: 'Replay',
   'not-found': 'Screen not found'

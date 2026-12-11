@@ -19,7 +19,7 @@ test('Listen with the sound off stays pressed and shows no Missed count', async 
     })
     const listen = window.getByRole('radio', { name: /Listen$/ })
     await listen.click()
-    await expect(window.getByText('Sound is off. Press Open Sound to turn it on.')).toBeVisible()
+    await expect(window.getByText('Sound is off. Press Open Sound & Delay to turn it on.')).toBeVisible()
     await expect(listen).toHaveAttribute('aria-checked', 'true')
     await expect(window.getByRole('radio', { name: /Play along$/ })).toHaveAttribute('aria-checked', 'false')
     // Wait until the song has really moved on (the falling notes redraw every frame), so the checks below see a song that is running.
@@ -29,7 +29,7 @@ test('Listen with the sound off stays pressed and shows no Missed count', async 
     await expect.poll(async () => (await frames()) - before, { timeout: 5000 }).toBeGreaterThanOrEqual(30)
     await expect(window.getByText(/Missed/)).toHaveCount(0)
     await expect(window.getByText(/No keys were played/)).toHaveCount(0)
-    await expect(window.getByRole('link', { name: 'Open Sound' })).toBeVisible()
+    await expect(window.getByRole('link', { name: 'Open Sound & Delay' })).toBeVisible()
   } finally {
     await app.close()
   }

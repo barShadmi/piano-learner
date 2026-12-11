@@ -44,7 +44,7 @@ describe('ScreenTitle and ScreenTools', () => {
   it('put the h1 and the tools in the shell toolbar, from the first commit, and nothing duplicate in the page', async () => {
     await act(async () =>
       root.render(
-        <Shell active="progress" titled>
+        <Shell active="progress">
           {screen}
         </Shell>
       )
@@ -58,8 +58,23 @@ describe('ScreenTitle and ScreenTools', () => {
     expect(host.querySelector('main')?.textContent).toBe('Body')
   })
 
-  it('give a titled shell a normal toolbar, not the compact one', async () => {
-    await act(async () => root.render(<Shell active="progress" titled>{screen}</Shell>))
+  it('give the shell a normal toolbar, not a compact one', async () => {
+    await act(async () => root.render(<Shell active="progress">{screen}</Shell>))
     expect((host.querySelector('header') as HTMLElement).className).not.toContain('compact')
+  })
+
+  it('ScreenTitle can hand its h1 to a screen that moves focus to it', async () => {
+    let seen: HTMLHeadingElement | null = null
+    await act(async () =>
+      root.render(
+        <Shell active="progress">
+          <main>
+            <ScreenTitle id="t" headingRef={(el) => { seen = el }}>Your songs</ScreenTitle>
+          </main>
+        </Shell>
+      )
+    )
+    expect(seen).toBe(host.querySelector('header h1'))
+    expect((seen as unknown as HTMLElement).tabIndex).toBe(-1)
   })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { memo, useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import type { HandsSetting } from '../../../shared/hands'
 import type { LoopSetting } from '../../../shared/loop'
 import { faster, slower, TEMPO_STEPS } from '../../../shared/tempo'
@@ -15,13 +15,14 @@ const AT_BOTTOM = 'Speed is already at the bottom'
 
 const SETTINGS_ID = 'play-settings-panel'
 const MENUS_ID = 'play-settings-menus'
+const STEP_UP_CAPTION_ID = 'play-step-up-caption'
 // The panels of the three menus inside Settings: while one is open, Escape closes it first.
 const MENU_PANELS = '#play-hands-panel, #play-loop-panel, #play-fingers-panel'
 
 // The right end of the toolbar: the speed stepper, the layout choice and the Settings button. Settings opens a panel
 // with the speed step-up box, Show hands (the children) and the Hands, Loop and Fingers menus. The panel stays in the page
 // while closed (hidden), so the menus keep their state.
-export default function PlayControls({
+function PlayControls({
   tempo,
   onTempo,
   onKeepTempo,
@@ -70,7 +71,8 @@ export default function PlayControls({
   speedButtonRef?: RefObject<HTMLButtonElement | null>
 }) {
   const atBottom = tempo.percent <= TEMPO_STEPS[0]
-  const noNotesFor = (['left', 'right'] as const).filter((hand) => !fingeredNotes.some((n) => n.hand === hand))
+  // Worked out when the notes change, not on every render: the Hands menu gets the same list while nothing changed.
+  const noNotesFor = useMemo(() => (['left', 'right'] as const).filter((hand) => !fingeredNotes.some((n) => n.hand === hand)), [fingeredNotes])
   const atTop = tempo.percent >= TEMPO_STEPS[TEMPO_STEPS.length - 1]
   const wrap = useRef<HTMLDivElement>(null)
   const settingsButton = useRef<HTMLButtonElement>(null)
@@ -80,7 +82,8 @@ export default function PlayControls({
   useEffect(() => {
     if (!settingsOpen) return
     const outside = (e: PointerEvent): void => {
-      if (wrap.current && e.target instanceof Node && !wrap.current.contains(e.target)) onSettingsOpen(false)
+      if (!(e.target instanceof Element) || e.target.closest('[data-settings-opener]')) return
+      if (wrap.current && !wrap.current.contains(e.target)) onSettingsOpen(false)
     }
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
@@ -100,6 +103,10 @@ export default function PlayControls({
           if (target !== undefined) onTempo(target)
         }}
       >
+        {/* The group is named Speed for a reader; the word is also drawn, so the stepper says what it changes. */}
+        <span aria-hidden="true" className={styles.tempoLabel}>
+          Speed
+        </span>
         <button
           type="button"
           ref={speedButtonRef}
@@ -113,7 +120,6 @@ export default function PlayControls({
           <Icon name="minus" size={18} />
         </button>
         <span className={styles.tempoValue} data-speed-value="">
-          <span className={styles.visuallyHidden}>Speed </span>
           {tempo.percent}%
         </span>
         <button
@@ -153,32 +159,41 @@ export default function PlayControls({
         <button
           type="button"
           ref={settingsButton}
-          className={settingsOpen ? `${styles.iconButton} ${styles.iconButtonOn}` : styles.iconButton}
-          aria-label="Settings"
-          title="Settings"
+          className={settingsOpen ? `${styles.settingsButton} ${styles.iconButtonOn}` : styles.settingsButton}
+          data-settings-opener=""
           aria-expanded={settingsOpen}
           aria-controls={SETTINGS_ID}
           onClick={() => onSettingsOpen(!settingsOpen)}
         >
           <Icon name="settings" size={20} />
+          Settings
         </button>
         <div id={SETTINGS_ID} ref={panel} role="group" aria-label="Settings" hidden={!settingsOpen} className={styles.settingsPanel}>
-          <label className={styles.stepUp} title="Clean run: 9 in 10 notes right and no wrong keys (in Play along, 7 in 10 on time too).">
-            <input
-              type="checkbox"
-              checked={tempo.auto}
-              onChange={(e) => onKeepTempo({ percent: tempo.percent, auto: e.target.checked })}
-            />
-            Speed up after 2 clean runs
-          </label>
+          <div className={styles.settingRow}>
+            <label className={styles.stepUp}>
+              <input
+                type="checkbox"
+                checked={tempo.auto}
+                aria-describedby={STEP_UP_CAPTION_ID}
+                onChange={(e) => onKeepTempo({ percent: tempo.percent, auto: e.target.checked })}
+              />
+              Speed up after 2 clean runs
+            </label>
+            {/* The same rule as the score: roundWasClean in shared/tempo (90% of notes right, no wrong keys, and for Play along 70% on time). */}
+            <p className={styles.settingCaption} id={STEP_UP_CAPTION_ID}>
+              Clean run: 90% of notes right and no wrong keys (Play along: 70% on time too).
+            </p>
+          </div>
           {children}
           <div id={MENUS_ID} className={styles.settingsMenus}>
-            <HandsMenu buttonRef={handsButtonRef} hands={hands} onChange={onHands} belowId={MENUS_ID} noNotesFor={noNotesFor} handHints={handHints} />
-            <LoopMenu buttonRef={loopButtonRef} loop={loop} barCount={barCount} onChange={onLoop} belowId={MENUS_ID} />
-            <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} belowId={MENUS_ID} handHints={handHints} />
+            <HandsMenu buttonRef={handsButtonRef} hands={hands} onChange={onHands} noNotesFor={noNotesFor} handHints={handHints} />
+            <LoopMenu buttonRef={loopButtonRef} loop={loop} barCount={barCount} onChange={onLoop} />
+            <FingersMenu notes={fingeredNotes} measures={measures} onChange={onFinger} onResetBar={onResetBar} handHints={handHints} />
           </div>
         </div>
       </div>
     </div>
   )
 }
+
+export default memo(PlayControls)

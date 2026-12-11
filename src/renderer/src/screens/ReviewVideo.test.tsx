@@ -518,7 +518,7 @@ describe('Song settings in the review of a video song', () => {
       // The tune was guessed in F major (one flat), so its black key is a flat.
       expect(savedDraft.song.notes.some((n) => n.spelling === 'flat')).toBe(true)
       await choose(select('Key'), '2')
-      await click('Save to my songs')
+      await click('Save to your songs')
       const sent = sentDrafts.at(-1)!
       expect(sent.song.keyFifths).toBe(2)
       expect(sent.song.notes.some((n) => n.spelling === 'flat')).toBe(false)

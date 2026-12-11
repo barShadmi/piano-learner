@@ -318,7 +318,7 @@ export const LESSONS: readonly Lesson[] = [
     id: 'black-keys',
     title: 'Black keys and sharps',
     summary: 'Find the black keys and play the notes of Canon in D.',
-    practice: { label: 'Practice Canon in D', href: '#/play?hands=right&mode=learn' },
+    practice: { label: 'Practise Canon in D', href: '#/play?hands=right&mode=learn' },
     steps: [
       {
         id: 'groups',

@@ -20,7 +20,7 @@ test('Slips screenshots: result card and row with Loop bars at two window sizes,
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     await openSettings(window)
-    await window.getByRole('button', { name: /^Hands: / }).click()
+    await window.locator('#play-settings-panel').getByRole('button', { name: /^Hands: / }).click()
     await window.getByRole('radio', { name: 'Right hand' }).click()
     await window.keyboard.press('Escape')
 

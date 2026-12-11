@@ -1,4 +1,4 @@
-import { bestText, cleanLine, nextStep, rowLine, scoreParts, type RunResult, type ScoreMode, type StepAction } from '../../../shared/score'
+import { bestText, cleanLine, firstTryOf, nextStep, rowLine, scoreParts, type RunResult, type RunScore, type ScoreMode, type StepAction } from '../../../shared/score'
 import { loopBarsLabel, slipText } from '../../../shared/slips'
 import styles from './Play.module.css'
 
@@ -21,6 +21,18 @@ function resultView(result: RunResult, onStep: ((action: StepAction) => void) | 
   const step = nextStep(result)
   const clean = cleanLine(result, step)
   return { parts: scoreParts(result.score), next: step.text, short: step.short, action: onStep === undefined ? undefined : step.action, clean, isClean: clean !== '' || step.saysClean }
+}
+
+/** The counts of a run as label and value pairs, in the order the card shows them (the same numbers as scoreParts().counts and .timing). */
+function statPairs(score: RunScore): Array<[string, string]> {
+  const firstTry = firstTryOf(score)
+  if (score.mode === 'learn') return [['First-try notes', `${firstTry} of ${score.total}`], ['Wrong keys', String(score.wrong)]]
+  return [
+    ['Notes right', `${score.hit} of ${score.total}`],
+    ['On time', score.hit === 0 ? 'none played' : `${score.onTime} of ${score.hit} (${score.timingPercent ?? 0}%)`],
+    ...(score.hit === 0 ? [] : ([['Early or late', `${score.early} early, ${score.late} late`]] as Array<[string, string]>)),
+    ['Wrong keys', String(score.wrong)]
+  ]
 }
 
 /** The percent in a figure's value ("88%") as 0..100. */
@@ -92,12 +104,26 @@ export function ResultCard({
           </div>
           <div className={styles.resultCol}>
             <div aria-hidden="true" className={styles.scoreCol} data-score-col="">
-              <div className={styles.stats}>
-                <p className={styles.scoreMain}>{parts.counts}</p>
+              <div className={styles.stats} data-stats="">
+                <dl className={styles.pairs}>
+                  {statPairs(score).map(([label, value]) => (
+                    <div key={label} className={styles.pair}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
                 {clean !== '' || result.slips !== undefined ? (
                   <p className={styles.scoreMain}>{[clean, result.slips === undefined ? '' : slipText(result.slips)].filter((bit) => bit !== '').join(' ')}</p>
                 ) : null}
-                <p className={styles.scoreLine}>{parts.timing}</p>
+              </div>
+              {/* The timing note (Learn does not score timing) stays on one line; the best run may wrap. */}
+              <div className={styles.captions}>
+                {score.mode === 'learn' ? (
+                  <p className={styles.scoreLine} data-caption="">
+                    {parts.timing}
+                  </p>
+                ) : null}
                 <p className={styles.scoreLine}>{bestText(result.best, result.isNew, result.hands, result.score.mode)}</p>
               </div>
               <p className={styles.scoreNext} data-hint-strip="">

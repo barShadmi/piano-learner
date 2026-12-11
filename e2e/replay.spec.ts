@@ -37,7 +37,7 @@ test('a saved run opens as two lanes, a list of mistakes and a slider', async ()
     await expect(window.getByRole('heading', { name: 'The song', level: 2 })).toBeVisible()
     await expect(window.getByRole('heading', { name: 'What you played', level: 2 })).toBeVisible()
     await expect(window.locator('canvas')).toHaveCount(2)
-    await expect(window.getByText('Play along · Both hands · Speed 100% · 90% right')).toBeVisible()
+    await expect(window.getByText('Play along · Both hands · Speed 100% · 90% notes right')).toBeVisible()
 
     // The lanes are really drawn: both canvases hold more than one colour, and the played lane has a wrong-key colour on it.
     await window.getByRole('slider', { name: 'Replay time' }).focus()
@@ -52,18 +52,19 @@ test('a saved run opens as two lanes, a list of mistakes and a slider', async ()
     )
     for (const colours of painted) expect(colours).toBeGreaterThan(3)
 
-    // At 1280 by 800 the lanes show every key of the song without a sideways scroll, and the page itself does not scroll.
+    // At 1280 by 800 the lanes show every key of the song without a sideways scroll. The list of mistakes grows with the page
+    // (the page scrolls when it is long), so it has no scrollbar of its own.
     const lanesBox = window.locator('[data-lane]')
     const sideways = await lanesBox.evaluateAll((els) => els.map((el) => el.scrollWidth - el.clientWidth))
     for (const extra of sideways) expect(extra).toBeLessThanOrEqual(0)
-    expect(await window.evaluate(() => document.documentElement.scrollHeight - globalThis.innerHeight)).toBeLessThanOrEqual(0)
+    expect(await window.locator('[data-mark-list]').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
     // A lane that cannot scroll is not a tab stop; each is a named region.
     await expect(lanesBox.first()).not.toHaveAttribute('tabindex', /.*/)
     await expect(window.getByRole('region', { name: /^The song: / })).toBeVisible()
     // The speed has a visible label and two buttons; the chosen one is pressed.
     await expect(window.getByText('Replay speed', { exact: true })).toBeVisible()
-    await expect(window.getByRole('button', { name: 'Normal', exact: true })).toHaveAttribute('aria-pressed', 'true')
-    await expect(window.getByRole('button', { name: 'Half speed', exact: true })).toHaveAttribute('aria-pressed', 'false')
+    await expect(window.getByRole('button', { name: '100% speed', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.getByRole('button', { name: '50% speed', exact: true })).toHaveAttribute('aria-pressed', 'false')
 
     // The list says each mistake in plain words.
     const list = window.locator('[data-mark-list]')

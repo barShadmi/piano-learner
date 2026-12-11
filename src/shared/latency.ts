@@ -39,10 +39,10 @@ export function verdict(summary: LatencySummary): LatencyVerdict {
 
 export type VerdictWords = { glyph: string; text: string; tips: string[] }
 
-// The same names as the Sound screen (its Mode and Buffer fields).
+// The same names as the Sound & Delay screen (its Mode and Buffer fields).
 const tryThese = [
-  'On the Sound screen, set Mode to Fastest (exclusive) or ASIO driver.',
-  'Pick a smaller Buffer on the Sound screen.'
+  'On the Sound & Delay screen, set Mode to Fastest (exclusive) or ASIO driver.',
+  'Pick a smaller Buffer on the Sound & Delay screen.'
 ]
 
 // A symbol and words for each verdict, so colour is never the only signal.
@@ -78,7 +78,7 @@ export function resultLine(medianMs: number): string {
 }
 
 // Shown instead of the key count when the piano is there but no sound output is running.
-export const SOUND_OFF_LINE = 'Sound is off. Go back to Sound and press Start sound or Try again.'
+export const SOUND_OFF_LINE = 'Sound is off. Go back to Sound & Delay and press Start sound or Try again.'
 
 // Start over and Save report do nothing until one key is timed. This is the hint shown then.
 export const PLAY_A_KEY_FIRST = 'Play a key first.'

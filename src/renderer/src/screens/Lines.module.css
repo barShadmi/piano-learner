@@ -64,3 +64,8 @@
   align-self: flex-start;
   max-height: calc(var(--space-9) * 2);
 }
+
+/* The sentence about what a line is: right under the status line, with room before the page card. */
+p.explain {
+  margin-bottom: var(--space-3);
+}

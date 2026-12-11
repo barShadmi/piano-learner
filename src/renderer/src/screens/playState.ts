@@ -1,5 +1,6 @@
 // The rules of the Play controls, as plain functions so they can be tested.
 import { noteName, spokenNoteName } from '../../../shared/noteName'
+import type { HandChoice } from '../../../shared/hands'
 import type { LoopSetting } from '../../../shared/loop'
 import type { Mode } from '../../../shared/practice'
 import type { Finger, Hand } from '../../../shared/song'
@@ -10,6 +11,11 @@ export type Activity = 'idle' | 'starting' | 'listen' | 'watch' | 'learn' | 'pau
 
 function barsText(loop: LoopSetting): string {
   return loop.fromBar === loop.toBar ? `bar ${loop.fromBar}` : `bars ${loop.fromBar} to ${loop.toBar}`
+}
+
+/** The text of the Hands button and its chip: "Hands: Both", "Hands: Right" or "Hands: Left". */
+export function handsChipLabel(choice: HandChoice): string {
+  return `Hands: ${choice === 'both' ? 'Both' : choice === 'right' ? 'Right' : 'Left'}`
 }
 
 /** The short text of the Loop button: "Loop: off", "Loop: 5–8" (an en dash) or "Loop: 3". */
@@ -35,7 +41,7 @@ export function leadInEnd(): { seekS: number; fromMs: number } {
 }
 
 /** What the main process says when the engine is not on. Also shown at once when Listen finds the sound off. */
-export const SOUND_OFF = 'Sound is off. Press Open Sound to turn it on.'
+export const SOUND_OFF = 'Sound is off. Press Open Sound & Delay to turn it on.'
 
 /** Whether the engine is running and can play the song. Only phase 'on' counts. */
 export function soundIsRunning(state: { phase: 'starting' | 'on' | 'off' | 'failed' }): boolean {
@@ -43,7 +49,7 @@ export function soundIsRunning(state: { phase: 'starting' | 'on' | 'off' | 'fail
 }
 
 /** The finish line of a Listen run that was not heard (the sound was off or the engine refused the song). Says what to do: nothing was heard, so not "again". */
-export const SILENT_END_LINE = 'Song finished with no sound. Press Open Sound, then Listen.'
+export const SILENT_END_LINE = 'Song finished with no sound. Press Open Sound & Delay, then Listen.'
 
 export interface PlayView {
   status: string
@@ -71,7 +77,7 @@ export function playView(state: { activity: Activity; reason?: string; mode?: Mo
   else if (activity === 'starting') status = 'Starting the sound…'
   else if (activity === 'listen') status = 'Playing with sound.'
   else if (activity === 'watch') status = otherHandPlays === true ? 'You play along. The other hand plays for you.' : 'You play along. The song is silent.'
-  else if (activity === 'learn') status = 'Playing: it waits for you.'
+  else if (activity === 'learn') status = 'Learn: the song waits for you.'
   else if (activity === 'paused') status = 'Paused.'
   else if (activity === 'finished') status = silentFinish ? SILENT_END_LINE : 'Song finished. Press Listen to hear it again.'
   const listenPressed = activity === 'listen' || activity === 'starting' || ((activity === 'paused' || activity === 'finished') && mode === 'listen')
@@ -166,7 +172,7 @@ export function noPianoText(mode: 'watch' | 'learn'): string {
 }
 
 /** The finish line of a Play along or Learn run in which no key was pressed. Such a run has no score. */
-export const NO_KEYS_LINE = 'No keys were played. Try Learn: it waits for you. If you were playing, check Sound.'
+export const NO_KEYS_LINE = 'No keys were played. Try Learn: it waits for you. If you were playing, check Sound & Delay.'
 
 /** True when Bar pressed at least one key in a run (a right key or a wrong one). A run with none is never saved. */
 export function keysPressed(summary: { hit: number; wrong: number }): boolean {

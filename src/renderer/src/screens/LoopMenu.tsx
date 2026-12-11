@@ -3,7 +3,6 @@ import { defaultLoop, type LoopSetting } from '../../../shared/loop'
 import BarStepper from './BarStepper'
 import { loopAriaLabel, loopLabel } from './playState'
 import styles from './Play.module.css'
-import { usePanelPlacement } from './usePanelPlacement'
 
 // One row of the panel: the name, then the shared bar stepper.
 function Stepper({
@@ -31,18 +30,16 @@ function Stepper({
 // "Loop: off" or "Loop: 5–8" in the header, next to the tempo and the hands. It opens a small panel over the
 // falling notes (no row of its own: the notes need every pixel) with a switch, the first and last bar, and a button for
 // the whole song. Escape, a click elsewhere, moving focus away, or the button again closes it.
-// `belowId` is the element the panel opens under (the legend), so the panel never covers the controls above it.
+// The panel opens in the Settings panel, under the row of the three buttons, so there is one box and nothing floats over the notes.
 function LoopMenu({
   loop,
   barCount,
   onChange,
-  belowId,
   buttonRef
 }: {
   loop: LoopSetting
   barCount: number
   onChange: (next: LoopSetting) => void
-  belowId?: string
   /** The header button, so the screen can move focus to it (after the result card's button that loops the slip bars). */
   buttonRef?: RefObject<HTMLButtonElement | null>
 }) {
@@ -51,7 +48,6 @@ function LoopMenu({
   const ownButton = useRef<HTMLButtonElement>(null)
   const button = buttonRef ?? ownButton
 
-  const placement = usePanelPlacement(open, button, belowId)
 
   useEffect(() => {
     if (!open) return
@@ -93,7 +89,7 @@ function LoopMenu({
         </span>
       </button>
       {open ? (
-        <div id="play-loop-panel" role="group" aria-label="Loop" tabIndex={-1} className={styles.handsPanel} style={placement}>
+        <div id="play-loop-panel" role="group" aria-label="Loop" tabIndex={-1} className={styles.handsPanel}>
           <p className={styles.panelHint}>Plays these bars again and again. A bar is the music between two upright lines on the sheet.</p>
           {/* A fixed label: the tick alone shows the state. Changing a bar also turns the loop on, so a range set here plays. */}
           <label className={styles.loopSwitch}>

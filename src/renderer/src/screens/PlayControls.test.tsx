@@ -83,15 +83,29 @@ describe('the Speed stepper keys', () => {
 })
 
 describe('the step-up box', () => {
-  it('says in its title what a clean run is, with the Play along timing', () => {
-    const label = host.querySelector('label')!
-    expect(label.getAttribute('title')).toBe('Clean run: 9 in 10 notes right and no wrong keys (in Play along, 7 in 10 on time too).')
+  it('says in a visible caption what a clean run is, in the percents the score uses', () => {
+    const box = host.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    const caption = document.getElementById(box.getAttribute('aria-describedby') ?? 'none')!
+    expect(caption.textContent).toBe('Clean run: 90% of notes right and no wrong keys (Play along: 70% on time too).')
+    expect(caption.className).not.toContain('visuallyHidden')
+    expect(box.closest('label')?.hasAttribute('title')).toBe(false)
+  })
+})
+
+describe('the Speed stepper label', () => {
+  it('shows the word Speed beside the stepper, and the group keeps its name', () => {
+    const speed = host.querySelector('[role="group"][aria-label="Speed"]')!
+    const visible = [...speed.querySelectorAll('span')].filter((el) => !el.className.includes('visuallyHidden') && el.textContent === 'Speed')
+    expect(visible).toHaveLength(1)
+    expect(speed.querySelector('[data-speed-value]')?.textContent).toBe('50%')
   })
 })
 
 describe('the Settings button', () => {
-  it('has a name, says it is closed and what it controls, and asks to open the panel', async () => {
-    const button = host.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!
+  it('has the visible word Settings, says it is closed and what it controls, and asks to open the panel', async () => {
+    const button = host.querySelector<HTMLButtonElement>('[aria-controls="play-settings-panel"]')!
+    expect(button.textContent).toBe('Settings')
+    expect(button.querySelector('svg')).not.toBeNull()
     expect(button.getAttribute('aria-expanded')).toBe('false')
     expect(button.getAttribute('aria-controls')).toBe('play-settings-panel')
     await act(async () => button.click())

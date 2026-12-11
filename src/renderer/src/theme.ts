@@ -7,6 +7,11 @@ export function getInitialTheme(stored: string | null, prefersDark: boolean): Th
   return prefersDark ? 'dark' : 'light'
 }
 
+// While the theme switches, data-theme-changing is on the page for one frame and base.css turns every transition off,
+// so the colours change at once and do not fade through the old ones.
 export function applyTheme(theme: Theme): void {
-  document.documentElement.dataset.theme = theme
+  const root = document.documentElement
+  root.dataset.theme = theme
+  root.setAttribute('data-theme-changing', '')
+  requestAnimationFrame(() => requestAnimationFrame(() => root.removeAttribute('data-theme-changing')))
 }

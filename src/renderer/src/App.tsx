@@ -17,6 +17,7 @@ import Video from './screens/Video'
 import VideoCalibrate from './screens/VideoCalibrate'
 import VideoScan from './screens/VideoScan'
 import Shell from './Shell'
+import { keepsFocus } from './routeFocus'
 import { documentTitle, lessonIdFor, libraryFilterFor, playStartFor, replayIdFor, scanIdFor, screenFor, shellNavFor, songIdFor, videoIdFor } from './routes'
 
 export default function App() {
@@ -33,17 +34,14 @@ export default function App() {
 
   // On every route change (including the first load): set the window title and move focus
   // to the screen's h1 so a screen reader announces the new screen. If focus is already inside
-  // this screen, leave it where it is. The Library's h1 is in the toolbar, so the toolbar counts as part of the screen.
+  // the screen's main, leave it where it is (see keepsFocus). The sidebar button and the toolbar do not count as the screen.
   useEffect(() => {
     document.title = documentTitle(screen)
     const sameScreen = lastScreen.current === screen
     lastScreen.current = screen
     const heading = document.querySelector<HTMLHeadingElement>('main h1, header h1')
     if (!heading) return
-    const active = document.activeElement
-    if (active && heading.closest('main, header')?.contains(active)) return
-    // Choosing another filter in the sidebar stays on the Library: the focus stays on the sidebar link.
-    if (sameScreen && screen === 'library' && active?.closest('nav')) return
+    if (keepsFocus(document.activeElement, sameScreen, screen)) return
     heading.tabIndex = -1
     // The h1 is a focus target only, not a control: no outline on it.
     heading.style.outline = 'none'
@@ -58,7 +56,7 @@ export default function App() {
   // Every screen in the shell draws its own h1 in the toolbar (ScreenTitle). The ones with no sidebar row of their own
   // (the scan and video steps) let the toolbar scroll away, so a long page and its sticky editor keep the room.
   return (
-    <Shell active={nav} titled stickyToolbar={nav !== null}>
+    <Shell active={nav} stickyToolbar={nav !== null}>
       {content}
     </Shell>
   )

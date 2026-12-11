@@ -43,11 +43,6 @@ describe('the shared pieces (flow.module.css)', () => {
   it('marks the chosen picture with a thicker ink frame, not colour alone', () => {
     expect(rule(files.flow, ".choice[data-chosen='true']")).toMatch(/border-color:\s*var\(--accent\)/)
   })
-  it('draws a segmented control whose chosen segment is ink and 44 px high', () => {
-    expect(rule(files.flow, '.segmented')).toMatch(/background:\s*var\(--surface-raised\)/)
-    expect(rule(files.flow, "button.segment")).toMatch(/min-height:\s*44px/)
-    expect(rule(files.flow, "button.segment[aria-pressed='true']")).toMatch(/background:\s*var\(--accent\)[\s\S]*color:\s*var\(--on-accent\)/)
-  })
 })
 
 describe('the screens', () => {

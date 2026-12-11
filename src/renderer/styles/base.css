@@ -18,6 +18,7 @@ button {
 
 .button {
   font: inherit;
+  font-weight: 600;
   min-width: 44px;
   padding: var(--space-2) var(--space-5);
   border-radius: var(--radius-2);
@@ -59,6 +60,13 @@ a.button {
     color: GrayText;
     border-color: GrayText;
   }
+}
+
+/* While the theme switches (see applyTheme), colours change at once instead of fading. */
+[data-theme-changing] *,
+[data-theme-changing] *::before,
+[data-theme-changing] *::after {
+  transition: none !important;
 }
 
 /* Falling notes are drawn on the PixiJS canvas, so they are not affected by this rule.

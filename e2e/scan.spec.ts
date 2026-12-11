@@ -649,7 +649,7 @@ test('Read the music reads each line with the fake Claude, can stop, retry, and 
     ])
 
     // Leaving and coming back shows what was read, without reading again.
-    await window.getByRole('link', { name: 'Back to the lines' }).click()
+    await window.getByRole('link', { name: 'Back to lines' }).click()
     await expect(window.getByRole('heading', { name: 'Find the lines', level: 1 })).toBeVisible()
     await window.getByRole('link', { name: 'Next: read the music' }).click()
     await expect(row(1)).toContainText('Done')
@@ -803,10 +803,10 @@ test('Review: Bar finds an unsure note, changes its pitch, undoes it, and saves 
     await window.getByRole('button', { name: 'Line 2' }).click()
     await expect(window.getByRole('button', { name: 'F♯4, quarter note, right hand' })).toBeVisible()
 
-    // Save to my songs puts the song in the library.
+    // Save to your songs puts the song in the library.
     await window.getByLabel('Title').fill('Screen test song')
     await window.getByLabel('Composer').fill('Bar')
-    await window.getByRole('button', { name: 'Save to my songs' }).click()
+    await window.getByRole('button', { name: 'Save to your songs' }).first().click()
     await expect(window.getByRole('heading', { name: 'Your songs', level: 1 })).toBeVisible({ timeout: 30_000 })
     await expect(window.getByText('Screen test song')).toBeVisible()
     await expect(window.getByRole('link', { name: 'Play Screen test song' })).toBeVisible()

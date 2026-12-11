@@ -116,7 +116,7 @@ test('Make simpler versions on a library row makes Melody and Melody and bass, a
     await window.waitForLoadState('domcontentloaded')
     const row = songRows(window).filter({ hasText: 'Canon test song' })
     await expect(row).toBeVisible()
-    await expect(window.getByText('Simpler versions use your Claude plan')).toBeVisible()
+    await expect(row.getByText('Uses your Claude plan', { exact: true })).toBeVisible()
     // The link-style button carries the full note as its description.
     await expect(row.getByRole('button', { name: 'Make simpler versions' })).toHaveAccessibleDescription(
       'Claude Code makes these from your song. It uses your Claude plan.'

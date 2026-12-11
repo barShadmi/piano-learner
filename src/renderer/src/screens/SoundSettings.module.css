@@ -46,3 +46,8 @@
   align-items: center;
   gap: var(--space-3);
 }
+
+/* The whole row is the label, so the click target is the row, not only the small switch. */
+.switchRow {
+  cursor: pointer;
+}

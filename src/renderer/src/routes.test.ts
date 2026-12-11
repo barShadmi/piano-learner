@@ -3,8 +3,8 @@ import { documentTitle, libraryFilterFor, shellNavFor, lessonIdFor, playStartFor
 
 describe('documentTitle', () => {
   it('names the screen and the app for each screen', () => {
-    expect(documentTitle('library')).toBe('Your songs · PianoLearner')
-    expect(documentTitle('sound')).toBe('Sound · PianoLearner')
+    expect(documentTitle('library')).toBe('Your Songs · PianoLearner')
+    expect(documentTitle('sound')).toBe('Sound & Delay · PianoLearner')
     expect(documentTitle('latency')).toBe('Delay test · PianoLearner')
     expect(documentTitle('play')).toBe('Play · PianoLearner')
     expect(documentTitle('scan')).toBe('Scan sheet music · PianoLearner')
@@ -16,7 +16,7 @@ describe('documentTitle', () => {
     expect(documentTitle('progress')).toBe('Your progress · PianoLearner')
     expect(documentTitle('lesson')).toBe('Lesson · PianoLearner')
     expect(documentTitle('video')).toBe('Import video · PianoLearner')
-    expect(documentTitle('video-calibrate')).toBe('Mark the keyboard · PianoLearner')
+    expect(documentTitle('video-calibrate')).toBe('Mark the keys · PianoLearner')
     expect(documentTitle('video-scan')).toBe('Read the video · PianoLearner')
     expect(documentTitle('replay')).toBe('Replay · PianoLearner')
     expect(documentTitle('not-found')).toBe('Screen not found · PianoLearner')

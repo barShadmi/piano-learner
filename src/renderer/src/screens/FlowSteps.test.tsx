@@ -31,7 +31,7 @@ describe('FlowSteps (the step chips of the scan and video flows)', () => {
 
   it('lists the four video steps', async () => {
     await act(async () => root.render(<FlowSteps flow="video" current="video" />))
-    expect(items().map((li) => li.textContent?.replace(/, (done|now)$/, ''))).toEqual(['1Video', '2Keys', '3Read', '4Check'])
+    expect(items().map((li) => li.textContent?.replace(/, (done|now)$/, ''))).toEqual(['1Video', '2Mark the keys', '3Read', '4Check'])
   })
 
   it('marks the current step with aria-current and says done for the steps before it, so colour is not the only signal', async () => {
@@ -51,5 +51,24 @@ describe('FlowSteps (the step chips of the scan and video flows)', () => {
   it('has no heading, so a screen keeps its one h1', async () => {
     await act(async () => root.render(<FlowSteps flow="scan" current="pages" />))
     expect(host.querySelector('h1, h2, h3')).toBeNull()
+  })
+
+  it('ticks no earlier step on an empty or error screen, where nothing before it was done', async () => {
+    await act(async () => root.render(<FlowSteps flow="scan" current="lines" empty />))
+    expect(items().map((li) => li.textContent)).toEqual(['1Pages', '2Clean up', '3Lines', '4Read', '5Check'])
+    expect(host.querySelector('[aria-hidden="true"]')).toBeNull()
+    expect(host.textContent).not.toContain('done')
+    // The screen is still the current step.
+    expect(items()[2].getAttribute('aria-current')).toBe('step')
+  })
+
+  it('says "Step 2 of 4: Mark the keys" in one line for the screen that hides the chips in a short window', async () => {
+    await act(async () => root.render(<FlowSteps flow="video" current="mark" hideShort />))
+    expect(host.querySelector('[data-step-line]')?.textContent).toBe('Step 2 of 4: Mark the keys')
+  })
+
+  it('has no one-line step text when the chips are always shown', async () => {
+    await act(async () => root.render(<FlowSteps flow="video" current="mark" />))
+    expect(host.querySelector('[data-step-line]')).toBeNull()
   })
 })
