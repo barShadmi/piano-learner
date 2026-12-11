@@ -11,5 +11,5 @@ Tags: (B) builder, (B+) builder-plus, (L) lead. `hard` steps go straight to buil
 
 ## Gate
 - [x] Review board passed (no Blocking item left)
-- [ ] Bar: See a week of improvement on a song
-- [ ] Bar: Replay a run side by side
+- [x] Bar: See a week of improvement on a song
+- [x] Bar: Replay a run side by side
