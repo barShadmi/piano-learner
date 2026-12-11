@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { LESSONS } from '../../shared/lessons'
 import { shownMs } from '../../shared/latency'
 import { readText, writeText } from '../../shared/localSetting'
@@ -85,6 +85,15 @@ function useSongs(given: SongSummary[] | undefined): SongSummary[] {
   return given ?? loaded
 }
 
+// A time or an easing from the motion tokens (tokens.css), so the script and the stylesheet never disagree.
+function tokenValue(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+}
+
+function wantsMotion(): boolean {
+  return typeof window.matchMedia !== 'function' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
 interface Item {
   id: NavId
   label: string
@@ -121,13 +130,33 @@ interface ShellProps {
   songs?: SongSummary[]
   /** True keeps the toolbar at the top while the page scrolls. */
   stickyToolbar?: boolean
+  /** The screen that has just come in, so its content fades and rises in once. Absent on the first load. */
+  enter?: string
   children: ReactNode
 }
 
 // The frame of the browsing screens: a sidebar of places, a toolbar, and the screen. Play, Lesson and Replay do not use it.
 // The toolbar's title and controls are drawn into it by the screen itself (ScreenTitle and ScreenTools in ShellSlots).
-export default function Shell({ active, songs, stickyToolbar, children }: ShellProps) {
+export default function Shell({ active, songs, stickyToolbar, enter, children }: ShellProps) {
   const [open, setOpen] = useState(readOpen)
+  // True once the person has opened the sidebar: it slides in then, but not when it is simply there at the start of a screen.
+  const [slideIn, setSlideIn] = useState(false)
+  // Where the content area started before the sidebar opened or closed, so it can glide from there to its new place.
+  const body = useRef<HTMLDivElement>(null)
+  const glideFrom = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    const from = glideFrom.current
+    glideFrom.current = undefined
+    const el = body.current
+    if (from === undefined || !el || typeof el.animate !== 'function' || !wantsMotion()) return
+    const delta = from - el.getBoundingClientRect().left
+    if (delta === 0) return
+    // The layout is already final: only a transform plays, from the old place to the new one, so nothing waits on it.
+    el.animate([{ transform: `translateX(${delta}px)` }, { transform: 'translateX(0)' }], {
+      duration: parseFloat(tokenValue('--dur')) || 200,
+      easing: tokenValue('--ease') || 'ease-out'
+    })
+  }, [open])
   const list = useSongs(songs)
   // Grouped and counted again only when the list itself changes, not on every redraw of the screen.
   const counts = useMemo(() => libraryCounts(groupSongs(list)), [list])
@@ -156,14 +185,16 @@ export default function Shell({ active, songs, stickyToolbar, children }: ShellP
   }
 
   const toggle = (): void => {
+    glideFrom.current = body.current?.getBoundingClientRect().left
     saveOpen(!open)
+    setSlideIn(!open)
     setOpen(!open)
   }
 
   return (
     <div className={styles.shell} data-glass data-sidebar={open ? 'open' : 'closed'}>
       {open ? (
-        <aside id={SIDEBAR_ID} className={styles.sidebar}>
+        <aside id={SIDEBAR_ID} className={slideIn ? `${styles.sidebar} ${styles.sidebarIn}` : styles.sidebar}>
           <p className={styles.brand}>PianoLearner</p>
           <nav aria-label="Main">
             {SECTIONS.map((section) => (
@@ -206,7 +237,7 @@ export default function Shell({ active, songs, stickyToolbar, children }: ShellP
           </div>
         </aside>
       ) : null}
-      <div className={styles.body}>
+      <div className={styles.body} ref={body} data-glide="">
         <header className={stickyToolbar ? `${styles.toolbar} ${styles.sticky}` : styles.toolbar}>
           <button
             type="button"
@@ -220,7 +251,10 @@ export default function Shell({ active, songs, stickyToolbar, children }: ShellP
           <div className={styles.title} ref={attachTitle} />
           <div className={styles.tools} ref={attachTools} />
         </header>
-        <SlotsContext.Provider value={slots}>{children}</SlotsContext.Provider>
+        {/* Only the screen's content comes in (the toolbar and the sidebar stay). A new key remounts it, and only a route change makes one. */}
+        <div key={enter ?? ''} data-enter={enter} className={enter ? styles.enter : undefined}>
+          <SlotsContext.Provider value={slots}>{children}</SlotsContext.Provider>
+        </div>
       </div>
     </div>
   )

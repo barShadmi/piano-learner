@@ -181,7 +181,7 @@ function notesText(count: number): string {
 }
 
 // The bundled sample is always first in the list. It is not stored in the songs folder.
-export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) {
+export default function Library({ filter = 'all', enter }: { filter?: LibraryFilter; enter?: string }) {
   // undefined until the first answer from the main process.
   const [songs, setSongs] = useState<SongSummary[] | undefined>(undefined)
   const [listProblem, setListProblem] = useState<string | undefined>(undefined)
@@ -479,7 +479,7 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
   )
 
   return (
-    <Shell active={filter} songs={songs ?? NO_SONGS} stickyToolbar>
+    <Shell active={filter} songs={songs ?? NO_SONGS} stickyToolbar enter={enter}>
       <main className={styles.screen}>
         <ScreenTitle id="songs-title" headingRef={headingRef}>
           {FILTER_TITLE[filter]}

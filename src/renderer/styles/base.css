@@ -26,7 +26,7 @@ button {
   color: var(--on-accent);
   border: 1px solid var(--accent);
   cursor: pointer;
-  transition: transform var(--dur-fast) var(--ease);
+  transition: transform var(--dur-press) var(--ease);
 }
 
 .button-secondary {
@@ -43,8 +43,16 @@ a.button {
   min-height: 44px;
 }
 
-.button:active {
-  transform: scale(0.97);
+/* Motion only for people who have not asked for less: a pressed button sinks to 97 percent.
+   :where keeps these at no weight of their own, so a control with its own transform or transition keeps it. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, a.button, a.soft) {
+    transition: transform var(--dur-press) var(--ease);
+  }
+
+  :where(button:active:not(:disabled):not([aria-disabled='true']), a.button:active, a.soft:active) {
+    transform: scale(0.97);
+  }
 }
 
 .button[aria-disabled='true'] {

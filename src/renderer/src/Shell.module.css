@@ -96,6 +96,7 @@
   color: var(--text);
   font-size: var(--text-sm);
   cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 
 .segment:hover {
@@ -392,4 +393,39 @@
 .slotTitle,
 .slotTools {
   display: contents;
+}
+
+/* Entrances, only for people who have not asked for less motion. Opacity and transform only, so they run on the compositor. */
+@media (prefers-reduced-motion: no-preference) {
+  /* A new screen: a short fade and a rise of one space step (8 px). The content only; the toolbar and sidebar stay still. */
+  @keyframes screen-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--space-2));
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .enter {
+    animation: screen-in var(--dur) var(--ease);
+  }
+
+  /* The sidebar, when the person opens it: it slides in from its left and fades. The blur is not animated, only the box. */
+  @keyframes sidebar-in {
+    from {
+      opacity: 0;
+      transform: translateX(calc(var(--space-4) * -1));
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .sidebarIn {
+    animation: sidebar-in var(--dur) var(--ease);
+  }
 }
