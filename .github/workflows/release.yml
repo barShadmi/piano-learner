@@ -103,6 +103,12 @@ jobs:
           root=$(dirname "$(dirname "$header")")
           ls "$root"
           echo "CPAL_ASIO_DIR=$(cygpath -w "$root")" >> "$GITHUB_ENV"
+          # The SDK's asiodrivers.h includes "host/pc/asiolist.h", so the SDK root must be on the include path.
+          # A fresh build (no cached asio-sys) failed on the newer Windows runner without this.
+          echo "CXXFLAGS=/I$(cygpath -w "$root")" >> "$GITHUB_ENV"
+          # The binding generator (clang) needs the same include path, and the newer MSVC library
+          # refuses an older clang unless this mismatch switch is set.
+          echo "BINDGEN_EXTRA_CLANG_ARGS=-I$(cygpath -m "$root") -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
