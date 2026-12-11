@@ -39,6 +39,27 @@
   box-shadow: var(--shadow-float);
 }
 
+/* Liquid glass, the stronger kind, so the words stay clear over whatever is beneath. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .menu {
+    background: var(--glass-bg-strong);
+    border-color: var(--glass-edge);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .menu {
+    background: var(--surface);
+    border-color: var(--border);
+    box-shadow: var(--shadow-float);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 .item {
   display: flex;
   align-items: center;

@@ -133,3 +133,65 @@ describe('new scale', () => {
     expect(dark['--shadow-float']).toContain('rgba(0, 0, 0, 0.5)')
   })
 })
+
+// Liquid glass: the translucent surfaces must keep their text readable over the worst backdrop that can scroll under them.
+// Ink or pure black (a dark photo) under the light glass, pure white (a white page photo) under the dark glass. Text and muted text pass on both glass tokens.
+const parseRgba = (value: string): [number, number, number, number] => {
+  const m = /^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)$/.exec(value)
+  expect(m, value).not.toBeNull()
+  return [Number(m![1]), Number(m![2]), Number(m![3]), Number(m![4])]
+}
+const hexToRgb = (hex: string): [number, number, number] => [0, 1, 2].map((i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)) as [number, number, number]
+const lum = (rgb: number[]): number => {
+  const ch = rgb.map((v) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
+}
+const over = (glass: string, backdropHex: string): number[] => {
+  const [r, g, b, a] = parseRgba(glass)
+  const back = hexToRgb(backdropHex)
+  return [r, g, b].map((v, i) => v * a + back[i] * (1 - a))
+}
+const contrast = (a: number[], b: number[]): number => {
+  const [x, y] = [lum(a), lum(b)]
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
+
+const glassThemes = {
+  light: { tokens: light, worst: ['#1c1b19', '#000000', '#ffffff'] },
+  dark: { tokens: dark, worst: ['#ffffff', '#e9e8e4', '#161512'] }
+}
+
+describe.each(Object.entries(glassThemes))('%s glass', (_name, { tokens, worst }) => {
+  it('has every glass token', () => {
+    for (const n of ['--glass-bg', '--glass-bg-strong', '--glass-edge', '--glass-highlight', '--glass-shadow', '--glass-blur', '--bg-wash']) {
+      expect(tokens[n], n).toBeDefined()
+    }
+    expect(tokens['--glass-blur']).toMatch(/^blur\(\d+px\) saturate\(\d+%\)$/)
+  })
+  it.each(['--glass-bg', '--glass-bg-strong'])('%s keeps text and muted text at 4.5:1 over the worst backdrop', (name) => {
+    for (const backdrop of worst) {
+      const surface = over(tokens[name], backdrop)
+      expect(contrast(hexToRgb(resolve(tokens, '--text')), surface), `${name} text over ${backdrop}`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(hexToRgb(resolve(tokens, '--text-muted')), surface), `${name} muted over ${backdrop}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+  it('keeps the focus ring (ink) at 3:1 over the glass on the worst backdrop', () => {
+    for (const backdrop of worst) {
+      expect(contrast(hexToRgb(resolve(tokens, '--accent')), over(tokens['--glass-bg'], backdrop))).toBeGreaterThanOrEqual(3)
+    }
+  })
+  it('keeps the ink chosen segment readable on the translucent track', () => {
+    expect(ratio(tokens, '--on-accent', '--accent')).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('glass is a different set per theme', () => {
+  it('has a dark twin for every glass token', () => {
+    for (const n of ['--glass-bg', '--glass-bg-strong', '--glass-edge', '--glass-highlight', '--glass-shadow', '--bg-wash']) {
+      expect(dark[n], n).not.toBe(light[n])
+    }
+  })
+})

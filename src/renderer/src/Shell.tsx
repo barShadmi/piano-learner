@@ -161,7 +161,7 @@ export default function Shell({ active, songs, stickyToolbar, children }: ShellP
   }
 
   return (
-    <div className={styles.shell} data-sidebar={open ? 'open' : 'closed'}>
+    <div className={styles.shell} data-glass data-sidebar={open ? 'open' : 'closed'}>
       {open ? (
         <aside id={SIDEBAR_ID} className={styles.sidebar}>
           <p className={styles.brand}>PianoLearner</p>
