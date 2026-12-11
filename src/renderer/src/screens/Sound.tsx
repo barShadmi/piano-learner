@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AudioState, MidiEvent, MidiStatusReply } from '../../../shared/audio'
+import AppearanceControl from '../AppearanceControl'
 import { ScreenTitle } from '../ShellSlots'
 import page from '../styles/page.module.css'
 import SoundSettings from './SoundSettings'
@@ -316,6 +317,18 @@ export default function Sound() {
             <a href="#/latency" className={`button button-secondary ${page.soft}`}>
               Test the delay
             </a>
+          </div>
+        </div>
+      </section>
+
+      <section className={page.section} aria-labelledby="appearance-title">
+        <h2 className={page.sectionTitle} id="appearance-title">
+          Appearance
+        </h2>
+        <div className={page.group}>
+          <div className={page.row}>
+            <p className={`${page.note} ${page.rowText}`}>Auto follows your Windows setting.</p>
+            <AppearanceControl />
           </div>
         </div>
       </section>

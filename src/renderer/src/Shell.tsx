@@ -3,6 +3,7 @@ import { LESSONS } from '../../shared/lessons'
 import { shownMs } from '../../shared/latency'
 import { readText, writeText } from '../../shared/localSetting'
 import type { SongSummary } from '../../shared/songs'
+import AppearanceControl from './AppearanceControl'
 import { appStorage } from './appStorage'
 import { Icon, type IconName } from './icons'
 import { groupSongs, libraryCounts } from './library/groupSongs'
@@ -199,6 +200,10 @@ export default function Shell({ active, songs, stickyToolbar, children }: ShellP
               </div>
             ))}
           </nav>
+          <div className={styles.appearance}>
+            <p className={styles.appearanceLabel}>Appearance</p>
+            <AppearanceControl />
+          </div>
         </aside>
       ) : null}
       <div className={styles.body}>
