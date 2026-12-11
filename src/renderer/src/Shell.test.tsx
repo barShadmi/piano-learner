@@ -207,3 +207,57 @@ describe('Shell toolbar', () => {
     expect((host.querySelector('header') as HTMLElement).className).not.toContain('compact')
   })
 })
+
+describe('Shell appearance', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+    document.documentElement.removeAttribute('data-theme')
+  })
+
+  const appearance = (): HTMLElement | null => host.querySelector('aside [role="radiogroup"]')
+  const radioFor = (label: string): HTMLInputElement | undefined =>
+    [...host.querySelectorAll<HTMLInputElement>('aside input[type="radio"]')].find((r) => r.closest('label')?.textContent === label)
+
+  it('has the Appearance choice at the bottom of the open sidebar, after the links', async () => {
+    await show()
+    const aside = host.querySelector('aside') as HTMLElement
+    const group = appearance()
+    expect(group).not.toBeNull()
+    expect(group?.getAttribute('aria-label')).toBe('Appearance')
+    // The last block of the sidebar: after the nav, so it sits under the links.
+    expect(aside.lastElementChild?.contains(group)).toBe(true)
+  })
+
+  it('checks Auto when nothing is stored', async () => {
+    await show()
+    expect(radioFor('Auto')?.checked).toBe(true)
+  })
+
+  it('shows the stored choice as checked', async () => {
+    window.localStorage.setItem('theme', 'dark')
+    await show()
+    expect(radioFor('Dark')?.checked).toBe(true)
+    expect(radioFor('Auto')?.checked).toBe(false)
+  })
+
+  it('choosing Dark sets the theme and stores it', async () => {
+    await show()
+    await act(async () => radioFor('Dark')?.click())
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(window.localStorage.getItem('theme')).toBe('dark')
+    expect(radioFor('Dark')?.checked).toBe(true)
+  })
+
+  it('choosing Auto removes the stored key', async () => {
+    window.localStorage.setItem('theme', 'light')
+    await show()
+    await act(async () => radioFor('Auto')?.click())
+    expect(window.localStorage.getItem('theme')).toBeNull()
+  })
+
+  it('is hidden with the sidebar', async () => {
+    await show()
+    await act(async () => toggle().click())
+    expect(appearance()).toBeNull()
+  })
+})
