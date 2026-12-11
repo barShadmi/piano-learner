@@ -24,6 +24,96 @@
   position: absolute;
   top: 0;
   box-sizing: border-box;
+  /* A key pivots from its top edge, like a real one. The state (data-state) changes at once; only the travel eases.
+     The release is the slow, soft spring: a pressed key goes down quickly (see the pressed rule) and rises over --dur-key-up. */
+  transform-origin: 50% 0;
+  transition: transform var(--dur-key-up) var(--ease);
+}
+
+/* A pre-painted layer: light at the top, shade at the bottom, so an unpressed key looks a little dimensional.
+   A pressed or lit key loses it (opacity only, so no repaint). */
+.key::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--key-shine), transparent 35%, transparent 70%, var(--key-shade));
+  opacity: 1;
+  transition: opacity var(--dur-key-up) var(--ease);
+}
+
+.black::before {
+  opacity: 0.5;
+}
+
+.key[data-state='pressed']::before,
+.key[data-state='right']::before,
+.key[data-state='left']::before {
+  opacity: 0;
+  transition-duration: var(--dur-key-down);
+}
+
+/* The pulse ring: a border in the hand colour, drawn once, shown only while its animation runs. */
+.key::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--pulse, transparent);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.key[data-state='right'] {
+  --pulse: var(--hand-right);
+}
+
+.key[data-state='left'] {
+  --pulse: var(--hand-left);
+}
+
+.key[data-feedback='hit'] {
+  --pulse: var(--correct);
+}
+
+.key[data-state='right']::after,
+.key[data-state='left']::after {
+  animation: key-pulse var(--dur-pulse) var(--ease) forwards;
+}
+
+/* A hit has its own animation name, so it starts again on a key that is already lit (same name would not restart). */
+.key[data-feedback='hit']::after {
+  animation: key-pulse-hit var(--dur-pulse) var(--ease) forwards;
+}
+
+@keyframes key-pulse {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes key-pulse-hit {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+
+/* While the theme switches, transitions stop. Animations are left alone: stopping them would replay a finished pulse. */
+:global([data-theme-changing]) .key,
+:global([data-theme-changing]) .key::before,
+:global([data-theme-changing]) .key::after {
+  transition: none;
 }
 
 .white {
@@ -41,11 +131,22 @@
   border-radius: 0 0 var(--radius-1) var(--radius-1);
 }
 
-/* A pressed key sinks 2 px, gets a muted grey fill and a dot. Three signals, not colour alone.
+/* A pressed key sinks (2 px on a white key, 1 px on a black key), gets a muted grey fill and a dot. Three signals, not colour alone.
    The same grey on white and black keys, so a pressed white key never looks like a black key. */
 .key[data-state='pressed'] {
-  transform: translateY(2px);
   background: var(--text-muted);
+  /* Quick travel down; will-change only on keys that are down, so at most a few layers exist. */
+  transition-duration: var(--dur-key-down);
+  will-change: transform;
+}
+
+/* A white key tilts a hair toward the player (it is shorter by a sliver at its far edge); a black key sinks less. */
+.white[data-state='pressed'] {
+  transform: translateY(2px) scaleY(0.985);
+}
+
+.black[data-state='pressed'] {
+  transform: translateY(1px) scaleY(0.99);
 }
 
 /* The song's hands: the full hand colour, the same as the falling note that lands on the key,
@@ -281,7 +382,27 @@
   font-size: var(--text-sm);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .key,
+  .key::before {
+    transition: none;
+  }
+
+  .key::after {
+    animation: none;
+    display: none;
+  }
+}
+
 @media (forced-colors: active) {
+  .key::before {
+    display: none;
+  }
+
+  .key::after {
+    border-color: Highlight;
+  }
+
   .white {
     background: Canvas;
     border-color: ButtonBorder;
