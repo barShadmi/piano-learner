@@ -174,7 +174,7 @@ describe('Video scan screen', () => {
     )
     expect(status()).not.toMatch(/\bI\b/)
     expect(window.location.hash).toBe(`#/video/${ID}/scan`)
-    expect(link('Check the notes')?.getAttribute('href')).toBe(`#/scan/${SCAN}/review`)
+    expect(link('Next: check the notes')?.getAttribute('href')).toBe(`#/scan/${SCAN}/review`)
   })
 
   it('stops the reading when Stop is pressed and offers to try again', async () => {
@@ -188,7 +188,7 @@ describe('Video scan screen', () => {
     expect(button('Try again')).toBeDefined()
     // The Stop button is gone, so focus goes to the first new action, not to the page start.
     expect(document.activeElement).toBe(button('Try again'))
-    expect(link('Back to the keyboard marks')?.getAttribute('href')).toBe(`#/video/${ID}`)
+    expect(link('Back to keys')?.getAttribute('href')).toBe(`#/video/${ID}`)
     await act(async () => button('Try again')!.click())
     expect(scans).toHaveLength(2)
   })
@@ -199,7 +199,7 @@ describe('Video scan screen', () => {
     await act(async () => finishScan?.())
     expect(status()).toContain('No notes were found')
     expect(saved).toEqual([])
-    expect(link('Back to the keyboard marks')).toBeDefined()
+    expect(link('Back to keys')).toBeDefined()
   })
 
   it('says why saving failed and keeps a way back', async () => {
@@ -248,6 +248,6 @@ describe('Video scan screen', () => {
     await show()
     expect(scans).toEqual([])
     expect(status()).toContain('The keyboard marks were lost')
-    expect(link('Back to the keyboard marks')?.getAttribute('href')).toBe(`#/video/${ID}`)
+    expect(link('Back to keys')?.getAttribute('href')).toBe(`#/video/${ID}`)
   })
 })

@@ -58,6 +58,16 @@ describe('Library.module.css (reference look)', () => {
     expect(rule('.search')).toMatch(/background:\s*var\(--surface-sunken\)/)
     expect(rule('.search')).toMatch(/min-height:\s*44px/)
   })
+  it('keeps the cards in one column and puts two side by side from 1200 px of content, measured on the screen not the window', () => {
+    expect(css).toMatch(/\.screen \{[^}]*container-type:\s*inline-size/)
+    expect(rule('.cards')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/)
+    expect(css).toMatch(/@container \(min-width: 1200px\)\s*\{\s*\.cards\s*\{\s*grid-template-columns:\s*repeat\(2/)
+  })
+  it('draws the status line as a chip, and keeps the search inside a narrow toolbar', () => {
+    expect(rule('.status')).toMatch(/border-radius:\s*var\(--radius-full\)/)
+    expect(rule('.status:empty')).toMatch(/display:\s*none/)
+    expect(rule('.search')).toMatch(/width:\s*min\(.*100%\)/)
+  })
   it('writes no loose colours', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,6}\b|rgba?\(/i)
   })

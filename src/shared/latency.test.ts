@@ -70,8 +70,8 @@ describe('verdictWords', () => {
   it('gives the two things to try when close or slow, using the Sound screen names', () => {
     for (const level of ['close', 'slow'] as const) {
       expect(verdictWords(level, 4.2).tips).toEqual([
-        'On the Sound screen, set Mode to Fastest (exclusive) or ASIO driver.',
-        'Pick a smaller Buffer on the Sound screen.'
+        'On the Sound & Delay screen, set Mode to Fastest (exclusive) or ASIO driver.',
+        'Pick a smaller Buffer on the Sound & Delay screen.'
       ])
     }
   })
@@ -258,6 +258,6 @@ describe('soundIsOff', () => {
   })
 
   it('gives the plain words to show instead', () => {
-    expect(SOUND_OFF_LINE).toBe('Sound is off. Go back to Sound and press Start sound or Try again.')
+    expect(SOUND_OFF_LINE).toBe('Sound is off. Go back to Sound & Delay and press Start sound or Try again.')
   })
 })

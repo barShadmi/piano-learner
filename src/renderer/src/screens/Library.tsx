@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import type { SimplifyLevel } from '../../../shared/simplify'
 import {
@@ -19,22 +19,26 @@ import Shell from '../Shell'
 import a11y from '../styles/a11y.module.css'
 import styles from './Library.module.css'
 
-// The Library's own title for each filter; the window title stays "Your songs".
+// The toolbar title is the name of the selected sidebar row (see SECTIONS in Shell.tsx).
 const FILTER_TITLE: Record<LibraryFilter, string> = {
-  all: 'Your songs',
-  scanned: 'Scanned songs',
-  midi: 'MIDI & XML songs',
-  video: 'Songs from a video'
+  all: 'Your Songs',
+  scanned: 'Scanned',
+  midi: 'Imported',
+  video: 'From a video'
 }
 const FILTER_EMPTY: Record<LibraryFilter, string> = {
   all: '',
   scanned: 'No scanned songs yet.',
-  midi: 'No MIDI or MusicXML songs yet.',
+  midi: 'No imported songs yet.',
   video: 'No songs from a video yet.'
 }
+// The same list of songs for the shell while the real one is not read yet, so the shell does not count again.
+const NO_SONGS: SongSummary[] = []
 // The same five steps as the chips on the scan screens (Pages, Clean up, Lines, Read, Check), so the numbers agree.
 // Clean up is never the furthest step a scan has reached (it is saved as pages), but it still counts in the numbering.
 const SCAN_STEPS: Array<ScanStep | 'clean'> = ['pages', 'clean', 'lines', 'read', 'check']
+// A video import has its own four steps (Video, Keys, Read, Check). Its draft is saved, so it is always at Check.
+const VIDEO_STEP_COUNT = 4
 
 // The icon of a song's source tile. The word for the source is in the details line next to it.
 const TILE_ICON: Record<SongSummary['kind'], IconName> = { sheet: 'scan', midi: 'note', musicxml: 'note', video: 'video' }
@@ -79,6 +83,8 @@ const LEVEL_LABEL: Record<SongLevel, string> = {
 }
 
 const MAKE_NOTE = 'Claude Code makes these from your song. It uses your Claude plan.'
+// The short note that sits next to the Make simpler versions button.
+const PLAN_SHORT = 'Uses your Claude plan'
 // The Read screen's wording for the plan limit. Not signed in says "then try again" here.
 const LIMIT_TEXT = 'Your Claude plan limit has been reached. Wait for it to reset, then try again.'
 const NOT_SIGNED_IN_TEXT =
@@ -163,13 +169,16 @@ function scanWhen(scan: UnfinishedScan): string {
   return `${date}, ${time}`
 }
 
-// The name of an unfinished scan: its title, or "Scan from <date and time>".
+// The name of an unfinished scan: its title, or "Scan from <date and time>" ("Video from ..." for a video).
 function scanName(scan: UnfinishedScan): string {
-  return scan.title ? scan.title : `Scan from ${scanWhen(scan)}`
+  return scan.title ? scan.title : `${scan.video ? 'Video' : 'Scan'} from ${scanWhen(scan)}`
 }
 
 const pagesText = (count: number, video?: boolean): string =>
   video ? 'From a video' : `${count} ${count === 1 ? 'page' : 'pages'}`
+
+// The name of an unfinished import: a scan has five steps, a video four.
+const scanKind = (scan: UnfinishedScan): string => (scan.video ? 'video' : 'scan')
 
 function notesText(count: number): string {
   return `${count} ${count === 1 ? 'note' : 'notes'}`
@@ -397,11 +406,10 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
     }
   }, [])
 
-  const allRows = groupSongs(songs ?? [])
+  const allRows = useMemo(() => groupSongs(songs ?? NO_SONGS), [songs])
   const searching = query.trim() !== ''
-  const rows = searchRows(filterRows(allRows, filter), query)
+  const rows = useMemo(() => searchRows(filterRows(allRows, filter), query), [allRows, filter, query])
   const sampleShown = filter === 'all' && searchRows([{ groupId: SAMPLE_ID, title: sampleJson.title, composer: sampleJson.composer, kind: 'sheet', noteCount: SAMPLE_NOTES, levels: [] }], query).length > 0
-  const anyCanMake = rows.some(canMakeOf)
 
   const selectedLevel = (row: LibraryRow): SongLevel => {
     const chosen = picked[row.groupId]
@@ -436,12 +444,14 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
     const params: string[] = []
     if (last.hands === 'right' || last.hands === 'left' || last.hands === 'both') params.push(`hands=${last.hands}`)
     if (last.mode === 'learn') params.push('mode=learn')
-    const parts = [`${last.tempoPercent}% speed`]
-    if (last.percent !== undefined) parts.push(`${last.percent}% right${last.mode === 'learn' ? ' first time' : ''}`)
+    const learn = last.mode === 'learn'
+    const parts = [learn ? 'Learn' : 'Play along', `${last.tempoPercent}% speed`]
+    // The same two names as the score everywhere: Learn is "right first time", Play along is "notes right".
+    if (last.percent !== undefined) parts.push(learn ? `${last.percent}% right first time` : `${last.percent}% notes right`)
     return {
       title,
       href: params.length > 0 ? `${base}?${params.join('&')}` : base,
-      resume: last.mode === 'learn' ? 'Resume Learn' : 'Practise again',
+      resume: `Carry on with ${title}${learn ? ', Learn' : ''}`,
       details: parts.join(' · ')
     }
   })()
@@ -475,7 +485,7 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
   return (
     <Shell
       active={filter}
-      songs={songs ?? []}
+      songs={songs ?? NO_SONGS}
       stickyToolbar
       title={
         <h1 className={styles.title} id="songs-title" tabIndex={-1} ref={headingRef}>
@@ -504,9 +514,9 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
                   <p className={styles.cardTitle}>{continueCard.title}</p>
                   <p className={styles.cardMeta}>{continueCard.details}</p>
                 </div>
-                <a href={continueCard.href} className={`button ${styles.resume}`} aria-label={`${continueCard.resume}: ${continueCard.title}`}>
+                <a href={continueCard.href} className={`button ${styles.resume}`} aria-label={continueCard.resume}>
                   <Icon name="play" size={14} />
-                  {continueCard.resume}
+                  Carry on
                 </a>
               </section>
             ) : null}
@@ -520,11 +530,12 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
                     const name = scanName(scan)
                     // What a screen reader says for the buttons, so two scans with one name are told apart.
                     const label = `${name}${scan.title ? `, ${scanWhen(scan)}` : ''}, ${pagesText(scan.pageCount, scan.video)}, ${stepText(scan)}`
-                    const step = SCAN_STEPS.indexOf(scan.step) + 1
+                    const stepCount = scan.video ? VIDEO_STEP_COUNT : SCAN_STEPS.length
+                    const step = scan.video ? VIDEO_STEP_COUNT : SCAN_STEPS.indexOf(scan.step) + 1
                     return (
                       <li key={scan.id} className={styles.card}>
                         <div className={styles.cardText}>
-                          <p className={styles.eyebrow}>Unfinished scan · Step {step} of {SCAN_STEPS.length}</p>
+                          <p className={styles.eyebrow}>Unfinished {scanKind(scan)} · Step {step} of {stepCount}</p>
                           <p className={styles.cardTitle}>{name}</p>
                           <p className={styles.cardMeta}>
                             {scan.title ? `${scanWhen(scan)} · ` : ''}
@@ -534,17 +545,17 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
                             className={styles.bar}
                             role="progressbar"
                             aria-valuemin={0}
-                            aria-valuemax={SCAN_STEPS.length}
+                            aria-valuemax={stepCount}
                             aria-valuenow={step}
-                            aria-label={`Scan progress: step ${step} of ${SCAN_STEPS.length}`}
+                            aria-label={`${scan.video ? 'Video' : 'Scan'} progress: step ${step} of ${stepCount}`}
                           >
-                            <div className={styles.barFill} style={{ width: `${(step / SCAN_STEPS.length) * 100}%` }} />
+                            <div className={styles.barFill} style={{ width: `${(step / stepCount) * 100}%` }} />
                           </div>
                         </div>
                         <span className={styles.rowActions}>
                           {confirmingScan === scan.id ? (
                             <>
-                              <span className={styles.rowMeta}>Remove this scan? Its pages and everything read from it are deleted.</span>
+                              <span className={styles.rowMeta}>{scan.video ? 'Remove this video and everything read from it?' : 'Remove this scan, its pages and everything read from it?'}</span>
                               <button type="button" className="button" aria-label={`Yes, remove scan ${label}`} onClick={() => removeScan(scan)}>
                                 Yes, remove
                               </button>
@@ -593,7 +604,6 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
         <section className={styles.panel} aria-labelledby="songs-title">
           <div className={styles.tableHead}>
             <span>Song</span>
-            {anyCanMake ? <span>Simpler versions use your Claude plan</span> : null}
           </div>
           <ul className={styles.list} aria-label="Songs">
             {sampleShown ? (
@@ -616,6 +626,8 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
                   <a href="#/play" className={`button ${styles.softButton}`} aria-label={`Play ${sampleJson.title}`}>
                     Play
                   </a>
+                  {/* Where the other rows have their menu, so every Play button lines up. */}
+                  <span className={styles.menuSlot} data-menu-slot="" aria-hidden="true" />
                 </span>
               </li>
             ) : null}
@@ -665,6 +677,10 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
                           >
                             Make simpler versions
                           </button>
+                          <span className={styles.planNote} aria-hidden="true">
+                            {' · '}
+                            <span>{PLAN_SHORT}</span>
+                          </span>
                           <span id={noteId} className={a11y.visuallyHidden}>
                             {MAKE_NOTE}
                           </span>
@@ -680,7 +696,7 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
                         ) : null}
                         {busyElsewhere && canMake ? (
                           <span id={reasonId} className={styles.rowMeta}>
-                            Another song is being made.
+                            Simpler versions of another song are being made. Wait for them to finish.
                           </span>
                         ) : null}
                         <p
@@ -773,7 +789,24 @@ export default function Library({ filter = 'all' }: { filter?: LibraryFilter }) 
           {listProblem ? <p className={styles.empty}>{listProblem}</p> : null}
           {searching && rows.length === 0 && !sampleShown ? <p className={styles.empty}>No songs match “{query.trim()}”.</p> : null}
           {!searching && filter !== 'all' && songs !== undefined && rows.length === 0 ? (
-            <p className={styles.empty}>{FILTER_EMPTY[filter]}</p>
+            <>
+              <p className={styles.empty}>{FILTER_EMPTY[filter]}</p>
+              <p className={styles.emptyAction}>
+                {filter === 'scanned' ? (
+                  <a href="#/scan" className="button button-secondary">
+                    Scan sheet music
+                  </a>
+                ) : filter === 'video' ? (
+                  <a href="#/video" className="button button-secondary">
+                    Import video
+                  </a>
+                ) : (
+                  <button type="button" className="button button-secondary" aria-disabled={importing} onClick={importFile}>
+                    Import file
+                  </button>
+                )}
+              </p>
+            </>
           ) : null}
           {songs && songs.length === 0 && filter === 'all' && !searching ? (
             <>

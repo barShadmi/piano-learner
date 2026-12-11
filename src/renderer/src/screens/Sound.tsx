@@ -158,7 +158,7 @@ export default function Sound() {
 
   return (
     <main className={`${page.page} ${page.narrow}`}>
-      <ScreenTitle id="sound-title">Sound</ScreenTitle>
+      <ScreenTitle id="sound-title">Sound &amp; Delay</ScreenTitle>
 
       <section className={page.section} aria-labelledby="status-title">
         <h2 className={page.sectionTitle} id="status-title">

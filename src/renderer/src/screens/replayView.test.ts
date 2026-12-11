@@ -123,7 +123,7 @@ describe('runLine', () => {
   const at = new Date(2026, 11, 4, 10, 30).getTime()
   it('says the date, mode, hands, tempo and score in plain words', () => {
     const line = runLine({ at, mode: 'watch', hands: 'both', tempoPercent: 50, score: { pitchPercent: 90, mode: 'watch' } })
-    expect(line).toBe('4 Dec 2026 · Play along · Both hands · Speed 50% · 90% right')
+    expect(line).toBe('4 Dec 2026 · Play along · Both hands · Speed 50% · 90% notes right')
   })
   it('names Learn and a single hand, and says right first time for Learn', () => {
     const line = runLine({ at, mode: 'learn', hands: 'left', tempoPercent: 100, score: { pitchPercent: 75, mode: 'learn' } })

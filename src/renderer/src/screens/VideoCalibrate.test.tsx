@@ -173,7 +173,7 @@ describe('Video calibration: the picture', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10)
     })
-    await setValue(input('Moment in the video'), '500')
+    await setValue(input('Time in the video'), '500')
     await act(async () => {
       await vi.advanceTimersByTimeAsync(400)
     })
@@ -194,12 +194,12 @@ describe('Video calibration: the picture', () => {
     expect(videoSession(ID)?.title).toBe(DEFAULT_VIDEO_TITLE)
   })
 
-  it('has a back link saying Back to the video choice, and a Choose a video again link', async () => {
+  it('has a back link saying Back to video, and a Choose a video again link', async () => {
     forgetVideos()
     probeReply = { ok: false, error: 'gone' }
     await show()
     const links = [...host.querySelectorAll('a[href="#/video"]')].map((a) => a.textContent)
-    expect(links).toEqual(['Back to the video choice', 'Choose a video again'])
+    expect(links).toEqual(['Back to video', 'Choose a video again'])
     expect(text()).not.toContain('Back to Import video')
   })
 
@@ -218,7 +218,7 @@ describe('Video calibration: the picture', () => {
     frameReply = { ok: false, error: 'That time is not valid.' }
     await show()
     expect(status()).toBe('That time is not valid.')
-    expect(button('Read the notes')?.getAttribute('aria-disabled')).toBe('true')
+    expect(button('Next: read the notes')?.getAttribute('aria-disabled')).toBe('true')
   })
 })
 
@@ -440,11 +440,11 @@ describe('Video calibration: the key range', () => {
     expect(text()).not.toContain('lowest key must')
   })
 
-  it('says what is wrong with a name that is not a note, and keeps Read the notes off', async () => {
+  it('says what is wrong with a name that is not a note, and keeps Next: read the notes off', async () => {
     await show()
     await setValue(input('Highest key'), 'Z9')
     expect(text()).toContain('Type the lowest and highest key like A0 and C8')
-    expect(button('Read the notes')?.getAttribute('aria-disabled')).toBe('true')
+    expect(button('Next: read the notes')?.getAttribute('aria-disabled')).toBe('true')
   })
 })
 
@@ -472,10 +472,10 @@ describe('Video calibration: the hand colours', () => {
   })
 })
 
-describe('Video calibration: Read the notes', () => {
+describe('Video calibration: Next: read the notes', () => {
   it('stays off until both colours are picked', async () => {
     await show()
-    await act(async () => button('Read the notes')!.click())
+    await act(async () => button('Next: read the notes')!.click())
     expect(window.location.hash).toBe(`#/video/${ID}`)
     expect(status()).toContain('Pick the colour of a right hand note and a left hand note first')
   })
@@ -490,7 +490,7 @@ describe('Video calibration: Read the notes', () => {
     await clickPicture(200, 100)
     await key(slider('Keyboard left edge'), 'ArrowRight', true)
 
-    await act(async () => button('Read the notes')!.click())
+    await act(async () => button('Next: read the notes')!.click())
     expect(window.location.hash).toBe(`#/video/${ID}/scan`)
     expect(videoSession(ID)?.calibration).toEqual({
       // The picture is half the video size, so the marks are doubled.
@@ -610,7 +610,7 @@ describe('Video calibration: asking for pictures', () => {
     expect(frames).toEqual([20])
     // Three moves of the slider while the first picture is still coming.
     for (const value of ['300', '400', '700']) {
-      await setValue(input('Moment in the video'), value)
+      await setValue(input('Time in the video'), value)
       await act(async () => {
         await vi.advanceTimersByTimeAsync(400)
       })
@@ -644,7 +644,7 @@ describe('Video calibration: coming back from the scan', () => {
     expect(input('Highest key').value).toBe('C7')
     expect(host.querySelector('[data-hand="right"] span[style]')?.getAttribute('style')).toContain('rgb(200, 30, 30)')
     expect(host.querySelector('[data-hand="left"] span[style]')?.getAttribute('style')).toContain('rgb(30, 30, 200)')
-    expect(button('Read the notes')?.getAttribute('aria-disabled')).toBe('false')
+    expect(button('Next: read the notes')?.getAttribute('aria-disabled')).toBe('false')
   })
 })
 
@@ -773,7 +773,7 @@ describe('Video calibration: the help and the words', () => {
       expect(input(label).getAttribute('aria-invalid')).toBe('true')
       expect(input(label).getAttribute('aria-describedby')).toBe(problem.id)
     }
-    await act(async () => button('Read the notes')!.click())
+    await act(async () => button('Next: read the notes')!.click())
     expect(host.textContent!.split('Type the lowest and highest key like A0 and C8').length - 1).toBe(1)
   })
 
@@ -786,7 +786,7 @@ describe('Video calibration: the help and the words', () => {
 
   it('gives the moment as a spoken value', async () => {
     await show()
-    expect(input('Moment in the video').getAttribute('aria-valuetext')).toBe('0:20 of 1:40')
+    expect(input('Time in the video').getAttribute('aria-valuetext')).toBe('0:20 of 1:40')
   })
 })
 

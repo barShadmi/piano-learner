@@ -331,7 +331,7 @@ describe('Review screen', () => {
     expect(text()).toContain('No notes were read yet')
     const link = [...host.querySelectorAll('a')].find((a) => a.getAttribute('href') === `#/scan/${SCAN}/read`)
     expect(link).toBeDefined()
-    expect(button('Save to my songs')).toBeUndefined()
+    expect(button('Save to your songs')).toBeUndefined()
   })
 
   it('selects a note on click and shows its editor; nothing is selected before', async () => {
@@ -559,11 +559,11 @@ describe('Review screen', () => {
     expect(saved).toHaveLength(0)
   })
 
-  it('shows the title and composer as fields, and Save to my songs saves the draft first, then the song, then goes to the library', async () => {
+  it('shows the title and composer as fields, and Save to your songs saves the draft first, then the song, then goes to the library', async () => {
     await show()
     await act(async () => type(field('Title'), 'Canon'))
     await act(async () => type(field('Composer'), 'Pachelbel'))
-    await click('Save to my songs')
+    await click('Save to your songs')
     expect(saved.at(-1)!.song.title).toBe('Canon')
     expect(reviewedCalls).toEqual([{ scanId: SCAN, title: 'Canon', composer: 'Pachelbel' }])
     expect(window.location.hash).toBe('#/')
@@ -572,7 +572,7 @@ describe('Review screen', () => {
   it('keeps Bar on the screen and says why when the song could not be saved', async () => {
     reviewedReply = { ok: false, error: 'The song could not be saved.' }
     await show()
-    await click('Save to my songs')
+    await click('Save to your songs')
     expect(status()).toContain('The song could not be saved.')
     expect(window.location.hash).toBe(`#/scan/${SCAN}/review`)
   })
@@ -580,7 +580,7 @@ describe('Review screen', () => {
   it('does not save the song when the draft could not be saved', async () => {
     saveReply = { ok: false, error: 'The review could not be saved.' }
     await show()
-    await click('Save to my songs')
+    await click('Save to your songs')
     expect(status()).toContain('The review could not be saved.')
     expect(reviewedCalls).toEqual([])
   })
@@ -589,7 +589,7 @@ describe('Review screen', () => {
     await show()
     const back = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Back to reading')
     expect(back?.getAttribute('href')).toBe(`#/scan/${SCAN}/read`)
-    expect(disabled('Save to my songs')).toBe(false)
+    expect(disabled('Save to your songs')).toBe(false)
   })
 
   it('keeps saving when the title is cleared or only spaces: the draft gets the default title, the field keeps what Bar typed', async () => {
@@ -606,7 +606,7 @@ describe('Review screen', () => {
     expect(saved).toHaveLength(2)
     expect(saved[1].song.title).toBe('Scanned sheet')
     await act(async () => type(field('Title'), ''))
-    await click('Save to my songs')
+    await click('Save to your songs')
     expect(reviewedCalls).toHaveLength(1)
     expect(window.location.hash).toBe('#/')
   })
@@ -897,8 +897,8 @@ describe('Review screen', () => {
       expect(chips()).toHaveLength(5)
       await clickChip('D4')
       expect(button('One key up')).toBeDefined()
-      expect(disabled('Save to my songs')).toBe(false)
-      await click('Save to my songs')
+      expect(disabled('Save to your songs')).toBe(false)
+      await click('Save to your songs')
       expect(reviewedCalls).toEqual([{ scanId: SCAN, title: 'My video tune', composer: '' }])
     })
 

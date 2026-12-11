@@ -3,8 +3,8 @@ import { documentTitle, libraryFilterFor, shellNavFor, lessonIdFor, playStartFor
 
 describe('documentTitle', () => {
   it('names the screen and the app for each screen', () => {
-    expect(documentTitle('library')).toBe('Your songs · PianoLearner')
-    expect(documentTitle('sound')).toBe('Sound · PianoLearner')
+    expect(documentTitle('library')).toBe('Your Songs · PianoLearner')
+    expect(documentTitle('sound')).toBe('Sound & Delay · PianoLearner')
     expect(documentTitle('latency')).toBe('Delay test · PianoLearner')
     expect(documentTitle('play')).toBe('Play · PianoLearner')
     expect(documentTitle('scan')).toBe('Scan sheet music · PianoLearner')

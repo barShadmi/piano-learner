@@ -132,7 +132,7 @@ export default function Latency() {
       <ScreenTitle id="latency-title">Delay test</ScreenTitle>
       <ScreenTools>
         <a href="#/sound" className={`button button-secondary ${page.soft}`}>
-          Back to Sound
+          Back to Sound & Delay
         </a>
       </ScreenTools>
 

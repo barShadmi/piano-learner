@@ -27,7 +27,7 @@ type Loaded =
 const BAD_LINK = 'This replay link is not valid.'
 const NO_RUN = 'That run could not be found.'
 const NO_DETAIL = 'This run has no replay. Its notes were too many, or damaged, to save.'
-const NO_SONG = "This song was deleted, so this run can't be replayed."
+const NO_SONG = "This song was deleted, so this run cannot be replayed."
 const LOADING = 'Loading the replay…'
 
 export default function Replay({ runId }: { runId: number | undefined }) {
@@ -225,8 +225,8 @@ function ReplayRun({ run, song, onMoved }: { run: HistoryRunDetail; song: Song; 
           <div role="group" aria-labelledby={speedLabel} className={styles.speeds}>
             {(
               [
-                [100, 'Normal'],
-                [50, 'Half speed']
+                [100, '100% speed'],
+                [50, '50% speed']
               ] as const
             ).map(([value, words]) => (
               <button

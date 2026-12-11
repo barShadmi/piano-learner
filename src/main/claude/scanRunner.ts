@@ -500,7 +500,7 @@ export function createScanRunner(deps: ScanRunnerDeps): ScanRunner {
       envelope.structuredOutput !== undefined && envelope.structuredOutput !== null
         ? envelope.structuredOutput
         : jsonFromText(envelope.result)
-    if (value === undefined) return { kind: 'retry', error: 'Claude Code did not give the reading as JSON.' }
+    if (value === undefined) return { kind: 'retry', error: 'Claude Code gave an answer the app could not read. Try again.' }
     const checked = checkLineReading(value)
     if (checked.ok) return { kind: 'ok', reading: checked.reading }
     return {

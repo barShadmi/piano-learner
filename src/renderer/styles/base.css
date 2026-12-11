@@ -61,6 +61,13 @@ a.button {
   }
 }
 
+/* While the theme switches (see applyTheme), colours change at once instead of fading. */
+[data-theme-changing] *,
+[data-theme-changing] *::before,
+[data-theme-changing] *::after {
+  transition: none !important;
+}
+
 /* Falling notes are drawn on the PixiJS canvas, so they are not affected by this rule.
    CSS motion that is itself the content opts out with data-motion="content". */
 @media (prefers-reduced-motion: reduce) {

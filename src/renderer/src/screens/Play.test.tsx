@@ -753,7 +753,7 @@ describe('Play: the score at the end of a run', () => {
     expect(statPairs().find(([label]) => label === 'Right notes')?.[1]).toMatch(/^0 of \d+$/)
     expect(statPairs()).toContainEqual(['Wrong keys', '1'])
     expect(text()).toContain('On time: none played.')
-    expect(text()).toContain('Best run: none yet (needs 80% right and 60% on time).')
+    expect(text()).toContain('Best run: none yet (needs 80% notes right and 60% on time).')
     expect(text()).not.toContain('New best')
     expect(text()).not.toContain('Finished: hit')
     expect(storedBest('watch')).toBeNull()
@@ -765,7 +765,7 @@ describe('Play: the score at the end of a run', () => {
     await endAfterWrongKey()
     const big = host.querySelector('[data-score-percent]')
     expect(big?.textContent).toBe('0%')
-    expect(text()).toContain('Right notes: 0 of')
+    expect(text()).toContain('Notes right: 0 of')
     expect(text()).toContain('Try one hand first.')
     expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('true')
     expect(buttonNamed('Listen').getAttribute('aria-checked')).toBe('false')
@@ -1077,7 +1077,7 @@ describe('Play: the score at the end of a run', () => {
     await act(async () => falling.props!.onEnd())
     const row = host.querySelector('[data-result-row]')!
     const lines = [...row.querySelectorAll('[data-row-line]')].map((el) => el.textContent)
-    expect(lines[0]).toBe('0% right · 0% on time')
+    expect(lines[0]).toBe('0% notes right · 0% on time')
     expect(row.querySelector('[data-score-percent]')?.textContent).toBe('0%')
     expect(lines).toHaveLength(2)
     expect(lines[1]!.length).toBeLessThanOrEqual(34)
@@ -1090,7 +1090,7 @@ describe('Play: the score at the end of a run', () => {
     await press(100)
     await act(async () => falling.props!.onEnd())
     const figures = (): string[] => [...host.querySelectorAll('[data-result-card] [data-figure]')].map((el) => el.textContent ?? '')
-    expect(figures()).toEqual(['0%right notes', '0%on time'])
+    expect(figures()).toEqual(['0%notes right', '0%on time'])
     await act(async () => root.unmount())
     root = createRoot(host)
     await showPlay()
@@ -1283,7 +1283,7 @@ describe('Play: the score at the end of a run', () => {
     expect(host.querySelector('[data-result-card]')).not.toBeNull()
     await click(buttonNamed(/^Slower/))
     expect(host.querySelector('[data-result-card]')).toBeNull()
-    expect(text()).not.toContain('Right notes: ')
+    expect(text()).not.toContain('Notes right: ')
     expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('false')
   })
 
@@ -1294,9 +1294,9 @@ describe('Play: the score at the end of a run', () => {
     const card = host.querySelector('[data-result-card]')!
     expect(card.querySelector('[data-score-col]')?.getAttribute('aria-hidden')).toBe('true')
     expect(card.querySelector('[data-figure]')?.parentElement?.getAttribute('aria-hidden')).toBe('true')
-    const statuses = [...host.querySelectorAll('[role="status"]')].filter((el) => /Right notes: /.test(el.textContent ?? ''))
+    const statuses = [...host.querySelectorAll('[role="status"]')].filter((el) => /Notes right: /.test(el.textContent ?? ''))
     expect(statuses).toHaveLength(1)
-    expect(statuses[0].textContent).toMatch(/^Song finished\. 0%\. Right notes: 0 of \d+\. Wrong keys: 1\./)
+    expect(statuses[0].textContent).toMatch(/^Song finished\. 0%\. Notes right: 0 of \d+\. Wrong keys: 1\./)
     expect(statuses[0].textContent).toContain('Try one hand first.')
   })
 
@@ -1317,7 +1317,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
-    expect(text()).toContain('Best Play along run: 100% right, 100% on time, at 100% speed.')
+    expect(text()).toContain('Best Play along run: 100% notes right, 100% on time, at 100% speed.')
     expect(text()).not.toContain('New best!')
     expect(storedBest('watch')).toEqual(perfect)
   })
@@ -1332,7 +1332,7 @@ describe('Play: the score at the end of a run', () => {
       falling.props!.onEnd()
     })
     // The run is under 80% right: the stored best stays and is shown, once.
-    expect(text()).toContain('Best Play along run: 80% right, 63% on time, at 100% speed.')
+    expect(text()).toContain('Best Play along run: 80% notes right, 63% on time, at 100% speed.')
     expect(text()).not.toContain('New best')
     expect(storedBest('watch')).toEqual(worse)
   })
@@ -1359,7 +1359,7 @@ describe('Play: the score at the end of a run', () => {
     await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
     // A run under 80% right takes no best slot, in any hands choice.
-    expect(text()).toContain('Best run: none yet (needs 80% right and 60% on time).')
+    expect(text()).toContain('Best run: none yet (needs 80% notes right and 60% on time).')
     expect(storedBest('watch', 'right')).toBeNull()
     expect(storedBest('watch')).toEqual(perfect)
   })
@@ -1369,7 +1369,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
-    expect(text()).toContain('Best run: none yet (needs 80% right and 60% on time).')
+    expect(text()).toContain('Best run: none yet (needs 80% notes right and 60% on time).')
   })
 
   it('a slower run does not replace a faster best, even with more right notes', async () => {
@@ -1378,7 +1378,7 @@ describe('Play: the score at the end of a run', () => {
     await showPlay()
     await click(buttonNamed(/Play along$/))
     await endAfterWrongKey()
-    expect(text()).toContain('Best Play along run: 80% right, 63% on time, at 100% speed.')
+    expect(text()).toContain('Best Play along run: 80% notes right, 63% on time, at 100% speed.')
     expect(text()).not.toContain('New best!')
   })
 
@@ -1571,8 +1571,8 @@ describe('Play: one status message at the end of a run (S5)', () => {
     expect(finished).toHaveLength(1)
     const message = finished[0].textContent ?? ''
     expect(message).toContain('Song finished.')
-    expect(message).toContain('Right notes: 0 of')
-    expect(message).toContain('Best run: none yet (needs 80% right and 60% on time).')
+    expect(message).toContain('Notes right: 0 of')
+    expect(message).toContain('Best run: none yet (needs 80% notes right and 60% on time).')
   })
 })
 
@@ -1871,7 +1871,7 @@ describe('Play: a first open and no piano', () => {
     await click(buttonNamed(/Play along$/))
     await act(async () => falling.props!.onEnd())
     expect(localStorage.getItem(`score:${SONG}:watch:both`)).toBeNull()
-    expect(text()).not.toContain('Right notes: ')
+    expect(text()).not.toContain('Notes right: ')
     expect(text()).not.toContain('New best!')
   })
 })

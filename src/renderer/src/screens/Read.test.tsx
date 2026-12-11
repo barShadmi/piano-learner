@@ -314,7 +314,7 @@ describe('Read screen', () => {
 
   it('has a way back to the lines, and stops listening when the screen closes', async () => {
     await show()
-    const back = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Back to the lines')
+    const back = [...host.querySelectorAll('a')].find((a) => a.textContent === 'Back to lines')
     expect(back?.getAttribute('href')).toBe(`#/scan/${SCAN}/lines`)
     act(() => root.unmount())
     expect(unsubscribed).toBe(1)

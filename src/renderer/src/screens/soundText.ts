@@ -14,12 +14,10 @@ export function statusLine(state: AudioState): string {
     case 'on': {
       const r = state.result
       if (!r) return 'Sound is on.'
+      // The device, the mode and the delay: the rate, format and buffer are on the Sound & Delay screen's settings.
       const parts = [r.deviceName, modeWords(r.backend)]
-      // The rate and format are named together, and only when the engine knows the format.
-      if (r.sampleFormat) parts.push(`${r.sampleRate / 1000} kHz`, r.sampleFormat)
-      parts.push(`${r.bufferFrames} samples`)
-      if (r.outputLatencyMs > 0) parts.push(`about ${r.outputLatencyMs.toFixed(1)} ms`)
-      return `Sound is on. ${parts.join(', ')}.`
+      if (r.outputLatencyMs > 0) parts.push(`about ${r.outputLatencyMs.toFixed(1)} ms delay`)
+      return `Sound is on: ${parts.join(', ')}.`
     }
   }
 }
@@ -46,7 +44,7 @@ export function pianoLine(reply: MidiStatusReply | undefined, help = false): str
   if (!reply.ok) {
     return help
       ? 'The piano could not be checked. Check the USB cable and that the piano is on, then press Reconnect piano.'
-      : "Can't reach the piano. Open Sound."
+      : 'Cannot reach the piano. Open Sound.'
   }
   if (reply.status.connected) return `Piano connected: ${reply.status.portName ?? 'piano'}`
   return help ? 'No piano found.' : 'No piano found. Check USB.'
@@ -123,10 +121,13 @@ export function modeChoices(outputs: readonly OutputDevice[], current: Backend):
 // The hint under the Buffer field, in plain words.
 export const BUFFER_HINT = 'Smaller is faster. If you hear crackles, pick a bigger one.'
 
-// The buffer size with its time, at 48000 Hz (samples divided by 48 gives milliseconds).
+// The buffer sizes in words, with the time at 48000 Hz (samples divided by 48 gives milliseconds). A size with no name keeps its number.
+const BUFFER_NAMES: Record<number, string> = { 64: 'Smallest', 128: 'Small', 256: 'Medium', 512: 'Large' }
+
 export function bufferLabel(frames: number): string {
-  const ms = frames / 48
-  return `${frames} samples, about ${ms.toFixed(1)} ms`
+  const ms = (frames / 48).toFixed(1)
+  const name = BUFFER_NAMES[frames]
+  return name === undefined ? `${frames} samples, about ${ms} ms` : `${name} (about ${ms} ms)`
 }
 
 // The device name in the Output list. A headphone device is marked, so Bar can find his headphones.

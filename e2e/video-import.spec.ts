@@ -418,7 +418,7 @@ test('a demo video is marked, read, reviewed and saved with the real helper', as
     // 8. Give it a name and save: the song is in the library, the unfinished scan is gone, and its Play screen
     // gives the advice for a song read from a video.
     await window.getByLabel('Title').fill('Video demo tune')
-    await window.getByRole('button', { name: 'Save to my songs' }).click()
+    await window.getByRole('button', { name: 'Save to your songs' }).click()
     await expect(window.getByRole('heading', { name: 'Your songs', level: 1 })).toBeVisible({ timeout: 20_000 })
     await expect(window.getByRole('link', { name: 'Play Video demo tune', exact: true })).toBeVisible()
     await expect(window.getByRole('heading', { name: 'Not finished yet' })).toHaveCount(0)

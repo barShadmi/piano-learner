@@ -113,8 +113,8 @@ function wrongKeyMark(timed: readonly TimedNote[], status: ReadonlyMap<string, s
   }
   if (t < 0) return { kind: 'early', words: `You played ${name} before the song started.`, hand: (early ?? same)?.hand ?? split }
   if (sounding) return { kind: 'wrong', words: `You played ${name} again while it was still sounding.`, hand: sounding.hand }
-  if (early) return { kind: 'early', words: `You played ${name} ${secondsWords(real(early.startS - t))} too early.`, hand: early.hand }
-  if (late) return { kind: 'late', words: `You played ${name} ${secondsWords(real(t - late.startS))} too late.`, hand: late.hand, late }
+  if (early) return { kind: 'early', words: `You played ${name} ${secondsWords(real(early.startS - t))} early.`, hand: early.hand }
+  if (late) return { kind: 'late', words: `You played ${name} ${secondsWords(real(t - late.startS))} late.`, hand: late.hand, late }
   let wanted: TimedNote | undefined
   let nearest = NEAR_S
   for (const n of timed) {

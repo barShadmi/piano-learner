@@ -36,6 +36,10 @@ function dayLabel(day: string): string {
   })
 }
 
+// The one name for the main score: Learn waits for the right key, so it counts the notes right the first time;
+// Play along counts the notes right and, separately, the notes on time.
+const bestName = (mode: SetupProgress['mode']): string => (mode === 'learn' ? 'right first time' : 'notes right')
+
 function weekText(week: { days: number; runs: number }): string {
   return `You practised on ${week.days} of the last 7 days: ${week.runs} ${week.runs === 1 ? 'run' : 'runs'}.`
 }
@@ -65,7 +69,7 @@ function Dot({ shape, cx, cy }: { shape: Shape; cx: number; cy: number }) {
 }
 
 // The chart has a short name; the numbers are in the table under it.
-function Chart({ label, days }: { label: string; days: SetupDay[] }) {
+function Chart({ label, days, mode }: { label: string; days: SetupDay[]; mode: SetupProgress['mode'] }) {
   const first = dayNumber(days[0].day)
   const span = dayNumber(days[days.length - 1].day) - first
   const x = (day: string): number => (span === 0 ? (LEFT + WIDTH - RIGHT) / 2 : LEFT + ((dayNumber(day) - first) * (WIDTH - LEFT - RIGHT)) / span)
@@ -82,8 +86,8 @@ function Chart({ label, days }: { label: string; days: SetupDay[] }) {
   const labelled = days.reduce<SetupDay[]>((kept, day) => (kept.length > 0 && x(day.day) - x(kept[kept.length - 1].day) < MIN_LABEL_GAP ? kept : [...kept, day]), [])
   return (
     <>
-      <p className={styles.caption}>Most notes right each day</p>
-      <svg className={styles.chart} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`Most notes right per day: ${label}.`}>
+      <p className={styles.caption}>{`Best ${bestName(mode)} each day`}</p>
+      <svg className={styles.chart} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`Best ${bestName(mode)} per day: ${label}.`}>
         {[0, 50, 100].map((percent) => (
           <g key={percent}>
             <line className={styles.grid} x1={LEFT} x2={WIDTH - RIGHT} y1={y(percent)} y2={y(percent)} />
@@ -124,17 +128,18 @@ function Chart({ label, days }: { label: string; days: SetupDay[] }) {
 }
 
 function Numbers({ label, setup }: { label: string; setup: SetupProgress }) {
+  const [open, setOpen] = useState(false)
   return (
-    <details className={styles.details}>
-      <summary className={styles.summary}>Show the numbers</summary>
+    <details className={styles.details} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className={styles.summary}>{open ? 'Hide the numbers' : 'Show the numbers'}</summary>
       <table className={styles.table} aria-label={`Numbers for ${label}`}>
         <thead>
           <tr>
             <th scope="col">Day</th>
             <th scope="col">Speed</th>
             <th scope="col">Runs</th>
-            <th scope="col">Most notes right</th>
-            {setup.mode === 'learn' ? null : <th scope="col">Most on time</th>}
+            <th scope="col">{`Best ${bestName(setup.mode)}`}</th>
+            {setup.mode === 'learn' ? null : <th scope="col">Best on time</th>}
           </tr>
         </thead>
         <tbody>
@@ -163,8 +168,8 @@ function Setup({ songTitle, setup }: { songTitle: string; setup: SetupProgress }
       </h3>
       <p className={styles.trend}>{setup.trend}</p>
       {setup.mode === 'learn' ? <p className={styles.trend}>Learn has no timing.</p> : null}
-      <p className={styles.best}>{`Most notes right: ${setup.bestPitch}% at ${setup.bestTempo}% speed`}</p>
-      <Chart label={label} days={setup.days} />
+      <p className={styles.best}>{`Best: ${setup.bestPitch}% ${bestName(setup.mode)} at ${setup.bestTempo}% speed`}</p>
+      <Chart label={label} days={setup.days} mode={setup.mode} />
       <Numbers label={label} setup={setup} />
     </section>
   )

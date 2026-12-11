@@ -378,7 +378,7 @@
   padding: var(--space-2) var(--space-3);
   color: var(--text);
   background: var(--surface-sunken);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-2);
 }
 

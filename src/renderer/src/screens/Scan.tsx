@@ -201,7 +201,7 @@ export default function Scan({ scanId: startId }: { scanId?: string }) {
         </a>
         {pages.length > 0 && scanId !== undefined ? (
           <a href={`#/scan/${scanId}/clean`} className="button">
-            Clean up pages
+            Next: clean up pages
           </a>
         ) : null}
       </ScreenTools>

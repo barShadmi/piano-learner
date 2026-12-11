@@ -15,19 +15,19 @@ test('the Sound screen opens from the library, says sound state, and goes back',
     // The heading in the toolbar has the focus. The sidebar comes before the toolbar in reading order, so Shift+Tab goes
     // back through the sidebar button and then to the last sidebar row, Sound & Delay.
     await window.keyboard.press('Shift+Tab')
-    await expect(window.getByRole('button', { name: 'Sidebar' })).toBeFocused()
+    await expect(window.getByRole('button', { name: 'Hide sidebar' })).toBeFocused()
     await window.keyboard.press('Shift+Tab')
     const soundLink = window.getByRole('link', { name: /^Sound & Delay/ })
     await expect(soundLink).toBeFocused()
     await window.keyboard.press('Enter')
 
-    await expect(window.getByRole('heading', { name: 'Sound', level: 1 })).toBeVisible()
+    await expect(window.getByRole('heading', { name: 'Sound & Delay', level: 1 })).toBeVisible()
     // A route change sets the window title and moves focus to the screen's h1.
-    await expect(window.getByRole('heading', { name: 'Sound', level: 1 })).toBeFocused()
-    expect(await window.title()).toBe('Sound · PianoLearner')
+    await expect(window.getByRole('heading', { name: 'Sound & Delay', level: 1 })).toBeFocused()
+    expect(await window.title()).toBe('Sound & Delay · PianoLearner')
     // This container has no sound card, so sound ends up "could not start" (not a crash).
     // On a machine with sound it ends up "on". Either way it leaves "Starting".
-    await expect(window.getByText(/^Sound (could not start|is on)\./)).toBeVisible({
+    await expect(window.getByText(/^Sound (could not start\.|is on[:.])/)).toBeVisible({
       timeout: 20_000
     })
 
@@ -51,9 +51,9 @@ test('the Sound screen opens from the library, says sound state, and goes back',
       await expect(window.getByText('Reason:')).toBeVisible()
     }
 
-    // The way back is the sidebar's All Songs row; the page has no second link to the songs.
+    // The way back is the sidebar's Your Songs row; the page has no second link to the songs.
     await expect(window.getByRole('link', { name: 'Back to your songs' })).toHaveCount(0)
-    await window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^All Songs/ }).click()
+    await window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Your Songs/ }).click()
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
   } finally {
     await app.close()
@@ -98,8 +98,8 @@ test('the Delay test opens from Sound, says there is no piano, and saves a repor
     expect(fs.readFileSync(saved.save.path ?? '', 'utf8')).toContain('PianoLearner delay test')
     expect(fs.existsSync(path.join(userData, 'latency-report.json'))).toBe(true)
 
-    await window.getByRole('link', { name: 'Back to Sound' }).click()
-    await expect(window.getByRole('heading', { name: 'Sound', level: 1 })).toBeVisible()
+    await window.getByRole('link', { name: 'Back to Sound & Delay' }).click()
+    await expect(window.getByRole('heading', { name: 'Sound & Delay', level: 1 })).toBeVisible()
   } finally {
     await app.close()
   }
@@ -149,7 +149,7 @@ test('the sound settings are labelled, save at once, and are kept after a restar
       const window = await first.firstWindow()
       await window.waitForLoadState('domcontentloaded')
       await window.getByRole('link', { name: /^Sound & Delay/ }).click()
-      await expect(window.getByRole('heading', { name: 'Sound', level: 1 })).toBeVisible()
+      await expect(window.getByRole('heading', { name: 'Sound & Delay', level: 1 })).toBeVisible()
 
       for (const label of ['Output', 'Mode', 'Buffer', 'Volume']) {
         await expect(window.getByLabel(label, { exact: true })).toBeVisible()

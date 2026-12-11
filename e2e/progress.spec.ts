@@ -34,7 +34,7 @@ test('the Progress screen opens from the library and shows saved runs as a card,
     await expect(card.getByRole('heading', { level: 2, name: 'Canon in D (opening)' })).toBeVisible()
     // One day only, so there is no trend yet.
     await expect(card).toContainText('Not enough days yet to see a trend.')
-    await expect(card).toContainText('Most notes right: 90% at 100% speed')
+    await expect(card).toContainText('Best: 90% notes right at 100% speed')
     await expect(card.getByRole('heading', { level: 3, name: 'Play along, both hands' })).toBeVisible()
     await expect(card.getByRole('img')).toBeVisible()
 
@@ -47,10 +47,10 @@ test('the Progress screen opens from the library and shows saved runs as a card,
     await expect(cells).toHaveText([/\d/, '100%', '2', '90%', '70%'])
 
     // Hit areas are at least 44 px tall.
-    // The way back to the songs is the sidebar's All Songs row.
-    const back = window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^All Songs/ })
+    // The way back to the songs is the sidebar's Your Songs row.
+    const back = window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Your Songs/ })
     expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    expect((await card.getByText('Show the numbers').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect((await card.getByText('Hide the numbers').boundingBox())!.height).toBeGreaterThanOrEqual(44)
 
     for (const theme of ['light', 'dark'] as const) {
       await window.evaluate((t) => {

@@ -174,7 +174,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
     <main className={`${page.page} ${styles.screen}`}>
       <ScreenTitle id="calibrate-title">Mark the keyboard</ScreenTitle>
       <ScreenTools>
-        <BackLink to="#/video">Back to the video choice</BackLink>
+        <BackLink to="#/video">Back to video</BackLink>
       </ScreenTools>
       <FlowSteps flow="video" current="mark" hideShort />
       {lost ? (
@@ -225,7 +225,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
             />
             <div className={styles.momentRow}>
               <label className={styles.moment} htmlFor="video-moment">
-                Moment in the video
+                Time in the video
               </label>
               <span className={styles.moment}>{momentText}</span>
             </div>
@@ -274,7 +274,7 @@ export default function VideoCalibrate({ videoId }: { videoId: string }) {
             <div className={styles.readRow}>
               <h2 className={styles.panelTitle}>4. Read the notes</h2>
               <button type="button" className="button" aria-disabled={!ready} onClick={readNotes}>
-                Read the notes
+                Next: read the notes
               </button>
             </div>
             {todoText ? <p className={styles.hint}>Still to do: {todoText}.</p> : null}

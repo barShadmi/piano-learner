@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { LESSONS } from '../../shared/lessons'
 import { shownMs } from '../../shared/latency'
 import { readText, writeText } from '../../shared/localSetting'
@@ -8,13 +8,19 @@ import { Icon, type IconName } from './icons'
 import { groupSongs, libraryCounts } from './library/groupSongs'
 import { readDone } from './lessons/progress'
 import type { ShellNav as NavId } from './routes'
-import a11y from './styles/a11y.module.css'
 import styles from './Shell.module.css'
 import { makeSlots, SlotsContext } from './ShellSlots'
 
 // Whether the sidebar is open is remembered, so the next screen opens the same way.
 const SIDEBAR_KEY = 'pianoLearner.sidebar.v1'
 const SIDEBAR_ID = 'shell-sidebar'
+
+// A ref that moves the screen's slot container into place once.
+function attachTo(holder: HTMLElement): (node: HTMLElement | null) => void {
+  return (node) => {
+    if (node && holder.parentNode !== node) node.append(holder)
+  }
+}
 
 function readOpen(): boolean {
   try {
@@ -85,24 +91,26 @@ interface Item {
   icon: IconName
 }
 
-const SECTIONS: { title: string; items: Item[] }[] = [
+const SECTIONS: { id: string; title: string; items: Item[] }[] = [
   {
+    id: 'library',
     title: 'Library',
     items: [
-      { id: 'all', label: 'All Songs', href: '#/', icon: 'songs' },
+      { id: 'all', label: 'Your Songs', href: '#/', icon: 'songs' },
       { id: 'scanned', label: 'Scanned', href: '#/library/scanned', icon: 'scan' },
-      { id: 'midi', label: 'MIDI & XML', href: '#/library/midi', icon: 'note' },
-      { id: 'video', label: 'From Video', href: '#/library/video', icon: 'video' }
+      { id: 'midi', label: 'Imported', href: '#/library/midi', icon: 'note' },
+      { id: 'video', label: 'From a video', href: '#/library/video', icon: 'video' }
     ]
   },
   {
+    id: 'practice',
     title: 'Practice',
     items: [
       { id: 'lessons', label: 'Lessons', href: '#/lessons', icon: 'lessons' },
       { id: 'progress', label: 'Progress', href: '#/progress', icon: 'progress' }
     ]
   },
-  { title: 'Instrument', items: [{ id: 'sound', label: 'Sound & Delay', href: '#/sound', icon: 'sound' }] }
+  { id: 'instrument', title: 'Instrument', items: [{ id: 'sound', label: 'Sound & Delay', href: '#/sound', icon: 'sound' }] }
 ]
 
 interface ShellProps {
@@ -124,18 +132,31 @@ interface ShellProps {
 // The frame of the browsing screens: a sidebar of places, a toolbar, and the screen. Play, Lesson and Replay do not use it.
 export default function Shell({ active, title, toolbar, songs, stickyToolbar, titled, children }: ShellProps) {
   const [open, setOpen] = useState(readOpen)
-  const counts = libraryCounts(groupSongs(useSongs(songs)))
+  const list = useSongs(songs)
+  // Grouped and counted again only when the list itself changes, not on every redraw of the screen.
+  const counts = useMemo(() => libraryCounts(groupSongs(list)), [list])
   const [done] = useState(readDone)
   const sound = useSoundInfo()
   // The containers a screen's ScreenTitle and ScreenTools draw into. Made once, so they exist from the first render.
   const [slots] = useState(() => makeSlots(styles.slotTitle, styles.slotTools))
-  const attach = (holder: HTMLElement) => (node: HTMLElement | null) => {
-    if (node && holder.parentNode !== node) node.append(holder)
-  }
+  // Made once, so React does not drop and set the refs again on every redraw.
+  const [attachTitle] = useState(() => attachTo(slots.title))
+  const [attachTools] = useState(() => attachTo(slots.tools))
 
   const count = (id: NavId): string | undefined => {
     if (id === 'lessons') return `${done.size} / ${LESSONS.length}`
     return id in counts ? String(counts[id as keyof typeof counts]) : undefined
+  }
+
+  // What a screen reader says for a row: the label, then the words behind the number or the dot.
+  const spoken = (item: Item): string => {
+    if (item.id === 'lessons') return `${item.label}, ${done.size} of ${LESSONS.length} done`
+    if (item.id === 'sound') {
+      if (!sound) return item.label
+      return sound.on ? `${item.label}, sound is on${sound.delay ? `, delay ${sound.delay}` : ''}` : `${item.label}, sound is off`
+    }
+    const n = counts[item.id as keyof typeof counts]
+    return n === undefined ? item.label : `${item.label}, ${n} ${n === 1 ? 'song' : 'songs'}`
   }
 
   const toggle = (): void => {
@@ -150,15 +171,18 @@ export default function Shell({ active, title, toolbar, songs, stickyToolbar, ti
           <p className={styles.brand}>PianoLearner</p>
           <nav aria-label="Main">
             {SECTIONS.map((section) => (
-              <section key={section.title} className={styles.section}>
-                <h2 className={styles.sectionTitle}>{section.title}</h2>
-                <ul className={styles.items}>
+              <div key={section.id} className={styles.section}>
+                <p className={styles.sectionTitle} id={`shell-section-${section.id}`}>
+                  {section.title}
+                </p>
+                <ul className={styles.items} aria-labelledby={`shell-section-${section.id}`}>
                   {section.items.map((item) => (
                     <li key={item.id}>
                       <a
                         href={item.href}
                         className={styles.item}
                         aria-current={active === item.id ? 'page' : undefined}
+                        aria-label={spoken(item)}
                       >
                         <Icon name={item.icon} />
                         <span className={styles.label}>{item.label}</span>
@@ -170,15 +194,14 @@ export default function Shell({ active, title, toolbar, songs, stickyToolbar, ti
                         {item.id === 'sound' && sound ? (
                           <span className={styles.sound}>
                             <span className={`${styles.dot} ${sound.on ? styles.dotOn : styles.dotOff}`} data-dot={sound.on ? 'on' : 'off'} aria-hidden="true" />
-                            <span className={a11y.visuallyHidden}>{sound.on ? 'Sound is on' : 'Sound is off'}</span>
-                            {sound.delay ? <span className={styles.count}>{sound.delay}</span> : null}
+                            <span className={styles.count}>{sound.on ? sound.delay : 'Off'}</span>
                           </span>
                         ) : null}
                       </a>
                     </li>
                   ))}
                 </ul>
-              </section>
+              </div>
             ))}
           </nav>
         </aside>
@@ -188,17 +211,16 @@ export default function Shell({ active, title, toolbar, songs, stickyToolbar, ti
           <button
             type="button"
             className={styles.toggle}
-            aria-label="Sidebar"
-            aria-expanded={open}
+            aria-label={open ? 'Hide sidebar' : 'Show sidebar'}
             aria-controls={open ? SIDEBAR_ID : undefined}
             onClick={toggle}
           >
             <Icon name="sidebar" size={20} />
           </button>
-          <div className={styles.title} ref={attach(slots.title)}>
+          <div className={styles.title} ref={attachTitle}>
             {title}
           </div>
-          <div className={styles.tools} ref={attach(slots.tools)}>
+          <div className={styles.tools} ref={attachTools}>
             {toolbar}
           </div>
         </header>

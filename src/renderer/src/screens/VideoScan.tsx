@@ -159,7 +159,7 @@ export default function VideoScan({ videoId }: { videoId: string }) {
           ) : null}
           {saved ? (
             <a href={`#/scan/${saved.scanId}/review`} className="button">
-              Check the notes
+              Next: check the notes
             </a>
           ) : null}
           {!running && calibration && !saved && !saveFailed ? (
@@ -168,11 +168,11 @@ export default function VideoScan({ videoId }: { videoId: string }) {
             </button>
           ) : null}
           {!running && calibration ? (
-            <BackLink to={`#/video/${videoId}`}>Back to the keyboard marks</BackLink>
+            <BackLink to={`#/video/${videoId}`}>Back to keys</BackLink>
           ) : null}
           {!running && !calibration ? (
             <a href={`#/video/${videoId}`} className="button">
-              Back to the keyboard marks
+              Back to keys
             </a>
           ) : null}
           {saveFailed ? <BackLink to="#/">Back to your songs</BackLink> : null}

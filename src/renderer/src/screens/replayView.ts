@@ -97,7 +97,7 @@ export function runLine(run: { at: number; mode: string; hands: string; tempoPer
     `Speed ${run.tempoPercent}%`
   ]
   const percent = (run.score as { pitchPercent?: unknown } | null)?.pitchPercent
-  if (typeof percent === 'number' && Number.isFinite(percent)) parts.push(`${percent}% right${learn ? ' first time' : ''}`)
+  if (typeof percent === 'number' && Number.isFinite(percent)) parts.push(`${percent}% ${learn ? 'right first time' : 'notes right'}`)
   return parts.join(' · ')
 }
 

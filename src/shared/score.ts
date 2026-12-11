@@ -120,7 +120,7 @@ export interface ScoreParts {
   percent: string
   /** What the big percent measures when it needs saying (Learn: first-try accuracy); empty for Play along. */
   label: string
-  /** The big figures with a short caption under each: Play along has right notes and on time, Learn has one. */
+  /** The big figures with a short caption under each: Play along has notes right and on time, Learn has one. */
   figures: ReadonlyArray<{ value: string; caption: string }>
   counts: string
   timing: string
@@ -142,27 +142,27 @@ export function scoreParts(score: RunScore): ScoreParts {
       score.mode === 'learn'
         ? [{ value: percent, caption: 'right first time' }]
         : [
-            { value: percent, caption: 'right notes' },
+            { value: percent, caption: 'notes right' },
             { value: `${score.timingPercent ?? 0}%`, caption: 'on time' }
           ],
     // Learn counts the first-press figure the percent comes from; Play along counts the right notes.
     counts:
       score.mode === 'learn'
         ? `Right first time: ${firstTryOf(score)} of ${score.total}. Wrong keys: ${score.wrong}.`
-        : `Right notes: ${score.hit} of ${score.total}. Wrong keys: ${score.wrong}.`,
+        : `Notes right: ${score.hit} of ${score.total}. Wrong keys: ${score.wrong}.`,
     timing
   }
 }
 
 /**
  * The first line of the narrow result row, in pieces: a star for a new best, the percent and the words. Play along and
- * Learn have the same shape: "★ 90% right · 70% on time", "★ 90% right first time · 2 wrong". Short enough for one line.
+ * Learn have the same shape: "★ 90% notes right · 70% on time", "★ 90% right first time · 2 wrong". Short enough for one line.
  */
 export function rowLine(score: RunScore, isNew: boolean): { star: string; percent: string; text: string } {
   const star = isNew ? '★ ' : ''
   // The wrong keys are named only when there were some: a clean run needs no count, and the line stays short on a wide font.
   if (score.mode === 'learn') return { star, percent: `${score.pitchPercent}%`, text: ` right first time${score.wrong > 0 ? ` · ${score.wrong} wrong ${score.wrong === 1 ? 'key' : 'keys'}` : ''}` }
-  return { star, percent: `${score.pitchPercent}%`, text: ` right · ${score.timingPercent ?? 0}% on time` }
+  return { star, percent: `${score.pitchPercent}%`, text: ` notes right · ${score.timingPercent ?? 0}% on time` }
 }
 
 const CLEAN = 'Clean run.'
@@ -315,7 +315,7 @@ export function finishAnnouncement(result: RunResult): string {
   const parts = scoreParts(score)
   const step = nextStep(result)
   const next = step.text
-  // Learn ties the percent to the counts it comes from; Play along keeps "Right notes: X of Y".
+  // Learn ties the percent to the counts it comes from; Play along keeps "Notes right: X of Y".
   const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
   const head =
     score.mode === 'learn'
@@ -430,7 +430,7 @@ export function saveBest(storage: SettingStorage, songId: string, score: RunScor
 
 /** The line that shows a best run. isNew says it beat the old best. */
 export function bestText(best: RunScore | undefined, isNew: boolean, hands: HandChoice, mode: ScoreMode): string {
-  const right = mode === 'learn' ? 'right first time' : 'right'
+  const right = mode === 'learn' ? 'right first time' : 'notes right'
   if (best === undefined) return `Best run: none yet (needs 80% ${right}${mode === 'learn' ? '' : ' and 60% on time'}).`
   const timing = best.mode === 'watch' ? `, ${best.timingPercent ?? 0}% on time` : ''
   const body = `${best.pitchPercent}% ${right}${timing}, at ${best.tempoPercent}% speed.`

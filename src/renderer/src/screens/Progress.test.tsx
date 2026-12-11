@@ -144,10 +144,10 @@ describe('Progress screen', () => {
     expect(section.querySelector('h3')?.textContent).toBe('Play along, both hands')
     expect(section.getAttribute('aria-labelledby')).toBe(section.querySelector('h3')?.id)
     expect(section.textContent).toContain('Up 70 points at 100% speed since your first days.')
-    expect(section.textContent).toContain('Most notes right: 80% at 100% speed')
+    expect(section.textContent).toContain('Best: 80% notes right at 100% speed')
     const svg = section.querySelector('svg') as SVGElement
     expect(svg.getAttribute('role')).toBe('img')
-    expect(svg.getAttribute('aria-label')).toBe('Most notes right per day: Canon, Play along, both hands.')
+    expect(svg.getAttribute('aria-label')).toBe('Best notes right per day: Canon, Play along, both hands.')
     expect(svg.querySelectorAll('circle')).toHaveLength(3)
     const labels = [...svg.querySelectorAll('text')].map((t) => t.textContent)
     expect(labels).toEqual(expect.arrayContaining(['0%', '50%', '100%']))
@@ -167,7 +167,7 @@ describe('Progress screen', () => {
     expect(titles).toEqual(expect.arrayContaining(['Play along, both hands', 'Learn, both hands', 'Play along, right hand']))
     expect(host.querySelectorAll('li section svg')).toHaveLength(3)
     const learn = [...host.querySelectorAll('li section')].find((s) => s.querySelector('h3')?.textContent === 'Learn, both hands')!
-    expect(learn.textContent).toContain('Most notes right: 100% at 100% speed')
+    expect(learn.textContent).toContain('Best: 100% right first time at 100% speed')
     expect(learn.textContent).not.toContain('Play along')
   })
 
@@ -183,6 +183,28 @@ describe('Progress screen', () => {
     expect(text()).not.toContain('Down')
   })
 
+  it('names the Learn score right first time everywhere, and the Play along score notes right', async () => {
+    rows = [row(1, 70, undefined, { mode: 'learn' }), row(0, 80, undefined, { mode: 'learn' })]
+    await show()
+    const section = host.querySelector('li section') as HTMLElement
+    expect(section.textContent).toContain('Best right first time each day')
+    expect(section.querySelector('svg')?.getAttribute('aria-label')).toContain('Best right first time per day')
+    expect(section.textContent).not.toContain('notes right')
+  })
+
+  it('says Hide the numbers while the numbers are open', async () => {
+    rows = [row(1, 70, 60), row(0, 80, 70)]
+    await show()
+    const details = host.querySelector('li section details') as HTMLDetailsElement
+    const summary = details.querySelector('summary') as HTMLElement
+    expect(summary.textContent).toBe('Show the numbers')
+    await act(async () => {
+      details.open = true
+      details.dispatchEvent(new Event('toggle'))
+    })
+    expect(summary.textContent).toBe('Hide the numbers')
+  })
+
   it('has the numbers in a real table inside a details that starts closed, with the speed of each day', async () => {
     rows = [row(2, 68, undefined, { runs: 1, tempoOfBest: 60 }), row(0, 80, 90, { runs: 2 }), row(1, 100, undefined, { mode: 'learn' })]
     await show()
@@ -193,14 +215,14 @@ describe('Progress screen', () => {
     expect(details.querySelector('summary')?.textContent).toBe('Show the numbers')
     expect(details.querySelector('table')?.getAttribute('aria-label')).toBe('Numbers for Canon, Play along, both hands')
     const heads = [...details.querySelectorAll('thead th')].map((th) => th.textContent)
-    expect(heads).toEqual(['Day', 'Speed', 'Runs', 'Most notes right', 'Most on time'])
+    expect(heads).toEqual(['Day', 'Speed', 'Runs', 'Best notes right', 'Best on time'])
     const cells = [...details.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent))
     expect(cells).toEqual([
       ['60%', '1', '68%', 'Not measured'],
       ['100%', '2', '80%', '90%']
     ])
     const learnHeads = [...sections.find((s) => s.querySelector('h3')?.textContent === 'Learn, both hands')!.querySelectorAll('thead th')].map((th) => th.textContent)
-    expect(learnHeads).toEqual(['Day', 'Speed', 'Runs', 'Most notes right'])
+    expect(learnHeads).toEqual(['Day', 'Speed', 'Runs', 'Best right first time'])
     const learn = sections.find((s) => s.querySelector('h3')?.textContent === 'Learn, both hands')!
     expect([...learn.querySelectorAll('tbody td')].map((td) => td.textContent)).toEqual(['100%', '1', '100%'])
   })
@@ -221,7 +243,7 @@ describe('Progress screen', () => {
     rows = [row(1, 70, 60), row(0, 80, 70)]
     await show()
     const section = host.querySelector('li section') as HTMLElement
-    const caption = [...section.querySelectorAll('p')].find((p) => p.textContent === 'Most notes right each day')!
+    const caption = [...section.querySelectorAll('p')].find((p) => p.textContent === 'Best notes right each day')!
     expect(caption).toBeDefined()
     expect(caption.closest('svg')).toBeNull()
     const svg = section.querySelector('svg')!

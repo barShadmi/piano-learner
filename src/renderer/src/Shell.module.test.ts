@@ -17,6 +17,14 @@ describe('Shell.module.css', () => {
     expect(rule('.item')).toMatch(/min-height:\s*44px/)
     expect(rule(".item[aria-current='page']")).toMatch(/background:\s*var\(--pill\)/)
   })
+  it('gives the current row a bar that does not depend on colour, and lets long labels wrap', () => {
+    expect(rule(".item[aria-current='page']::before")).toMatch(/background:\s*var\(--text\)/)
+    expect(rule('.label')).not.toMatch(/nowrap|ellipsis/)
+  })
+  it('lets the toolbar wrap in a narrow or zoomed window', () => {
+    expect(rule('.toolbar')).toMatch(/flex-wrap:\s*wrap/)
+    expect(rule('.tools')).toMatch(/flex-wrap:\s*wrap/)
+  })
   it('makes the sidebar button a 44 px hit area', () => {
     expect(rule('.toggle')).toMatch(/width:\s*44px/)
     expect(rule('.toggle')).toMatch(/height:\s*44px/)

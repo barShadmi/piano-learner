@@ -362,7 +362,7 @@ test('unfinished scans are listed, carried on, kept or removed, and a saved song
       const pagesItem = items.filter({ hasText: 'Next: find the lines' })
       await removeScan(pagesItem)
       await expect(
-        window.getByText('Remove this scan? Its pages and everything read from it are deleted.')
+        window.getByText('Remove this scan, its pages and everything read from it?')
       ).toBeVisible()
       await pagesItem.getByRole('button', { name: /^Keep scan / }).click()
       await expect(items).toHaveCount(2)

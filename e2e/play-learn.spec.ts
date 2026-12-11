@@ -1330,7 +1330,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
     expect(steps[0]).toMatch(/^Waiting for you: D3 \(/)
     await expect(window.locator('[data-match-line]').filter({ hasText: /^Round 2 · / })).toBeVisible({ timeout: 10_000 })
     await expect(waitLine).toHaveText(/^Waiting for you: D3 \(/, { timeout: 10_000 })
-    await expect(window.getByText(/Song finished|Right notes: /)).toHaveCount(0)
+    await expect(window.getByText(/Song finished|Notes right: /)).toHaveCount(0)
 
     // Round 2 really holds in the section: pressing D3 moves on to the section's second note (from the sample, not
     // a guess), so the clock went back to the section start and Learn waits there again.

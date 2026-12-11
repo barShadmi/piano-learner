@@ -7,7 +7,7 @@ test('the app opens to the Your songs screen', async () => {
     const window = await app.firstWindow()
     await window.waitForLoadState('domcontentloaded')
 
-    expect(await window.title()).toBe('Your songs · PianoLearner')
+    expect(await window.title()).toBe('Your Songs · PianoLearner')
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
   } finally {
     await app.close()
@@ -47,23 +47,21 @@ test('the sidebar lists the places, marks the current one, and the toolbar butto
 
     const nav = window.getByRole('navigation', { name: 'Main' })
     await expect(nav.getByRole('link')).toHaveCount(7)
-    await expect(nav.getByRole('link', { name: /^All Songs/ })).toHaveAttribute('aria-current', 'page')
+    await expect(nav.getByRole('link', { name: /^Your Songs/ })).toHaveAttribute('aria-current', 'page')
     for (const link of await nav.getByRole('link').all()) {
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
     }
 
-    const toggle = window.getByRole('button', { name: 'Sidebar' })
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await window.getByRole('button', { name: 'Hide sidebar' }).click()
+    await expect(window.getByRole('button', { name: 'Show sidebar' })).toBeVisible()
     await expect(nav).toHaveCount(0)
     // A folded sidebar stays folded on the next screen.
     await window.evaluate(() => {
       location.hash = '#/lessons'
     })
     await expect(window.getByRole('heading', { name: 'Beginner lessons', level: 1 })).toBeVisible()
-    await expect(window.getByRole('button', { name: 'Sidebar' })).toHaveAttribute('aria-expanded', 'false')
-    await window.getByRole('button', { name: 'Sidebar' }).click()
+    await expect(window.getByRole('button', { name: 'Show sidebar' })).toBeVisible()
+    await window.getByRole('button', { name: 'Show sidebar' }).click()
     await window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Progress/ }).click()
     await expect(window.getByRole('heading', { name: 'Your progress', level: 1 })).toBeFocused()
     await expect(window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Progress/ })).toHaveAttribute('aria-current', 'page')

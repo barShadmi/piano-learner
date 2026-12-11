@@ -456,7 +456,7 @@ export default function Review({ scanId }: { scanId: string }) {
             />
           </label>
           <button type="button" className="button" aria-disabled={saving} onClick={() => void save()}>
-            Save to my songs
+            Save to your songs
           </button>
         </div>
       </section>

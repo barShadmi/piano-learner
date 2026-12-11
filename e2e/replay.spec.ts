@@ -37,7 +37,7 @@ test('a saved run opens as two lanes, a list of mistakes and a slider', async ()
     await expect(window.getByRole('heading', { name: 'The song', level: 2 })).toBeVisible()
     await expect(window.getByRole('heading', { name: 'What you played', level: 2 })).toBeVisible()
     await expect(window.locator('canvas')).toHaveCount(2)
-    await expect(window.getByText('Play along · Both hands · Speed 100% · 90% right')).toBeVisible()
+    await expect(window.getByText('Play along · Both hands · Speed 100% · 90% notes right')).toBeVisible()
 
     // The lanes are really drawn: both canvases hold more than one colour, and the played lane has a wrong-key colour on it.
     await window.getByRole('slider', { name: 'Replay time' }).focus()
@@ -62,8 +62,8 @@ test('a saved run opens as two lanes, a list of mistakes and a slider', async ()
     await expect(window.getByRole('region', { name: /^The song: / })).toBeVisible()
     // The speed has a visible label and two buttons; the chosen one is pressed.
     await expect(window.getByText('Replay speed', { exact: true })).toBeVisible()
-    await expect(window.getByRole('button', { name: 'Normal', exact: true })).toHaveAttribute('aria-pressed', 'true')
-    await expect(window.getByRole('button', { name: 'Half speed', exact: true })).toHaveAttribute('aria-pressed', 'false')
+    await expect(window.getByRole('button', { name: '100% speed', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(window.getByRole('button', { name: '50% speed', exact: true })).toHaveAttribute('aria-pressed', 'false')
 
     // The list says each mistake in plain words.
     const list = window.locator('[data-mark-list]')
