@@ -55,6 +55,9 @@ export type AudioState = {
   pianoError?: string
   // Set when the saved sound output was not found and the default output is used. Plain English.
   settingsNote?: string
+  // True while the output is let go on purpose because the app window is in the background
+  // (only for the modes that take the whole device). It opens again when the window is in front.
+  pausedInBackground?: boolean
 }
 
 export type ListOutputsReply = { ok: true; outputs: OutputDevice[] } | { ok: false; error: string }

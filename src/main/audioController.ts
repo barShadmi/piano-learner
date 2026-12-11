@@ -129,9 +129,18 @@ export function createAudioController(
   // then says sound is starting, not off.
   let launching = false
 
+  // True while the app window is not in front (blurred, minimised or hidden).
+  let background = false
+  // True while the output is let go on purpose because of that. The settings pass does not open
+  // an output that takes a whole device while the window is in the background.
+  let suspended = false
+  // The start settings the output had when it was let go, for a resume with no saved settings.
+  let resumeConfig: StartConfig | undefined
+
   const view = (): AudioState => {
     const shown = launching && current.phase === 'off' ? { phase: 'starting' as const } : current
-    const base = settingsNote ? { ...shown, settingsNote } : shown
+    const withNote = settingsNote ? { ...shown, settingsNote } : shown
+    const base = suspended && current.phase === 'off' ? { ...withNote, pausedInBackground: true } : withNote
     return pianoError ? { ...base, piano, pianoError } : { ...base, piano }
   }
 
@@ -158,6 +167,17 @@ export function createAudioController(
   // Opens the sound output through the one start path. Clears the delays before and after.
   // A call while a start is opening returns that start's answer; the settings pass runs again after it.
   const start = (config: StartConfig): Promise<AudioState> => {
+    // Only when nothing runs, or the running output is a whole-device one too: an explicit start that
+    // would replace a shared output opens normally.
+    const runningWhole = current.phase !== 'on' || takesWholeDevice(current.result?.backend)
+    if (background && takesWholeDevice(config.backend) && current.phase !== 'starting' && runningWhole) {
+      // In the background an output that takes the whole device stays closed; it opens when the window is back.
+      if (current.phase === 'on') releaseOutput()
+      else current = { phase: 'off' }
+      resumeConfig = config
+      suspended = true
+      return Promise.resolve(view())
+    }
     if (current.phase === 'starting') return Promise.resolve(view())
     if (!engine) {
       current = { phase: 'failed', error: missing }
@@ -215,7 +235,13 @@ export function createAudioController(
       settingsNote = note
       const force = forceRestart
       forceRestart = false
-      if (force || current.phase !== 'on' || !sameStart(runningConfig, config)) {
+      if (background && takesWholeDevice(config.backend)) {
+        // The window is in the background: keep the device free for other apps. It opens when the window is back.
+        if (current.phase === 'on') releaseOutput()
+        else current = { phase: 'off' }
+        suspended = true
+      } else if (force || current.phase !== 'on' || !sameStart(runningConfig, config)) {
+        suspended = false
         await start(config)
       }
       if (target === wanted && !forceRestart) break
@@ -326,6 +352,69 @@ export function createAudioController(
 
   const songMissing = 'The song player of the sound engine is not available.'
 
+  // Closes the sound output only. The piano (MIDI) watcher is a separate part of the engine and keeps running.
+  const releaseOutput = (): void => {
+    if (!engine) return
+    stopSong()
+    try {
+      engine.stop()
+    } catch (error) {
+      console.error('Sound did not stop cleanly:', error)
+    }
+    current = { phase: 'off' }
+    runningConfig = undefined
+  }
+
+  const songPlaying = (): boolean => {
+    if (!engine || typeof engine.songPosition !== 'function') return false
+    try {
+      return engine.songPosition() !== null
+    } catch {
+      return false
+    }
+  }
+
+  const settled = async (): Promise<void> => {
+    for (;;) {
+      const busy = applying ?? pendingStart
+      if (!busy) return
+      await busy.catch(() => undefined)
+    }
+  }
+
+  // The window left the front: let go of an output that takes the whole device, so other apps can use it.
+  const suspendOutput = async (): Promise<void> => {
+    await settled()
+    if (!background || current.phase !== 'on' || !takesWholeDevice(current.result?.backend)) return
+    // A song that plays is the thing in use: keep the output. It is let go on the next blur with no song.
+    if (songPlaying()) return
+    resumeConfig = runningConfig
+    releaseOutput()
+    suspended = true
+  }
+
+  // The window is back in front: open the output again with the saved settings, through the normal settings path.
+  const resumeOutput = async (): Promise<void> => {
+    await settled()
+    if (!suspended || background) return
+    suspended = false
+    const before = resumeConfig
+    // The same output again is the same session to Bar, so his delay numbers stay (checked once it settles).
+    keepDelays = true
+    try {
+      if (wanted) {
+        forceRestart = true
+        await applySettings(wanted)
+      } else if (resumeConfig) {
+        await start(resumeConfig)
+      }
+    } finally {
+      keepDelays = false
+    }
+    // Settings changed during the wait: the old numbers belong to another output, so forget them.
+    if (before === undefined || !sameStart(before, runningConfig ?? {})) forgetDelays()
+  }
+
   // Stops the song and releases its notes. Never throws; nothing playing is not an error.
   const stopSong = (): SongReply => {
     if (!engine || typeof engine.stopSong !== 'function') return { ok: true }
@@ -397,16 +486,18 @@ export function createAudioController(
     setVolume,
     setPianoSpeakers,
 
+    // Tells the controller whether the app window is in the background. In the modes that take the
+    // whole device the output is let go while it is, and opened again when the window is back.
+    async setBackground(on: boolean): Promise<void> {
+      background = on
+      if (!engine) return
+      await (on ? suspendOutput() : resumeOutput())
+    },
+
     stop(): void {
       if (!engine) return
-      stopSong()
-      try {
-        engine.stop()
-      } catch (error) {
-        console.error('Sound did not stop cleanly:', error)
-      }
-      current = { phase: 'off' }
-      runningConfig = undefined
+      releaseOutput()
+      suspended = false
     },
 
     testTone(args: ToneArgs): TestToneReply {
@@ -534,6 +625,11 @@ export function createAudioController(
       return { ok: true, text: reportText(result.summary, now), json: reportJson(result.summary, now) }
     }
   }
+}
+
+// Exclusive and ASIO outputs take the whole sound device, so no other app can use it meanwhile.
+function takesWholeDevice(backend: string | undefined): boolean {
+  return backend === 'wasapi-exclusive' || backend === 'asio'
 }
 
 // Two start configs are the same sound when output, mode and buffer match.

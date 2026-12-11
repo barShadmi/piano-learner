@@ -162,6 +162,16 @@ function createWindow(): void {
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null
   })
+  // Exclusive and ASIO outputs take the whole device, so let go of it while this window is not in front
+  // (other apps, like a browser, can then use the headphones) and open it again when it is back.
+  const syncBackground = (): void => {
+    if (win.isDestroyed()) return
+    const away = !win.isFocused() || win.isMinimized() || !win.isVisible()
+    void audio.setBackground(away)
+  }
+  for (const name of ['blur', 'minimize', 'hide', 'focus', 'restore', 'show'] as const) {
+    win.on(name as 'blur', syncBackground)
+  }
   // Windows shutdown or log off skips before-quit, so give the piano its speakers back here too.
   win.on('session-end', () => {
     stopReading()
