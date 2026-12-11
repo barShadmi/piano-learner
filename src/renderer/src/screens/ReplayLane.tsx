@@ -2,7 +2,7 @@
 // from the numbers it is given. It makes no sound. The colours are the tokens, read from the page once and again when the
 // theme changes. The canvas is a picture (hidden from screen readers); the list of mistakes under the lanes says the same in words.
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
-import { MARK_WORDS, type LaneNote, type Mark } from '../../../shared/replay'
+import { MARK_GLYPH, MARK_WORDS, type LaneNote, type Mark } from '../../../shared/replay'
 import { isBlack } from '../../../shared/pianoKeys'
 import { keyboardLayout, type KeyLayout } from '../keyboard/layout'
 import { DIGIT_STRIPE_PX, fitSpan, noteBox, noteColumn, noteLabel, overlaps, placeChip, syncScroll, whiteKeyCount, windowOf, type Box } from './replayView'
@@ -378,6 +378,17 @@ function drawLane(el: HTMLCanvasElement, pic: Picture, nowS: number, theme: Them
         taken.push(box)
         break
       }
+    }
+    if (m.kind === 'again') {
+      // The round arrow of the legend, in the strong colour, just right of the key's column (else left of it, else on it): seen without its word.
+      const size = Math.max(arrow * 2, theme.textPx)
+      const roomRight = col.x + col.width + STEP_1 + size <= w
+      const gx = roomRight ? col.x + col.width + STEP_1 : Math.max(0, col.x - STEP_1 - size)
+      ctx.fillStyle = theme.wrong
+      ctx.font = theme.boldFont
+      const gy = Math.max(size / 2, base - size / 2)
+      ctx.fillText(MARK_GLYPH.again, gx, gy)
+      taken.push({ x: gx, y: gy - size / 2, w: size, h: size })
     }
     const word = MARK_WORDS[m.kind]
     const chip = { w: measure(word) + STEP_2 * 2, h: chipH }

@@ -94,8 +94,19 @@ const statuses = (): Element[] => [...host.querySelectorAll('[role="status"]')]
 describe('Progress screen', () => {
   it('asks the database for the counts with this computer\'s time zone offset, not for a capped list of runs', async () => {
     await show()
-    expect(progressCalls).toEqual([[new Date().getTimezoneOffset()]])
+    expect(progressCalls).toEqual([[new Date().getTimezoneOffset(), Intl.DateTimeFormat().resolvedOptions().timeZone]])
     expect(listRunsCalls).toBe(0)
+  })
+
+  it('offers "Replay your last run" on a setup that has a saved run, going to that run\'s replay, named with the song', async () => {
+    rows = [row(1, 70, 60, { lastRunId: 4 }), row(0, 80, 90, { lastRunId: 9 }), row(0, 50, undefined, { hands: 'right' })]
+    await show()
+    const links = [...host.querySelectorAll('a')].filter((a) => a.textContent === 'Replay your last run')
+    // Only the setup with a run to replay has the link.
+    expect(links).toHaveLength(1)
+    expect(links[0].getAttribute('href')).toBe('#/replay/9?from=progress')
+    expect(links[0].getAttribute('aria-label')).toBe('Replay your last run: Canon, Play along, both hands')
+    expect(links[0].closest('section')?.querySelector('h3')?.textContent).toContain('Play along, both hands')
   })
 
   it('has exactly one status line in the page from the first render, while loading and after', async () => {

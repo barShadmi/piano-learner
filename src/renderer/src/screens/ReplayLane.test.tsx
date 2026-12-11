@@ -4,6 +4,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MARK_GLYPH } from '../../../shared/replay'
 import ReplayLane, { type ReplayTime } from './ReplayLane'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -63,6 +64,22 @@ describe('ReplayLane drawing', () => {
     Object.defineProperty(Element.prototype, 'clientWidth', original.w)
     Object.defineProperty(Element.prototype, 'clientHeight', original.h)
     vi.restoreAllMocks()
+  })
+
+  it('draws the round arrow of the legend for a note played again, even when its word has no room', async () => {
+    const drawn: string[] = []
+    const recording = new Proxy({}, {
+      get: (_t, key) => (key === 'measureText' ? () => ({ width: 10 }) : key === 'fillText' ? (text: string) => drawn.push(text) : () => undefined),
+      set: () => true
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => recording) as unknown as HTMLCanvasElement['getContext'])
+    const time = { current: { nowS: 0.5, listeners: new Set(), scrollers: new Set() } as ReplayTime }
+    const marks = [{ kind: 'again' as const, atS: 0.5, pitch: 62, words: 'You played D4 again.' }]
+    await act(async () => {
+      root.render(<ReplayLane kind="played" notes={[]} marks={marks} span={{ low: 60, high: 71 }} time={time} label="What you played" />)
+    })
+    for (const draw of time.current.listeners) draw()
+    expect(drawn).toContain(MARK_GLYPH.again)
   })
 
   it('draws again at the same size without writing a style or an attribute, or reading the size of the page', async () => {

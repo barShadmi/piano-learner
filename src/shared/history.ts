@@ -45,6 +45,8 @@ export interface ProgressRow {
   bestPitch: number
   bestTiming?: number
   tempoOfBest: number
+  /** The newest run of the row that has a replay, for the "Replay your last run" link. Missing when none has. */
+  lastRunId?: number
 }
 
 /** `firstDays` holds each song's first practice day over all its saved runs, whatever the mode. */
