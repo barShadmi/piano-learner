@@ -123,6 +123,71 @@
   outline-offset: 2px;
 }
 
+/* The appearance choice sits at the foot of the sidebar, under the links. */
+.appearance {
+  margin-top: auto;
+  padding-top: var(--space-4);
+}
+
+.appearanceLabel {
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* Automatic, Light, Dark: one frame, the chosen part filled with ink (and bold, so it reads without colour). */
+.appearanceGroup {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3);
+}
+
+.segment {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-2);
+  color: var(--text);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.segment:hover {
+  background: var(--surface-sunken);
+}
+
+.segmentChosen,
+.segmentChosen:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+/* The radio is kept for the keyboard and screen readers; the label shows the focus ring. Arrow keys move the choice. */
+.segmentInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.segment:has(.segmentInput:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .brand {
   margin: 0 0 var(--space-4);
   padding: 0 var(--space-3);
