@@ -7,8 +7,6 @@ export const FINGER_WIDTH = 0.8
 export const FINGER_TOP = 3.45
 /** Every tip is this tall: it holds the finger number and still ends above the letter of a lit key. */
 export const FINGER_HEIGHT = 0.7
-/** The R or L letter of a lit white key starts about here (16 px above the bottom plus 13 px of text, on keys about 23 px wide). */
-export const LETTER_TOP = 4.2
 
 /**
  * Where to draw fingertips whose keys are at `centres`: no two tips closer than `width` plus `gap`, in the same left-to-right order.
