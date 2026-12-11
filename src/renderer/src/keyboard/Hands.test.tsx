@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Finger, Hand } from '../../../shared/song/types'
 import type { NoteTiming } from '../../../shared/timedNotes'
-import Hands from './Hands'
-import { FINGER_WIDTH, LETTER_TOP } from './fingerFan'
+import Hands, { placeTips, type TipInput, type TipPlace } from './Hands'
+import { FINGER_HEIGHT, FINGER_TOP, FINGER_WIDTH } from './fingerFan'
 import { boardOf } from './range'
-import { keyCentre } from './layout'
-
+import { isBlack, keyCentre } from './layout'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let root: Root
@@ -24,11 +24,19 @@ const UNIT = 20
 const NOTES = [note('right', 60, 1, 1, 2), note('right', 67, 3, 3, 4), note('left', 48, 5, 1, 2)]
 
 function setReducedMotion(on: boolean): void {
-  window.matchMedia = ((query: string) => ({ matches: on && query.includes('reduce'), addEventListener() {}, removeEventListener() {}, media: query }) as unknown as MediaQueryList) as typeof window.matchMedia
+  window.matchMedia = ((query: string) =>
+    ({
+      matches: on && query.includes('reduce'),
+      addEventListener() {},
+      removeEventListener() {},
+      media: query
+    }) as unknown as MediaQueryList) as typeof window.matchMedia
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+  vi.useFakeTimers({
+    toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance']
+  })
   setReducedMotion(false)
   now = 0
   host = document.createElement('div')
@@ -38,6 +46,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  document.documentElement.removeAttribute('style')
   vi.useRealTimers()
 })
 
@@ -169,16 +178,28 @@ describe('Hands', () => {
     for (let i = 1; i < spans.length; i++) expect(spans[i][0] - spans[i - 1][1], `gap ${i}`).toBeGreaterThanOrEqual(4 - 1e-6)
   })
 
-  it('keeps the pressed fingertip above the letter of the lit key', async () => {
+  it('lifts a pressed fingertip clear of the letter of its key once the tokens are loaded', async () => {
+    document.documentElement.style.setProperty('--space-4', '16px')
+    document.documentElement.style.setProperty('--text-sm', '13px')
     now = 1.2
     await show()
     await frame()
     const pressed = finger('right', 1)
     const tip = pressed.querySelector('rect')!
-    const bottom = (parseFloat(pressed.style.top) + Number(tip.getAttribute('height'))) / UNIT
-    const drop = Number(/,\s*([-\d.]+)px/.exec(pressed.style.transform)?.[1] ?? 0) / UNIT
-    expect(bottom + drop).toBeLessThanOrEqual(LETTER_TOP)
     expect(Number(tip.getAttribute('width')) / UNIT).toBeCloseTo(FINGER_WIDTH, 5)
+    const lift = Number(/,\s*(-?[\d.]+)px\)/.exec(pressed.style.transform)![1])
+    expect(lift).toBeLessThan(0)
+    const ringBottom = parseFloat(pressed.style.top) + FINGER_HEIGHT * UNIT + lift + RING_WIDTH_PX / 2
+    expect(ringBottom + GAP_PX).toBeLessThanOrEqual(letterTopPx(UNIT) + 1e-6)
+  })
+
+  it('keeps the fingertip elements in finger order in the DOM, whether or not one is pressed', async () => {
+    now = 1.2
+    await show()
+    await frame()
+    const tips = [...hand('right')!.querySelectorAll<SVGElement>('[data-finger]')]
+    expect(tips.map((t) => t.getAttribute('data-finger'))).toEqual(['1', '2', '3', '4', '5'])
+    expect(tips[0].getAttribute('data-pressed')).toBe('true')
   })
 
   it('draws every tip and palm inside the board, below the black keys', async () => {
@@ -192,7 +213,7 @@ describe('Hands', () => {
     }
   })
 
-  it('works with a keyboard range: places the thumb from the range\'s first white key', async () => {
+  it("works with a keyboard range: places the thumb from the range's first white key", async () => {
     now = 1
     const shown = boardOf([60, 71])
     await act(async () => {
@@ -260,5 +281,117 @@ describe('Hands', () => {
     await act(async () => root.unmount())
     expect(vi.getTimerCount()).toBe(0)
     root = createRoot(host)
+  })
+})
+
+// The pure placement: where each fingertip goes (sideways, and how far it is lifted) at a given key size.
+// Every number below is a documented piece of the real drawing, and each one is checked against the stylesheets further down.
+const SIZES = [8, 12, 15, 20, 23, 30, 59] // px per white key: from a narrow window to a wide one
+const MIN_WINDOW_UNIT = 18.46 // px per white key at the smallest window the app is built for
+const BOARD_UNITS = 5.5 // the board is 5.5 white keys tall
+const BLACK_KEY_HEIGHT = 0.62 // a black key is 62% of the board
+const KEY_BORDER_PX = 1 // a white key's border (Keyboard.module.css .white: 1px solid)
+const BLACK_LIT_BORDER_PX = 2 // a lit black key's border (Keyboard.module.css .black[data-state]: 2px)
+const RING_WIDTH_PX = 4 // the pressed tip's outline, centred on the tip's edge: 2 px of it lies outside the tip (Hands.module.css)
+const GAP_PX = 4 // --space-1: the least clear space kept between a pressed ring and the letter above it
+const LETTER = { letterBottomPx: 16, letterTextPx: 13 } // --space-4 above the key's bottom, and --text-sm tall (the letter's text)
+const tipAt = (pitch: number, pressed = false): TipInput => ({
+  centre: keyCentre(pitch),
+  pressed,
+  black: isBlack(pitch)
+})
+
+// Where a lit white key's letter starts, measured from the top of the board in px.
+const letterTopPx = (unit: number): number => BOARD_UNITS * unit - KEY_BORDER_PX - LETTER.letterBottomPx - LETTER.letterTextPx
+// The drawn outline of a fingertip, in px from the top of the board (the outline reaches RING_WIDTH_PX / 2 past the tip on each side).
+const ringTopPx = (place: TipPlace, unit: number): number => FINGER_TOP * unit - place.lift - RING_WIDTH_PX / 2
+const ringBottomPx = (place: TipPlace, unit: number): number => (FINGER_TOP + FINGER_HEIGHT) * unit - place.lift + RING_WIDTH_PX / 2
+
+describe('placeTips', () => {
+  const crowds: Array<[string, TipInput[]]> = [
+    ['a black key beside a white one', [tipAt(61), tipAt(62), tipAt(60)]],
+    [
+      'two fingers on one key',
+      [
+        { centre: 5.5, pressed: false, black: false },
+        { centre: 5.5, pressed: false, black: false }
+      ]
+    ],
+    [
+      'five fingers bunched together',
+      [3, 2.9, 2.8, 2.7, 2.6].map((centre) => ({
+        centre,
+        pressed: false,
+        black: false
+      }))
+    ],
+    ['a thumb under (G4, F#4, E4)', [tipAt(67), tipAt(66), tipAt(64)]]
+  ]
+
+  it.each(crowds)('no two fingertips are closer than their diameter less a small overlap: %s', (_name, tips) => {
+    for (const unit of SIZES) {
+      const xs = placeTips(tips, unit, GAP_PX, LETTER)
+        .map((p) => p.x * unit)
+        .sort((a, b) => a - b)
+      for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1], `unit ${unit}, tip ${i}`).toBeGreaterThanOrEqual(FINGER_WIDTH * unit - 1)
+    }
+  })
+
+  it.each(SIZES)("a pressed white key's outline stays a space-1 gap above the key's letter (key %i px)", (unit) => {
+    const [place] = placeTips([tipAt(60, true)], unit, GAP_PX, LETTER)
+    expect(ringBottomPx(place, unit) + GAP_PX).toBeLessThanOrEqual(letterTopPx(unit) + 1e-6)
+  })
+
+  it.each(SIZES)('a pressed white key is lifted only as far as the gap needs (key %i px)', (unit) => {
+    const [place] = placeTips([tipAt(60, true)], unit, GAP_PX, LETTER)
+    expect(place.lift).toBeGreaterThanOrEqual(0)
+    if (place.lift > 0) expect(ringBottomPx(place, unit) + GAP_PX).toBeCloseTo(letterTopPx(unit), 6)
+  })
+
+  it.each(SIZES)('a pressed black key keeps its letter clear too (key %i px)', (unit) => {
+    const [place] = placeTips([tipAt(61, true)], unit, GAP_PX, LETTER)
+    // The black key's letter sits above its bottom edge (62% of the board, less its lit border and the letter's own offset).
+    const blackLetterBottom = BLACK_KEY_HEIGHT * BOARD_UNITS * unit - BLACK_LIT_BORDER_PX - LETTER.letterBottomPx
+    expect(place.lift).toBe(0)
+    expect(ringTopPx(place, unit) - (blackLetterBottom + GAP_PX)).toBeGreaterThanOrEqual(0)
+  })
+
+  it.each(SIZES)('an unpressed fingertip is not lifted (key %i px)', (unit) => {
+    for (const place of placeTips([tipAt(60), tipAt(64), tipAt(67)], unit, GAP_PX, LETTER)) expect(place.lift).toBe(0)
+  })
+
+  it(`no pressed outline is drawn above the board at the smallest window (${MIN_WINDOW_UNIT} px per key)`, () => {
+    const [place] = placeTips([tipAt(60, true)], MIN_WINDOW_UNIT, GAP_PX, LETTER)
+    expect(ringTopPx(place, MIN_WINDOW_UNIT)).toBeGreaterThanOrEqual(0)
+  })
+
+  it('documents the limit: below about 7.9 px per key a pressed outline is cut off by the top of the board', () => {
+    const [ok] = placeTips([tipAt(60, true)], 8, GAP_PX, LETTER)
+    expect(ringTopPx(ok, 8)).toBeGreaterThanOrEqual(0)
+    const [cut] = placeTips([tipAt(60, true)], 6, GAP_PX, LETTER)
+    expect(ringTopPx(cut, 6)).toBeLessThan(0)
+  })
+
+  it('keeps every fingertip over its own key when they are already apart', () => {
+    const [a, b] = placeTips([tipAt(60), tipAt(64)], 20, GAP_PX, LETTER)
+    expect(a.x).toBeCloseTo(keyCentre(60), 6)
+    expect(b.x).toBeCloseTo(keyCentre(64), 6)
+  })
+})
+
+// The sizes above are only right while the stylesheets say the same thing.
+describe('the stylesheets match the sizes placeTips assumes', () => {
+  const read = (name: string): string => readFileSync(new URL(name, import.meta.url), 'utf8')
+  it('a white key has a 1 px border and its letter sits --space-4 above the bottom in --text-sm', () => {
+    const keys = read('./Keyboard.module.css')
+    expect(keys).toMatch(/\.white\s*\{[^}]*border:\s*1px solid/)
+    expect(keys).toMatch(/\.letter\s*\{[^}]*bottom:\s*var\(--space-4\)/)
+    expect(keys).toMatch(/\.letter\s*\{[^}]*font-size:\s*var\(--text-sm\)/)
+  })
+  it('a lit black key has a 2 px border', () => {
+    expect(read('./Keyboard.module.css')).toMatch(/\.black\[data-state='right'\], \.black\[data-state='left'\]\s*\{\s*border-width:\s*2px/)
+  })
+  it('the pressed fingertip outline is 4 px wide', () => {
+    expect(read('./Hands.module.css')).toMatch(/\.finger\[data-pressed='true'\] \.edge\s*\{\s*stroke-width:\s*4px/)
   })
 })
