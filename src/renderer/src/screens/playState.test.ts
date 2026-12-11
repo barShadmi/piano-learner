@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { leadInEnd, loopAriaLabel, loopLabel, loopLegend, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, NO_KEYS_LINE, FIRST_TIME_LINE, videoAdvice, waitedKeys, SILENT_END_LINE } from './playState'
+import { handsChipLabel, leadInEnd, loopAriaLabel, loopLabel, loopLegend, playView, soundIsRunning, SOUND_OFF, waitingText, firstTimeShown, noPianoText, keysPressed, NO_KEYS_LINE, FIRST_TIME_LINE, videoAdvice, waitedKeys, SILENT_END_LINE } from './playState'
+
+describe('handsChipLabel', () => {
+  it('reads Hands: Both, Hands: Right or Hands: Left', () => {
+    expect(handsChipLabel('both')).toBe('Hands: Both')
+    expect(handsChipLabel('right')).toBe('Hands: Right')
+    expect(handsChipLabel('left')).toBe('Hands: Left')
+  })
+})
 
 describe('loopLabel and loopLegend', () => {
   it('reads Loop: off when the loop is off, whatever the range', () => {
@@ -29,7 +37,7 @@ describe('playView with the other hand playing', () => {
     expect(playView({ activity: 'watch', otherHandPlays: true }).status).toBe('You play along. The other hand plays for you.')
     expect(playView({ activity: 'watch', otherHandPlays: false }).status).toBe('You play along. The song is silent.')
     expect(playView({ activity: 'watch' }).status).toBe('You play along. The song is silent.')
-    expect(playView({ activity: 'learn', otherHandPlays: true }).status).toBe('Playing: it waits for you.')
+    expect(playView({ activity: 'learn', otherHandPlays: true }).status).toBe('Learn: the song waits for you.')
   })
 })
 
@@ -165,7 +173,7 @@ describe('playView button looks', () => {
 describe('playView in Learn', () => {
   it('shows Learn pressed and primary, says it waits for you, and enables Pause', () => {
     const v = playView({ activity: 'learn' })
-    expect(v.status).toBe('Playing: it waits for you.')
+    expect(v.status).toBe('Learn: the song waits for you.')
     expect(v.learnPressed).toBe(true)
     expect(v.learnClass).toBe('button')
     expect(v.listenPressed).toBe(false)

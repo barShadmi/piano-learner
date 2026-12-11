@@ -422,18 +422,18 @@ describe('a lesson', () => {
     expect(readDone().has(last.id)).toBe(true)
     expect(hasButton('Next lesson')).toBe(false)
     expect(hasButton('All lessons')).toBe(true)
-    expect(button('Practice Canon in D').getAttribute('href')).toBe('#/play?hands=right&mode=learn')
-    expect(button('Practice Canon in D').className).not.toContain('button-secondary')
+    expect(button('Practise Canon in D').getAttribute('href')).toBe('#/play?hands=right&mode=learn')
+    expect(button('Practise Canon in D').className).not.toContain('button-secondary')
     expect(button('All lessons').className).toContain('button-secondary')
   })
 
-  it('has no Practice Canon in D button after a middle lesson', async () => {
+  it('has no Practise Canon in D button after a middle lesson', async () => {
     await show(<Lesson lessonId="middle-c" />)
     await click('Next')
     await click('Next')
     await click('Skip this step')
     await click('Finish lesson')
-    expect(hasButton('Practice Canon in D')).toBe(false)
+    expect(hasButton('Practise Canon in D')).toBe(false)
   })
 
   it('says a C in another octave is not the middle C, and clears it on the right key', async () => {

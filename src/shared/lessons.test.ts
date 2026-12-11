@@ -390,8 +390,8 @@ describe('C7 lesson content', () => {
     expect(step.text).toContain('Each note sits on a line or in a space. A note higher on the staff sounds higher.')
   })
 
-  it('ends the last lesson with a Practice Canon in D link to the sample song', () => {
-    expect(LESSONS[LESSONS.length - 1].practice).toEqual({ label: 'Practice Canon in D', href: '#/play?hands=right&mode=learn' })
+  it('ends the last lesson with a Practise Canon in D link to the sample song', () => {
+    expect(LESSONS[LESSONS.length - 1].practice).toEqual({ label: 'Practise Canon in D', href: '#/play?hands=right&mode=learn' })
     expect(LESSONS.slice(0, -1).every((l) => l.practice === undefined)).toBe(true)
   })
 

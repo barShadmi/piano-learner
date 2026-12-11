@@ -1,9 +1,9 @@
-import { useRef, type RefObject } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { Icon } from '../icons'
 import type { PlayView } from './playState'
 import styles from './Play.module.css'
 
-const PLAY_ALONG_MEANING = 'Play along: you play the song yourself.'
+const PLAY_ALONG_MEANING = 'Play along: the song keeps going and you keep up.'
 const NOTHING_PLAYING = 'Nothing is playing'
 
 // The song buttons in the middle of the toolbar: the three modes as one segmented control (a radio group: the
@@ -30,11 +30,14 @@ export default function SongStrip({
   playAlongButtonRef?: RefObject<HTMLButtonElement | null>
 }) {
   const group = useRef<HTMLDivElement>(null)
+  // The mode that last had the focus: the one Tab stop of the group (arrow keys move the focus, Tab leaves the group).
+  const [focused, setFocused] = useState<string | undefined>(undefined)
   const modes = [
     { label: 'Listen', checked: view.listenPressed, describedBy: 'play-hint-listen', onClick: onListen, ref: undefined, title: undefined },
     { label: 'Play along', checked: view.watchPressed, describedBy: 'play-hint-play-along', onClick: onWatch, ref: playAlongButtonRef, title: PLAY_ALONG_MEANING },
     { label: 'Learn', checked: view.learnPressed, describedBy: 'play-hint-learn', onClick: onLearn, ref: learnButtonRef, title: undefined }
   ]
+  const tabStop = focused ?? modes.find((mode) => mode.checked)?.label ?? modes[0].label
   const moveFocus = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
     if (step === 0) return
@@ -55,6 +58,8 @@ export default function SongStrip({
             role="radio"
             aria-checked={mode.checked}
             aria-describedby={mode.describedBy}
+            tabIndex={mode.label === tabStop ? 0 : -1}
+            onFocus={() => setFocused(mode.label)}
             title={mode.title}
             className={mode.checked ? `${styles.segment} ${styles.segmentOn}` : styles.segment}
             onClick={mode.onClick}

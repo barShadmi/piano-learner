@@ -16,7 +16,7 @@ import SheetView from '../sheet/SheetView'
 import { Icon } from '../icons'
 import { useWindowHeight } from '../useWindowHeight'
 import styles from './Play.module.css'
-import { EARLY_LINE, FIRST_TIME_LINE, firstTimeShown, loopLegend, NO_KEYS_LINE, NOT_SAVED_LINE, noPianoText, videoAdvice, waitedKeys, waitingText } from './playState'
+import { EARLY_LINE, FIRST_TIME_LINE, firstTimeShown, handsChipLabel, loopLabel, loopLegend, NO_KEYS_LINE, NOT_SAVED_LINE, noPianoText, videoAdvice, waitedKeys, waitingText } from './playState'
 import PlayControls from './PlayControls'
 import { stepNoteText } from '../../../shared/practice'
 import { finishAnnouncement, type StepAction } from '../../../shared/score'
@@ -37,10 +37,17 @@ const NOTHING_DOWN: KeysState = { down: new Set(), pedal: false }
 const HANDS_SENTENCE = 'Circles are fingertips with finger numbers. The bar is the palm. The ringed circle is the finger playing now.'
 const HANDS_DESCRIPTION_ID = 'play-hands-describe'
 
+// The three mode explanations under the toolbar. SongStrip's Play along tooltip says the same words.
+const PLAY_ALONG_HINT = 'Play along: the song keeps going and you keep up.'
+const LEARN_HINT = 'Learn: play the lit key; the song waits.'
+
+// What the Show hands switch says under it, in one line.
+const HANDS_CAPTION = 'Circles on the keys show your fingers.'
+
 // A title longer than this takes a row of its own in the toolbar (the controls go under it), so it wraps over few lines.
 const LONG_TITLE_CHARS = 26
 
-const LEVEL_LABEL: Record<SongLevel, string> = { melody: 'Melody', 'melody-bass': 'Melody and bass', full: 'Full' }
+const LEVEL_LABEL: Record<SongLevel, string> = { melody: 'Melody version', 'melody-bass': 'Melody and bass version', full: 'Full version' }
 
 // Under this window height the sheet strip cannot show a whole system and the falling notes too: a hint says so.
 const SHORT_WINDOW_PX = 800
@@ -79,6 +86,16 @@ export default function Play({ songId, start }: { songId?: string; start?: PlayS
     }
   }, [songId])
 
+  // The loading screen has its own title; when the song is ready its toolbar replaces it, and the focus on the old title is lost.
+  // Then the song's title takes the focus (only when the page had it, never from a control Bar moved to).
+  const wasLoading = useRef(loaded.kind === 'loading')
+  useEffect(() => {
+    if (loaded.kind === 'loading') wasLoading.current = true
+    if (loaded.kind !== 'ready' || !wasLoading.current) return
+    wasLoading.current = false
+    if (document.activeElement === null || document.activeElement === document.body) document.getElementById('play-title')?.focus()
+  }, [loaded.kind])
+
   return (
     <main className={styles.screen}>
       {loaded.kind === 'ready' ? null : <Header title="Play" />}
@@ -108,7 +125,7 @@ function Header({ title, subtitle, children }: { title: string; subtitle?: React
           <span className={styles.visuallyHidden}>Back to your songs</span>
         </a>
         <div className={styles.titleBlock}>
-          <h1 className={`${styles.title} ${title.length > 60 ? styles.titleLong : ''}`} id="play-title">
+          <h1 className={`${styles.title} ${title.length > 60 ? styles.titleLong : ''}`} id="play-title" tabIndex={-1}>
             {title}
           </h1>
           {subtitle}
@@ -175,6 +192,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
   // Only the layouts with falling notes draw them (the sheet alone has no use for them).
   const handsShown = handsOn && layout !== 'sheet'
   const handsFollow = showMatch && activity !== 'finished'
+  const handsLine = handsShown && handsFollow
 
   // Check the piano now, and again every 2 seconds. When the piano is not connected, every key and the pedal go up.
   const askPiano = useCallback(() => {
@@ -258,6 +276,15 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
     else if (changed === 'tempo') speedButton.current?.focus()
     else if (changed === 'mode') (action.mode === 'learn' ? learnButton : playAlongButton).current?.focus()
   }
+  // The Hands and Loop chips in the status row open the same menus as the buttons in Settings: Settings opens, the menu opens and
+  // the focus is on its button. A menu that is already open stays open.
+  const openMenu = (button: { current: HTMLButtonElement | null }): void => {
+    flushSync(() => setSettingsOpen(true))
+    const target = button.current
+    if (target === null) return
+    if (target.getAttribute('aria-expanded') !== 'true') target.click()
+    target.focus()
+  }
   // A link that opens Play with a start flag (the lesson's "Practice" button): once, after the piano has answered, the
   // hands are set and the mode starts. The flag is read once; later changes of the route do not repeat it.
   const startFlag = useRef(start)
@@ -297,52 +324,100 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
   // The subtitle: the version of the song and the state of the piano (one status message, said when it changes).
   const info = [LEVEL_LABEL[song.level ?? 'full'], song.composer].filter((bit): bit is string => bit !== undefined && bit !== '')
   const portName = piano?.ok === true ? piano.status.portName : undefined
+  // One line, so the toolbar never changes height: a long line is cut with an ellipsis and its whole text is the title (and the reader's copy).
+  const pianoText = connected ? `${portName ?? 'Piano'} connected` : pianoLine(piano)
   const subtitle = (
     <p className={styles.subtitle} data-subtitle="">
-      <span>{info.join(' · ')}</span>
-      <span role="status" title={connected ? undefined : pianoHelp(piano)}>
+      <span className={styles.subtitleInfo}>{info.join(' · ')}</span>
+      <span role="status" className={styles.subtitleStatus} title={connected ? pianoText : (pianoHelp(piano) ?? pianoText)}>
         <span aria-hidden="true" className={connected ? styles.dotOn : styles.dotOff} />
-        {connected ? `${portName ?? 'Piano'} connected` : pianoLine(piano)}
+        {pianoText}
         {connected || pianoHelp(piano) === undefined ? null : <span className={styles.visuallyHidden}> {pianoHelp(piano)}</span>}
       </span>
     </p>
   )
+  // The status words (one line in the row, cut with an ellipsis; the whole text is the title and what a reader hears).
+  const statusText =
+    shownResult !== undefined
+      ? finishAnnouncement(shownResult)
+      : noKeysPlayed
+        ? `Song finished. ${NO_KEYS_LINE}`
+        : earlyHint && activity === 'learn'
+          ? EARLY_LINE
+          : run.abandoned
+            ? NOT_SAVED_LINE
+            : blocked !== undefined && !pianoConnected
+              ? noPianoText(blocked)
+              : firstTimeShown({ savedSetting, started }) && song.source.kind !== 'video'
+                ? FIRST_TIME_LINE
+                : view.status
   // What the legend says besides the two hands: the staves, the practice hand, the faded hand and the loop.
   // In the sheet layouts the result row shares the status row with the legend, and needs the room: the words are left out then.
   const legendNote = (shownResult !== undefined && layout !== 'falling'
     ? []
     : [
         ...(layout === 'falling' ? [] : ['Top staff = right, bottom = left']),
-        ...(layout === 'sheet' && hands.choice !== 'both' ? [`Practicing: ${hands.choice} hand`] : []),
-        ...(fadedHand !== undefined && fallingShown ? [`Faded = ${fadedHand} hand (not practicing)`] : []),
+        ...(layout === 'sheet' && hands.choice !== 'both' ? [`Practising: ${hands.choice} hand`] : []),
+        ...(fadedHand !== undefined && fallingShown ? [`Faded = ${fadedHand} hand (not practising)`] : []),
         ...(looping ? [loopLegend(loop)] : [])
       ]
   ).join(' · ')
-  const layoutSwitch = (
-    <div role="radiogroup" aria-label="Show" className={styles.segmented}>
-      {(
-        [
-          ['falling', 'Falling notes', 'falling'],
-          ['sheet', 'Sheet', 'sheet'],
-          ['both', 'Notes + sheet', 'split']
-        ] as const
-      ).map(([value, label, icon]) => (
-        <label key={value} className={styles.viewOption} title={label}>
-          <input
-            type="radio"
-            name="play-view"
-            value={value}
-            checked={layout === value}
-            onChange={() => chooseView(value)}
-            className={styles.viewInput}
-          />
-          <span className={styles.viewLabel}>
-            <Icon name={icon} size={20} />
-            <span className={styles.visuallyHidden}>{label}</span>
-          </span>
-        </label>
-      ))}
-    </div>
+  const layoutSwitch = useMemo(
+    () => (
+      <div role="radiogroup" aria-label="Show" className={styles.segmented}>
+        {(
+          [
+            ['falling', 'Falling notes', 'falling'],
+            ['sheet', 'Sheet', 'sheet'],
+            ['both', 'Notes + sheet', 'split']
+          ] as const
+        ).map(([value, label, icon]) => (
+          <label key={value} className={styles.viewOption} title={label}>
+            <input
+              type="radio"
+              name="play-view"
+              value={value}
+              checked={layout === value}
+              onChange={() => chooseView(value)}
+              className={styles.viewInput}
+            />
+            <span className={styles.viewLabel}>
+              <Icon name={icon} size={20} />
+              <span className={styles.visuallyHidden}>{label}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    ),
+    [layout, chooseView]
+  )
+  // The Show hands switch for the Settings panel: a real switch with the word On or Off and a one-line caption. Like the layout
+  // choice it is made only when its own inputs change, so a key press does not redraw the controls.
+  const handsSwitch = useMemo(
+    () =>
+      layout !== 'sheet' ? (
+        <div className={styles.settingRow}>
+          <label className={styles.switchLabel}>
+            <input
+              type="checkbox"
+              role="switch"
+              data-hands-toggle
+              checked={handsOn}
+              onChange={(e) => chooseHands(e.target.checked)}
+              className={styles.switchInput}
+              aria-describedby={HANDS_DESCRIPTION_ID}
+            />
+            Show hands
+            <span aria-hidden="true" className={styles.switchWord}>
+              {handsOn ? 'On' : 'Off'}
+            </span>
+          </label>
+          <p className={styles.settingCaption} id={HANDS_DESCRIPTION_ID}>
+            {HANDS_CAPTION}
+          </p>
+        </div>
+      ) : null,
+    [layout, handsOn, chooseHands]
   )
 
   return (
@@ -371,25 +446,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           handsButtonRef={handsButton}
           speedButtonRef={speedButton}
         >
-          {layout !== 'sheet' ? (
-            <>
-              <label className={styles.handsToggle}>
-                <input
-                  type="checkbox"
-                  data-hands-toggle
-                  checked={handsOn}
-                  onChange={(e) => chooseHands(e.target.checked)}
-                  className={styles.viewInput}
-                  title={HANDS_SENTENCE}
-                  aria-describedby={HANDS_DESCRIPTION_ID}
-                />
-                <span className={styles.viewLabel}>Show hands</span>
-              </label>
-              <span id={HANDS_DESCRIPTION_ID} className={styles.visuallyHidden}>
-                {HANDS_SENTENCE}
-              </span>
-            </>
-          ) : null}
+          {handsSwitch}
         </PlayControls>
       </Header>
       <div className={styles.content}>
@@ -398,6 +455,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
             className={shownResult !== undefined ? styles.visuallyHidden : learnWaiting ? styles.waitLine : styles.soundReason}
             data-chip={learnWaiting && shownResult === undefined ? '' : undefined}
             role="status"
+            title={shownResult !== undefined ? undefined : learnWaiting ? waitingText(waitForKey.waitingFor, shownTimed.notes, clock.nowSeconds()) : statusText}
           >
             {learnWaiting ? (
               <>
@@ -405,19 +463,9 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
                 {/* What a screen reader says: the same words with each sharp spelled out. */}
                 <span className={styles.visuallyHidden}> {waitingText(waitForKey.waitingFor, shownTimed.notes, clock.nowSeconds(), true)}</span>
               </>
-            ) : shownResult !== undefined
-                ? finishAnnouncement(shownResult)
-                : noKeysPlayed
-                  ? `Song finished. ${NO_KEYS_LINE}`
-                  : earlyHint && activity === 'learn'
-                  ? EARLY_LINE
-                  : run.abandoned
-                    ? NOT_SAVED_LINE
-                  : blocked !== undefined && !pianoConnected
-                    ? noPianoText(blocked)
-                    : firstTimeShown({ savedSetting, started }) && song.source.kind !== 'video'
-                      ? FIRST_TIME_LINE
-                      : view.status}
+            ) : (
+              statusText
+            )}
             {/* A step note that comes up during a run is said here, with the status; the finish announcement has its own. */}
             {stepNoteShown !== undefined ? (
               <span className={styles.visuallyHidden}> {stepNoteShown}</span>
@@ -438,16 +486,31 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
               Open Sound
             </a>
           ) : null}
+          {/* The current Hands and Loop choices; each opens the same menu as the button in Settings. In the sheet layouts the result row
+              needs the room, so they wait until it is gone (the same choices are in Settings). */}
+          <div className={styles.chips} hidden={shownResult !== undefined && layout !== 'falling'}>
+            <button type="button" className={styles.chip} data-settings-chip="hands" data-settings-opener="" aria-label={`${handsChipLabel(hands.choice)}, change`} onClick={() => openMenu(handsButton)}>
+              {handsChipLabel(hands.choice)}
+            </button>
+            <button type="button" className={styles.chip} data-settings-chip="loop" data-settings-opener="" aria-label={`${loopLabel(loop)}, change`} onClick={() => openMenu(loopButton)}>
+              {loopLabel(loop)}
+            </button>
+          </div>
           <p className={styles.legend} id="play-legend">
             {layout === 'sheet' ? null : (
               <>
+                {/* The same picture as a falling note: a small rounded block in the hand's colour with its letter. */}
                 <span className={styles.legendItem} data-legend-item="">
-                  <span className={`${styles.shape} ${styles.shapeRight}`} data-legend-shape="square" aria-hidden="true" />
-                  Right (R)
+                  <span className={`${styles.swatch} ${styles.swatchRight}`} data-legend-shape="rounded" aria-hidden="true">
+                    R
+                  </span>
+                  Right
                 </span>
                 <span className={styles.legendItem} data-legend-item="">
-                  <span className={`${styles.shape} ${styles.shapeLeft}`} data-legend-shape="diamond" aria-hidden="true" />
-                  Left (L)
+                  <span className={`${styles.swatch} ${styles.swatchLeft}`} data-legend-shape="rounded" aria-hidden="true">
+                    L
+                  </span>
+                  Left
                 </span>
               </>
             )}
@@ -463,26 +526,30 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           </p>
         </div>
         <div className={styles.hintRow} data-hint-row="">
-          <p
-            className={handsShown && handsFollow ? `${styles.hint} ${styles.hintOneLine}` : styles.hint}
-            title={handsShown && handsFollow ? HANDS_SENTENCE : undefined}
-          >
-            <span id="play-hint-listen">Listen: hear the song.</span>{' '}
-            <span id="play-hint-play-along">Play along: you play the song yourself.</span>{' '}
-            <span id="play-hint-learn">Learn: waits for you.</span>
+          {/* While the hands are drawn for a run that is going, their sentence has the line, in full and wrapping; the three mode
+              explanations go off the screen then (they stay for a reader: the mode buttons point at them). */}
+          <p className={handsLine ? `${styles.hint} ${styles.hintHands}` : styles.hint}>
+            <span id="play-hint-listen" className={handsLine ? styles.visuallyHidden : undefined}>
+              Listen: hear the song.
+            </span>{' '}
+            <span id="play-hint-play-along" className={handsLine ? styles.visuallyHidden : undefined}>
+              {PLAY_ALONG_HINT}
+            </span>{' '}
+            <span id="play-hint-learn" className={handsLine ? styles.visuallyHidden : undefined}>
+              {LEARN_HINT}
+            </span>
             {/* A song read from a video can have small slips, so the first try is slow and with one hand. */}
             {song.source.kind === 'video' ? (
               <>
                 {' '}
-                <span id="play-hint-video">{videoAdvice(tempo.percent)}</span>
+                <span id="play-hint-video" className={handsLine ? styles.visuallyHidden : undefined}>
+                  {videoAdvice(tempo.percent)}
+                </span>
               </>
             ) : null}
             {/* What the circles and the bar on the keys mean: only while the hands are drawn for a run that is going. */}
-            {handsShown && handsFollow ? (
-              <>
-                {' '}
-                <span id="play-hint-hands">{HANDS_SENTENCE}</span>
-              </>
+            {handsLine ? (
+              <span id="play-hint-hands">{HANDS_SENTENCE}</span>
             ) : null}
           </p>
           <p className={styles.keysDown}>{activity === 'finished' ? '' : keysDownLine(keys)}</p>

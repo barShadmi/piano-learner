@@ -21,8 +21,8 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     expect(await window.locator('[role="status"]').count()).toBeLessThanOrEqual(2)
 
     // Keyboard only: the way back is the first Tab stop (it is at the left of the title line). The toolbar follows in
-    // reading order: the three modes, Pause, Restart song, Slower, Faster, the layout choice (one stop for the group) and
-    // Settings. The controls inside Settings come after it once it is open.
+    // reading order: the three modes (one stop for the group: Listen, as no mode is chosen), Pause, Restart song, Slower, Faster,
+    // the layout choice (one stop for the group) and Settings. The controls inside Settings come after it once it is open.
     const back = window.getByRole('link', { name: 'Back to your songs' })
     // Start the keyboard walk at the title, so where the library link used to be does not matter: Back is just before it.
     await window.getByRole('heading', { level: 1 }).evaluate((el) => {
@@ -34,8 +34,6 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     await expect(back).not.toHaveClass(/button-secondary/)
     const stops = [
       window.getByRole('radio', { name: 'Listen', exact: true }),
-      window.getByRole('radio', { name: 'Play along', exact: true }),
-      window.getByRole('radio', { name: 'Learn', exact: true }),
       window.getByRole('button', { name: 'Pause', exact: true }),
       window.getByRole('button', { name: 'Restart song', exact: true }),
       window.getByRole('button', { name: /^Slower/ }),
@@ -50,7 +48,7 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     // Settings is closed, so its controls are not in the Tab order; Enter opens it and they follow.
     await expect(window.getByRole('checkbox', { name: 'Speed up after 2 clean runs' })).toHaveCount(0)
     await window.keyboard.press('Enter')
-    for (const [role, name] of [['checkbox', 'Speed up after 2 clean runs'], ['checkbox', 'Show hands'], ['button', /^Hands/], ['button', /^Loop/], ['button', /^Fingers/]] as const) {
+    for (const [role, name] of [['checkbox', 'Speed up after 2 clean runs'], ['switch', 'Show hands'], ['button', /^Hands: Both$/], ['button', /^Loop: off$/], ['button', /^Fingers/]] as const) {
       await window.keyboard.press('Tab')
       await expect(window.getByRole(role, { name })).toBeFocused()
     }
@@ -187,7 +185,7 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
     await expect(window.getByText('The music could not be drawn.')).toHaveCount(0)
     // The hand legend names the staves, not the colours, while the sheet is shown.
     await expect(window.getByText('Top staff = right, bottom = left')).toBeVisible()
-    await expect(window.getByText('Right (R)', { exact: false })).toHaveCount(0)
+    await expect(window.locator('[data-legend-shape="rounded"]')).toHaveCount(0)
     // The keyboard stays under the sheet.
     await expect(window.locator('[role="img"]')).toHaveCount(1)
 
@@ -244,7 +242,7 @@ test('the sheet view draws the song with a cursor that moves, and the switch goe
     await group.getByRole('radio', { name: 'Falling notes' }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     await expect(window.locator('[data-sheet]')).toHaveCount(0)
-    await expect(window.getByText('Right (R)', { exact: false })).toBeVisible()
+    await expect(window.locator('[data-legend-item]').filter({ hasText: 'Right' })).toBeVisible()
     // The only message allowed is Pixi saying this PC has no WebGPU (it then uses WebGL).
     expect(complaints.filter((c) => !c.includes('No available adapters'))).toEqual([])
   } finally {
@@ -556,7 +554,7 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
-    const tempoValue = window.getByRole('group', { name: 'Speed' }).getByText(/^Speed \d+%$/)
+    const tempoValue = window.getByRole('group', { name: 'Speed' }).locator('[data-speed-value]')
     const slowerButton = window.getByRole('button', { name: /^Slower/ })
     const fasterButton = window.getByRole('button', { name: /^Faster/ })
     await openSettings(window)
@@ -565,7 +563,7 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     const learnButton = window.getByRole('radio', { name: 'Learn', exact: true })
 
     // A new song starts at 100%, Faster is off at the top, and the step-up box is on by default.
-    await expect(tempoValue).toHaveText('Speed 100%')
+    await expect(tempoValue).toHaveText('100%')
     await expect(fasterButton).toHaveAttribute('aria-disabled', 'true')
     await openSettings(window)
     await expect(stepUp).toBeChecked()
@@ -578,13 +576,13 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
 
     // Slower takes 100% to 90%, and Faster takes it back to 100%.
     await slowerButton.click()
-    await expect(tempoValue).toHaveText('Speed 90%')
+    await expect(tempoValue).toHaveText('90%')
     await fasterButton.click()
-    await expect(tempoValue).toHaveText('Speed 100%')
+    await expect(tempoValue).toHaveText('100%')
     await expect(fasterButton).toHaveAttribute('aria-disabled', 'true')
 
     // Slower again, one step at a time, down to 50%.
-    for (const label of ['Speed 90%', 'Speed 80%', 'Speed 70%', 'Speed 60%', 'Speed 50%']) {
+    for (const label of ['90%', '80%', '70%', '60%', '50%']) {
       await slowerButton.click()
       await expect(tempoValue).toHaveText(label)
     }
@@ -616,7 +614,7 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
 
     // Faster while Learn waits: the label goes to 60% and the song is still held at D3.
     await fasterButton.click()
-    await expect(tempoValue).toHaveText('Speed 60%')
+    await expect(tempoValue).toHaveText('60%')
     await expect(waitLine).toHaveText(/^Waiting for you: D3 \(/)
 
     const shots = process.env['TEMPO_SHOTS']
@@ -628,7 +626,7 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     }
 
     // Faster keeps working while held: 60% to 100% in four more presses, and the song is still held at D3.
-    for (const label of ['Speed 70%', 'Speed 80%', 'Speed 90%', 'Speed 100%']) {
+    for (const label of ['70%', '80%', '90%', '100%']) {
       await fasterButton.click()
       await expect(tempoValue).toHaveText(label)
     }
@@ -668,7 +666,7 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     await expect(window.getByRole('heading', { name: 'Your songs' })).toBeVisible()
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
-    await expect(tempoValue).toHaveText('Speed 100%')
+    await expect(tempoValue).toHaveText('100%')
     await openSettings(window)
     await expect(stepUp).toBeChecked()
 
@@ -683,7 +681,7 @@ test('Tempo: Slower and Faster change the label, Learn holds longer at 50%, Fast
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     await openSettings(window)
     await expect(stepUp).not.toBeChecked()
-    await expect(tempoValue).toHaveText('Speed 100%')
+    await expect(tempoValue).toHaveText('100%')
   } finally {
     await app.close()
   }
@@ -701,14 +699,14 @@ test('Tempo: two good Learn runs in a row step up the tempo', async () => {
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
-    const tempoValue = window.getByRole('group', { name: 'Speed' }).getByText(/^Speed \d+%$/)
+    const tempoValue = window.getByRole('group', { name: 'Speed' }).locator('[data-speed-value]')
     const slowerButton = window.getByRole('button', { name: /^Slower/ })
     const learnButton = window.getByRole('radio', { name: 'Learn', exact: true })
     const waitLine = window.getByRole('status').filter({ hasText: /^Waiting for you: / })
     const finishedLine = window.getByRole('status').filter({ hasText: /72 of 72 notes, 0 wrong keys\./ })
 
     // Slower four times: 100% to 60%.
-    for (const label of ['Speed 90%', 'Speed 80%', 'Speed 70%', 'Speed 60%']) {
+    for (const label of ['90%', '80%', '70%', '60%']) {
       await slowerButton.click()
       await expect(tempoValue).toHaveText(label)
     }
@@ -737,12 +735,12 @@ test('Tempo: two good Learn runs in a row step up the tempo', async () => {
     await learnWholeSong()
     await expect(finishedLine).toContainText('Clean run. One more clean run at 60% speed, then it goes faster.')
     await expect(window.getByText('Two clean runs', { exact: false })).toHaveCount(0)
-    await expect(tempoValue).toHaveText('Speed 60%')
+    await expect(tempoValue).toHaveText('60%')
 
     // The second clean run in a row steps the next run one step faster and the line says so.
     await learnWholeSong()
     await expect(finishedLine).toContainText('Two clean runs. Speed is now 70%.')
-    await expect(tempoValue).toHaveText('Speed 70%')
+    await expect(tempoValue).toHaveText('70%')
   } finally {
     await app.close()
   }
@@ -764,7 +762,7 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
 
     // Hands: Right, chosen from the menu (the radio does not close the menu; Escape does).
     await openSettings(window)
-    const handsButton = window.getByRole('button', { name: /^Hands: / })
+    const handsButton = window.locator('#play-settings-panel').getByRole('button', { name: /^Hands: / })
     await handsButton.click()
     await window.getByRole('radio', { name: 'Right hand' }).click()
     await openSettings(window)
@@ -980,7 +978,7 @@ test('Run feedback: the slip bars are named, the Loop these bars button fits in 
     await window.getByRole('link', { name: 'Play Canon in D (opening)', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     await openSettings(window)
-    await window.getByRole('button', { name: /^Hands: / }).click()
+    await window.locator('#play-settings-panel').getByRole('button', { name: /^Hands: / }).click()
     await window.getByRole('radio', { name: 'Right hand' }).click()
     await window.keyboard.press('Escape')
 
@@ -1102,7 +1100,7 @@ test('Hands: Right asks only for the right hand in Learn, a left-hand key is not
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
 
     await openSettings(window)
-    const handsButton = window.getByRole('button', { name: /^Hands: / })
+    const handsButton = window.locator('#play-settings-panel').getByRole('button', { name: /^Hands: / })
     await openSettings(window)
     await expect(window.getByRole('button', { name: 'Hands: Both', exact: true })).toBeVisible()
     const box = await handsButton.boundingBox()
@@ -1302,7 +1300,7 @@ test('Loop: the menu sets bars 1 to 2 from the keyboard, Learn plays the section
 
     // Escape closes the menu and gives the focus back to the button.
     await window.keyboard.press('Escape')
-    await expect(window.getByRole('switch')).toHaveCount(0)
+    await expect(window.locator('#play-loop-panel')).toHaveCount(0)
     await openSettings(window)
     const loopNamed = window.getByRole('button', { name: 'Loop: 1–2 (bars 1 to 2)', exact: true })
     await expect(loopNamed).toBeFocused()
@@ -1521,7 +1519,7 @@ test('Zones: the keyboard shows where each hand plays and the finger on the lit 
     // Restart, then Hands: Right, by keyboard as in the Hands test. The left-hand zone goes; the right-hand zone stays.
     await window.getByRole('button', { name: 'Restart song' }).click()
     await openSettings(window)
-    const handsButton = window.getByRole('button', { name: /^Hands: / })
+    const handsButton = window.locator('#play-settings-panel').getByRole('button', { name: /^Hands: / })
     await openSettings(window)
     await handsButton.focus()
     await window.keyboard.press('Enter')
@@ -1652,7 +1650,7 @@ test('at the smallest window the falling notes area is at least 250 px tall', as
       })
     expect(await area()).toBe(idle)
     // The hint stays visible.
-    await expect(window.getByText('Listen: hear the song. Play along: you play the song yourself. Learn: waits for you.')).toBeVisible()
+    await expect(window.getByText('Listen: hear the song. Play along: the song keeps going and you keep up. Learn: play the lit key; the song waits.')).toBeVisible()
     console.log(`falling area with long title: idle ${idle}`)
   } finally {
     await app.close()
@@ -1712,9 +1710,9 @@ test('at 1100x640 and +1 zoom the speed controls and the song buttons each stay 
   }
 })
 
-// The Hands and Loop panels sit under their own button (Fingers docks to the stage's right edge), never wider than 360 px, and end above the keyboard
-// (so the keys and the zone chips stay visible). A window resize moves them with it. Screenshots: FINGERS_SHOTS, HANDS_SHOTS, LOOP_SHOTS.
-test('Menu panels stay above the keyboard and under their button at 1280x800 and 1024x640, and follow a resize', async () => {
+// The Hands, Loop and Fingers panels open inside the Settings box, under the row of the three buttons (one box, nothing floats over the notes),
+// and the box stays inside the window. A window resize keeps it so. Screenshots: FINGERS_SHOTS, HANDS_SHOTS, LOOP_SHOTS.
+test('Menu panels open inside the Settings box and stay in the window at 1280x800 and 1024x640, and follow a resize', async () => {
   test.setTimeout(180_000)
   const app = await launch()
   try {
@@ -1733,26 +1731,19 @@ test('Menu panels stay above the keyboard and under their button at 1280x800 and
       { button: /^Loop: /, panel: 'play-loop-panel', shots: process.env['LOOP_SHOTS'], name: 'loop' }
     ]
     const check = async (menu: (typeof menus)[number], w: number, h: number): Promise<void> => {
-      const button = window.getByRole('button', { name: menu.button })
+      const button = window.locator('#play-settings-panel').getByRole('button', { name: menu.button })
       const b = (await button.boundingBox())!
-      const panel = window.locator(`#${menu.panel}`)
-      const p = (await panel.boundingBox())!
-      const k = (await window.getByRole('img', { name: 'Piano keyboard' }).boundingBox())!
-      expect(p.y + p.height).toBeLessThanOrEqual(k.y)
-      expect(p.y).toBeGreaterThanOrEqual(b.y + b.height)
-      expect(p.width).toBeLessThanOrEqual(360 + 1)
-      expect(p.x).toBeGreaterThanOrEqual(0)
-      expect(p.x + p.width).toBeLessThanOrEqual(w)
-      // Under its own button: it starts at the button's left edge, or ends at its right edge when it would not fit.
-      // The Fingers panel docks to the right edge of the stage instead, so it leaves the lanes where notes fall clear.
-      if (menu.name === 'fingers') {
-        const stage = (await window.locator('[data-stage]').boundingBox())!
-        expect(Math.abs(p.x + p.width - (stage.x + stage.width))).toBeLessThanOrEqual(1)
-      } else {
-        const underButton = Math.abs(p.x - b.x) <= 1 || Math.abs(p.x + p.width - (b.x + b.width)) <= 1 || p.x + p.width >= w - 24 - 1
-        expect(underButton).toBe(true)
-      }
-      void h
+      const box = (await window.locator('#play-settings-panel').boundingBox())!
+      const p = (await window.locator(`#${menu.panel}`).boundingBox())!
+      // Inside the Settings box, under the button, and the whole box inside the window.
+      expect(p.y).toBeGreaterThanOrEqual(b.y + b.height - 1)
+      expect(p.x).toBeGreaterThanOrEqual(box.x - 1)
+      expect(p.x + p.width).toBeLessThanOrEqual(box.x + box.width + 1)
+      // A tall panel (Fingers in a short window) scrolls inside the box: its top is in the box, its bottom may not be.
+      expect(p.y).toBeLessThan(box.y + box.height)
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(w)
+      expect(box.y + box.height).toBeLessThanOrEqual(h)
     }
     for (const [w, h] of [
       [1280, 800],
@@ -1761,7 +1752,7 @@ test('Menu panels stay above the keyboard and under their button at 1280x800 and
       await setSize(w, h)
       for (const menu of menus) {
         await openSettings(window)
-        await window.getByRole('button', { name: menu.button }).click()
+        await window.locator('#play-settings-panel').getByRole('button', { name: menu.button }).click()
         await expect(window.locator(`#${menu.panel}`)).toBeVisible()
         await check(menu, w, h)
         if (menu.shots) {
@@ -1782,7 +1773,7 @@ test('Menu panels stay above the keyboard and under their button at 1280x800 and
     await window.getByRole('button', { name: 'Fingers', exact: true }).click()
     await check(menus[0], 1280, 800)
     await setSize(1024, 640)
-    // The panel is measured again after the resize: wait for it to settle (a slower machine takes a few frames).
+    // The box is laid out again after the resize: wait for it to settle (a slower machine takes a few frames).
     await expect(async () => check(menus[0], 1024, 640)).toPass({ timeout: 10_000 })
   } finally {
     await app.close()

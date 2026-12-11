@@ -4,7 +4,6 @@ import type { Finger, Measure, Note } from '../../../shared/song'
 import BarStepper from './BarStepper'
 import a11yStyles from '../styles/a11y.module.css'
 import styles from './Play.module.css'
-import { usePanelPlacement } from './usePanelPlacement'
 
 const FINGERS: readonly Finger[] = [1, 2, 3, 4, 5]
 const FINGER_WORDS: Record<Finger, string> = { 1: 'thumb', 2: 'index', 3: 'middle', 4: 'ring', 5: 'little' }
@@ -45,20 +44,18 @@ function sameFingerTwice(list: readonly Note[]): Set<string> {
 
 // "Fingers" in the header, next to Hands and Loop. It opens a small panel over the falling notes with a bar chooser and
 // the notes of that bar, each with a finger choice. Escape, a click elsewhere, moving focus away, or the button again
-// closes it. `belowId` is the element the panel opens under (the legend), so the panel never covers the controls above it.
+// closes it. The panel opens in the Settings panel, under the row of the three buttons: one box, nothing floats over the notes.
 function FingersMenu({
   notes,
   measures,
   onChange,
   onResetBar,
-  belowId,
   handHints
 }: {
   notes: readonly Note[]
   measures: readonly Measure[]
   onChange: (noteId: string, finger: Finger) => void
   onResetBar: (noteIds: string[]) => void
-  belowId?: string
   /** One line per hand, left first; empty or missing: none. Shown below the note rows. */
   handHints?: readonly string[]
 }) {
@@ -67,7 +64,6 @@ function FingersMenu({
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
 
-  const placement = usePanelPlacement(open, button, belowId, true)
 
   useEffect(() => {
     if (!open) return
@@ -112,7 +108,7 @@ function FingersMenu({
         </span>
       </button>
       {open ? (
-        <div id="play-fingers-panel" role="group" aria-label="Fingers" tabIndex={-1} className={styles.handsPanel} style={placement}>
+        <div id="play-fingers-panel" role="group" aria-label="Fingers" tabIndex={-1} className={styles.handsPanel}>
           <p className={styles.panelHint}>Pick a finger for any note. The falling notes and the keyboard show your choice.</p>
           {handHints && handHints.length > 0 ? <p className={styles.panelHint}>Tips on how your hand moves are at the bottom.</p> : null}
           <BarStepper
