@@ -1,5 +1,5 @@
 # Phase 5 leftovers (open Polish items)
-- Hands: fingertip circles stack during thumb-under crossings (numbers unreadable); pressed fingertip covers the lit key's own label.
+- Hands: during the thumb-under glide (120 ms, --dur-fast) two fingertips still pass through each other, so a number can be covered for that moment. The tips are not reordered in the DOM (reordering cancels their transform transitions, so pressed tips jump instead of gliding). Settled positions do not overlap (fanTips keeps a tip width plus the gap).
 - Replay: part-way (loop) runs are not dimmed in "The song" lane (no start data saved); finger numbers only fit on wide windows (16 px columns).
 - "Replay your last run" link on Progress cards not yet added.
 - Replay: "Hear it" for each lane through the native engine (teacher).
@@ -14,3 +14,4 @@
 - Replay: a key pressed just after a hit note ended is called "late" (should be "played again"); a second late press of an already merged missed note adds a second late mark.
 - Updates: "Checked a moment ago." stays until the next status change; Progress dot shapes are per setup, not one fixed shape per speed (the key under each chart tells which).
 - Progress/replay counts: the Play result card counts early/late presses as wrong keys, the replay lists them as early/late (matcher should decide once).
+- Hands: while a pressed fingertip glides up (120 ms) it still covers the key's letter for that moment.
