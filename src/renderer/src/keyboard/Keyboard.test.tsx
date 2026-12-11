@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Keyboard from './Keyboard'
 import { keyboardLayout } from './layout'
 import type { HandZones } from './zones'
@@ -324,5 +324,26 @@ describe('Keyboard overlay', () => {
     const board = host.querySelector('[role="img"]')!
     expect(board.querySelector('[data-over]')).not.toBeNull()
     expect(host.querySelectorAll('[data-note]')).toHaveLength(88)
+  })
+})
+
+describe('key state is instant', () => {
+  it('data-state changes in the same render, with no timer involved', async () => {
+    const note = (): HTMLElement => host.querySelector<HTMLElement>('[data-note="60"]')!
+    await show(new Map())
+    expect(note().dataset.state).toBe('idle')
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    const frames = vi.spyOn(globalThis, 'requestAnimationFrame')
+    await show(new Map([[60, 'pressed' as const]]))
+    expect(note().dataset.state).toBe('pressed')
+    await show(new Map([[60, 'right' as const]]))
+    expect(note().dataset.state).toBe('right')
+    await show(new Map())
+    expect(note().dataset.state).toBe('idle')
+    const keyTimers = timers.mock.calls.filter((c) => typeof c[1] === 'number' && c[1] > 0 && c[1] < 400)
+    expect(keyTimers).toEqual([])
+    expect(frames).not.toHaveBeenCalled()
+    timers.mockRestore()
+    frames.mockRestore()
   })
 })

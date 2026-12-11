@@ -47,6 +47,9 @@
   --key-white: #ffffff;
   --key-black: #1c1b19;
   --key-border: #b9b7ae;
+  /* A key's top light and lower shade: a pre-painted layer over an unpressed key. */
+  --key-shine: rgba(255, 255, 255, 0.55);
+  --key-shade: rgba(28, 27, 25, 0.1);
   /* Alias for key edges and strong lines (no new value). */
   --border-strong: var(--text-muted);
 
@@ -87,6 +90,10 @@
   /* A press (a button going down) and the gap between the first few items of a list that fades in. */
   --dur-press: 80ms;
   --stagger: 40ms;
+  /* Key motion: a press is quick, the release is a softer spring, the pulse ring fades out. */
+  --dur-key-down: 40ms;
+  --dur-key-up: 200ms;
+  --dur-pulse: 300ms;
 
   /* Depth: one level, for floating things only */
   --shadow-float: 0 8px 30px rgba(0, 0, 0, 0.12);
@@ -142,6 +149,8 @@
   --key-white: #e9e8e4;
   --key-black: #0c0c0f;
   --key-border: #4a4a55;
+  --key-shine: rgba(255, 255, 255, 0.28);
+  --key-shade: rgba(0, 0, 0, 0.3);
   --border-strong: var(--text-muted);
 
   --shadow-float: 0 8px 30px rgba(0, 0, 0, 0.5);
