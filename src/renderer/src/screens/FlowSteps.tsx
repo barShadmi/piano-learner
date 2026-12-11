@@ -1,6 +1,6 @@
 import a11y from '../styles/a11y.module.css'
 import styles from './flow.module.css'
-import { FLOWS, type Flow, type Step } from './flowSteps'
+import { FLOWS, type Flow, type Step } from './flowStepList'
 
 export type { Flow }
 /** The id of a step of one flow, so a screen cannot name a step its flow does not have. */

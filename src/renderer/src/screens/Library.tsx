@@ -13,7 +13,7 @@ import type { SongLevel } from '../../../shared/song'
 import type { SongSummary } from '../../../shared/songs'
 import { filterRows, groupSongs, searchRows, type LibraryRow } from '../library/groupSongs'
 import { LEVEL_LABEL } from '../library/levelLabel'
-import { FLOWS, scanStepNumber } from './flowSteps'
+import { FLOWS, scanStepNumber } from './flowStepList'
 import { Icon, type IconName } from '../icons'
 import Menu from '../Menu'
 import type { LibraryFilter } from '../routes'
@@ -38,7 +38,7 @@ const FILTER_EMPTY: Record<LibraryFilter, string> = {
 }
 // The same list of songs for the shell while the real one is not read yet, so the shell does not count again.
 const NO_SONGS: SongSummary[] = []
-// The steps are counted as the chips on the scan and video screens count them (screens/flowSteps.ts).
+// The steps are counted as the chips on the scan and video screens count them (screens/flowStepList.ts).
 // A video import's draft is saved, so it is always at its last step (Check).
 const VIDEO_STEP_COUNT = FLOWS.video.length
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FLOWS, scanStepNumber } from './flowSteps'
+import { FLOWS, scanStepNumber } from './flowStepList'
 import { LEVEL_LABEL } from '../library/levelLabel'
 
 describe('the step lists (one place for the chips and the Library cards)', () => {
