@@ -77,9 +77,9 @@ afterEach(() => {
 })
 
 const NO_ID = Symbol('no id')
-const show = async (runId: number | typeof NO_ID = 5): Promise<void> => {
+const show = async (runId: number | typeof NO_ID = 5, from?: 'progress'): Promise<void> => {
   await act(async () => {
-    root.render(<Replay runId={runId === NO_ID ? undefined : runId} />)
+    root.render(<Replay runId={runId === NO_ID ? undefined : runId} from={from} />)
   })
 }
 const text = (): string => host.textContent ?? ''
@@ -184,7 +184,8 @@ describe('Replay: a saved run', () => {
   it('names every shape in the legend, in words, and no longer says "Bar"', async () => {
     await show()
     const legend = host.querySelector('[data-legend]')?.textContent ?? ''
-    for (const word of ['Dashed box', 'missed', 'wrong key', 'early', 'late', 'Number = finger']) expect(legend).toContain(word)
+    for (const word of ['Dashed box', 'missed', 'wrong key', 'early', 'late', 'played again', 'Number = finger']) expect(legend).toContain(word)
+    expect(legend).toContain(MARK_GLYPH.again)
     expect(legend).toContain(MARK_GLYPH.early)
     expect(legend).toContain(MARK_GLYPH.late)
     expect(legend).not.toContain('Bar =')
@@ -223,6 +224,17 @@ describe('Replay: a saved run', () => {
     expect(document.getElementById(labelId!)?.textContent).toBe('Replay speed')
     expect(button('100% speed').getAttribute('aria-pressed')).toBe('true')
     expect(button('50% speed').getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('goes back to Your progress when the run was opened from there, in the toolbar and on a problem page', async () => {
+    await show(5, 'progress')
+    const back = host.querySelector('header a[href="#/progress"]') as HTMLElement
+    expect(back.textContent).toBe('Back to your progress')
+    expect(host.querySelector('header a[href="#/"]')).toBeNull()
+    await act(async () => root.render(null))
+    await show(NO_ID, 'progress')
+    const links = [...host.querySelectorAll('a')].filter((a) => a.textContent === 'Back to your progress')
+    expect(links.length).toBe(2)
   })
 
   it('makes the way back an arrow in the toolbar, named in words', async () => {

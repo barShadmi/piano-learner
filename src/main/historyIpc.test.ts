@@ -209,6 +209,14 @@ describe('history ipc', () => {
     expect(db.calls.progress).toEqual([[-120]])
   })
 
+  it('history:progress passes a time zone name on, and leaves it out when it is not a short text', async () => {
+    const progress = handlers.get('history:progress')!
+    await progress({}, { offsetMinutes: -60, timeZone: 'Europe/Berlin' })
+    await progress({}, { offsetMinutes: -60, timeZone: 5 })
+    await progress({}, { offsetMinutes: -60, timeZone: 'x'.repeat(200) })
+    expect(db.calls.progress).toEqual([[-60, 'Europe/Berlin'], [-60], [-60]])
+  })
+
   it('history:progress uses offset 0 when the input is not an object or the offset is not a sensible whole number', async () => {
     const progress = handlers.get('history:progress')!
     await progress({}, undefined)

@@ -11,6 +11,7 @@ import {
   type RunDetail,
   type StorageSnapshot
 } from '../shared/history'
+import { dayInZone } from '../shared/progress'
 
 const SCHEMA_VERSION = 2
 const MAX_KEYS = 2000
@@ -35,9 +36,11 @@ export interface HistoryDb {
   listRuns(songId: string | undefined, limit: number): HistoryRun[]
   /**
    * Every readable run counted by song, local day, mode and hands, with no cap. `offsetMinutes` is how many minutes local time
-   * is behind UTC, the same number as `Date.getTimezoneOffset()` (see shared/progress.ts). Nothing when the database is closed.
+   * is behind UTC, the same number as `Date.getTimezoneOffset()` (see shared/progress.ts). With `timeZone` (a name such as
+   * "Europe/Berlin") each run gets the day it had in that zone at its own time, so a daylight-saving change never shifts a day;
+   * a name that is not known keeps the one offset. Nothing when the database is closed.
    */
-  progress(offsetMinutes: number): ProgressData
+  progress(offsetMinutes: number, timeZone?: string): ProgressData
   close(): void
 }
 
@@ -213,31 +216,68 @@ function parseScore(text: string): unknown {
 const num = (field: string): string =>
   `CASE WHEN json_valid(score_json) AND typeof(json_extract(score_json, '$.${field}')) IN ('integer', 'real') THEN json_extract(score_json, '$.${field}') END`
 
-// The runs with a readable score (numeric pitchPercent, total and hit, as the screen's old reader demanded) and their local day.
+// The runs with a readable score (numeric pitchPercent, total and hit, as the screen's old reader demanded). The day is worked out in code, run by run.
 const READABLE_RUNS = `
-  SELECT song_id, mode, hands, tempo_percent, at,
-    date((at / 1000) - (? * 60), 'unixepoch') AS day,
+  SELECT id, song_id, mode, hands, tempo_percent, at, detail_json IS NOT NULL AS has_detail,
     ${num('pitchPercent')} AS pitch,
     ${num('timingPercent')} AS timing,
     ${num('total')} AS total,
     ${num('hit')} AS hit
   FROM runs`
 
-const PROGRESS_ROWS = `
-  WITH r AS (SELECT * FROM (${READABLE_RUNS}) WHERE pitch IS NOT NULL AND total IS NOT NULL AND hit IS NOT NULL),
-  ranked AS (
-    SELECT song_id, day, mode, hands, pitch, tempo_percent,
-      ROW_NUMBER() OVER (PARTITION BY song_id, day, mode, hands ORDER BY pitch DESC, tempo_percent DESC, at DESC) AS rn,
-      COUNT(*) OVER (PARTITION BY song_id, day, mode, hands) AS runs,
-      MAX(timing) OVER (PARTITION BY song_id, day, mode, hands) AS best_timing
-    FROM r
-  )
-  SELECT song_id, day, mode, hands, runs, pitch AS best_pitch, best_timing, tempo_percent
-  FROM ranked WHERE rn = 1 ORDER BY day, song_id, mode, hands`
+const PROGRESS_RUNS = `
+  SELECT * FROM (${READABLE_RUNS}) WHERE pitch IS NOT NULL AND total IS NOT NULL AND hit IS NOT NULL`
 
-const PROGRESS_FIRST_DAYS = `
-  WITH r AS (SELECT * FROM (${READABLE_RUNS}) WHERE pitch IS NOT NULL AND total IS NOT NULL AND hit IS NOT NULL)
-  SELECT song_id, MIN(day) AS day FROM r GROUP BY song_id ORDER BY song_id`
+interface ReadableRun {
+  id: number
+  song_id: string
+  mode: string
+  hands: string
+  tempo_percent: number | null
+  at: number
+  has_detail: number
+  pitch: number
+  timing: number | null
+}
+
+/** The runs counted by song, day, mode and hands: the best run of each group (most notes right, then the faster, then the newest). */
+function countRuns(runs: readonly ReadableRun[], dayOfRun: (at: number) => string): ProgressData {
+  const groups = new Map<string, { row: ProgressData['rows'][number]; best: ReadableRun; timing: number | undefined; replay: ReadableRun | undefined }>()
+  const firsts = new Map<string, string>()
+  for (const run of runs) {
+    const day = dayOfRun(run.at)
+    const key = JSON.stringify([run.song_id, day, run.mode, run.hands])
+    const group = groups.get(key)
+    const better = (a: ReadableRun, b: ReadableRun): boolean =>
+      a.pitch !== b.pitch ? a.pitch > b.pitch : (a.tempo_percent ?? 0) !== (b.tempo_percent ?? 0) ? (a.tempo_percent ?? 0) > (b.tempo_percent ?? 0) : a.at > b.at
+    const newer = (a: ReadableRun, b: ReadableRun): boolean => (a.at !== b.at ? a.at > b.at : a.id > b.id)
+    if (!group) {
+      groups.set(key, {
+        row: { songId: run.song_id, day, mode: run.mode, hands: run.hands, runs: 1, bestPitch: run.pitch, tempoOfBest: run.tempo_percent ?? 0 },
+        best: run,
+        timing: run.timing ?? undefined,
+        replay: run.has_detail ? run : undefined
+      })
+    } else {
+      group.row.runs++
+      if (better(run, group.best)) group.best = run
+      if (run.timing !== null && (group.timing === undefined || run.timing > group.timing)) group.timing = run.timing
+      if (run.has_detail && (group.replay === undefined || newer(run, group.replay))) group.replay = run
+    }
+    const first = firsts.get(run.song_id)
+    if (first === undefined || day < first) firsts.set(run.song_id, day)
+  }
+  const rows = [...groups.values()].map(({ row, best, timing, replay }) => ({
+    ...row,
+    bestPitch: best.pitch,
+    tempoOfBest: best.tempo_percent ?? 0,
+    ...(timing === undefined ? {} : { bestTiming: timing }),
+    ...(replay === undefined ? {} : { lastRunId: replay.id })
+  }))
+  const text = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+  rows.sort((a, b) => text(a.day, b.day) || text(a.songId, b.songId) || text(a.mode, b.mode) || text(a.hands, b.hands))
+  return { rows, firstDays: [...firsts].sort((a, b) => text(a[0], b[0])).map(([songId, day]) => ({ songId, day })) }
+}
 
 export function openHistoryDb(file: string): HistoryDb {
   let db = open(file)
@@ -340,34 +380,12 @@ export function openHistoryDb(file: string): HistoryDb {
       })
     },
 
-    progress(offsetMinutes) {
+    progress(offsetMinutes, timeZone) {
       const offset = typeof offsetMinutes === 'number' && Number.isFinite(offsetMinutes) ? Math.trunc(offsetMinutes) : 0
-      return guard<ProgressData>({ rows: [], firstDays: [] }, (d) => {
-        const rows = d.prepare(PROGRESS_ROWS).all(offset) as unknown as {
-          song_id: string
-          day: string
-          mode: string
-          hands: string
-          runs: number
-          best_pitch: number
-          best_timing: number | null
-          tempo_percent: number | null
-        }[]
-        const firsts = d.prepare(PROGRESS_FIRST_DAYS).all(offset) as unknown as { song_id: string; day: string }[]
-        return {
-          rows: rows.map((row) => ({
-            songId: row.song_id,
-            day: row.day,
-            mode: row.mode,
-            hands: row.hands,
-            runs: row.runs,
-            bestPitch: row.best_pitch,
-            ...(row.best_timing === null ? {} : { bestTiming: row.best_timing }),
-            tempoOfBest: row.tempo_percent ?? 0
-          })),
-          firstDays: firsts.map((row) => ({ songId: row.song_id, day: row.day }))
-        }
-      })
+      // One fixed offset, unless the zone is named and known: then every run has the offset its own day had.
+      const fixedDay = (at: number): string => new Date(at - offset * 60_000).toISOString().slice(0, 10)
+      const dayOfRun = (at: number): string => (typeof timeZone === 'string' ? (dayInZone(at, timeZone) ?? fixedDay(at)) : fixedDay(at))
+      return guard<ProgressData>({ rows: [], firstDays: [] }, (d) => countRuns(d.prepare(PROGRESS_RUNS).all() as unknown as ReadableRun[], dayOfRun))
     },
 
     close() {

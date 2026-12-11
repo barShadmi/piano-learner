@@ -103,8 +103,8 @@ declare global {
         listRuns(songId?: string, limit?: number): Promise<HistoryRun[]>
         /** One saved run with its replay detail (a run saved before replays has none), or undefined for an unknown id. */
         getRun(id: number): Promise<HistoryRunDetail | undefined>
-        /** Every saved run counted by song, local day, mode and hands (no cap), and each song's first day. `offsetMinutes` is `new Date().getTimezoneOffset()`. */
-        progress(offsetMinutes: number): Promise<ProgressData>
+        /** Every saved run counted by song, local day, mode and hands (no cap), and each song's first day. `offsetMinutes` is `new Date().getTimezoneOffset()`; `timeZone` is the computer's zone name, so each run gets the day it had then. */
+        progress(offsetMinutes: number, timeZone?: string): Promise<ProgressData>
       }
       updates: {
         /** The update status, and whether this is the installed app (the only one that looks for updates). */

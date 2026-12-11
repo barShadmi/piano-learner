@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProgressData, ProgressRow } from './history'
-import { dayOf, handsLabel, modeLabel, perSong, trendWords, weekSummary, type SetupDay } from './progress'
+import { dayInZone, dayOf, handsLabel, modeLabel, perSong, trendWords, weekSummary, type SetupDay } from './progress'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -34,6 +34,20 @@ describe('dayOf', () => {
 
   it('moves back a day for a zone behind UTC (offset 300)', () => {
     expect(dayOf(Date.UTC(2025, 2, 10, 2, 0), 300)).toBe('2025-03-09')
+  })
+})
+
+describe('dayInZone', () => {
+  it('gives the local day of a moment in a named zone, with that moment\'s own offset', () => {
+    // Berlin changes to summer time on 30 March 2025: 23:30 UTC on the 29th is 00:30 there on the 30th (UTC+1), 22:30 UTC on the 30th is 00:30 on the 31st (UTC+2).
+    expect(dayInZone(Date.UTC(2025, 2, 29, 23, 30), 'Europe/Berlin')).toBe('2025-03-30')
+    expect(dayInZone(Date.UTC(2025, 2, 30, 22, 30), 'Europe/Berlin')).toBe('2025-03-31')
+    // One winter offset (-60) would put the second moment on the 30th.
+    expect(dayOf(Date.UTC(2025, 2, 30, 22, 30), -60)).toBe('2025-03-30')
+  })
+
+  it('gives undefined for a zone it does not know', () => {
+    expect(dayInZone(NOON, 'Not/AZone')).toBeUndefined()
   })
 })
 
@@ -71,6 +85,18 @@ describe('perSong', () => {
     expect(playAlong.days.map((d) => d.bestPitch)).toEqual([40, 70])
     expect(playAlong.bestPitch).toBe(70)
     expect(out[0].runs).toBe(4)
+  })
+
+  it('gives each setup the newest replayable run of its rows', () => {
+    const out = perSong(data([row('2025-03-10', 40, { lastRunId: 4 }), row('2025-03-12', 50, { lastRunId: 9 }), row('2025-03-11', 60, { lastRunId: 7 }), row('2025-03-10', 30, { mode: 'learn' })]), songs)
+    const [watch, learn] = out[0].setups
+    expect(watch.lastRunId).toBe(9)
+    expect(learn.lastRunId).toBeUndefined()
+  })
+
+  it('takes the run of the latest day as the newest, not the highest id (runs may be saved out of order)', () => {
+    const out = perSong(data([row('2025-03-10', 40, { lastRunId: 8 }), row('2025-03-12', 50, { lastRunId: 3 }), row('2025-03-13', 50)]), songs)
+    expect(out[0].setups[0].lastRunId).toBe(3)
   })
 
   it('keeps the speed of each day and the speed of the best day', () => {

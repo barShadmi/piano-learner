@@ -12,6 +12,7 @@ import ScreenBar from './ScreenBar'
 import ReplayLane, { type ReplayTime } from './ReplayLane'
 import { clockText, jumpTimeFor, keyStepFor, marksFor, movedText, pitchSpan, runLine, sliderText } from './replayView'
 import { Icon } from '../icons'
+import type { ReplayFrom } from '../routes'
 import page from '../styles/page.module.css'
 import a11yStyles from '../styles/a11y.module.css'
 import styles from './Replay.module.css'
@@ -31,7 +32,14 @@ const NO_DETAIL = 'This run has no replay. Its notes were too many, or damaged, 
 const NO_SONG = "This song was deleted, so this run cannot be replayed."
 const LOADING = 'Loading the replay…'
 
-export default function Replay({ runId }: { runId: number | undefined }) {
+// Where the way back goes: to the screen the link came from when it said so, else to the songs.
+const BACK = {
+  songs: { href: '#/', label: 'Back to your songs' },
+  progress: { href: '#/progress', label: 'Back to your progress' }
+}
+
+export default function Replay({ runId, from }: { runId: number | undefined; from?: ReplayFrom }) {
+  const back = BACK[from ?? 'songs']
   const [loaded, setLoaded] = useState<Loaded>(() => (runId === undefined ? { kind: 'problem', message: BAD_LINK } : { kind: 'loading' }))
 
   useEffect(() => {
@@ -80,7 +88,7 @@ export default function Replay({ runId }: { runId: number | undefined }) {
           : (moved ?? '')
   return (
     <main className={styles.screen}>
-      <ScreenBar back={{ href: '#/', label: 'Back to your songs' }} title={title}>
+      <ScreenBar back={back} title={title}>
         {loaded.kind === 'ready' ? (
           <a href={playHref(loaded.run.songId)} className="button">
             Practise this song
@@ -92,8 +100,8 @@ export default function Replay({ runId }: { runId: number | undefined }) {
           {status}
         </p>
         {loaded.kind === 'problem' ? (
-          <a href="#/" className={page.textLink}>
-            Back to your songs
+          <a href={back.href} className={page.textLink}>
+            {back.label}
           </a>
         ) : null}
         {loaded.kind === 'ready' ? <ReplayRun run={loaded.run} song={loaded.song} onMoved={setMoved} /> : null}
@@ -285,7 +293,7 @@ function ReplayRun({ run, song, onMoved }: { run: HistoryRunDetail; song: Song; 
         </section>
       </div>
       <p className={styles.legend} data-legend="">
-        Right hand (blue, R) · Left hand (orange, L) · Number = finger · <span className={styles.dashedBox} aria-hidden="true" /> Dashed box = missed · {MARK_GLYPH.wrong} Cross = wrong key
+        Right hand (blue, R) · Left hand (orange, L) · Number = finger · <span className={styles.dashedBox} aria-hidden="true" /> Dashed box = missed · {MARK_GLYPH.again} Round arrow = played again · {MARK_GLYPH.wrong} Cross = wrong key
         {timing ? (
           <>
             {' · '}

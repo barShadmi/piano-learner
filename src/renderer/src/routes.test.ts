@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { documentTitle, libraryFilterFor, shellNavFor, lessonIdFor, playStartFor, replayIdFor, scanIdFor, screenFor, songIdFor, videoIdFor } from './routes'
+import { documentTitle, libraryFilterFor, shellNavFor, lessonIdFor, playStartFor, replayFromFor, replayIdFor, scanIdFor, screenFor, songIdFor, videoIdFor } from './routes'
 
 describe('documentTitle', () => {
   it('names the screen and the app for each screen', () => {
@@ -247,6 +247,16 @@ describe('the replay route', () => {
   it('is not a replay for a bad id, a missing id or extra parts', () => {
     for (const hash of ['#/replay', '#/replay/', '#/replay/0', '#/replay/-3', '#/replay/1.5', '#/replay/abc', '#/replay/12/x', '#/replay/012', '#/replay/99999999999999999999']) {
       expect(replayIdFor(hash), hash).toBeUndefined()
+    }
+  })
+  it('reads the run id from a link that says where it came from', () => {
+    expect(screenFor('#/replay/12?from=progress')).toBe('replay')
+    expect(replayIdFor('#/replay/12?from=progress')).toBe(12)
+  })
+  it('knows only the screens on its list as the place to go back to', () => {
+    expect(replayFromFor('#/replay/12?from=progress')).toBe('progress')
+    for (const hash of ['#/replay/12', '#/replay/12?from=sound', '#/replay/12?from=', '#/replay/12?from=https://x', '#/replay/12?other=progress']) {
+      expect(replayFromFor(hash), hash).toBeUndefined()
     }
   })
   it('keeps a bad id on the Replay screen so it can say so in words', () => {

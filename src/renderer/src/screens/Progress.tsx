@@ -171,6 +171,11 @@ function Setup({ songTitle, setup }: { songTitle: string; setup: SetupProgress }
       <p className={styles.best}>{`Best: ${setup.bestPitch}% ${bestName(setup.mode)} at ${setup.bestTempo}% speed`}</p>
       <Chart label={label} days={setup.days} mode={setup.mode} />
       <Numbers label={label} setup={setup} />
+      {setup.lastRunId !== undefined ? (
+        <a className={page.textLink} href={`#/replay/${setup.lastRunId}?from=progress`} aria-label={`Replay your last run: ${label}`}>
+          Replay your last run
+        </a>
+      ) : null}
     </section>
   )
 }
@@ -209,7 +214,7 @@ export default function Progress() {
     latest.current += 1
     const mine = latest.current
     const current = (): boolean => mounted.current && latest.current === mine
-    window.pianoLearner.history.progress(new Date().getTimezoneOffset()).then(
+    window.pianoLearner.history.progress(new Date().getTimezoneOffset(), Intl.DateTimeFormat().resolvedOptions().timeZone).then(
       (data) =>
         window.pianoLearner.songs.list().then(
           (songs) => {

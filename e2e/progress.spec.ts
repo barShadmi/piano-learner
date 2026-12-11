@@ -174,3 +174,29 @@ test('Progress screenshots: a week of mixed runs, light and dark, numbers closed
     await app.close()
   }
 })
+
+test('"Replay your last run" on a Progress card opens that run in Replay, and the way back returns to Progress', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.evaluate(async () => {
+      const bridge = (globalThis as unknown as Bridge).pianoLearner.history
+      const score = { mode: 'watch', total: 10, hit: 9, pitchPercent: 90, timingPercent: 70 }
+      await bridge.addRun({ songId: 'canon-opening', mode: 'watch', hands: 'both', tempoPercent: 100, score, detail: { notes: [], wrong: [] } })
+    })
+    await window.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Progress', exact: true }).click()
+    await expect(window.getByRole('heading', { name: 'Your progress', level: 1 })).toBeVisible()
+
+    const link = window.getByRole('link', { name: 'Replay your last run: Canon in D (opening), Play along, both hands' })
+    await expect(link).toBeVisible()
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await link.click()
+
+    await expect(window.getByRole('heading', { name: 'Replay: Canon in D (opening)', level: 1 })).toBeVisible()
+    await window.getByRole('link', { name: 'Back to your progress' }).click()
+    await expect(window.getByRole('heading', { name: 'Your progress', level: 1 })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})

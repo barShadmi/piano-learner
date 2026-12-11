@@ -22,6 +22,8 @@ export interface SetupProgress {
   bestTempo: number
   days: SetupDay[]
   trend: string
+  /** The newest run of this setup that has a replay (a number for the Replay screen), or none. */
+  lastRunId?: number
 }
 
 /** One song's progress. `firstDay` is the song's true first practice day, `latestDay` its most recent. */
@@ -38,6 +40,26 @@ export const GONE_SONG_TITLE = 'A deleted song'
 
 const MINUTE_MS = 60_000
 const DAY_MS = 24 * 60 * MINUTE_MS
+
+const zoneFormats = new Map<string, Intl.DateTimeFormat | undefined>()
+
+/**
+ * The calendar day (YYYY-MM-DD) of a moment in a named time zone such as "Europe/Berlin", with the offset that zone had at that
+ * moment (so a daylight-saving change never moves a day). Undefined when the zone is not one this computer knows.
+ */
+export function dayInZone(at: number, timeZone: string): string | undefined {
+  if (!zoneFormats.has(timeZone)) {
+    try {
+      zoneFormats.set(timeZone, new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }))
+    } catch {
+      zoneFormats.set(timeZone, undefined)
+    }
+  }
+  const format = zoneFormats.get(timeZone)
+  if (format === undefined || !Number.isFinite(at)) return undefined
+  const parts = Object.fromEntries(format.formatToParts(at).map((part) => [part.type, part.value]))
+  return `${parts.year}-${parts.month}-${parts.day}`
+}
 
 /**
  * The local day of a moment, as YYYY-MM-DD. `offsetMinutes` is how many minutes local time is behind UTC, the same number as
@@ -93,6 +115,14 @@ function byDay(a: { day: string }, b: { day: string }): number {
   return a.day < b.day ? -1 : a.day > b.day ? 1 : 0
 }
 
+// The newest replayable run of a setup, as an object to spread, or nothing. The rows' days only go up with time, and the database
+// already took the newest run (latest time, then highest id) inside each day, so the latest day that has one holds the newest.
+function lastRunOf(rows: ProgressRow[]): { lastRunId?: number } {
+  const withRun = [...rows].sort(byDay).filter((row) => typeof row.lastRunId === 'number')
+  const last = withRun[withRun.length - 1]
+  return last === undefined ? {} : { lastRunId: last.lastRunId }
+}
+
 /** One entry per song that has rows, the song practised most recently first; inside, one setup per mode and hands, the most recent first. */
 export function perSong(data: ProgressData, songs: { id: string; title: string }[]): SongProgress[] {
   const bySong = new Map<string, Map<string, ProgressRow[]>>()
@@ -120,7 +150,8 @@ export function perSong(data: ProgressData, songs: { id: string; title: string }
         bestPitch: best.bestPitch,
         bestTempo: best.tempo,
         days,
-        trend: trendWords(days)
+        trend: trendWords(days),
+        ...lastRunOf(rows)
       }
     })
     const latestOf = (setup: SetupProgress): string => setup.days[setup.days.length - 1].day

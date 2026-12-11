@@ -18,7 +18,7 @@ import VideoCalibrate from './screens/VideoCalibrate'
 import VideoScan from './screens/VideoScan'
 import Shell from './Shell'
 import { keepsFocus } from './routeFocus'
-import { documentTitle, lessonIdFor, libraryFilterFor, playStartFor, replayIdFor, scanIdFor, screenFor, shellNavFor, songIdFor, videoIdFor } from './routes'
+import { documentTitle, lessonIdFor, libraryFilterFor, playStartFor, replayFromFor, replayIdFor, scanIdFor, screenFor, shellNavFor, songIdFor, videoIdFor } from './routes'
 
 export default function App() {
   const [hash, setHash] = useState(window.location.hash)
@@ -77,6 +77,6 @@ function screenElement(screen: ReturnType<typeof screenFor>, hash: string): Reac
   if (screen === 'video') return <Video />
   if (screen === 'video-calibrate') return <VideoCalibrate key={videoIdFor(hash)} videoId={videoIdFor(hash) as string} />
   if (screen === 'video-scan') return <VideoScan key={videoIdFor(hash)} videoId={videoIdFor(hash) as string} />
-  if (screen === 'replay') return <Replay key={hash} runId={replayIdFor(hash)} />
+  if (screen === 'replay') return <Replay key={hash} runId={replayIdFor(hash)} from={replayFromFor(hash)} />
   return <NotFound />
 }

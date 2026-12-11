@@ -119,7 +119,8 @@ const history = {
   listRuns: (songId?: string, limit?: number): Promise<HistoryRun[]> =>
     ipcRenderer.invoke('history:list', { songId, limit }),
   getRun: (id: number): Promise<HistoryRunDetail | undefined> => ipcRenderer.invoke('history:get', id),
-  progress: (offsetMinutes: number): Promise<ProgressData> => ipcRenderer.invoke('history:progress', { offsetMinutes })
+  progress: (offsetMinutes: number, timeZone?: string): Promise<ProgressData> =>
+    ipcRenderer.invoke('history:progress', timeZone === undefined ? { offsetMinutes } : { offsetMinutes, timeZone })
 }
 
 // Updates of the installed app. The main process does the checking; the screen asks and listens.
