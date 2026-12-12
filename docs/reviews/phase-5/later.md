@@ -1,7 +1,6 @@
 # Phase 5 leftovers (open Polish items)
 - Hands: during the thumb-under glide (120 ms, --dur-fast) two fingertips still pass through each other, so a number can be covered for that moment. The tips are not reordered in the DOM (reordering cancels their transform transitions, so pressed tips jump instead of gliding). Settled positions do not overlap (fanTips keeps a tip width plus the gap).
 - Replay: part-way (loop) runs are not dimmed in "The song" lane (no start data saved); finger numbers only fit on wide windows (16 px columns).
-- Replay: "Hear it" for each lane through the native engine (teacher).
 - Perf: record 10 s of Play along frame times with hands on; move addRun off the main thread if it ever shows up.
 - Words: the Updates box lives on the screen called "Sound"; consider renaming it "Sound and settings".
 - Stopped runs are not saved (Play now says so); saving part-way runs is a possible later change.

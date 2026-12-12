@@ -1,5 +1,5 @@
 // The Replay screen: a saved run shown as two lanes, "The song" and "What you played", that move together, with every
-// mistake marked in the lanes and listed in words under them. It makes no sound: it only draws what happened.
+// mistake marked in the lanes and listed in words under them. It draws what happened; "Hear it" asks the native sound engine to play a lane (the sound never runs here).
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { HistoryRunDetail, RunDetail } from '../../../shared/history'
 import { appStorage } from '../appStorage'
@@ -9,6 +9,7 @@ import { buildReplay, MARK_GLYPH, MARK_WORDS, OLD_RUN_WORDS, summaryWords, type 
 import { validateSong, type Song } from '../../../shared/song'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
 import ScreenBar from './ScreenBar'
+import { useHearLane } from './useHearLane'
 import ReplayLane, { type ReplayTime } from './ReplayLane'
 import { clockText, jumpTimeFor, keyStepFor, marksFor, movedText, pitchSpan, runLine, sliderText } from './replayView'
 import { Icon } from '../icons'
@@ -164,6 +165,18 @@ function ReplayRun({ run, song, onMoved }: { run: HistoryRunDetail; song: Song; 
   const [nowS, setNowS] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState<50 | 100>(100)
+  const { hearing, reason, hear, stop: stopHearing } = useHearLane()
+  const hearButton = (lane: 'song' | 'played', name: string, notes: typeof replay.lanes.correct) => (
+    <button
+      type="button"
+      className={styles.hearButton}
+      aria-label={`${hearing === lane ? 'Stop' : 'Hear it'}: ${name}`}
+      onClick={() => (hearing === lane ? stopHearing() : hear(lane, notes))}
+    >
+      <Icon name={hearing === lane ? 'pause' : 'play'} size={16} />
+      {hearing === lane ? 'Stop' : 'Hear it'}
+    </button>
+  )
 
   const move = useCallback((to: number): void => {
     time.current.nowS = to
@@ -273,13 +286,24 @@ function ReplayRun({ run, song, onMoved }: { run: HistoryRunDetail; song: Song; 
         </span>
       </div>
 
+      {reason === undefined ? null : (
+        <p className={styles.status} role="status" data-hear-reason="">
+          {reason}
+        </p>
+      )}
       <div className={styles.lanes}>
         <section className={styles.laneBox}>
-          <h2 className={styles.laneTitle}>The song</h2>
+          <div className={styles.laneHead}>
+            <h2 className={styles.laneTitle}>The song</h2>
+            {hearButton('song', 'The song', replay.lanes.correct)}
+          </div>
           <ReplayLane kind="song" notes={replay.lanes.correct} span={span} fadedHand={fadedHand} time={time} label={`The song: ${replay.lanes.correct.length} notes`} />
         </section>
         <section className={styles.laneBox}>
-          <h2 className={styles.laneTitle}>What you played</h2>
+          <div className={styles.laneHead}>
+            <h2 className={styles.laneTitle}>What you played</h2>
+            {hearButton('played', 'What you played', replay.lanes.played)}
+          </div>
           <ReplayLane
             kind="played"
             notes={replay.lanes.played}
