@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { keyboardLayout } from '../keyboard/layout'
 import {
   clockText,
+  laneEvents,
   fitSpan,
   jumpTimeFor,
   keyStepFor,
@@ -257,5 +258,37 @@ describe('marksFor (a Learn run waits for the key, so it has no timing words)', 
   it('keeps every mark for a Play along run', () => {
     expect(marksFor('watch', marks)).toHaveLength(4)
     expect(marksFor('play', marks)).toHaveLength(4)
+  })
+})
+
+describe('laneEvents', () => {
+  const note = (id: string, pitch: number, startS: number, endS: number) => ({ id, pitch, hand: 'right' as const, startS, endS })
+
+  it('turns lane notes into note on and note off events in real milliseconds', () => {
+    const plan = laneEvents([note('a', 60, 0.5, 1), note('b', 64, 1, 1.5)])
+    expect(plan.leadS).toBe(0)
+    expect(plan.events.map((e) => [e.timeMs, e.note, e.on])).toEqual([
+      [500, 60, true],
+      [1000, 60, false],
+      [1000, 64, true],
+      [1500, 64, false]
+    ])
+  })
+
+  it('keeps a wrong key and an early or late press at the time it was pressed', () => {
+    const plan = laneEvents([note('wrong-0', 62, 2.1, 2.3), note('a', 60, 2, 2.4)])
+    expect(plan.events.find((e) => e.note === 62 && e.on)?.timeMs).toBe(2100)
+    expect(plan.events.find((e) => e.note === 60 && e.on)?.timeMs).toBe(2000)
+  })
+
+  it('moves everything later by the lead when a key was pressed before the song started, so the gaps stay the same', () => {
+    const plan = laneEvents([note('wrong-0', 62, -0.3, -0.1), note('a', 60, 0.2, 0.6)])
+    expect(plan.leadS).toBeCloseTo(0.3)
+    expect(plan.events.find((e) => e.note === 62 && e.on)?.timeMs).toBe(0)
+    expect(plan.events.find((e) => e.note === 60 && e.on)?.timeMs).toBe(500)
+  })
+
+  it('has no events and no lead for an empty lane', () => {
+    expect(laneEvents([])).toEqual({ events: [], leadS: 0, cut: false })
   })
 })

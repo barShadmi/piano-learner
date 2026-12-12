@@ -189,3 +189,27 @@ test('after a run on the Play screen the result card links to its replay', async
     await app.close()
   }
 })
+
+test('Hear it never crashes the screen: with no sound it says why in plain words', async () => {
+  const app = await launch()
+  try {
+    const window = await app.firstWindow()
+    await window.waitForLoadState('domcontentloaded')
+    await window.setViewportSize({ width: 1280, height: 800 })
+    const id = await seedRun(window)
+    await window.evaluate((hash) => (location.hash = hash), `#/replay/${id}`)
+
+    await expect(window.getByRole('button', { name: 'Hear it: The song' })).toBeVisible()
+    await expect(window.getByRole('button', { name: 'Hear it: What you played' })).toBeVisible()
+    await window.getByRole('button', { name: 'Hear it: What you played' }).click()
+    // The test machine has no real sound: the screen says so (or, with a working engine, the button turns into Stop).
+    const stop = window.getByRole('button', { name: 'Stop: What you played' })
+    const reason = window.locator('[data-hear-reason]')
+    await expect(stop.or(reason)).toBeVisible()
+    if (await stop.isVisible()) await stop.click()
+    await expect(window.getByRole('button', { name: 'Hear it: What you played' })).toBeVisible()
+    await expect(window.getByRole('heading', { name: 'The song', level: 2 })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})

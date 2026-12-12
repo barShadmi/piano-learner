@@ -28,6 +28,10 @@ let host: HTMLElement
 let run: HistoryRunDetail | undefined
 let getRunIds: number[]
 let songReply: { ok: true; song: Song } | { ok: false; error: string }
+let audioPhase: 'on' | 'off' | 'failed'
+let playReply: { ok: true } | { ok: false; error: string }
+let playCalls: Array<{ events: Array<{ timeMs: number; note: number; on: boolean }>; fromMs: number }>
+let stopCalls: number
 
 const makeRun = (detail: RunDetail | undefined, over: Partial<HistoryRunDetail> = {}): HistoryRunDetail => ({
   id: 5,
@@ -57,6 +61,10 @@ beforeEach(() => {
   getRunIds = []
   run = makeRun(MIXED)
   songReply = { ok: true, song: SONG }
+  audioPhase = 'on'
+  playReply = { ok: true }
+  playCalls = []
+  stopCalls = 0
   ;(window as unknown as { pianoLearner: unknown }).pianoLearner = {
     history: {
       getRun: (id: number) => {
@@ -64,7 +72,18 @@ beforeEach(() => {
         return Promise.resolve(run)
       }
     },
-    songs: { get: () => Promise.resolve(songReply) }
+    songs: { get: () => Promise.resolve(songReply) },
+    audio: { state: () => Promise.resolve({ phase: audioPhase }) },
+    song: {
+      play: (events: Array<{ timeMs: number; note: number; on: boolean }>, fromMs: number) => {
+        playCalls.push({ events, fromMs })
+        return Promise.resolve(playReply)
+      },
+      stop: () => {
+        stopCalls++
+        return Promise.resolve({ ok: true })
+      }
+    }
   }
   host = document.createElement('div')
   document.body.append(host)
@@ -395,5 +414,92 @@ describe('Replay: when there is nothing to show', () => {
     act(() => root.render(<Replay runId={5} />))
     expect(text()).toContain('Loading the replay…')
     await act(async () => undefined)
+  })
+})
+
+describe('Replay: Hear it', () => {
+  const hear = (lane: 'The song' | 'What you played'): HTMLButtonElement => button(new RegExp(`^(Hear it|Stop): ${lane}$`))
+  const click = async (b: HTMLButtonElement): Promise<void> => {
+    await act(async () => {
+      b.click()
+    })
+  }
+
+  it('has one Hear it button for each lane', async () => {
+    await show()
+    expect(hear('The song').getAttribute('aria-label')).toBe('Hear it: The song')
+    expect(hear('What you played').getAttribute('aria-label')).toBe('Hear it: What you played')
+    expect(hear('The song').textContent).toBe('Hear it')
+  })
+
+  it('plays the song lane through the engine: every correct note, from the start', async () => {
+    await show()
+    await click(hear('The song'))
+    expect(playCalls).toHaveLength(1)
+    expect(playCalls[0]!.fromMs).toBe(0)
+    expect(playCalls[0]!.events.filter((e) => e.on)).toHaveLength(timed.length)
+  })
+
+  it('plays what he pressed: the wrong key is there and the missed note is not', async () => {
+    await show()
+    await click(hear('What you played'))
+    const ons = playCalls[0]!.events.filter((e) => e.on)
+    expect(ons.some((e) => e.note === 62)).toBe(true)
+    expect(ons).toHaveLength(3 + 1)
+  })
+
+  it('turns into Stop while it plays, and pressing it stops the engine', async () => {
+    await show()
+    await click(hear('The song'))
+    const stop = hear('The song')
+    expect(stop.textContent).toBe('Stop')
+    expect(stop.getAttribute('aria-label')).toBe('Stop: The song')
+    await click(stop)
+    expect(stopCalls).toBeGreaterThan(0)
+    expect(hear('The song').textContent).toBe('Hear it')
+  })
+
+  it('plays one lane at a time: starting the other one stops the first', async () => {
+    await show()
+    await click(hear('The song'))
+    await click(hear('What you played'))
+    expect(playCalls).toHaveLength(2)
+    expect(hear('The song').textContent).toBe('Hear it')
+    expect(hear('What you played').textContent).toBe('Stop')
+  })
+
+  it('goes back to Hear it when the lane has finished', async () => {
+    await show()
+    await click(hear('What you played'))
+    await act(async () => {
+      vi.advanceTimersByTime(120_000)
+    })
+    expect(hear('What you played').textContent).toBe('Hear it')
+  })
+
+  it('stops the engine when the screen is left', async () => {
+    await show()
+    await click(hear('The song'))
+    const before = stopCalls
+    act(() => root.unmount())
+    expect(stopCalls).toBeGreaterThan(before)
+    root = createRoot(host)
+  })
+
+  it('says in plain words that the sound is off, and does not ask the engine to play', async () => {
+    audioPhase = 'off'
+    await show()
+    await click(hear('The song'))
+    expect(playCalls).toHaveLength(0)
+    expect(host.querySelector('[data-hear-reason]')?.textContent).toMatch(/sound is off/i)
+    expect(hear('The song').textContent).toBe('Hear it')
+  })
+
+  it('shows the engine\'s own reason when it refuses the song', async () => {
+    playReply = { ok: false, error: 'The engine says no.' }
+    await show()
+    await click(hear('The song'))
+    expect(host.querySelector('[data-hear-reason]')?.textContent).toBe('The engine says no.')
+    expect(hear('The song').textContent).toBe('Hear it')
   })
 })

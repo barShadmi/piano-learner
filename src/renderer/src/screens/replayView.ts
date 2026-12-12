@@ -1,5 +1,9 @@
 // The small pure helpers of the Replay screen: times in words, slider keys, the pitch range of the lanes, the run line.
 
+import type { SongEvent } from '../../../shared/audio'
+import type { LaneNote } from '../../../shared/replay'
+import { songEventsPlan } from '../falling/songEvents'
+
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value))
 
 /** Seconds as m:ss, e.g. 65.9 gives "1:05". */
@@ -188,4 +192,18 @@ export function syncScroll(source: HTMLElement, lanes: Iterable<HTMLElement>): v
   for (const lane of lanes) {
     if (lane !== source && lane.scrollLeft !== source.scrollLeft) lane.scrollLeft = source.scrollLeft
   }
+}
+
+/**
+ * The engine events for one lane of a replay. Lane times are already real seconds at the run's tempo, so the song plays at
+ * speed 1. A key pressed before the song started has a negative time, which the engine cannot play: everything moves
+ * later by `leadS` so the gaps between notes stay the same.
+ */
+export function laneEvents(notes: readonly LaneNote[]): { events: SongEvent[]; leadS: number; cut: boolean } {
+  let first = 0
+  for (const n of notes) first = Math.min(first, n.startS)
+  const leadS = first < 0 ? -first : 0
+  const timed = notes.map((n) => ({ id: n.id, pitch: n.pitch, hand: n.hand, startS: n.startS + leadS, endS: n.endS + leadS }))
+  const plan = songEventsPlan({ notes: timed, maxDurationS: 0 }, undefined, 1)
+  return { events: plan.events, leadS, cut: plan.cut }
 }
