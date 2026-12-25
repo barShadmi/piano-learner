@@ -249,3 +249,31 @@
     animation-delay: calc(var(--stagger) * 4);
   }
 }
+
+/* Where I slip: a calm list under the setups, one soft button per bar. */
+.slips {
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+.slipList {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.slipRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.slipText {
+  font-size: var(--text-md);
+  color: var(--text);
+}

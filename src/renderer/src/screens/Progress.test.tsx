@@ -5,6 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProgressData, ProgressRow } from '../../../shared/history'
 import { dayOf } from '../../../shared/progress'
 import type { SongSummary } from '../../../shared/songs'
+import sampleJson from '../../../shared/song/samples/canon-opening.json'
+import { validateSong, type Song } from '../../../shared/song'
+import { measureStartSeconds, songNotesInSeconds } from '../../../shared/songTime'
+import { loadLoop } from '../../../shared/loop'
+import { appStorage } from '../appStorage'
+import type { RunDetail } from '../../../shared/history'
 import Progress from './Progress'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -22,6 +28,9 @@ let progressFail: boolean
 let songsFail: boolean
 let progressCalls: unknown[][]
 let listRunsCalls: number
+let details: Record<number, RunDetail | undefined>
+let songReply: { ok: boolean; song?: Song }
+let getFails: boolean
 
 function row(daysAgo: number, pitch: number, timing: number | undefined, extra: Partial<ProgressRow> = {}): ProgressRow {
   return {
@@ -55,6 +64,9 @@ beforeEach(() => {
   songsFail = false
   progressCalls = []
   listRunsCalls = 0
+  details = {}
+  songReply = { ok: false }
+  getFails = false
   ;(window as unknown as { pianoLearner: unknown }).pianoLearner = {
     history: {
       progress: (...args: unknown[]) => {
@@ -63,10 +75,12 @@ beforeEach(() => {
       },
       listRuns: () => {
         listRunsCalls += 1
-        return Promise.resolve([])
-      }
+        return Promise.resolve(Object.keys(details).map((id) => ({ id: Number(id) })))
+      },
+      getRun: (id: number) => (getFails ? Promise.reject(new Error('no')) : Promise.resolve({ id, detail: details[id] }))
     },
     songs: {
+      get: () => Promise.resolve(songReply),
       list: () => (songsFail ? Promise.reject(new Error('no')) : Promise.resolve(songs))
     }
   }
@@ -373,5 +387,71 @@ describe('Progress screen', () => {
     for (const control of controls) expect(control.getAttribute('tabindex')).toBeNull()
     // With runs to show, the sidebar is the way back: no link in the page.
     expect(host.querySelector('main a[href="#/"]')).toBeNull()
+  })
+
+  describe('Where I slip', () => {
+    const checked = validateSong({ ...sampleJson, id: 's1' })
+    const SONG: Song = checked.ok ? checked.song : (undefined as never)
+    const starts = measureStartSeconds(SONG)
+    const timed = songNotesInSeconds(SONG).notes
+    // The ids of the notes that start in bar 2.
+    const bar2 = timed.filter((n) => n.startS >= starts[1] && n.startS < starts[2]).map((n) => n.id)
+    const detail = (missed: string[]): RunDetail => ({
+      notes: timed.map((n) => ({ id: n.id, s: missed.includes(n.id) ? 'missed' : 'hit' })),
+      wrong: []
+    })
+    const slipRuns = (): void => {
+      rows = [row(0, 80, 90)]
+      songReply = { ok: true, song: SONG }
+      details = { 1: detail(bar2.slice(0, 1)), 2: detail(bar2.slice(0, 1)), 3: detail([]) }
+    }
+
+    it('shows the worst bar of the saved runs with a button that sets the loop and opens Play', async () => {
+      slipRuns()
+      window.location.hash = '#/progress'
+      await show()
+      expect(text()).toContain('Where I slip')
+      expect(text()).toContain('Bar 2: a slip in 2 of your last 3 runs')
+      const go = button('Practise bars 2 to 3')
+      expect(go).toBeDefined()
+      expect(go!.className).toContain('soft')
+      await act(async () => {
+        go!.click()
+      })
+      expect(loadLoop(appStorage(), 's1', starts.length)).toEqual({ on: true, fromBar: 2, toBar: 3 })
+      expect(window.location.hash).toBe('#/play/s1')
+    })
+
+    it('opens the sample at #/play', async () => {
+      slipRuns()
+      rows = [row(0, 80, 90, { songId: sampleJson.id })]
+      songReply = { ok: false }
+      await show()
+      const go = button('Practise bars 2 to 3')
+      expect(go).toBeDefined()
+      await act(async () => {
+        go!.click()
+      })
+      expect(window.location.hash).toBe('#/play')
+    })
+
+    it('shows nothing when the song cannot be loaded, a run cannot be read, or there are too few runs', async () => {
+      slipRuns()
+      songReply = { ok: false }
+      await show()
+      expect(text()).not.toContain('Where I slip')
+      act(() => root.unmount())
+      root = createRoot(host)
+      songReply = { ok: true, song: SONG }
+      getFails = true
+      await show()
+      expect(text()).not.toContain('Where I slip')
+      act(() => root.unmount())
+      root = createRoot(host)
+      getFails = false
+      details = { 1: detail(bar2.slice(0, 1)) }
+      await show()
+      expect(text()).not.toContain('Where I slip')
+    })
   })
 })
