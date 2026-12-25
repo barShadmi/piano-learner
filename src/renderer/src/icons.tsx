@@ -2,7 +2,7 @@
 // from screen readers and sits next to a word. They draw with the text colour (currentColor), so they follow the theme.
 import type { ReactElement } from 'react'
 
-export type IconName = 'songs' | 'scan' | 'note' | 'video' | 'lessons' | 'progress' | 'sound' | 'sidebar' | 'plus' | 'search' | 'more' | 'play' | 'back' | 'pause' | 'restart' | 'minus' | 'settings' | 'falling' | 'sheet' | 'split'
+export type IconName = 'songs' | 'scan' | 'note' | 'video' | 'lessons' | 'progress' | 'sound' | 'sidebar' | 'plus' | 'search' | 'more' | 'play' | 'back' | 'pause' | 'restart' | 'minus' | 'settings' | 'falling' | 'sheet' | 'split' | 'eye'
 
 const PATHS: Record<IconName, ReactElement> = {
   songs: (
@@ -35,6 +35,12 @@ const PATHS: Record<IconName, ReactElement> = {
     <>
       <path d="M2 9l10-5 10 5-10 5z" />
       <path d="M6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5" />
+    </>
+  ),
+  eye: (
+    <>
+      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+      <circle cx="12" cy="12" r="2.5" />
     </>
   ),
   progress: (

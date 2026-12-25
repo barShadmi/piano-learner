@@ -78,6 +78,7 @@ describe('Shell sidebar', () => {
       '#/library/midi',
       '#/library/video',
       '#/lessons',
+      '#/sight-reading',
       '#/progress',
       '#/sound'
     ])
@@ -87,6 +88,7 @@ describe('Shell sidebar', () => {
       'Imported',
       'From a video',
       'Lessons',
+      'Sight-reading',
       'Progress',
       'Sound & Delay'
     ])
@@ -169,7 +171,7 @@ describe('Shell toolbar', () => {
     expect(host.querySelector('nav')).toBeNull()
     await act(async () => toggle().click())
     expect(toggle().getAttribute('aria-label')).toBe('Hide sidebar')
-    expect(links()).toHaveLength(7)
+    expect(links()).toHaveLength(8)
   })
 
   it('remembers a closed sidebar for the next screen', async () => {
