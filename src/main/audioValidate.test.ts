@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSongPlay, parseStartConfig, parseToneArgs, parseVolume } from './audioValidate'
+import { parseClickPlay, parseSongPlay, parseStartConfig, parseToneArgs, parseVolume } from './audioValidate'
 
 describe('parseVolume', () => {
   it('accepts a number from 0 to 1', () => {
@@ -214,5 +214,62 @@ describe('parseSongPlay', () => {
   it('gives plain English reasons', () => {
     const parsed = parseSongPlay({ events: [{ ...ok, note: 5 }] })
     expect(parsed).toEqual({ ok: false, error: expect.stringMatching(/note/i) })
+  })
+})
+
+describe('parseClickPlay', () => {
+  const click = { timeMs: 0, accent: true }
+
+  it('accepts a list of clicks', () => {
+    const events = [click, { timeMs: 500, accent: false }]
+    expect(parseClickPlay({ events })).toEqual({ ok: true, value: events })
+  })
+
+  it('accepts an empty list', () => {
+    expect(parseClickPlay({ events: [] })).toEqual({ ok: true, value: [] })
+  })
+
+  it('accepts exactly 5000 clicks and refuses 5001', () => {
+    const many = Array.from({ length: 5000 }, (_, i) => ({ timeMs: i, accent: false }))
+    expect(parseClickPlay({ events: many }).ok).toBe(true)
+    const tooMany = [...many, click]
+    expect(parseClickPlay({ events: tooMany })).toEqual({ ok: false, error: expect.stringContaining('5000') })
+  })
+
+  it('accepts times from 0 to one day in milliseconds', () => {
+    expect(parseClickPlay({ events: [{ timeMs: 86_400_000, accent: false }] }).ok).toBe(true)
+    expect(parseClickPlay({ events: [{ timeMs: 0.5, accent: false }] }).ok).toBe(true)
+  })
+
+  it('rejects a time that is not a finite number from 0 to one day', () => {
+    for (const timeMs of [-1, 86_400_001, NaN, Infinity, '500', null, undefined]) {
+      const parsed = parseClickPlay({ events: [{ timeMs, accent: false }] })
+      expect(parsed, String(timeMs)).toEqual({ ok: false, error: expect.stringMatching(/time/i) })
+    }
+  })
+
+  it('rejects an accent that is not true or false', () => {
+    for (const accent of [1, 0, 'yes', null, undefined]) {
+      const parsed = parseClickPlay({ events: [{ timeMs: 0, accent }] })
+      expect(parsed, String(accent)).toEqual({ ok: false, error: expect.stringMatching(/accent/i) })
+    }
+  })
+
+  it('rejects an event with extra or missing fields', () => {
+    expect(parseClickPlay({ events: [{ timeMs: 0, accent: true, note: 60 }] }).ok).toBe(false)
+    expect(parseClickPlay({ events: [{ timeMs: 0 }] }).ok).toBe(false)
+    expect(parseClickPlay({ events: [null] }).ok).toBe(false)
+  })
+
+  it('rejects input that is not an object with a list of clicks', () => {
+    expect(parseClickPlay(undefined).ok).toBe(false)
+    expect(parseClickPlay([click]).ok).toBe(false)
+    expect(parseClickPlay({ events: 'many' }).ok).toBe(false)
+    expect(parseClickPlay({ events: [click], volume: 1 }).ok).toBe(false)
+  })
+
+  it('gives plain English reasons', () => {
+    expect(parseClickPlay({ events: 'many' })).toEqual({ ok: false, error: expect.any(String) })
+    expect(parseClickPlay(undefined)).toEqual({ ok: false, error: expect.any(String) })
   })
 })

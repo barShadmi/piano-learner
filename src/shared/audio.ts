@@ -114,5 +114,16 @@ export const MAX_SONG_EVENTS = 200_000
 export const MAX_SONG_TIME_MS = 86_400_000
 
 export type SongReply = { ok: true } | { ok: false; error: string }
+
+// Count-in and metronome clicks. `timeMs` is from the moment the clicks start; `accent` is the louder first beat.
+export type ClickEvent = {
+  timeMs: number
+  accent: boolean
+}
+
+// The most clicks one request may have (the engine refuses more).
+export const MAX_CLICKS = 5000
+
+export type ClickReply = { ok: true } | { ok: false; error: string }
 // `positionMs` is null when no song is playing.
 export type SongPositionReply = { ok: true; positionMs: number | null } | { ok: false; error: string }

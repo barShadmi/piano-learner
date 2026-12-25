@@ -204,6 +204,9 @@ fn process_never_allocates_or_frees_while_it_reads_the_song_ring_too() {
         if i % 7 == 0 {
             let _ = midi_tx.push(Command::NoteOn { note: 60, velocity: 100, midi_us: 0 });
         }
+        if i % 9 == 0 {
+            let _ = song_tx.push(Command::Click { accent: i % 18 == 0 });
+        }
         core.process(&mut out);
     }
     ARMED.with(|a| a.set(false));

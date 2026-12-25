@@ -45,6 +45,12 @@ const LEARN_HINT = 'Learn: play the lit key; the song waits.'
 // What the Show hands switch says under it, in one line.
 const HANDS_CAPTION = 'Circles on the keys show your fingers.'
 
+// The Count-in and Metronome switches in Settings, and what they say under them.
+const COUNT_IN_CAPTION = 'One bar of clicks before Play along or Learn starts.'
+const METRONOME_CAPTION = 'A click on every beat in Play along (not in Learn).'
+const COUNT_IN_ID = 'play-count-in-describe'
+const METRONOME_ID = 'play-metronome-describe'
+
 // A title longer than this takes a row of its own in the toolbar (the controls go under it), so it wraps over few lines.
 const LONG_TITLE_CHARS = 26
 
@@ -186,7 +192,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
   }, [])
 
   const run = usePlayRun({ song, settings, keysDown: keys.down, pianoConnected })
-  const { clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, replayRunId, showMatch, listenRound, learnWaiting, noKeysPlayed, earlyHint, onEnd } = run
+  const { clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, replayRunId, showMatch, listenRound, learnWaiting, noKeysPlayed, earlyHint, onEnd, clickSettings, setCountIn, setMetronome } = run
   usePractising(activity)
   // The hands follow Play along and Learn, also while paused; not Listen, and not after the run is over.
   // Only the layouts with falling notes draw them (the sheet alone has no use for them).
@@ -420,6 +426,55 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
     [layout, handsOn, chooseHands]
   )
 
+  // The Count-in and Metronome switches, built like Show hands and made only when their own inputs change.
+  const clickSwitches = useMemo(
+    () => (
+      <>
+        <div className={styles.settingRow}>
+          <label className={styles.switchLabel}>
+            <input
+              type="checkbox"
+              role="switch"
+              data-count-in-toggle
+              checked={clickSettings.countIn}
+              onChange={(e) => setCountIn(e.target.checked)}
+              className={styles.switchInput}
+              aria-describedby={COUNT_IN_ID}
+            />
+            Count-in
+            <span aria-hidden="true" className={styles.switchWord}>
+              {clickSettings.countIn ? 'On' : 'Off'}
+            </span>
+          </label>
+          <p className={styles.settingCaption} id={COUNT_IN_ID}>
+            {COUNT_IN_CAPTION}
+          </p>
+        </div>
+        <div className={styles.settingRow}>
+          <label className={styles.switchLabel}>
+            <input
+              type="checkbox"
+              role="switch"
+              data-metronome-toggle
+              checked={clickSettings.metronome}
+              onChange={(e) => setMetronome(e.target.checked)}
+              className={styles.switchInput}
+              aria-describedby={METRONOME_ID}
+            />
+            Metronome
+            <span aria-hidden="true" className={styles.switchWord}>
+              {clickSettings.metronome ? 'On' : 'Off'}
+            </span>
+          </label>
+          <p className={styles.settingCaption} id={METRONOME_ID}>
+            {METRONOME_CAPTION}
+          </p>
+        </div>
+      </>
+    ),
+    [clickSettings, setCountIn, setMetronome]
+  )
+
   return (
     <>
       {/* The "Replay this run" link is in the result card (Falling notes) or in the result row (the sheet layouts). */}
@@ -447,6 +502,7 @@ function PlaySong({ song, start }: { song: Song; start?: PlayStart }) {
           speedButtonRef={speedButton}
         >
           {handsSwitch}
+          {clickSwitches}
         </PlayControls>
       </Header>
       <div className={styles.content}>

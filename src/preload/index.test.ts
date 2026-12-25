@@ -164,6 +164,20 @@ describe('song play bridge', () => {
   })
 })
 
+describe('clicks bridge', () => {
+  const clicks = [{ timeMs: 0, accent: true }]
+
+  it('sends the click list to the main process', async () => {
+    await (bridge.api as { clicks: { play: (e: unknown[]) => Promise<unknown> } }).clicks.play(clicks)
+    expect(bridge.invoke).toHaveBeenLastCalledWith('clicks:play', { events: clicks })
+  })
+
+  it('asks the main process to stop the clicks', async () => {
+    await (bridge.api as { clicks: { stop: () => Promise<unknown> } }).clicks.stop()
+    expect(bridge.invoke).toHaveBeenLastCalledWith('clicks:stop', undefined)
+  })
+})
+
 describe('unfinished scans bridge', () => {
   it('asks for the list with no input, and removes a scan by its id only', async () => {
     await scans.unfinished()

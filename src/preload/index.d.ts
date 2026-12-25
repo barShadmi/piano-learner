@@ -1,5 +1,7 @@
 import type {
   AudioState,
+  ClickEvent,
+  ClickReply,
   ListOutputsReply,
   MidiEvent,
   MidiReconnectReply,
@@ -125,6 +127,12 @@ declare global {
         stop(): Promise<SongReply>
         /** Where the song is in ms, or null when none plays. */
         position(): Promise<SongPositionReply>
+      }
+      clicks: {
+        /** The count-in and metronome clicks, replacing any that play. `timeMs` counts from now. */
+        play(events: ClickEvent[]): Promise<ClickReply>
+        /** Stops the clicks. */
+        stop(): Promise<ClickReply>
       }
       songs: {
         list(): Promise<SongSummary[]>

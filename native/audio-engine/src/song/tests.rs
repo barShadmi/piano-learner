@@ -633,3 +633,70 @@ fn a_real_loop_started_past_its_end_reports_a_position_inside_the_range() {
     assert!((1000.0..2000.0).contains(&p), "{p}");
     player.stop();
 }
+
+// ---- clicks (notes 1 and 2) ----
+
+fn click(accent: bool) -> Command {
+    Command::Click { accent }
+}
+
+#[test]
+fn click_notes_come_out_as_clicks_at_their_times_with_the_right_accent() {
+    let start = 1_000_000;
+    let clock = FakeClock::new(start, 300);
+    let log = Log::new(clock.clone());
+    let events = vec![ev(0.0, CLICK_ACCENT_NOTE, true), ev(500.0, CLICK_SOFT_NOTE, true), ev(1000.0, CLICK_SOFT_NOTE, true)];
+    run_song(&*clock, &*log, events, 0.0, start, &AtomicBool::new(false), None);
+    assert_eq!(log.commands(), vec![click(true), click(false), click(false)]);
+    let sent = log.sent.lock().unwrap();
+    for (i, d) in [0u64, 500_000, 1_000_000].iter().enumerate() {
+        let late = sent[i].0 - (start + d);
+        assert!(late <= 20, "click {i} was {late} us late");
+    }
+}
+
+#[test]
+fn click_note_offs_are_ignored_and_nothing_is_held() {
+    let clock = FakeClock::new(0, 0);
+    let log = Log::new(clock.clone());
+    let events = vec![ev(0.0, CLICK_SOFT_NOTE, true), ev(10.0, CLICK_SOFT_NOTE, false), ev(20.0, CLICK_ACCENT_NOTE, false)];
+    run_song(&*clock, &*log, events, 0.0, 0, &AtomicBool::new(false), None);
+    assert_eq!(log.commands(), vec![click(false)]);
+}
+
+#[test]
+fn play_song_still_refuses_the_click_notes() {
+    let (player, log) = real_player();
+    assert!(player.play(vec![ev(0.0, CLICK_SOFT_NOTE, true)], 0.0, None).unwrap_err().contains("note"));
+    assert!(player.play(vec![ev(0.0, CLICK_ACCENT_NOTE, true)], 0.0, None).unwrap_err().contains("note"));
+    assert!(log.commands().is_empty());
+}
+
+#[test]
+fn play_clicks_accepts_only_click_note_ons() {
+    let (player, log) = real_player();
+    assert!(player.play_clicks(vec![ev(0.0, 60, true)]).unwrap_err().contains("click"));
+    assert!(player.play_clicks(vec![ev(0.0, CLICK_SOFT_NOTE, false)]).unwrap_err().contains("click"));
+    assert!(player.play_clicks(vec![ev(f64::NAN, CLICK_SOFT_NOTE, true)]).unwrap_err().contains("time"));
+    assert!(player.play_clicks(vec![ev(-1.0, CLICK_SOFT_NOTE, true)]).unwrap_err().contains("time"));
+    assert!(log.commands().is_empty());
+}
+
+#[test]
+fn play_clicks_plays_from_zero_and_ends() {
+    let (player, log) = real_player();
+    player.play_clicks(vec![ev(20.0, CLICK_SOFT_NOTE, true), ev(0.0, CLICK_ACCENT_NOTE, true)]).unwrap();
+    wait_for("both clicks", || log.commands().len() == 2);
+    assert_eq!(log.commands(), vec![click(true), click(false)]);
+    wait_for("the end", || player.position_ms().is_none());
+}
+
+#[test]
+fn stopping_clicks_cancels_the_ones_not_yet_played() {
+    let (player, log) = real_player();
+    player.play_clicks(vec![ev(0.0, CLICK_SOFT_NOTE, true), ev(60_000.0, CLICK_SOFT_NOTE, true)]).unwrap();
+    wait_for("the first click", || log.commands().len() == 1);
+    player.stop();
+    assert!(player.position_ms().is_none());
+    assert_eq!(log.commands(), vec![click(false)]);
+}

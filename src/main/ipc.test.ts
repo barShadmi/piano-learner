@@ -125,6 +125,55 @@ describe('song:play', () => {
   })
 })
 
+describe('clicks:play and clicks:stop', () => {
+  const clicks = [
+    { timeMs: 0, accent: true },
+    { timeMs: 500, accent: false }
+  ]
+  let played: unknown[][]
+  let stops: number
+
+  beforeEach(() => {
+    handlers.clear()
+    played = []
+    stops = 0
+    const audio = createAudioController({ engine: fakeEngine })
+    audio.playClicks = (...args: unknown[]) => {
+      played.push(args)
+      return { ok: true }
+    }
+    audio.stopClicks = () => {
+      stops++
+      return { ok: true }
+    }
+    registerAudioIpc(audio, () => defaultSettings(process.platform))
+  })
+
+  it('passes valid clicks to the controller', async () => {
+    const reply = await handlers.get('clicks:play')!({}, { events: clicks })
+    expect(reply).toEqual({ ok: true })
+    expect(played).toEqual([[clicks]])
+  })
+
+  it('refuses bad clicks without calling the controller', async () => {
+    const reply = await handlers.get('clicks:play')!({}, { events: [{ timeMs: -5, accent: true }] })
+    expect(reply).toEqual({ ok: false, error: expect.stringMatching(/time/i) })
+    expect(played).toEqual([])
+  })
+
+  it('refuses input that is not a click list', async () => {
+    const reply = await handlers.get('clicks:play')!({}, 'clicks')
+    expect(reply).toEqual({ ok: false, error: expect.any(String) })
+    expect(played).toEqual([])
+  })
+
+  it('stops the clicks through the controller', async () => {
+    const reply = await handlers.get('clicks:stop')!({})
+    expect(reply).toEqual({ ok: true })
+    expect(stops).toBe(1)
+  })
+})
+
 describe('scan IPC', () => {
   let root: string
   let folder: string

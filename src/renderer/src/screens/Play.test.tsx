@@ -87,6 +87,7 @@ beforeEach(async () => {
       }
     },
     audio: { state: () => Promise.resolve({ phase: 'on' }) },
+    clicks: { play: () => Promise.resolve({ ok: true }), stop: () => Promise.resolve({ ok: true }) },
     song: {
       play: (events: unknown, fromMs: number, loop?: { startMs: number; endMs: number }) => {
         playCalls.push([events, fromMs, loop])
@@ -169,6 +170,8 @@ const loopSaved = (): unknown => JSON.parse(localStorage.getItem(`loop:${SONG}`)
 
 describe('Play with a loop: Watch', () => {
   it('jumps back once at the end of the section even when the frame loop and the timer both see the end', async () => {
+    // These timings count from the practice start: no count-in bar before it.
+    localStorage.setItem('pianoLearner.clickSettings', JSON.stringify({ countIn: false, metronome: false }))
     seed('loop', { on: true, fromBar: 2, toBar: 2 })
     seed('tempo', { percent: 60, auto: false })
     await showPlay()
@@ -617,6 +620,8 @@ describe('Play with a loop: changing the loop', () => {
 describe('Play with a loop: edge cases', () => {
   it('Learn started after the last practised step of the section still ends the round at the section end', async () => {
     seed('hands', { choice: 'right', other: 'hear' })
+    // These timings count from the practice start: no count-in bar before it.
+    localStorage.setItem('pianoLearner.clickSettings', JSON.stringify({ countIn: false, metronome: false }))
     seed('loop', { on: true, fromBar: 5, toBar: 7 })
     seed('tempo', { percent: 100, auto: true })
     await showPlay()
@@ -2971,5 +2976,206 @@ describe('Play: the result card shows label and value pairs', () => {
       root.render(<ResultCard result={learnResult({}, false)} songTitle="Song" />)
     })
     expect(host.querySelector('[data-badge]')).toBeNull()
+  })
+})
+
+describe('Play: Count-in and Metronome switches', () => {
+  let clickCalls: Array<Array<{ timeMs: number; accent: boolean }>>
+  let clickStops: number
+  beforeEach(() => {
+    clickCalls = []
+    clickStops = 0
+    ;(window as unknown as { pianoLearner: { clicks: unknown } }).pianoLearner.clicks = {
+      play: (events: Array<{ timeMs: number; accent: boolean }>) => {
+        clickCalls.push(events)
+        return Promise.resolve({ ok: true })
+      },
+      stop: () => {
+        clickStops++
+        return Promise.resolve({ ok: true })
+      }
+    }
+  })
+  const switchOf = (word: string): HTMLInputElement =>
+    [...host.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find((i) => i.closest('label')?.textContent?.startsWith(word))!
+  const playClock = (): { nowSeconds: () => number } => (falling.props as unknown as { clock: { nowSeconds: () => number } }).clock
+
+  it('has the two switches in Settings: Count-in on and Metronome off, each with its caption', async () => {
+    await showPlay()
+    expect(switchOf('Count-in').checked).toBe(true)
+    expect(switchOf('Metronome').checked).toBe(false)
+    expect(switchOf('Count-in').getAttribute('aria-describedby')).not.toBeNull()
+    const caption = (word: string): string | null => host.querySelector(`#${switchOf(word).getAttribute('aria-describedby')}`)!.textContent
+    expect(caption('Count-in')).toBe('One bar of clicks before Play along or Learn starts.')
+    expect(caption('Metronome')).toBe('A click on every beat in Play along (not in Learn).')
+  })
+
+  it('remembers both switches after the screen is left and opened again', async () => {
+    await showPlay()
+    await click(switchOf('Count-in'))
+    await click(switchOf('Metronome'))
+    expect(switchOf('Count-in').checked).toBe(false)
+    expect(switchOf('Metronome').checked).toBe(true)
+    await act(async () => root.unmount())
+    root = createRoot(host)
+    await showPlay()
+    expect(switchOf('Count-in').checked).toBe(false)
+    expect(switchOf('Metronome').checked).toBe(true)
+  })
+
+  it('Play along starts the clock before the practice start and sends one bar of clicks when the count-in is on', async () => {
+    await showPlay()
+    const before = playClock().nowSeconds()
+    await click(buttonNamed(/Play along$/))
+    expect(clickCalls).toHaveLength(1)
+    expect(clickCalls[0]).toHaveLength(4)
+    expect(clickCalls[0][0].accent).toBe(true)
+    expect(playClock().nowSeconds()).toBeLessThan(before - 0.5)
+  })
+
+  it('Learn counts in too, and pausing stops the clicks', async () => {
+    await showPlay()
+    await click(buttonNamed(/Learn$/))
+    expect(clickCalls).toHaveLength(1)
+    await click(buttonNamed(/Pause/))
+    expect(clickStops).toBeGreaterThan(0)
+  })
+
+  it('starts at the practice start and sends no clicks when the count-in is off', async () => {
+    await showPlay()
+    await click(switchOf('Count-in'))
+    const before = playClock().nowSeconds()
+    await click(buttonNamed(/Play along$/))
+    expect(clickCalls).toHaveLength(0)
+    expect(playClock().nowSeconds()).toBeGreaterThanOrEqual(before)
+  })
+
+  it('the metronome clicks in Play along, and not in Learn', async () => {
+    await showPlay()
+    await click(switchOf('Count-in'))
+    await click(switchOf('Metronome'))
+    await click(buttonNamed(/Learn$/))
+    expect(clickCalls).toHaveLength(0)
+    await click(buttonNamed(/Pause/))
+    await click(buttonNamed(/Restart song/))
+    await click(buttonNamed(/Play along$/))
+    expect(clickCalls.length).toBeGreaterThan(0)
+  })
+
+  it('switching from Listen to Play along carries on from where the song is, with no count-in and no jump back', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    await run(4000)
+    const before = playClock().nowSeconds()
+    expect(before).toBeGreaterThan(0)
+    await click(buttonNamed(/Play along$/))
+    expect(clickCalls).toHaveLength(0)
+    expect(playClock().nowSeconds()).toBeGreaterThanOrEqual(before)
+  })
+
+  it('switching from Listen to Learn carries on from where the song is, with no count-in', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    await showPlay()
+    await click(buttonNamed('Listen'))
+    await run(4000)
+    const before = playClock().nowSeconds()
+    await click(buttonNamed(/Learn$/))
+    expect(clickCalls).toHaveLength(0)
+    expect(playClock().nowSeconds()).toBeGreaterThanOrEqual(before)
+  })
+
+  it('pausing in the middle of the song and pressing Play along again resumes without a count-in', async () => {
+    await showPlay()
+    await click(switchOf('Count-in'))
+    await click(buttonNamed(/Play along$/))
+    await run(1500)
+    await click(switchOf('Count-in'))
+    await click(buttonNamed('Pause'))
+    await click(buttonNamed(/Play along$/))
+    expect(clickCalls).toHaveLength(0)
+  })
+
+  it('pausing inside the count-in and pressing Play along again plays the count-in again from its start', async () => {
+    await showPlay()
+    const start = playClock().nowSeconds()
+    await click(buttonNamed(/Play along$/))
+    const countInStart = playClock().nowSeconds()
+    await run(300)
+    await click(buttonNamed('Pause'))
+    expect(playClock().nowSeconds()).toBeLessThan(start)
+    await click(buttonNamed(/Play along$/))
+    expect(clickCalls).toHaveLength(2)
+    expect(playClock().nowSeconds()).toBeLessThan(start)
+    expect(playClock().nowSeconds()).toBeCloseTo(countInStart, 1)
+  })
+
+  it('pausing inside the count-in and pressing Learn again plays the count-in again from its start', async () => {
+    await showPlay()
+    const start = playClock().nowSeconds()
+    await click(buttonNamed(/Learn$/))
+    await run(300)
+    await click(buttonNamed('Pause'))
+    await click(buttonNamed(/Learn$/))
+    expect(clickCalls).toHaveLength(2)
+    expect(playClock().nowSeconds()).toBeLessThan(start)
+  })
+
+  for (const ms of [300, 1000, 2000]) {
+    it(`pausing ${ms} ms into the count-in and pressing Play along again plays all the clicks again`, async () => {
+      seed('tempo', { percent: 100, auto: false })
+      await showPlay()
+      await click(buttonNamed(/Play along$/))
+      const countInStart = playClock().nowSeconds()
+      await run(ms)
+      await click(buttonNamed('Pause'))
+      await click(buttonNamed(/Play along$/))
+      expect(clickCalls).toHaveLength(2)
+      expect(clickCalls[1]).toEqual(clickCalls[0])
+      expect(playClock().nowSeconds()).toBeCloseTo(countInStart, 1)
+    })
+    it(`pausing ${ms} ms into the count-in and pressing Learn again plays all the clicks again`, async () => {
+      seed('tempo', { percent: 100, auto: false })
+      await showPlay()
+      await click(buttonNamed(/Learn$/))
+      const countInStart = playClock().nowSeconds()
+      await run(ms)
+      await click(buttonNamed('Pause'))
+      await click(buttonNamed(/Learn$/))
+      expect(clickCalls).toHaveLength(2)
+      expect(clickCalls[1]).toEqual(clickCalls[0])
+      expect(playClock().nowSeconds()).toBeCloseTo(countInStart, 1)
+    })
+  }
+
+  it('changing the hands during the count-in stops the clicks', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    const stopsBefore = clickStops
+    await click(buttonNamed(/^Hands: /))
+    await click([...host.querySelectorAll<HTMLInputElement>('input[name="play-hands"]')].find((r) => r.parentElement?.textContent === 'Left hand')!)
+    expect(clickStops).toBeGreaterThan(stopsBefore)
+  })
+
+  it('changing the speed during the count-in stops the leftover clicks and the run goes on', async () => {
+    seed('tempo', { percent: 100, auto: false })
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    const stopsBefore = clickStops
+    await click(buttonNamed(/^Slower/))
+    expect(clickStops).toBeGreaterThan(stopsBefore)
+    expect(buttonNamed(/Play along$/).getAttribute('aria-checked')).toBe('true')
+    const at = playClock().nowSeconds()
+    await run(200)
+    expect(playClock().nowSeconds()).toBeGreaterThan(at)
+  })
+
+  it('changing the loop during the count-in stops the clicks', async () => {
+    await showPlay()
+    await click(buttonNamed(/Play along$/))
+    const stopsBefore = clickStops
+    await click(buttonNamed(/^Loop: /))
+    await click(host.querySelector('#play-loop-panel input[role="switch"]') as HTMLElement)
+    expect(clickStops).toBeGreaterThan(stopsBefore)
   })
 })
