@@ -475,7 +475,8 @@ test('Split into lines finds the lines, lets Bar fix them, and keeps them', asyn
     const before = pngHeight(first)
     const beforeSecond = pngHeight(second)
     await window.getByRole('button', { name: 'Move bottom edge down, line 1, page 1' }).click()
-    await expect(status.filter({ hasText: 'Moved the edge between line 1 and line 2 down.' })).toBeVisible()
+    // Moving an edge crops and saves both line pictures first, which can take longer than 5 s on a busy CI machine.
+    await expect(status.filter({ hasText: 'Moved the edge between line 1 and line 2 down.' })).toBeVisible({ timeout: 20_000 })
     await expect.poll(() => pngHeight(first)).toBe(before + 8)
     expect(pngHeight(second)).toBe(beforeSecond - 8)
 
