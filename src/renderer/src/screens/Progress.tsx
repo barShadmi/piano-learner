@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import sampleJson from '../../../shared/song/samples/canon-opening.json'
-import type { ProgressData } from '../../../shared/history'
+import type { ProgressData, RunDetail } from '../../../shared/history'
+import { saveLoop } from '../../../shared/loop'
+import { slipSummary, type BarSlips } from '../../../shared/slipSummary'
+import { validateSong, type Song } from '../../../shared/song'
+import { measureStartSeconds, songNotesInSeconds } from '../../../shared/songTime'
+import { appStorage } from '../appStorage'
 import { GONE_SONG_TITLE, perSong, weekSummary, type SetupDay, type SetupProgress, type SongProgress } from '../../../shared/progress'
 import type { SongSummary } from '../../../shared/songs'
 import { ScreenTitle } from '../ShellSlots'
@@ -17,6 +22,42 @@ const BOTTOM = 56
 
 // The bundled sample is not in the songs folder, so the song list never has it (the Library adds it the same way).
 const SAMPLE = { id: sampleJson.id, title: sampleJson.title }
+const sampleCheck = validateSong(sampleJson)
+const SAMPLE_SONG: Song | undefined = sampleCheck.ok ? sampleCheck.song : undefined
+
+const SLIP_RUNS = 10
+const SLIP_BATCH = 3
+
+// '#/play' is the sample; a library song has its id in the address.
+const playHref = (songId: string): string => (songId === SAMPLE.id ? '#/play' : `#/play/${songId}`)
+
+// Sets the song's loop to these bars, then opens Play on it.
+function practiseBars(songId: string, loop: BarSlips['loop']): void {
+  saveLoop(appStorage(), songId, { on: true, ...loop })
+  window.location.hash = playHref(songId)
+}
+
+// The song's trouble bars over its last saved runs. Nothing (undefined) when the song or runs cannot be read.
+async function loadSlips(songId: string): Promise<{ slips: BarSlips[]; barCount: number } | undefined> {
+  let song: Song | undefined
+  if (songId === SAMPLE.id) song = SAMPLE_SONG
+  else {
+    const reply = await window.pianoLearner.songs.get(songId)
+    song = reply.ok ? reply.song : undefined
+  }
+  if (song === undefined) return undefined
+  const runs = await window.pianoLearner.history.listRuns(songId, SLIP_RUNS)
+  const details: RunDetail[] = []
+  for (let i = 0; i < runs.length; i += SLIP_BATCH) {
+    const batch = await Promise.all(
+      runs.slice(i, i + SLIP_BATCH).map((run) => window.pianoLearner.history.getRun(run.id).then((r) => r?.detail, () => undefined))
+    )
+    for (const detail of batch) if (detail !== undefined) details.push(detail)
+  }
+  const startById = new Map(songNotesInSeconds(song).notes.map((n) => [n.id, n.startS]))
+  const starts = measureStartSeconds(song)
+  return { slips: slipSummary(details, startById, starts), barCount: starts.length }
+}
 
 // Songs that are gone all share one title: number them when there are several, so the cards can be told apart.
 function numberGone(cards: SongProgress[]): SongProgress[] {
@@ -180,6 +221,44 @@ function Setup({ songTitle, setup }: { songTitle: string; setup: SetupProgress }
   )
 }
 
+const rangeText = (loop: BarSlips['loop']): string => (loop.fromBar === loop.toBar ? `bar ${loop.fromBar}` : `bars ${loop.fromBar} to ${loop.toBar}`)
+
+// Up to three bars that often go wrong, each with a button that sets the loop for the song and opens Play. Nothing until it has them.
+function WhereISlip({ songId, songTitle }: { songId: string; songTitle: string }) {
+  const headingId = useId()
+  const [found, setFound] = useState<Awaited<ReturnType<typeof loadSlips>>>(undefined)
+  useEffect(() => {
+    let cancelled = false
+    loadSlips(songId).then(
+      (result) => {
+        if (!cancelled) setFound(result)
+      },
+      () => undefined
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [songId])
+  if (found === undefined || found.slips.length === 0) return null
+  return (
+    <section className={styles.slips} aria-labelledby={headingId}>
+      <h3 className={styles.setupTitle} id={headingId}>
+        Where I slip
+      </h3>
+      <ul className={styles.slipList}>
+        {found.slips.map((slip) => (
+          <li key={slip.bar} className={styles.slipRow}>
+            <span className={styles.slipText}>{slip.text}</span>
+            <button type="button" className={`button button-secondary ${page.soft}`} aria-label={`Practise ${rangeText(slip.loop)} of ${songTitle}`} onClick={() => practiseBars(songId, slip.loop)}>
+              {`Practise ${rangeText(slip.loop)}`}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function Card({ song }: { song: SongProgress }) {
   return (
     <li className={styles.card}>
@@ -192,6 +271,7 @@ function Card({ song }: { song: SongProgress }) {
           <Setup key={`${setup.mode}/${setup.hands}`} songTitle={song.title} setup={setup} />
         ))}
       </div>
+      <WhereISlip songId={song.songId} songTitle={song.title} />
     </li>
   )
 }
