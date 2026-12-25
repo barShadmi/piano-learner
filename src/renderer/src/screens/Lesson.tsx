@@ -1,5 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { STEADY_MESSAGES, sharpWords, steadyReason, lessonById, matchPlay, nextLessonId, wrongKeyHint, type LessonStep, type SteadyReason } from '../../../shared/lessons'
+import { localDay } from '../../../shared/dailyPlan'
+import { markPracticeDay } from '../../../shared/practiceLog'
+import { appStorage } from '../appStorage'
 import Keyboard from '../keyboard/Keyboard'
 import { noteName } from '../keyboard/layout'
 import { spokenNoteName } from '../../../shared/noteName'
@@ -142,6 +145,7 @@ export default function Lesson({ lessonId }: { lessonId: string }) {
   }
   const finish = (): void => {
     markDone(lesson.id)
+    markPracticeDay(appStorage(), localDay(new Date()), 'lesson')
     setFinished(true)
   }
   const goOn = (): void => (isLast ? finish() : goTo(stepIndex + 1))

@@ -5,7 +5,9 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MidiEvent, MidiStatusReply } from '../../../shared/audio'
+import { localDay } from '../../../shared/dailyPlan'
 import { LESSONS } from '../../../shared/lessons'
+import { loadPracticeLog } from '../../../shared/practiceLog'
 import { markDone, readDone } from '../lessons/progress'
 import a11yStyles from '../styles/a11y.module.css'
 import Lesson from './Lesson'
@@ -428,8 +430,10 @@ describe('a lesson', () => {
     await press(60)
     await click('Next')
     expect(readDone().has('middle-c')).toBe(false)
+    expect(loadPracticeLog(localStorage).days).toEqual({})
     await click('Finish lesson')
     expect(readDone().has('middle-c')).toBe(true)
+    expect(loadPracticeLog(localStorage).days[localDay(new Date())]?.lesson).toBe(1)
     expect(host.textContent).toContain('Lesson done')
     expect(button('Next lesson').getAttribute('href')).toBe('#/lessons/finger-numbers')
     expect(button('All lessons').getAttribute('href')).toBe('#/lessons')

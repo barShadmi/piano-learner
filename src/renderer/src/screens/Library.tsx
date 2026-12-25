@@ -14,6 +14,7 @@ import type { SongSummary } from '../../../shared/songs'
 import { filterRows, groupSongs, searchRows, type LibraryRow } from '../library/groupSongs'
 import { LEVEL_LABEL } from '../library/levelLabel'
 import { FLOWS, scanStepNumber } from './flowStepList'
+import DailyCard from './DailyCard'
 import { Icon, type IconName } from '../icons'
 import Menu from '../Menu'
 import type { LibraryFilter } from '../routes'
@@ -491,6 +492,7 @@ export default function Library({ filter = 'all', enter }: { filter?: LibraryFil
         <p className={styles.status} role="status" tabIndex={-1} ref={statusRef}>
           {importing ? 'Importing…' : message}
         </p>
+        <DailyCard songs={songs} />
         {continueCard || scans.length > 0 ? (
           <div className={styles.cards}>
             {continueCard ? (
