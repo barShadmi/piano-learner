@@ -14,6 +14,7 @@ describe('documentTitle', () => {
     expect(documentTitle('review')).toBe('Check the notes · PianoLearner')
     expect(documentTitle('lessons')).toBe('Beginner lessons · PianoLearner')
     expect(documentTitle('progress')).toBe('Your progress · PianoLearner')
+    expect(documentTitle('sight-reading')).toBe('Sight-reading · PianoLearner')
     expect(documentTitle('lesson')).toBe('Lesson · PianoLearner')
     expect(documentTitle('video')).toBe('Import video · PianoLearner')
     expect(documentTitle('video-calibrate')).toBe('Mark the keys · PianoLearner')
@@ -280,10 +281,19 @@ describe('library filters', () => {
   })
 })
 
+describe('screenFor sight-reading', () => {
+  it('shows the sight-reading screen for #/sight-reading only', () => {
+    expect(screenFor('#/sight-reading')).toBe('sight-reading')
+    expect(screenFor('#/sight-reading/')).toBe('not-found')
+    expect(screenFor('#/sight-readingx')).toBe('not-found')
+  })
+})
+
 describe('shellNavFor', () => {
   it('gives the browsing screens a sidebar, with the row to mark as current', () => {
     expect(shellNavFor('lessons')).toBe('lessons')
     expect(shellNavFor('progress')).toBe('progress')
+    expect(shellNavFor('sight-reading')).toBe('sight-reading')
     expect(shellNavFor('sound')).toBe('sound')
     expect(shellNavFor('latency')).toBe('sound')
     expect(shellNavFor('video')).toBeNull()

@@ -12,6 +12,7 @@ import Read from './screens/Read'
 import Replay from './screens/Replay'
 import Review from './screens/Review'
 import Scan from './screens/Scan'
+import SightReading from './screens/SightReading'
 import Sound from './screens/Sound'
 import Video from './screens/Video'
 import VideoCalibrate from './screens/VideoCalibrate'
@@ -75,6 +76,7 @@ function screenElement(screen: ReturnType<typeof screenFor>, hash: string): Reac
   if (screen === 'read') return <Read scanId={scanIdFor(hash) as string} />
   if (screen === 'review') return <Review key={scanIdFor(hash)} scanId={scanIdFor(hash) as string} />
   if (screen === 'lessons') return <Lessons />
+  if (screen === 'sight-reading') return <SightReading />
   if (screen === 'progress') return <Progress />
   if (screen === 'lesson') return <Lesson key={lessonIdFor(hash)} lessonId={lessonIdFor(hash) as string} />
   if (screen === 'video') return <Video />

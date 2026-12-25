@@ -15,6 +15,7 @@ export type Screen =
   | 'read'
   | 'review'
   | 'lessons'
+  | 'sight-reading'
   | 'progress'
   | 'lesson'
   | 'video'
@@ -34,6 +35,7 @@ export function screenFor(fullHash: string): Screen {
   if (hash === '#/play') return 'play'
   if (hash === '#/scan') return 'scan'
   if (hash === '#/lessons') return 'lessons'
+  if (hash === '#/sight-reading') return 'sight-reading'
   if (hash === '#/progress') return 'progress'
   if (hash === '#/video') return 'video'
   if (hash === '#/replay' || /^#\/replay\/[^/]*$/.test(hash)) return 'replay'
@@ -61,7 +63,7 @@ export function libraryFilterFor(hash: string): LibraryFilter {
 }
 
 /** A sidebar row. */
-export type ShellNav = 'all' | 'scanned' | 'midi' | 'video' | 'lessons' | 'progress' | 'sound'
+export type ShellNav = 'all' | 'scanned' | 'midi' | 'video' | 'lessons' | 'sight-reading' | 'progress' | 'sound'
 
 // The screens that sit in the shell (sidebar and toolbar), and the sidebar row each marks as current (null: none).
 // Undefined means the screen has no sidebar: Play, Lesson and Replay keep the full width, and the Library draws its own shell.
@@ -69,6 +71,7 @@ export type ShellNav = 'all' | 'scanned' | 'midi' | 'video' | 'lessons' | 'progr
 export function shellNavFor(screen: Screen): ShellNav | null | undefined {
   switch (screen) {
     case 'lessons':
+    case 'sight-reading':
     case 'progress':
     case 'sound':
       return screen
@@ -101,6 +104,7 @@ const SCREEN_NAMES: Record<Screen, string> = {
   read: 'Read the music',
   review: 'Check the notes',
   lessons: 'Beginner lessons',
+  'sight-reading': 'Sight-reading',
   progress: 'Your progress',
   lesson: 'Lesson',
   video: 'Import video',

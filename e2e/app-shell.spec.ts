@@ -46,7 +46,7 @@ test('the sidebar lists the places, marks the current one, and the toolbar butto
     await window.waitForLoadState('domcontentloaded')
 
     const nav = window.getByRole('navigation', { name: 'Main' })
-    await expect(nav.getByRole('link')).toHaveCount(7)
+    await expect(nav.getByRole('link')).toHaveCount(8)
     await expect(nav.getByRole('link', { name: /^Your Songs/ })).toHaveAttribute('aria-current', 'page')
     for (const link of await nav.getByRole('link').all()) {
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(43.9)

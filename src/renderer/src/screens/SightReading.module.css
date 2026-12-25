@@ -1,0 +1,45 @@
+/* The sight-reading screen. Tokens only. It sits in the shell; the sheet is the star, so the rest is quiet. */
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: calc(var(--space-9) * 10);
+  margin-inline: auto;
+}
+
+.level {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.description {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--text-muted);
+}
+
+/* The sheet needs a box of its own height to scroll in: one grand staff of four bars fits in about 200 px, so the buttons stay on screen at 1024 x 640. */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  height: calc(var(--space-9) * 2 + var(--space-5));
+  min-height: 0;
+}
+
+.result {
+  scroll-margin-top: var(--space-5);
+}
+
+.result:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The two numbers: the words say what they are, the weight picks them out. */
+.figure {
+  margin-inline-start: var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}

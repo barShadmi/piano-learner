@@ -117,6 +117,7 @@ const SECTIONS: { id: string; title: string; items: Item[] }[] = [
     title: 'Practice',
     items: [
       { id: 'lessons', label: 'Lessons', href: '#/lessons', icon: 'lessons' },
+      { id: 'sight-reading', label: 'Sight-reading', href: '#/sight-reading', icon: 'eye' },
       { id: 'progress', label: 'Progress', href: '#/progress', icon: 'progress' }
     ]
   },
