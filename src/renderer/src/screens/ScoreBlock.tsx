@@ -41,9 +41,8 @@ const STAR_PATH = 'M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8 6.8 19.5l1-5.8-4.
 /**
  * The stars of a finished run: three star shapes, filled for the ones earned and outlined for the rest, and the words
  * "2 of 3 stars" beside them. The shapes are hidden from screen readers; the words are real text. Zero stars shows nothing.
- * In the compact status row only the shapes are drawn: the words stay real text but are visually hidden, so the line keeps its room.
  */
-export function Stars({ count, compact = false }: { count: 0 | 1 | 2 | 3; compact?: boolean }) {
+export function Stars({ count }: { count: 0 | 1 | 2 | 3 }) {
   if (count === 0) return null
   return (
     <p className={styles.stars} data-stars="">
@@ -57,7 +56,7 @@ export function Stars({ count, compact = false }: { count: 0 | 1 | 2 | 3; compac
           )
         })}
       </span>
-      <span data-stars-words="" className={compact ? styles.visuallyHidden : undefined}>
+      <span data-stars-words="">
         {`${count} of 3 stars`}
       </span>
     </p>
@@ -192,7 +191,6 @@ export function ResultRow({ result, onLoopBars, onStep, replayId }: { result: Ru
     .join(' ')
   return (
     <div className={styles.resultRow}>
-      <Stars count={starsFor(result.score)} compact />
       <div aria-hidden="true" className={styles.resultRowBody} data-result-row="" title={whole}>
         <div className={styles.resultRowText}>
           <p data-row-line="">

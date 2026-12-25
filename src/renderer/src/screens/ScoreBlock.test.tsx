@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-// The stars of a finished run in the two result layouts: the card (Falling notes) and the short row (sheet layouts).
+// The stars of a finished run. They show in the card (Falling notes) only; the short row (sheet layouts) has none, so its line keeps the width.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { scoreRun, type RunResult, type RunScore, type ScoreMode } from '../../../shared/score'
 import { ResultCard, ResultRow } from './ScoreBlock'
-import styles from './Play.module.css'
 
 /** A finished run with the given percents. Play along: `pitch` right and `timing` on time. Learn: `pitch` right first time. */
 function runFor(mode: ScoreMode, pitch: number, timing: number): RunScore {
@@ -55,11 +54,11 @@ afterEach(async () => {
   host.remove()
 })
 
-describe.each(['card', 'row'] as const)('stars in the %s layout', (layout) => {
+describe('stars in the card, for each count', () => {
   const render = async (mode: ScoreMode, pitch: number, timing: number): Promise<void> => {
     const result = resultOf(mode, pitch, timing)
     await act(async () => {
-      root.render(layout === 'card' ? <ResultCard result={result} songTitle="Canon" /> : <ResultRow result={result} />)
+      root.render(<ResultCard result={result} songTitle="Canon" />)
     })
   }
 
@@ -110,35 +109,31 @@ describe('stars on the title line of the card', () => {
   })
 })
 
-describe('stars in the row', () => {
-  it('keep the exact line text of the row (the stars are not in the lines)', async () => {
+describe('no stars in the row', () => {
+  it.each(CASES)('$mode with $stars stars: the row shows no star shapes and no star words', async ({ mode, pitch, timing }) => {
     await act(async () => {
-      root.render(<ResultRow result={resultOf('learn', 96, 0)} />)
+      root.render(<ResultRow result={resultOf(mode, pitch, timing)} />)
     })
-    expect(host.querySelector('[data-stars]')).not.toBeNull()
-    const lines = [...host.querySelectorAll('[data-row-line]')].map((el) => el.textContent)
-    expect(lines[0]).toBe('96% right first time')
-    expect(host.querySelector('[data-stars]')!.closest('[data-row-line]')).toBeNull()
-    expect(host.querySelector('[data-stars]')!.closest('[aria-hidden="true"]')).toBeNull()
+    expect(host.querySelector('[data-stars]')).toBeNull()
+    expect(host.querySelector('[data-star]')).toBeNull()
+    expect(host.querySelector('[data-stars-words]')).toBeNull()
   })
 
-  it('show only the star shapes beside the line: the words are real text, visually hidden, so the line keeps its room', async () => {
+  it('keep the exact line text of the row', async () => {
     await act(async () => {
       root.render(<ResultRow result={resultOf('learn', 96, 0)} />)
     })
-    const words = host.querySelector('[data-stars-words]')!
-    expect(words.textContent).toBe('3 of 3 stars')
-    expect(words.className).toContain(styles.visuallyHidden)
-    expect(host.querySelectorAll('[data-star]')).toHaveLength(3)
+    const lines = [...host.querySelectorAll('[data-row-line]')].map((el) => el.textContent)
+    expect(lines[0]).toBe('96% right first time')
   })
 })
 
-// The helper above builds the scores by hand; this checks a score from scoreRun gets the same stars.
+// The helper above builds the scores by hand; this checks a score from scoreRun gets the same stars in the card.
 describe('a real run score', () => {
-  it('a real Learn run of 96% first time shows 3 stars', async () => {
+  it('a real Learn run of 96% first time shows 3 stars in the card', async () => {
     const run = scoreRun({ total: 25, hit: 25, onTime: 25, early: 0, late: 0, missed: 0, wrong: 1, waiting: 0, firstTry: 24 }, 'learn', 100)!
     await act(async () => {
-      root.render(<ResultRow result={{ ...resultOf('learn', 0, 0), score: run }} />)
+      root.render(<ResultCard result={{ ...resultOf('learn', 0, 0), score: run }} songTitle="Canon" />)
     })
     expect(host.querySelector('[data-stars-words]')?.textContent).toBe('3 of 3 stars')
   })

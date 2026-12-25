@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-// The stars take no height of their own in the card (they sit on the title line) and the row keeps them apart from
-// the New best star. CSS cannot be laid out in unit tests, so these check the rules in the files; the e2e checks the pixels.
+// The stars take no height of their own in the card (they sit on the title line). The short row has no stars.
+// CSS cannot be laid out in unit tests, so these check the rules in the files; the e2e checks the pixels.
 const play = readFileSync(new URL('./Play.module.css', import.meta.url), 'utf8')
 const score = readFileSync(new URL('./ScoreBlock.tsx', import.meta.url), 'utf8')
 
@@ -25,12 +25,6 @@ describe('stars in the card', () => {
   })
   it('the title line holds the title and the stars side by side', () => {
     expect(block(play, '.titleRow')).toMatch(/display:\s*flex/)
-  })
-})
-
-describe('stars in the row', () => {
-  it('are separated from the New best star in the text by a hairline', () => {
-    expect(block(play, '.resultRow .stars')).toMatch(/border-right:\s*1px solid var\(--border\)/)
   })
 })
 
