@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { scoreRun, type RunResult, type RunScore, type ScoreMode } from '../../../shared/score'
 import { ResultCard, ResultRow } from './ScoreBlock'
+import styles from './Play.module.css'
 
 /** A finished run with the given percents. Play along: `pitch` right and `timing` on time. Learn: `pitch` right first time. */
 function runFor(mode: ScoreMode, pitch: number, timing: number): RunScore {
@@ -119,6 +120,16 @@ describe('stars in the row', () => {
     expect(lines[0]).toBe('96% right first time')
     expect(host.querySelector('[data-stars]')!.closest('[data-row-line]')).toBeNull()
     expect(host.querySelector('[data-stars]')!.closest('[aria-hidden="true"]')).toBeNull()
+  })
+
+  it('show only the star shapes beside the line: the words are real text, visually hidden, so the line keeps its room', async () => {
+    await act(async () => {
+      root.render(<ResultRow result={resultOf('learn', 96, 0)} />)
+    })
+    const words = host.querySelector('[data-stars-words]')!
+    expect(words.textContent).toBe('3 of 3 stars')
+    expect(words.className).toContain(styles.visuallyHidden)
+    expect(host.querySelectorAll('[data-star]')).toHaveLength(3)
   })
 })
 
