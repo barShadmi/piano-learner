@@ -884,6 +884,13 @@ test('Score: a finished Learn run says how many notes were right, remembers the 
           // It fades in (opacity transition); the global reduced-motion rule shortens that to 1 ms.
           expect(await window.locator('[data-result-overlay]').evaluate((el) => getComputedStyle(el).transitionProperty)).toBe('opacity')
           expect(await window.locator('[data-result-row]').count()).toBe(0)
+          if (tag === '1024x640') {
+            // A perfect Learn run with New best fits the card at 1024x640: the last button and 16 px under it are inside the card.
+            const lastButton = (await window.locator('[data-result-box] button, [data-result-box] a').last().boundingBox())!
+            const cardBox = (await window.locator('[data-result-box]').boundingBox())!
+            expect(lastButton.y + lastButton.height + 16).toBeLessThanOrEqual(cardBox.y + cardBox.height)
+            expect(await window.locator('[data-result-box]').evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+          }
         } else {
           // The compact row: no card over the music, two small lines inside the row's height.
           expect(await window.locator('[data-result-card]').count()).toBe(0)

@@ -115,6 +115,24 @@ export function scoreRun(summary: MatchSummary & { firstTry?: number }, mode: Sc
   return run
 }
 
+/**
+ * The stars of a finished run, 0 to 3. They use the same percent the big number shows, and wrong keys never change them.
+ * Play along: right notes and timing (a missing timing counts as 0). Learn: right first time only, timing is not scored.
+ */
+export function starsFor(score: RunScore): 0 | 1 | 2 | 3 {
+  if (score.mode === 'learn') {
+    if (score.pitchPercent >= 95) return 3
+    if (score.pitchPercent >= 80) return 2
+    if (score.pitchPercent >= 60) return 1
+    return 0
+  }
+  const timing = score.timingPercent ?? 0
+  if (score.pitchPercent >= 95 && timing >= 80) return 3
+  if (score.pitchPercent >= 85 && timing >= 60) return 2
+  if (score.pitchPercent >= 70) return 1
+  return 0
+}
+
 /** The finished block in pieces: the big percent, the counts, and the smaller timing note. */
 export interface ScoreParts {
   percent: string

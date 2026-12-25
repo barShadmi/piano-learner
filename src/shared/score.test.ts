@@ -16,6 +16,7 @@ import {
   loadBest,
   saveBest,
   scoreRun,
+  starsFor,
   type RunResult,
   type RunScore,
   type ScoreMode
@@ -1043,5 +1044,57 @@ describe('K1d: the automatic step-up says Two clean runs once', () => {
     expect(nextStep(result)).toMatchObject({ text: 'Two clean runs. Speed is now 60%.', saysClean: true })
     expect(cleanLine(result)).toBe('')
     expect(finishAnnouncement(result).match(/clean run/gi)).toHaveLength(1)
+  })
+})
+
+describe('starsFor: 0 to 3 stars for a finished run', () => {
+  const watchStars = (pitchPercent: number, timingPercent: number | undefined, wrong = 0): number =>
+    starsFor(score({ mode: 'watch', pitchPercent, timingPercent, wrong }))
+  const learnStars = (pitchPercent: number, wrong = 0): number => starsFor(score({ mode: 'learn', pitchPercent, timingPercent: undefined, wrong, firstTry: 0 }))
+
+  it('Play along: 3 stars at 95% right and 80% on time', () => {
+    expect(watchStars(95, 80)).toBe(3)
+    expect(watchStars(100, 100)).toBe(3)
+  })
+
+  it('Play along: 2 stars at 85% right and 60% on time, but not 3 when the timing is 79%', () => {
+    expect(watchStars(85, 60)).toBe(2)
+    expect(watchStars(94, 100)).toBe(2)
+    expect(watchStars(100, 79)).toBe(2)
+  })
+
+  it('Play along: 1 star at 70% right whatever the timing', () => {
+    expect(watchStars(70, 0)).toBe(1)
+    expect(watchStars(84, 100)).toBe(1)
+  })
+
+  it('Play along: 0 stars under 70% right', () => {
+    expect(watchStars(69, 100)).toBe(0)
+    expect(watchStars(0, 0)).toBe(0)
+  })
+
+  it('Play along: a missing timing counts as 0, so a run with 100% right and no timing has 1 star', () => {
+    expect(watchStars(100, undefined)).toBe(1)
+  })
+
+  it('Learn: 3 stars at 95%, 2 at 80%, 1 at 60%, 0 under 60% (the first-try percent, timing not used)', () => {
+    expect(learnStars(95)).toBe(3)
+    expect(learnStars(94)).toBe(2)
+    expect(learnStars(80)).toBe(2)
+    expect(learnStars(79)).toBe(1)
+    expect(learnStars(60)).toBe(1)
+    expect(learnStars(59)).toBe(0)
+  })
+
+  it('wrong keys never change the stars', () => {
+    expect(watchStars(95, 80, 0)).toBe(watchStars(95, 80, 9))
+    expect(learnStars(80, 0)).toBe(learnStars(80, 9))
+  })
+
+  it('uses the percent the big number shows: a Learn run from scoreRun gets the stars of its percent', () => {
+    // 8 notes, 6 first try: 75% shown, so 1 star.
+    const run = scoreRun(learnSummary({ total: 8, hit: 8, wrong: 31, firstTry: 6 }), 'learn', 100)!
+    expect(run.pitchPercent).toBe(75)
+    expect(starsFor(run)).toBe(1)
   })
 })

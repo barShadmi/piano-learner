@@ -814,6 +814,16 @@
   line-height: 1.25;
 }
 
+/* The title and the stars side by side on one line (the title line is taller than the stars, so they add no height). */
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: var(--space-3);
+  max-width: 100%;
+}
+
 .resultSub {
   margin: 0;
   font-size: var(--text-sm);
@@ -1276,6 +1286,45 @@
 /* Read by a screen reader, not drawn, and it takes no room in the layout. */
 .visuallyHidden {
   composes: visuallyHidden from '../styles/a11y.module.css';
+}
+
+/* The card's figures and the stars under them, one column. */
+.figureCol {
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The stars of a finished run: three star shapes (filled when earned, outlined for the rest) and the words beside them.
+   The words are the text; the shapes are hidden from screen readers. No motion of their own. */
+.stars {
+  margin: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.starGlyphs {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.star {
+  flex: 0 0 auto;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.star[data-star='outline'] {
+  color: var(--text-muted);
 }
 
 /* The result card rises in under the veil, and the New best badge a beat later: opacity and a short rise, no more.

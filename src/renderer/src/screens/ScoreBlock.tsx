@@ -1,4 +1,4 @@
-import { bestText, cleanLine, firstTryOf, nextStep, rowLine, scoreParts, type RunResult, type RunScore, type ScoreMode, type StepAction } from '../../../shared/score'
+import { bestText, cleanLine, firstTryOf, nextStep, rowLine, scoreParts, starsFor, type RunResult, type RunScore, type ScoreMode, type StepAction } from '../../../shared/score'
 import { loopBarsLabel, slipText } from '../../../shared/slips'
 import styles from './Play.module.css'
 
@@ -33,6 +33,34 @@ function statPairs(score: RunScore): Array<[string, string]> {
     ...(score.hit === 0 ? [] : ([['Early or late', `${score.early} early, ${score.late} late`]] as Array<[string, string]>)),
     ['Wrong keys', String(score.wrong)]
   ]
+}
+
+// A five-point star outline (the same shape as the star in the New best badge). Filled when earned, outlined for the rest.
+const STAR_PATH = 'M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8 6.8 19.5l1-5.8-4.2-4.1 5.8-.8z'
+
+/**
+ * The stars of a finished run: three star shapes, filled for the ones earned and outlined for the rest, and the words
+ * "2 of 3 stars" beside them. The shapes are hidden from screen readers; the words are real text. Zero stars shows nothing.
+ */
+export function Stars({ count }: { count: 0 | 1 | 2 | 3 }) {
+  if (count === 0) return null
+  return (
+    <p className={styles.stars} data-stars="">
+      <span aria-hidden="true" className={styles.starGlyphs} data-star-glyphs="">
+        {[1, 2, 3].map((n) => {
+          const earned = n <= count
+          return (
+            <svg key={n} className={styles.star} data-star={earned ? 'filled' : 'outline'} viewBox="0 0 24 24" focusable="false">
+              <path d={STAR_PATH} fill={earned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+            </svg>
+          )
+        })}
+      </span>
+      <span data-stars-words="">
+        {`${count} of 3 stars`}
+      </span>
+    </p>
+  )
 }
 
 /** The percent in a figure's value ("88%") as 0..100. */
@@ -70,37 +98,43 @@ export function ResultCard({
     <div className={styles.resultOverlay} data-result-overlay="">
       <div className={styles.resultCard} data-result-box="">
         <div className={styles.resultBody} data-result-card="">
-          <div aria-hidden="true" className={styles.resultHead}>
+          <div className={styles.resultHead}>
             {result.isNew ? (
-              <p className={styles.badge} data-badge="">
+              <p aria-hidden="true" className={styles.badge} data-badge="">
                 ★ New best
               </p>
             ) : null}
-            <p className={styles.resultTitle} data-result-title="">
-              {isClean ? 'Clean run' : 'Run finished'}
-            </p>
-            <p className={styles.resultSub} data-result-sub="">
+            {/* The title and the stars share one line, so the stars add no height to the card. */}
+            <div className={styles.titleRow}>
+              <p aria-hidden="true" className={styles.resultTitle} data-result-title="">
+                {isClean ? 'Clean run' : 'Run finished'}
+              </p>
+              <Stars count={starsFor(score)} />
+            </div>
+            <p aria-hidden="true" className={styles.resultSub} data-result-sub="">
               {sub}
             </p>
           </div>
-          <div aria-hidden="true" className={styles.figures}>
-            {parts.figures.map((figure, i) => (
-              <p key={figure.caption} className={styles.figure} data-figure="">
-                <span className={styles.ring}>
-                  <svg className={styles.ringSvg} viewBox="0 0 36 36" focusable="false">
-                    <circle className={styles.ringTrack} cx="18" cy="18" r="15" pathLength="100" />
-                    {/* Nothing at 0%: a round line end would draw a dot. */}
-                    {ringPercent(figure.value) > 0 ? (
-                      <circle className={styles.ringArc} data-ring-arc="" cx="18" cy="18" r="15" pathLength="100" strokeDasharray={`${ringPercent(figure.value)} 100`} />
-                    ) : null}
-                  </svg>
-                  <span className={styles.figureValue} data-score-percent={i === 0 ? '' : undefined}>
-                    {figure.value}
+          <div className={styles.figureCol} data-figure-col="">
+            <div aria-hidden="true" className={styles.figures}>
+              {parts.figures.map((figure, i) => (
+                <p key={figure.caption} className={styles.figure} data-figure="">
+                  <span className={styles.ring}>
+                    <svg className={styles.ringSvg} viewBox="0 0 36 36" focusable="false">
+                      <circle className={styles.ringTrack} cx="18" cy="18" r="15" pathLength="100" />
+                      {/* Nothing at 0%: a round line end would draw a dot. */}
+                      {ringPercent(figure.value) > 0 ? (
+                        <circle className={styles.ringArc} data-ring-arc="" cx="18" cy="18" r="15" pathLength="100" strokeDasharray={`${ringPercent(figure.value)} 100`} />
+                      ) : null}
+                    </svg>
+                    <span className={styles.figureValue} data-score-percent={i === 0 ? '' : undefined}>
+                      {figure.value}
+                    </span>
                   </span>
-                </span>
-                <span className={styles.figureCaption}>{figure.caption}</span>
-              </p>
-            ))}
+                  <span className={styles.figureCaption}>{figure.caption}</span>
+                </p>
+              ))}
+            </div>
           </div>
           <div className={styles.resultCol}>
             <div aria-hidden="true" className={styles.scoreCol} data-score-col="">
