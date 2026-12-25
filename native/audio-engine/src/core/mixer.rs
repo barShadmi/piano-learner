@@ -102,6 +102,13 @@ pub struct Mixer {
     master_step: f32,
 }
 
+/// The metronome click: a short tone through the ordinary tone voices.
+const CLICK_SOFT_HZ: f32 = 1000.0;
+const CLICK_ACCENT_HZ: f32 = 1600.0;
+const CLICK_SECONDS: f32 = 0.04;
+const CLICK_SOFT_GAIN: f32 = 0.35;
+const CLICK_ACCENT_GAIN: f32 = 0.5;
+
 /// Master volume ramp time in milliseconds.
 const VOLUME_RAMP_MS: u64 = 10;
 
@@ -132,6 +139,10 @@ impl Mixer {
                 let seconds = if seconds.is_finite() { seconds } else { 0.0 };
                 let i = self.free_or_quietest_voice();
                 self.voices[i].steal(frequency_hz, seconds, gain.clamp(0.0, 1.0));
+            }
+            Command::Click { accent } => {
+                let (frequency_hz, gain) = if accent { (CLICK_ACCENT_HZ, CLICK_ACCENT_GAIN) } else { (CLICK_SOFT_HZ, CLICK_SOFT_GAIN) };
+                self.handle(Command::PlayTestTone { frequency_hz, seconds: CLICK_SECONDS, gain });
             }
             Command::StopAll => {
                 self.voices.iter_mut().for_each(ToneVoice::release);
@@ -298,6 +309,35 @@ mod tests {
 
     fn peak(s: &[f32]) -> f32 {
         s.iter().fold(0.0f32, |a, b| a.max(b.abs()))
+    }
+
+    #[test]
+    fn a_click_makes_sound_and_the_accent_is_higher_and_louder() {
+        let mut soft = Mixer::new(SR, 1);
+        soft.handle(Command::Click { accent: false });
+        let s = render(&mut soft, 1024);
+        assert!(peak(&s) > 0.3 && peak(&s) <= 0.36, "soft click peak {}", peak(&s));
+        let mut loud = Mixer::new(SR, 1);
+        loud.handle(Command::Click { accent: true });
+        let a = render(&mut loud, 1024);
+        assert!(peak(&a) > 0.45 && peak(&a) <= 0.51, "accent click peak {}", peak(&a));
+        let crossings = |x: &[f32]| x.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count();
+        assert!(crossings(&a) > crossings(&s));
+        // Short: silent well after 0.04 s.
+        let tail = render(&mut soft, 4800);
+        assert!(peak(&tail[2400..]) < 1e-4);
+    }
+
+    #[test]
+    fn a_click_does_not_stop_a_held_piano_note() {
+        let mut m = Mixer::new(SR, 1);
+        m.handle(Command::NoteOn { note: 60, velocity: 90, midi_us: 0 });
+        render(&mut m, 4800);
+        m.handle(Command::Click { accent: true });
+        render(&mut m, 4800);
+        let held = render(&mut m, 4800);
+        assert!(peak(&held) > 0.005, "the held note must keep sounding");
+        assert_eq!(m.active_note_voices(), 1);
     }
 
     #[test]

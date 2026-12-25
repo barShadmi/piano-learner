@@ -9,7 +9,7 @@
 //! rejected with "The piano sound is already loading.".
 
 use crate::midi::{self, JsEvent, MidiService};
-use crate::song::{RealClock, SongEvent, SongPlayer, MAX_EVENTS};
+use crate::song::{RealClock, SongEvent, SongPlayer, CLICK_ACCENT_NOTE, CLICK_SOFT_NOTE, MAX_EVENTS};
 use crate::output::{self, Engine, OutputDevice, PianoState, StartConfig as Config, StartInfo};
 use napi::bindgen_prelude::{AsyncTask, Function};
 use napi::threadsafe_function::ThreadsafeFunctionCallMode;
@@ -20,6 +20,9 @@ use std::sync::{Arc, LazyLock};
 
 static ENGINE: LazyLock<Engine> = LazyLock::new(Engine::new);
 static SONG: LazyLock<SongPlayer> =
+    LazyLock::new(|| SongPlayer::new(Arc::new(RealClock::new()), Arc::clone(ENGINE.song_sink()) as Arc<dyn crate::song::SongSink>));
+/// The click track (count-in, metronome): its own player, so it never cuts a song off.
+static CLICKS: LazyLock<SongPlayer> =
     LazyLock::new(|| SongPlayer::new(Arc::new(RealClock::new()), Arc::clone(ENGINE.song_sink()) as Arc<dyn crate::song::SongSink>));
 static MIDI: LazyLock<MidiService> = LazyLock::new(|| MidiService::new(Arc::clone(ENGINE.midi_sink())));
 
@@ -181,6 +184,7 @@ pub fn piano_status() -> JsPianoStatus {
 #[napi]
 pub fn stop() {
     SONG.stop();
+    CLICKS.stop();
     ENGINE.stop();
 }
 
@@ -420,4 +424,41 @@ pub fn stop_song() {
 #[napi]
 pub fn song_position() -> Option<f64> {
     SONG.position_ms()
+}
+
+#[napi(object, js_name = "ClickEvent")]
+pub struct JsClickEvent {
+    /// When the click sounds, in milliseconds from the moment of the call.
+    pub time_ms: f64,
+    /// True = the louder, higher click (the first beat).
+    pub accent: bool,
+}
+
+/// The most clicks one track may have.
+const MAX_CLICKS: usize = 5000;
+
+/// Play a click track (count-in, metronome) from now. A track that is already
+/// playing is replaced. More than 5000 clicks or a bad time throws and changes
+/// nothing. It never touches the song.
+#[napi]
+pub fn play_clicks(events: Vec<JsClickEvent>) -> Result<()> {
+    if events.len() > MAX_CLICKS {
+        return Err(plain(format!("A click track can have at most {MAX_CLICKS} clicks.")));
+    }
+    let events = events
+        .into_iter()
+        .map(|e| SongEvent {
+            time_ms: e.time_ms,
+            note: if e.accent { CLICK_ACCENT_NOTE } else { CLICK_SOFT_NOTE },
+            velocity: 100,
+            on: true,
+        })
+        .collect();
+    CLICKS.play_clicks(events).map_err(plain)
+}
+
+/// Stop the click track. Fine when nothing plays.
+#[napi]
+pub fn stop_clicks() {
+    CLICKS.stop();
 }

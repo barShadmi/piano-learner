@@ -112,6 +112,7 @@ test('the window is locked down: no Node, no new windows, only the safe bridge',
     expect(result.midi).toBe('denied')
     expect(result.bridge).toEqual([
       'audio',
+      'clicks',
       'history',
       'latency',
       'midi',

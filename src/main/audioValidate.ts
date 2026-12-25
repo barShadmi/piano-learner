@@ -1,4 +1,14 @@
-import { MAX_SONG_EVENTS, MAX_SONG_TIME_MS, type Backend, type SongEvent, type SongPlayArgs, type StartConfig, type ToneArgs } from '../shared/audio'
+import {
+  MAX_CLICKS,
+  MAX_SONG_EVENTS,
+  MAX_SONG_TIME_MS,
+  type Backend,
+  type ClickEvent,
+  type SongEvent,
+  type SongPlayArgs,
+  type StartConfig,
+  type ToneArgs
+} from '../shared/audio'
 
 const MIN_LOOP_MS = 10
 
@@ -127,4 +137,31 @@ export function parseSongPlay(input: unknown): Parsed<SongPlayArgs> {
     checked.push({ timeMs, note, velocity, on })
   }
   return { ok: true, value: checkedLoop ? { events: checked, fromMs, loop: checkedLoop } : { events: checked, fromMs } }
+}
+
+// The count-in and metronome clicks: { events } with at most MAX_CLICKS clicks.
+// A bad request is refused here, in the main process, before it reaches the engine.
+export function parseClickPlay(input: unknown): Parsed<ClickEvent[]> {
+  if (!isPlainObject(input)) return { ok: false, error: 'The clicks were not valid.' }
+  for (const key of Object.keys(input)) {
+    if (key !== 'events') return { ok: false, error: 'The clicks had something unexpected in them.' }
+  }
+  const { events } = input
+  if (!Array.isArray(events)) return { ok: false, error: 'The clicks need a list of clicks.' }
+  if (events.length > MAX_CLICKS) {
+    return { ok: false, error: `A click track can have at most ${MAX_CLICKS} clicks.` }
+  }
+  const checked: ClickEvent[] = []
+  for (const raw of events as unknown[]) {
+    if (!isPlainObject(raw) || Object.keys(raw).length !== 2) {
+      return { ok: false, error: 'Every click needs a time and whether it is accented.' }
+    }
+    const { timeMs, accent } = raw
+    if (!isNumberIn(timeMs, 0, MAX_SONG_TIME_MS)) {
+      return { ok: false, error: 'Every click needs a time of 0 or more milliseconds (one day at most).' }
+    }
+    if (typeof accent !== 'boolean') return { ok: false, error: 'Every click must say if it is accented (true or false).' }
+    checked.push({ timeMs, accent })
+  }
+  return { ok: true, value: checked }
 }

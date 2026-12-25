@@ -3,7 +3,7 @@ import { createAudioController, type Engine, type MidiEngine } from './audioCont
 import type { MidiEvent, MidiStatus, StartConfig, StartResult } from '../shared/audio'
 import type { SoundSettings } from '../shared/settings'
 import type { PianoEngine, LatencyEngine, SongEngine } from './audioController'
-import type { SongEvent } from '../shared/audio'
+import type { ClickEvent, SongEvent } from '../shared/audio'
 import type { LatencySummary } from '../shared/latency'
 
 const goodResult: StartResult = {
@@ -904,5 +904,80 @@ describe('createAudioController song player', () => {
     const c = createAudioController({ engine })
     c.stop()
     expect(order).toEqual(['song', 'engine'])
+  })
+})
+
+function fakeClicks(over: Partial<{ playClicks: (events: ClickEvent[]) => void; stopClicks: () => void }> = {}) {
+  const clicks = {
+    played: [] as ClickEvent[][],
+    stops: 0,
+    playClicks(events: ClickEvent[]) {
+      clicks.played.push(events)
+    },
+    stopClicks() {
+      clicks.stops++
+    },
+    ...over
+  }
+  return clicks
+}
+
+const clickEvents: ClickEvent[] = [
+  { timeMs: 0, accent: true },
+  { timeMs: 500, accent: false }
+]
+
+describe('createAudioController click track', () => {
+  it('hands the clicks to the engine once sound is on', async () => {
+    const clicks = fakeClicks()
+    const c = createAudioController({ engine: { ...fakeEngine(), ...clicks } })
+    await c.start({})
+    expect(c.playClicks(clickEvents)).toEqual({ ok: true })
+    expect(clicks.played).toEqual([clickEvents])
+  })
+
+  it('says sound is not on yet instead of clicking into nothing', () => {
+    const clicks = fakeClicks()
+    const c = createAudioController({ engine: { ...fakeEngine(), ...clicks } })
+    expect(c.playClicks(clickEvents)).toEqual({ ok: false, error: 'Sound is off. Press Open Sound & Delay to turn it on.' })
+    expect(clicks.played).toEqual([])
+  })
+
+  it('turns an engine refusal into its plain reason and never throws', async () => {
+    const clicks = fakeClicks({
+      playClicks() {
+        throw new Error('Too many clicks.')
+      }
+    })
+    const c = createAudioController({ engine: { ...fakeEngine(), ...clicks } })
+    await c.start({})
+    expect(c.playClicks(clickEvents)).toEqual({ ok: false, error: 'Too many clicks.' })
+  })
+
+  it('says the click part is missing when the engine file is too old to have it', async () => {
+    const c = createAudioController({ engine: fakeEngine() })
+    await c.start({})
+    expect(c.playClicks(clickEvents)).toEqual({ ok: false, error: expect.stringContaining('click') })
+    expect(c.stopClicks()).toEqual({ ok: true })
+  })
+
+  it('says the sound engine is missing when there is none', () => {
+    const c = createAudioController({ loadError: 'No engine here.' })
+    expect(c.playClicks(clickEvents)).toEqual({ ok: false, error: 'Sound is off. Press Open Sound & Delay to turn it on.' })
+    expect(c.stopClicks()).toEqual({ ok: true })
+  })
+
+  it('stops the clicks, and a throw while stopping does not escape', () => {
+    const clicks = fakeClicks()
+    const c = createAudioController({ engine: { ...fakeEngine(), ...clicks } })
+    expect(c.stopClicks()).toEqual({ ok: true })
+    expect(clicks.stops).toBe(1)
+    const bad = fakeClicks({
+      stopClicks() {
+        throw new Error('boom')
+      }
+    })
+    const d = createAudioController({ engine: { ...fakeEngine(), ...bad } })
+    expect(() => d.stopClicks()).not.toThrow()
   })
 })

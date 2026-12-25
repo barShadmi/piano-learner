@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { MidiEvent, SongEvent, SongLoop, StartConfig, ToneArgs } from '../shared/audio'
+import type { ClickEvent, MidiEvent, SongEvent, SongLoop, StartConfig, ToneArgs } from '../shared/audio'
 import type { SoundSettings } from '../shared/settings'
 import type { Draft } from '../shared/review'
 import type {
@@ -92,6 +92,12 @@ const song = {
     ipcRenderer.invoke('song:play', { events, fromMs, loop }),
   stop: () => ipcRenderer.invoke('song:stop'),
   position: () => ipcRenderer.invoke('song:position')
+}
+
+// Count-in and metronome clicks. The native engine makes them; the screens only send the times and stop them.
+const clicks = {
+  play: (events: ClickEvent[]) => ipcRenderer.invoke('clicks:play', { events }),
+  stop: () => ipcRenderer.invoke('clicks:stop')
 }
 
 // The delay test asks for the numbers, forgets them, and saves or shows the report. It never plays or times sound.
@@ -246,7 +252,7 @@ const video = {
   }
 }
 
-// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, storage, history, updates, song, songs, scans, scanner, simplify and video.
+// forcedTheme is added only when it is set, so a normal launch exposes just version, audio, latency, midi, settings, storage, history, updates, song, clicks, songs, scans, scanner, simplify and video.
 const api = {
   version: '0.0.1',
   audio,
@@ -257,6 +263,7 @@ const api = {
   history,
   updates,
   song,
+  clicks,
   songs,
   scans,
   scanner,

@@ -48,7 +48,7 @@ test('the Play screen opens from the library, shows 88 keys, and goes back by ke
     // Settings is closed, so its controls are not in the Tab order; Enter opens it and they follow.
     await expect(window.getByRole('checkbox', { name: 'Speed up after 2 clean runs' })).toHaveCount(0)
     await window.keyboard.press('Enter')
-    for (const [role, name] of [['checkbox', 'Speed up after 2 clean runs'], ['switch', 'Show hands'], ['button', /^Hands: Both$/], ['button', /^Loop: off$/], ['button', /^Fingers/]] as const) {
+    for (const [role, name] of [['checkbox', 'Speed up after 2 clean runs'], ['switch', 'Show hands'], ['switch', 'Count-in'], ['switch', 'Metronome'], ['button', /^Hands: Both$/], ['button', /^Loop: off$/], ['button', /^Fingers/]] as const) {
       await window.keyboard.press('Tab')
       await expect(window.getByRole(role, { name })).toBeFocused()
     }

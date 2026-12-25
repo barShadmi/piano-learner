@@ -34,6 +34,7 @@ export function useLoopRounds({
   waiterDone,
   restartListen,
   stopListening,
+  stopClicks,
   setActivity,
   setRound
 }: {
@@ -52,6 +53,8 @@ export function useLoopRounds({
   waiterDone: MutableRefObject<() => boolean>
   restartListen: (spd: number, events: PlaySettings['plan']['events'], seekToS?: number, loop?: SongLoop) => void
   stopListening: () => void
+  /** Stops the count-in and metronome clicks. */
+  stopClicks: () => void
   setActivity: Dispatch<SetStateAction<Activity>>
   setRound: Dispatch<SetStateAction<number>>
 }) {
@@ -188,6 +191,8 @@ export function useLoopRounds({
       keepLoop(next)
       // A loop change restarts the count of clean rounds, and the run that follows is a new one.
       startFresh()
+      // A count-in in progress never clicks over a changed section.
+      stopClicks()
       const running = activity === 'listen' || activity === 'starting' || activity === 'watch' || activity === 'learn'
       if (!next.on) {
         if (activity === 'idle') clock.seek(beginFor(hands.choice, next))
@@ -215,7 +220,7 @@ export function useLoopRounds({
         setActivity('idle')
       }
     },
-    [barCount, loop, keepLoop, activity, clock, beginFor, hands.choice, measureStarts, endS, listenStartFor, timed, playedHands, stopListening, restartListen, speedRef, startFresh, setRound, setActivity]
+    [barCount, loop, keepLoop, activity, clock, beginFor, hands.choice, measureStarts, endS, listenStartFor, timed, playedHands, stopListening, restartListen, speedRef, startFresh, setRound, setActivity, stopClicks]
   )
 
 

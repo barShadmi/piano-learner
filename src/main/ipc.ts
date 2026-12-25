@@ -66,7 +66,7 @@ import {
   type SimplifyStatusReply,
   type SimplifyStopReply
 } from '../shared/simplifyRun'
-import { parseSongPlay, parseStartConfig, parseToneArgs, parseVolume } from './audioValidate'
+import { parseClickPlay, parseSongPlay, parseStartConfig, parseToneArgs, parseVolume } from './audioValidate'
 import type { ImportResult } from './import'
 import { deleteSong, getSong, listSongs, saveSong } from './songStore'
 import {
@@ -502,6 +502,13 @@ export function registerAudioIpc(audio: AudioController, currentSettings: () => 
   })
   ipcMain.handle('song:stop', () => audio.stopSong())
   ipcMain.handle('song:position', () => audio.songPosition())
+  // Count-in and metronome clicks. The clicks are checked here before they reach the engine.
+  ipcMain.handle('clicks:play', (_event, input: unknown) => {
+    const parsed = parseClickPlay(input)
+    if (!parsed.ok) return parsed
+    return audio.playClicks(parsed.value)
+  })
+  ipcMain.handle('clicks:stop', () => audio.stopClicks())
   registerLatencyIpc(audio)
 }
 

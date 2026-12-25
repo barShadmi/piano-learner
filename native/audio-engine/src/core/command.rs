@@ -3,6 +3,8 @@
 pub enum Command {
     PlayTestTone { frequency_hz: f32, seconds: f32, gain: f32 },
     StopAll,
+    /// A short metronome click: soft (1000 Hz) or accent (1600 Hz).
+    Click { accent: bool },
     SetMasterVolume(f32),
     /// A piano key went down. `velocity` is 1..=127. `midi_us` is when the MIDI
     /// callback got the message, on the `core::clock` clock (0 = not stamped).

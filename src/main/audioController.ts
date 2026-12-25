@@ -10,6 +10,8 @@ import type { SoundSettings } from '../shared/settings'
 import { startConfigFor } from '../shared/settings'
 import type {
   AudioState,
+  ClickEvent,
+  ClickReply,
   EngineStatus,
   ListOutputsReply,
   MidiEvent,
@@ -73,12 +75,19 @@ export type SongEngine = {
   songPosition(): number | null
 }
 
+// The count-in and metronome part of the native addon. Also optional: an older addon has none.
+export type ClickEngine = {
+  playClicks(events: ClickEvent[]): void
+  stopClicks(): void
+}
+
 export type FullEngine = Engine &
   Partial<MidiEngine> &
   Partial<PianoEngine> &
   Partial<LatencyEngine> &
   Partial<MixEngine> &
-  Partial<SongEngine>
+  Partial<SongEngine> &
+  Partial<ClickEngine>
 
 const missingOutputNote = 'Your saved sound output was not found, so the default output is used.'
 const delayMissing = 'The delay part of the sound engine is not available.'
@@ -351,6 +360,7 @@ export function createAudioController(
   }
 
   const songMissing = 'The song player of the sound engine is not available.'
+  const clicksMissing = 'The click part of the sound engine is not available.'
 
   // Closes the sound output only. The piano (MIDI) watcher is a separate part of the engine and keeps running.
   const releaseOutput = (): void => {
@@ -422,6 +432,17 @@ export function createAudioController(
       engine.stopSong()
     } catch (error) {
       console.error('The song did not stop cleanly:', error)
+    }
+    return { ok: true }
+  }
+
+  // Stops the clicks. Never throws; nothing playing is not an error.
+  const stopClicks = (): ClickReply => {
+    if (!engine || typeof engine.stopClicks !== 'function') return { ok: true }
+    try {
+      engine.stopClicks()
+    } catch (error) {
+      console.error('The clicks did not stop cleanly:', error)
     }
     return { ok: true }
   }
@@ -589,6 +610,21 @@ export function createAudioController(
     },
 
     stopSong,
+
+    // Count-in and metronome clicks. The engine makes the clicks; these only start and stop them.
+    // The events were checked in the main process before they got here.
+    playClicks(events: ClickEvent[]): ClickReply {
+      if (!engine || current.phase !== 'on') return { ok: false, error: 'Sound is off. Press Open Sound & Delay to turn it on.' }
+      if (typeof engine.playClicks !== 'function') return { ok: false, error: clicksMissing }
+      try {
+        engine.playClicks(events)
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, error: reason(error, 'The clicks could not start.') }
+      }
+    },
+
+    stopClicks,
 
     // Where the song is, in ms, or null when none plays.
     songPosition(): SongPositionReply {

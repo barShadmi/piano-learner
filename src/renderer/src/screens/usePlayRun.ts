@@ -15,6 +15,7 @@ import { belowSixty, isBetter, loadBest, meetsBestBar, saveBest, scoreRun, type 
 import { slipBars, type SlipBars } from '../../../shared/slips'
 import { listenLoop, useListenEngine } from './useListenEngine'
 import { useBackingHand } from './useBackingHand'
+import { useClicks } from './useClicks'
 import { useLoopRounds } from './useLoopRounds'
 import { useMatching } from './useMatching'
 import { useWaitForKey } from './useWaitForKey'
@@ -173,9 +174,12 @@ export function usePlayRun({
     events: backingEvents, loop: backingLoop, round, stepStarts, restartKey: backingRestart
   })
 
+  // The count-in and the metronome clicks (the native engine plays them; they never touch the engine song).
+  const { clickSettings, setCountIn, setMetronome, startWithCountIn, stopClicks, inCountIn } = useClicks({ clock, settings, song, activity, round })
+
   // The end of a round, the loop and the clean-round count (useLoopRounds).
   const { stepNote, startFresh, tempoChangedByHand, settleTempo, endRound, endRoundIfReached, changeLoop } = useLoopRounds({
-    settings, clock, latestRef, activity, waiterDone: waiterDoneRef, restartListen, stopListening, setActivity, setRound,
+    settings, clock, latestRef, activity, waiterDone: waiterDoneRef, restartListen, stopListening, stopClicks, setActivity, setRound,
     restart: { matching: restartMatching, waiter: restartWaiter, finishMatching, readSummary }
   })
   // The waiter ends a Learn round on its last step through this.
@@ -191,13 +195,14 @@ export function usePlayRun({
     startFresh()
     // Listen plays both hands itself: the backing goes first, so its stop never reaches the engine after Listen's song.
     stopBacking()
+    stopClicks()
     if (!(activity === 'paused' && mode === 'listen')) setRound(1)
     // Listen plays the other hand too, so it starts from the beginning of the song (or the section), not the practice start.
     // After the end it begins again.
     if (activity === 'idle' || clock.nowSeconds() >= endLimit) clock.seek(listenStart)
     // With the loop on the engine repeats the section by itself (the events are the section's notes).
     startListening(speed, songEvents, looping ? listenLoop(listenStart, span.endS, speed) : undefined)
-  }, [activity, mode, clock, listenStart, endLimit, speed, songEvents, looping, span, startListening, startFresh, stopBacking])
+  }, [activity, mode, clock, listenStart, endLimit, speed, songEvents, looping, span, startListening, startFresh, stopBacking, stopClicks])
 
   const watch = useCallback(() => {
     if (activity === 'watch' && heard === undefined) return
@@ -213,10 +218,17 @@ export function usePlayRun({
     setBackingRestart((n) => n + 1)
     setActivity('watch')
     setMode('watch')
+    // A paused Watch carries on, unless it was paused anywhere inside the count-in: that is a fresh start.
+    const resuming = activity === 'paused' && mode === 'watch' && clock.nowSeconds() >= practiceStart - 1e-6 && !inCountIn()
+    if (activity === 'paused' && mode === 'watch' && !resuming) clock.seek(practiceStart)
     // After the end, Watch begins again from the lead-in.
     if (clock.nowSeconds() >= endLimit || clock.nowSeconds() < practiceStart) clock.seek(practiceStart)
     // A new Watch starts the counting again. Resuming a paused Watch carries on.
-    if (!(activity === 'paused' && mode === 'watch')) {
+    if (!resuming) {
+      // With the count-in on the clock starts a bar of clicks early; the matcher and the waiter start from there.
+      // Only a true fresh start counts in: switching from Listen (or any mid-song place) carries on from the clock.
+      const countInS = clock.nowSeconds() <= practiceStart + 1e-6 ? startWithCountIn(true) : undefined
+      if (countInS !== undefined) clock.seek(countInS)
       restartMatching(clock.nowSeconds())
       // Playing the same mode again straight after a finished run keeps the count of clean rounds.
       startFresh({ keepStreak: activity === 'finished' && mode === 'watch' })
@@ -224,7 +236,7 @@ export function usePlayRun({
     }
     restartWaiter(clock.nowSeconds())
     clock.play(speed)
-  }, [activity, heard, mode, clock, speed, practiceStart, endLimit, stopListening, restartMatching, restartWaiter, pianoConnected, startFresh])
+  }, [activity, heard, mode, clock, speed, practiceStart, endLimit, stopListening, restartMatching, restartWaiter, pianoConnected, startFresh, startWithCountIn, inCountIn])
   const learn = useCallback(() => {
     if (activity === 'learn') return
     // Learn waits for the keys, so it needs the piano. Without it nothing starts.
@@ -239,10 +251,15 @@ export function usePlayRun({
     setBackingRestart((n) => n + 1)
     setActivity('learn')
     setMode('learn')
+    // A paused Learn waits at the same step, unless it was paused anywhere inside the count-in: that is a fresh start.
+    const resuming = activity === 'paused' && mode === 'learn' && clock.nowSeconds() >= practiceStart - 1e-6 && !inCountIn()
+    if (activity === 'paused' && mode === 'learn' && !resuming) clock.seek(practiceStart)
     if (clock.nowSeconds() >= endLimit || clock.nowSeconds() < practiceStart) clock.seek(practiceStart)
-    // A new Learn starts again. Resuming a paused Learn waits at the same step.
-    const resuming = activity === 'paused' && mode === 'learn'
+    // A new Learn starts again.
     if (!resuming) {
+      // With the count-in on the clock starts a bar of clicks early (Learn has no metronome). Only a true fresh start counts in.
+      const countInS = clock.nowSeconds() <= practiceStart + 1e-6 ? startWithCountIn() : undefined
+      if (countInS !== undefined) clock.seek(countInS)
       // The matcher and the waiter keep different amounts of past notes; the offset makes both start from the same
       // note: none shows Missed.
       restartMatching(clock.nowSeconds() + learnRestartOffsetS(windowS))
@@ -254,24 +271,26 @@ export function usePlayRun({
     // Resuming at a step that is still waiting: the clock stays stopped until the step is done.
     if (resuming && waitForKey.holding) clock.setSpeed(speed)
     else clock.play(speed)
-  }, [activity, mode, clock, speed, practiceStart, endLimit, windowS, stopListening, restartMatching, restartWaiter, waitForKey.holding, pianoConnected, startFresh])
+  }, [activity, mode, clock, speed, practiceStart, endLimit, windowS, stopListening, restartMatching, restartWaiter, waitForKey.holding, pianoConnected, startFresh, startWithCountIn, inCountIn])
   const view = playView({ activity, reason: heard, mode, silentEnd: silentLast, otherHandPlays: backingOn && backingEvents.length > 0 && !backingUnavailable })
   const pause = useCallback(() => {
     if (view.pauseDisabled) return
     clock.pause()
     stopListening()
+    stopClicks(true)
     setActivity('paused')
-  }, [view.pauseDisabled, clock, stopListening])
+  }, [view.pauseDisabled, clock, stopListening, stopClicks])
   const backToStart = useCallback(() => {
     clock.pause()
     stopListening()
+    stopClicks()
     clock.seek(practiceStart)
     restartMatching(practiceStart)
     restartWaiter(practiceStart)
     startFresh()
     setRound(1)
     setActivity('idle')
-  }, [clock, practiceStart, stopListening, restartMatching, restartWaiter, startFresh])
+  }, [clock, practiceStart, stopListening, stopClicks, restartMatching, restartWaiter, startFresh])
   // The Restart song button. A Play along or Learn run that is part-way (running or paused) is dropped and never saved, and the
   // status line says so until the next run starts. A loop round is not a whole run, and Listen has no score, so neither says it.
   const restart = useCallback(() => {
@@ -360,6 +379,8 @@ export function usePlayRun({
         backToStart()
       }
       tempoChangedByHand()
+      // A count-in still clicking at the old speed would be out of step: stop it. The run itself goes on.
+      stopClicks()
       keepTempo({ percent, auto: tempo.auto })
       if (activity === 'listen' || activity === 'starting') {
         // Hold the clock where it is until the engine answers, then both go on at the new speed.
@@ -369,7 +390,7 @@ export function usePlayRun({
         clock.setSpeed(spd)
       }
     },
-    [tempo, activity, clock, engineTimed, playedHands, looping, listenStart, span, keepTempo, restartListen, backToStart, tempoChangedByHand]
+    [tempo, activity, clock, engineTimed, playedHands, looping, listenStart, span, keepTempo, restartListen, backToStart, tempoChangedByHand, stopClicks]
   )
 
   // Bar picks the hand to practise, or whether the other hand is heard in Listen. Remembered for this song.
@@ -387,6 +408,8 @@ export function usePlayRun({
         return
       }
       startFresh()
+      // A count-in in progress never clicks over the new hand's run.
+      stopClicks()
       if (listenRuns) {
         listenAgain()
       } else {
@@ -397,7 +420,7 @@ export function usePlayRun({
         setActivity('idle')
       }
     },
-    [hands, activity, clock, keepHands, engineTimed, beginFor, loop, looping, listenStart, span, stopListening, restartListen, speedRef, startFresh]
+    [hands, activity, clock, keepHands, engineTimed, beginFor, loop, looping, listenStart, span, stopListening, restartListen, speedRef, startFresh, stopClicks]
   )
 
   // The result card's loop button on a finished run: the loop is set to the bars with the most slips, then the mode that ran starts
@@ -467,6 +490,6 @@ export function usePlayRun({
 
   return {
     clock, activity, view, matching, waitForKey, stepNote, started, blocked, round, shownResult, replayRunId, showMatch, listenRound,
-    earlyHint, learnWaiting, noKeysPlayed, abandoned, listen, watch, learn, pause, backToStart, restart, onEnd, changeTempo, changeHands, changeLoop, loopTheseBars, applyStep
+    earlyHint, learnWaiting, noKeysPlayed, abandoned, clickSettings, setCountIn, setMetronome, listen, watch, learn, pause, backToStart, restart, onEnd, changeTempo, changeHands, changeLoop, loopTheseBars, applyStep
   }
 }

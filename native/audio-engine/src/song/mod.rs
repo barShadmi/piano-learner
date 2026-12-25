@@ -23,6 +23,9 @@ mod win;
 pub const MAX_EVENTS: usize = 200_000;
 /// The longest time a song may name (one day, in ms). Keeps every sum far from overflow.
 pub const MAX_TIME_MS: f64 = 86_400_000.0;
+/// The reserved notes a click track uses (never piano keys). A note on makes a click.
+pub const CLICK_SOFT_NOTE: u8 = 1;
+pub const CLICK_ACCENT_NOTE: u8 = 2;
 /// How long before an event the thread stops sleeping and starts spinning, when sleeps are coarse.
 const SPIN_US: u64 = 3_000;
 /// The same, when the clock's sleeps are precise (a high-resolution timer). Only Windows has one.
@@ -159,7 +162,19 @@ impl SongSink for MidiSink {
     }
 }
 
-fn check(events: &[SongEvent], from_ms: f64) -> Result<(), String> {
+fn is_click_note(note: u8) -> bool {
+    note == CLICK_SOFT_NOTE || note == CLICK_ACCENT_NOTE
+}
+
+/// A click track: only note ons of the two click notes.
+fn check_clicks(events: &[SongEvent]) -> Result<(), String> {
+    if events.iter().any(|e| !e.on || !is_click_note(e.note)) {
+        return Err("Every click must be a soft or accent click.".to_string());
+    }
+    Ok(())
+}
+
+fn check(events: &[SongEvent], from_ms: f64, clicks: bool) -> Result<(), String> {
     if events.len() > MAX_EVENTS {
         return Err(format!("A song can have at most {MAX_EVENTS} events."));
     }
@@ -171,7 +186,7 @@ fn check(events: &[SongEvent], from_ms: f64) -> Result<(), String> {
         if !time_ok(e.time_ms) {
             return Err("Every song event needs a time of 0 or more milliseconds (one day at most).".to_string());
         }
-        if !(21..=108).contains(&e.note) {
+        if !clicks && !(21..=108).contains(&e.note) {
             return Err("Every song note must be a piano key, 21 to 108.".to_string());
         }
         if e.on && !(1..=127).contains(&e.velocity) {
@@ -277,7 +292,14 @@ pub fn run_song(
             continue;
         }
         let slot = usize::from(e.note) & 127;
-        let sent = if e.on {
+        let sent = if is_click_note(e.note) {
+            // A click is a one-shot: no note off, never held.
+            if e.on {
+                sink.send(Command::Click { accent: e.note == CLICK_ACCENT_NOTE })
+            } else {
+                true
+            }
+        } else if e.on {
             let ok = sink.send(Command::NoteOn { note: e.note, velocity: e.velocity, midi_us: 0 });
             if ok {
                 held[slot] = held[slot].saturating_add(1);
@@ -394,8 +416,21 @@ impl SongPlayer {
     /// playing is stopped first and its held notes released. Bad input is
     /// refused and leaves the current song alone. With `loop_range` (start and
     /// end in ms) the song repeats that part with no gap until it is stopped.
-    pub fn play(&self, mut events: Vec<SongEvent>, from_ms: f64, loop_range: Option<(f64, f64)>) -> Result<(), String> {
-        check(&events, from_ms)?;
+    pub fn play(&self, events: Vec<SongEvent>, from_ms: f64, loop_range: Option<(f64, f64)>) -> Result<(), String> {
+        check(&events, from_ms, false)?;
+        self.start(events, from_ms, loop_range)
+    }
+
+    /// Start a click track from 0 ms: `events` are note ons of the click notes
+    /// 1 (soft) and 2 (accent) only. Same timing as `play`; a track that is
+    /// already playing is replaced.
+    pub fn play_clicks(&self, events: Vec<SongEvent>) -> Result<(), String> {
+        check(&events, 0.0, true)?;
+        check_clicks(&events)?;
+        self.start(events, 0.0, None)
+    }
+
+    fn start(&self, mut events: Vec<SongEvent>, from_ms: f64, loop_range: Option<(f64, f64)>) -> Result<(), String> {
         check_loop(loop_range)?;
         // Past the end of the loop the song begins at the loop start.
         let from_ms = match loop_range {
