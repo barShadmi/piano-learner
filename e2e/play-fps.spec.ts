@@ -83,7 +83,8 @@ test(`Frame rate: every sample stays at ${FPS_MIN_BOUNDARY} or more and no gap p
     await window.getByRole('link', { name: 'Play Long song for frames', exact: true }).click()
     await expect(window.locator('[data-frames] canvas')).toHaveCount(1)
     await window.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Notes + sheet' }).check({ force: true })
-    await expect(window.locator('[data-sheet="ready"] svg')).toHaveCount(1, { timeout: 15_000 })
+    // Ready once the first window is drawn; the long song may already have drawn the windows ahead (more svg), which is fine.
+    await expect(window.locator('[data-sheet="ready"] svg').first()).toBeAttached({ timeout: 15_000 })
     const wrap = window.locator('[data-frames]')
     // The first host is the one on screen until the sheet swaps in the next window.
     const swapped = (): Promise<boolean> =>
