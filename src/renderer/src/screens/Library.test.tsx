@@ -986,6 +986,27 @@ describe('Continue practising', () => {
   })
 })
 
+describe("Today's 5 minutes card on the Library", () => {
+  it('sits above the song list, even with no songs, once the history is read', async () => {
+    ;(window as unknown as { pianoLearner: { history: unknown } }).pianoLearner.history = {
+      listRuns: () => Promise.resolve([]),
+      progress: () => Promise.resolve({ rows: [], firstDays: [] })
+    }
+    await show()
+    await act(async () => {})
+    const daily = host.querySelector('section[aria-labelledby="daily-title"]') as HTMLElement
+    expect(daily.querySelector('h2')?.textContent).toBe("Today's 5 minutes")
+    const songsPanel = host.querySelector('section[aria-labelledby="songs-title"]') as HTMLElement
+    expect(daily.compareDocumentPosition(songsPanel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('is not there when the history cannot be read', async () => {
+    await show()
+    await act(async () => {})
+    expect(host.querySelector('section[aria-labelledby="daily-title"]')).toBeNull()
+  })
+})
+
 describe('Unfinished scan card', () => {
   const MARCH = new Date(2026, 2, 5, 12).getTime()
 

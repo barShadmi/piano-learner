@@ -3,6 +3,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClickEvent, MidiEvent, MidiStatusReply } from '../../../shared/audio'
+import { localDay } from '../../../shared/dailyPlan'
+import { loadPracticeLog } from '../../../shared/practiceLog'
 import { loadSightReading, makeLine, saveSightReading } from '../../../shared/sightReading'
 import { measureStartSeconds, songNotesInSeconds } from '../../../shared/songTime'
 import SightReading from './SightReading'
@@ -148,6 +150,30 @@ describe('the sight-reading screen', () => {
     expect(host.textContent).toContain('On the beat 100%')
     expect(host.textContent).toContain('Level 1 of 8: Right hand, C position')
     expect(host.textContent).toContain('Nice. Level 2 is next.')
+  })
+
+  it('marks today as a practice day when a line is finished', async () => {
+    await show()
+    await playLine(1)
+    expect(loadPracticeLog(localStorage).days[localDay(new Date())]?.sight).toBe(1)
+  })
+
+  it('does not mark a practice day when Stop is pressed mid-line', async () => {
+    await show()
+    await click('Start')
+    await advance(2000)
+    await click('Stop')
+    expect(stopCalls).toBeGreaterThan(0)
+    expect(loadPracticeLog(localStorage).days).toEqual({})
+  })
+
+  it('does not mark a practice day when the piano is unplugged mid-run', async () => {
+    await show()
+    await click('Start')
+    await advance(1000)
+    midiReply = { ok: true, status: { connected: false } } as unknown as MidiStatusReply
+    await advance(12000)
+    expect(loadPracticeLog(localStorage).days).toEqual({})
   })
 
   it('rounds the percentages and still passes at 13 notes of 16', async () => {

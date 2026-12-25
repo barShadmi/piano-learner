@@ -4,6 +4,8 @@ import { countInClicks, toEngineClicks } from '../../../shared/clicks'
 import { matchNotesFor } from '../../../shared/matching'
 import { afterLine, LEVELS, loadSightReading, makeLine, saveSightReading, scoreReading, type SightScore } from '../../../shared/sightReading'
 import { beatToSeconds, measureStartSeconds, songNotesInSeconds } from '../../../shared/songTime'
+import { localDay } from '../../../shared/dailyPlan'
+import { markPracticeDay } from '../../../shared/practiceLog'
 import { appStorage } from '../appStorage'
 import { SongClock } from '../falling/clock'
 import SheetView from '../sheet/SheetView'
@@ -88,6 +90,7 @@ export default function SightReading() {
     const score = scoreReading(now.readSummary())
     const next = afterLine(now.progress, now.line.level, score)
     saveSightReading(appStorage(), next)
+    markPracticeDay(appStorage(), localDay(new Date()), 'sight')
     setProgress(next)
     setOutcome({ score, words: wordsFor(score, next.level, now.line.level) })
     setPhase('result')
